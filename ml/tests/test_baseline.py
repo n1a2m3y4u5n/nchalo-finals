@@ -4,32 +4,32 @@ from datetime import datetime
 
 import pytest
 
-from ml import PredictError, predict
-from ml.baseline import _FIXTURES, load_events, load_stations
+from ml import predict
+from ml.baseline import _FIXTURES, load_capacity, load_events, load_stations
 from ml.evaluate import evaluate
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+SCHEMA = json.loads((ROOT / "contracts" / "predict.schema.json").read_text(encoding="utf-8"))["$defs"]
 STATIONS = load_stations(str(_FIXTURES / "transit.sample.json"))
 EVENTS = load_events(str(_FIXTURES / "events.sample.json"))
-REQ = {"station_id": "218", "event_id": "sample-concert-20261218",
+CAPACITY = load_capacity(str(_FIXTURES / "station_capacity.sample.json"))
+REQ = {"station_id": "종합운동장", "event_id": "sample-concert-20261218",
        "start": "2026-12-18T21:00:00+09:00", "horizon_min": 120, "step_min": 5}
 
 
-def run(**over):
-    return predict({**REQ, **over}, stations=STATIONS, events=EVENTS)
+def run(capacity=CAPACITY, **over):
+    return predict({**REQ, **over}, stations=STATIONS, events=EVENTS, capacity=capacity)
 
 
 def test_response_follows_contract():
-    schema = json.loads((ROOT / "contracts" / "predict.schema.json").read_text(encoding="utf-8"))
-    resp_schema = schema["$defs"]["response"]
     resp = run()
-    for key in resp_schema["required"]:
+    for key in SCHEMA["response"]["required"]:
         assert key in resp
     assert len(resp["points"]) == 120 // 5
     assert resp["points"][0]["t"] == REQ["start"]
     prev = None
     for pt in resp["points"]:
-        for key in resp_schema["properties"]["points"]["items"]["required"]:
+        for key in SCHEMA["response"]["properties"]["points"]["items"]["required"]:
             assert key in pt
         assert 0 <= pt["p10"] <= pt["queue_people"] <= pt["p90"]
         t = datetime.fromisoformat(pt["t"])
@@ -49,23 +49,51 @@ def test_event_makes_a_queue_after_it_ends():
     assert with_event[-1]["queue_people"] < peak["queue_people"]  # 줄이 빠진다
 
 
-def test_step_and_leading_zero_station_id():
+def test_inline_event_needs_no_event_id():
+    """시연 행사처럼 data/events.json에 없는 행사는 요청에 종료 시각과 관객 수를 실어 보낸다(#46)."""
+    event = {"end": "2026-12-18T21:30:00+09:00", "expected_attendance": 15000}
+    assert run(event_id="demo-1218", event=event) == run()
+    assert run(event_id=None, event=event) == run()
+    assert run(event={"end": "어제"})["error"]["code"] == "bad_request"
+
+
+def test_no_trains_after_the_last_one():
+    """막차 뒤에는 처리용량이 0이라 줄이 줄지 않는다."""
+    pts = run(start="2026-12-19T00:50:00+09:00", horizon_min=60, event={"end": "2026-12-19T00:30:00+09:00", "expected_attendance": 30000})["points"]
+    after = [pt["queue_people"] for pt in pts if pt["t"] >= "2026-12-19T01:05"]
+    assert after and min(after) > 0 and after == sorted(after)
+
+
+def test_station_without_capacity_profile_still_answers():
+    resp = run(capacity={})
+    assert "error" not in resp and max(pt["queue_people"] for pt in resp["points"]) > 0
+
+
+def test_step_and_station_code():
     resp = run(station_id="0218", step_min=15, horizon_min=60)
     assert resp["station_id"] == "0218"
     assert len(resp["points"]) == 4
 
 
 @pytest.mark.parametrize("over, code", [
-    ({"station_id": "9999"}, "unknown_station"),
+    ({"station_id": "없는역"}, "unknown_station"),
     ({"event_id": "nope"}, "unknown_event"),
     ({"start": "2026-12-18T21:00:00"}, "bad_request"),
     ({"horizon_min": 500}, "bad_request"),
     ({"step_min": 7}, "bad_request"),
+    ({"horizon_min": 50, "step_min": 15}, "bad_request"),
 ])
-def test_errors(over, code):
-    with pytest.raises(PredictError) as e:
-        run(**over)
-    assert e.value.code == code
+def test_errors_are_returned_not_raised(over, code):
+    resp = run(**over)
+    assert set(resp) == {"error"}
+    assert resp["error"]["code"] == code
+    assert resp["error"]["code"] in SCHEMA["error"]["properties"]["error"]["properties"]["code"]["enum"]
+    assert resp["error"]["message"]
+
+
+def test_garbage_request_is_an_error_too():
+    assert predict(None)["error"]["code"] == "bad_request"
+    assert predict({})["error"]["code"] == "bad_request"
 
 
 def test_evaluate():
