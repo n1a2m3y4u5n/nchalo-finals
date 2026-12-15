@@ -116,6 +116,8 @@ body.staged .canvas { padding-top: 0; }
 .ht-word { font-size: 40px; color: var(--nc-text); letter-spacing: -0.03em; }
 .ht-left { flex: none; font-size: 18px; font-weight: 800; color: var(--nc-accent-ink); }
 .ht-msg { margin-top: -6px; font-size: 19px; line-height: 1.45; font-weight: 700; letter-spacing: -0.02em; }
+.ht-warn { display: flex; gap: 10px; align-items: flex-start; padding: 14px 16px; border-radius: 16px; background: #fff4e5; color: #7a4100; font-size: 16px; font-weight: 600; line-height: 1.5; }
+.ht-warn svg { flex: none; width: 22px; height: 22px; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 2; }
 .qr-row { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 20px; align-items: center; }
 .qr-box { width: 136px; height: 136px; }
 .qr-box svg { display: block; width: 100%; height: 100%; }

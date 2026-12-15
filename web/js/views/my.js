@@ -52,6 +52,7 @@ function cardHTML(b) {
     <p class="bk-top"><span class="pill${st.tone ? ` pill-${st.tone}` : ''}">${st.tone === 'good' ? ICON.check : ''}${esc(st.label)}</span><span class="caption">${esc(tt('예약 번호', 'Booking no.'))} <b class="num">${esc(b.code)}</b></span></p>
     <div><h2 id="bk-h-${esc(b.booking_id)}">${esc(b.package.title)}</h2>
       <p class="sub num">${esc([first && first.eta ? dateLabel(first.eta) : null, people(b.party_size), b.nickname].filter(Boolean).join(' · '))} · ${wonHTML(b.price.package_total)}</p></div>
+    ${live && b.package.late_for_last_train ? `<p class="ht-warn">${ICON.alert}<span>${esc(lastTrainWarn(b))}</span></p>` : ''}
     ${b.status === 'pending_payment' ? `<a class="btn btn-primary btn-cta btn-block" href="#/book/${encodeURIComponent(b.package.package_id)}/pay/${encodeURIComponent(b.booking_id)}">${esc(tt('결제하기', 'Pay now'))}</a>` : ''}
     ${departHTML(b)}
     ${live && b.qr ? `<div class="bk-qr"><div data-qr="${esc(b.qr.url)}"></div><p class="bk-code-k">${esc(tt('예약 번호', 'Booking no.'))}</p><p class="bk-code num" aria-hidden="true">${esc(b.code)}</p><p class="bk-qr-note">${esc(tt('거점에서 이 QR을 보여 주세요. 스캔이 안 되면 예약 번호를 알려 주세요.', 'Show this QR at the shop. If it will not scan, read out the booking number.'))}</p></div>` : ''}
@@ -80,6 +81,13 @@ function stepsHTML(b) {
   const hp = b.package.home_plan || (b.package.ride_home && b.package.ride_home.home_plan) || null;
   steps.push({ t: hp && hp.leave_by ? hm(hp.leave_by) : (hp && hp.last_train ? hp.last_train : ''), l: tt('귀가', 'Home'), on: b.status === 'completed' });
   return `<ol class="steps" aria-label="${esc(tt('오늘 일정', 'Tonight'))}">${steps.map((x) => `<li class="${x.on ? 'on' : ''}"><i aria-hidden="true"></i><b class="num">${esc(x.t || ' ')}</b><span>${esc(x.l)}</span></li>`).join('')}</ol>`;
+}
+
+function lastTrainWarn(b) {
+  const hp = b.package.home_plan || {};
+  const by = hp.leave_by ? hm(hp.leave_by) : null;
+  return by ? tt(`출발이 늦어져 막차를 타려면 ${by}에는 마지막 가게를 나서야 해요. 3차는 짧게 머물러 주세요.`, `Your departure moved; leave the last shop by ${by} for the last train.`)
+    : tt('출발이 늦어져 막차 시간이 빠듯해요. 마지막 가게는 짧게 머물러 주세요.', 'Your departure moved; the last train is tight.');
 }
 
 function heroHTML(b) {
