@@ -47,7 +47,8 @@ def tag() -> str:
 
 
 def slug(title: str) -> str:
-    s = re.sub(r"[^0-9A-Za-z가-힣]+", "-", title).strip("-").lower()
+    # 브랜치 이름은 영문·숫자만: 맥(NFD)과 윈도우(NFC)에서 한글 ref 이름이 어긋나는 것을 막는다
+    s = re.sub(r"[^0-9A-Za-z]+", "-", title).strip("-").lower()
     return s[:30] or "task"
 
 
