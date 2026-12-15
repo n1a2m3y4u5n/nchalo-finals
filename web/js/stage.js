@@ -18,12 +18,19 @@ export const STATIONS = [
 /**
  * 그림 역할과 이름표를 지도 칸에서 지도 판(타일·선·표시)으로 옮긴다(#74). 지도 칸 전체가 그림이면 그 안의 OSM 출처
  * 링크를 화면 읽기가 읽지 못한다(axe nested-interactive). 옮기면 출처는 그림 밖 평범한 링크가 된다.
+ * 화면이 나중에 지도 칸의 이름표를 바꿔도(주최사 지도: 대기 인원·체크인 수) 그림 쪽으로 옮긴다.
  */
 function imageOnPane(map, el) {
   const pane = map.getPane('mapPane');
-  for (const a of ['role', 'aria-label', 'aria-describedby']) {
-    if (el.hasAttribute(a)) { pane.setAttribute(a, el.getAttribute(a)); el.removeAttribute(a); }
-  }
+  const move = () => {
+    for (const a of ['role', 'aria-label', 'aria-describedby']) {
+      if (el.hasAttribute(a)) { pane.setAttribute(a, el.getAttribute(a)); el.removeAttribute(a); }
+    }
+  };
+  move();
+  const mo = new MutationObserver(move);
+  mo.observe(el, { attributes: true, attributeFilter: ['role', 'aria-label', 'aria-describedby'] });
+  map.on('unload', () => mo.disconnect());
 }
 
 export function stageMap(el, { center = [KSPO.lat, KSPO.lng], zoom = 15 } = {}) {
