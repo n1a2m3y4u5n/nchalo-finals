@@ -252,11 +252,12 @@ _KIND_KO = {"restaurant": "식당", "bar": "주점", "pub": "주점", "cafe": "�
 
 
 def shop_name(stop: dict) -> str:
-    """가상 거점 이름. 실제 상호는 쓰지 않는다(제휴하지 않은 가게). 골목 + 업종 + 정거장 순번."""
+    """가상 거점 이름. 실제 상호는 쓰지 않는다(제휴하지 않은 가게). 골목 + 업종 + 가게마다 고정된 번호."""
     alley = (stop.get("alley_name") or "골목").split("(")[0].strip()
     kind = _KIND_KO.get(str(stop.get("poi_kind") or ""), "가게")
     ref = str(stop.get("ref") or f"{stop.get('lat')},{stop.get('lng')}")
-    n = int(hashlib.sha1(ref.encode()).hexdigest(), 16) % 9 + 1  # 정거장 순번이 아니라 가게(ref)마다 고정(#64)
+    # 정거장 순번이 아니라 가게(ref)마다 고정(#64). 10~99호: 같은 골목·업종 두 곳이 겹칠 확률 1/9 → 1/90(#79)
+    n = int(hashlib.sha1(ref.encode()).hexdigest(), 16) % 90 + 10
     return f"{alley} {kind} {n}호(가상)"
 
 
