@@ -49,6 +49,7 @@ def book(app, event_id, party=2, nick="심사위원"):
     assert b["status"] == "pending_payment" and b["qr"] is None and len(b["code"]) == 6
     b = c.post(f"/api/bookings/{b['booking_id']}/pay", json={"method": "virtual"}).json()
     assert b["status"] == "confirmed" and "#/checkin/t_" in b["qr"]["url"]
+    assert "home_plan" in b["package"]
     return c, b
 
 
@@ -138,3 +139,13 @@ def test_tampered_price_ignored(app):
                                       "nickname": "x", "price": 1})
     assert r.status_code == 201
     assert r.json()["price"]["package_total"] == pkg["price"]["package_total"]
+
+
+def test_concierge_packages_have_plan_id(app):
+    c = client(app)
+    c.post("/api/session", json={})
+    r = c.post("/api/concierge", json={"messages": [{"role": "user", "content": "잠실에서 공연 끝나고 둘이 한잔"}],
+                                       "area": "jamsil", "lang": "ko"}).json()
+    if r.get("packages"):
+        assert r["plan_id"].startswith("p_")
+        assert c.get(f"/api/plans/{r['plan_id']}").status_code == 200
