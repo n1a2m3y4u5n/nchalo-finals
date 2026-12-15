@@ -209,3 +209,13 @@ def test_shop_list_hides_stale_events(app):
     o, d = demo(app)
     shops = client(app).get("/api/shops").json()["shops"]
     assert shops and all(s["event_id"] == d["event_id"] for s in shops), shops
+
+
+def test_shop_name_stable_across_plans(app):
+    """#64: 패키지 화면의 가상 거점 이름과 예약 후 거점 이름이 같아야 한다."""
+    o, d = demo(app)
+    _, me = book(app, d["event_id"])
+    names = {s["name"] for s in client(app).get("/api/shops").json()["shops"]}
+    for st in me["package"]["stops"]:
+        if st.get("kind") == "alley":
+            assert st["name"] in names, (st["name"], names)
