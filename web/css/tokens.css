@@ -1,58 +1,53 @@
-/* N차로 design tokens v3 "Clean" — shared contract for the consumer app and the policy console.
+/* N차로 design tokens v4 "가로등" (docs/design/nchalo-design-language.md). Light only: no dark theme.
  *
- * Direction: the restraint of a large consumer product (big bank / mobility / delivery apps), not an
- * editorial page. Cool neutral grey canvas, white cards with no borders and no resting shadows, ONE
- * brand blue for the primary action, selection and the key number, black-grey type with a tight
- * headline track. Amber survives only as the "2차 골목" mark on routes and the taxi mode (graphics).
+ * Direction: white page, sections split by space, hairlines and one alternate surface; cards only for things you
+ * tap. ONE colour, the sodium street-lamp orange, for the primary action, my route, savings and selection.
+ * Big numbers carry each screen. No resting shadows.
  *
- * Contrast (WCAG 2.1, checked for both themes):
- *   --nc-text, --nc-text-sub, --nc-text-muted, --nc-accent-ink, --nc-good/warn/bad/info  >= 4.5:1 on
- *     --nc-surface, --nc-bg and --nc-surface-2
- *   --nc-accent, --nc-amber, --nc-chart-*, --nc-cong-*, --nc-mode-*  >= 3:1 on --nc-surface and --nc-bg
- *   white (--nc-on-accent) on --nc-accent-fill >= 4.5:1
- *   --nc-border is a hairline (decorative). Input outlines use --nc-border-strong.
+ * Contrast (WCAG 2.1 on #fff): --nc-text 16.9, --nc-text-sub 7.8, --nc-text-muted 5.0, --nc-accent-ink 5.8,
+ *   white on --nc-accent-fill 4.5, --nc-good 5.4, --nc-bad 5.6, --nc-border-strong 3.3 (input outlines).
  *
- * Names below the "v3 additions" line are new; every v2 name is kept so existing CSS keeps working.
+ * Every v3 name is kept so existing CSS keeps working.
  */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
-  /* ---- light ---- */
-  --nc-bg: #f2f4f6;          /* page canvas (grey); cards sit on it */
-  --nc-surface: #ffffff;     /* cards, sheets, top bar, tab bar */
-  --nc-surface-2: #f2f4f6;   /* wells, inputs, chips, secondary buttons inside white cards */
-  --nc-border: #e5e8eb;
-  --nc-text: #191f28;
-  --nc-text-muted: #646d7a;
-  --nc-accent: #2c62f0;      /* brand blue: marks, lines, selected state, focus of attention */
-  --nc-accent-ink: #1f57e7;  /* brand blue as TEXT (links, savings) */
-  --nc-accent-soft: #eaf0fe; /* pale blue behind accent-ink or text */
-  --nc-good: #0e7a4f;
-  --nc-warn: #9a5b00;
-  --nc-bad: #d22030;
-  --nc-info: #1f57e7;
+  --nc-bg: #ffffff;          /* page */
+  --nc-surface: #ffffff;     /* sheets, top bar, tab bar, tappable cards */
+  --nc-surface-2: #f5f4f1;   /* the one alternate band per screen, wells, secondary buttons */
+  --nc-border: #e7e5e1;      /* hairlines */
+  --nc-text: #1b1d21;
+  --nc-text-muted: #6b6f76;  /* captions, units, sources only */
+  --nc-accent: #d4440f;      /* street-lamp orange: marks, lines, selection */
+  --nc-accent-ink: #b83a0c;  /* orange as TEXT (savings, links) */
+  --nc-accent-soft: #fdeee7; /* pale orange behind accent-ink */
+  --nc-good: #0b7a4b;
+  --nc-warn: #8f5b00;
+  --nc-bad: #c21f3a;
+  --nc-info: #1b1d21;
 
-  --nc-chart-1: #2c62f0; /* N차로 / this plan */
-  --nc-chart-2: #7b8594; /* baseline / 기존 */
-  --nc-chart-3: #0f9688;
-  --nc-chart-4: #c77400;
-  --nc-chart-5: #d6457a;
-  --nc-chart-6: #a0a8b4; /* neutral / other (decorative only; pair with a label) */
+  --nc-chart-1: #d4440f; /* N차로 / this plan */
+  --nc-chart-2: #8a8d93; /* baseline / 기존 */
+  --nc-chart-3: #0f8a80;
+  --nc-chart-4: #2f6fdb;
+  --nc-chart-5: #c2407a;
+  --nc-chart-6: #b9bbbf; /* neutral / other (pair with a label) */
 
   --nc-cong-1: #2e9461; /* 여유 */
   --nc-cong-2: #a68100; /* 보통 */
-  --nc-cong-3: #cc5c20; /* 약간 붐빔 */
-  --nc-cong-4: #c9362e; /* 붐빔 */
+  --nc-cong-3: #b8641e; /* 약간 붐빔 */
+  --nc-cong-4: #c21f3a; /* 붐빔 */
 
-  --nc-mode-walk: #646d7a;
-  --nc-mode-bike: #16935a; /* 따릉이 green */
-  --nc-mode-run: #cf4377;
-  --nc-mode-taxi: #c77400; /* taxi ochre */
-  --nc-mode-bus: #2d63cf;
+  --nc-mode-walk: #6b6f76;
+  --nc-mode-bike: #16935a;   /* 따릉이 green */
+  --nc-mode-run: #c2407a;
+  --nc-mode-taxi: #d4440f;   /* the shared taxi is the product: same orange */
+  --nc-mode-bus: #2f6fdb;
 
   --nc-radius-s: 8px;
-  --nc-radius-m: 14px;  /* controls, buttons, wells */
-  --nc-radius-l: 20px;  /* cards, sheets */
+  --nc-radius-m: 12px;  /* buttons, inputs, cards */
+  --nc-radius-l: 12px;
+  --nc-radius-sheet: 20px;
 
   --nc-space-1: 4px;
   --nc-space-2: 8px;
@@ -62,137 +57,40 @@
   --nc-space-6: 24px;
   --nc-space-7: 32px;
   --nc-space-8: 40px;
+  --nc-space-9: 48px;
 
   --nc-font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
   --nc-font-num: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 
-  --nc-shadow-1: 0 2px 8px rgba(0, 23, 51, 0.04), 0 12px 32px rgba(0, 23, 51, 0.10);
-  --nc-focus: #1f57e7;
+  --nc-shadow-1: 0 8px 24px rgba(27, 29, 33, 0.10);  /* floating layers only */
+  --nc-focus: #b83a0c;
 
-  --nc-accent-fill: #2c62f0; /* primary button */
+  --nc-accent-fill: #d4440f; /* primary button */
   --nc-on-accent: #ffffff;
-  --nc-scrim: rgba(0, 12, 30, 0.5);
+  --nc-scrim: rgba(27, 29, 33, 0.48);
 
-  /* ---- v3 additions ---- */
-  --nc-text-sub: #4e5968;       /* secondary body text, one step above muted */
-  --nc-border-strong: #8b95a1;  /* input / control outlines that must be visible (3:1 vs white) */
-  --nc-amber: #c77400;          /* 2차 골목 mark, savings tick on routes (graphics only) */
-  --nc-amber-soft: #fff4e0;
-  --nc-pressed: rgba(2, 32, 71, 0.05);  /* press / hover overlay on white surfaces */
-  --nc-fill-hover: #2556dc;     /* primary button hover/pressed */
+  --nc-text-sub: #4e525a;       /* secondary text; still reads as body */
+  --nc-border-strong: #8a8d93;  /* input / control outlines (3:1 vs white) */
+  --nc-amber: #d4440f;          /* v3 name: 2차 골목 mark -> the accent */
+  --nc-amber-soft: #fdeee7;
+  --nc-pressed: rgba(27, 29, 33, 0.05);
+  --nc-fill-hover: #bd3c0c;
 
-  /* type scale (px). Headlines use weight 700 and --nc-track-tight; body 400-500. */
-  --nc-fs-cap: 13px;    /* captions, meta, footnotes */
-  --nc-fs-s: 15px;      /* secondary body, list subtitles */
-  --nc-fs-m: 17px;      /* body, list titles, buttons */
-  --nc-fs-l: 20px;      /* card titles */
-  --nc-fs-xl: 24px;     /* screen titles, big numbers in cards */
-  --nc-fs-2xl: 28px;    /* mobile hero headline */
-  --nc-fs-3xl: 40px;    /* desktop hero headline, KPI numbers */
+  /* type scale (px) */
+  --nc-fs-cap: 15px;    /* captions, meta, footnotes (floor) */
+  --nc-fs-s: 16px;      /* body, list subtitles */
+  --nc-fs-m: 17px;      /* list titles, buttons */
+  --nc-fs-l: 20px;      /* section titles */
+  --nc-fs-xl: 24px;     /* screen titles */
+  --nc-fs-2xl: 32px;    /* first-screen headline, prices */
+  --nc-fs-3xl: 44px;    /* key numbers */
+  --nc-fs-hero: 56px;   /* departure time */
   --nc-track-tight: -0.025em;
 
-  --nc-btn-h: 56px;     /* primary button height */
-  --nc-control-h: 48px; /* inputs, secondary buttons, segmented controls */
+  --nc-btn-h: 56px;
+  --nc-control-h: 52px;
   --nc-topbar-h: 56px;
   --nc-tabbar-h: 64px;
   --nc-page-max: 1120px;
   --nc-ease: cubic-bezier(0.2, 0, 0, 1);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --nc-bg: #101318;
-    --nc-surface: #1a1f27;
-    --nc-surface-2: #232a35;
-    --nc-border: #2e3643;
-    --nc-text: #f2f4f6;
-    --nc-text-muted: #9aa3b0;
-    --nc-accent: #5b8cff;
-    --nc-accent-ink: #6d97ff;
-    --nc-accent-soft: #1c2a4a;
-    --nc-good: #3fcf8e;
-    --nc-warn: #f5b544;
-    --nc-bad: #ff6b6b;
-    --nc-info: #6d97ff;
-
-    --nc-chart-1: #5b8cff;
-    --nc-chart-2: #8d97a6;
-    --nc-chart-3: #3dbdb2;
-    --nc-chart-4: #f2a33a;
-    --nc-chart-5: #e77ea1;
-    --nc-chart-6: #6b7482;
-
-    --nc-cong-1: #45be80;
-    --nc-cong-2: #d9b23a;
-    --nc-cong-3: #f08a50;
-    --nc-cong-4: #f26a5f;
-
-    --nc-mode-walk: #9aa3b0;
-    --nc-mode-bike: #3cc47f;
-    --nc-mode-run: #f26d9c;
-    --nc-mode-taxi: #f2a33a;
-    --nc-mode-bus: #74a0f4;
-
-    --nc-shadow-1: 0 2px 8px rgba(0, 0, 0, 0.35), 0 16px 40px rgba(0, 0, 0, 0.5);
-    --nc-focus: #8fb0ff;
-    --nc-accent-fill: #3a6cf0;
-    --nc-on-accent: #ffffff;
-    --nc-scrim: rgba(0, 0, 0, 0.6);
-
-    --nc-text-sub: #c3cad4;
-    --nc-border-strong: #6b7482;
-    --nc-amber: #f2a33a;
-    --nc-amber-soft: #2e2414;
-    --nc-pressed: rgba(255, 255, 255, 0.06);
-    --nc-fill-hover: #4a7af5;
-  }
-}
-
-:root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --nc-bg: #101318;
-  --nc-surface: #1a1f27;
-  --nc-surface-2: #232a35;
-  --nc-border: #2e3643;
-  --nc-text: #f2f4f6;
-  --nc-text-muted: #9aa3b0;
-  --nc-accent: #5b8cff;
-  --nc-accent-ink: #6d97ff;
-  --nc-accent-soft: #1c2a4a;
-  --nc-good: #3fcf8e;
-  --nc-warn: #f5b544;
-  --nc-bad: #ff6b6b;
-  --nc-info: #6d97ff;
-
-  --nc-chart-1: #5b8cff;
-  --nc-chart-2: #8d97a6;
-  --nc-chart-3: #3dbdb2;
-  --nc-chart-4: #f2a33a;
-  --nc-chart-5: #e77ea1;
-  --nc-chart-6: #6b7482;
-
-  --nc-cong-1: #45be80;
-  --nc-cong-2: #d9b23a;
-  --nc-cong-3: #f08a50;
-  --nc-cong-4: #f26a5f;
-
-  --nc-mode-walk: #9aa3b0;
-  --nc-mode-bike: #3cc47f;
-  --nc-mode-run: #f26d9c;
-  --nc-mode-taxi: #f2a33a;
-  --nc-mode-bus: #74a0f4;
-
-  --nc-shadow-1: 0 2px 8px rgba(0, 0, 0, 0.35), 0 16px 40px rgba(0, 0, 0, 0.5);
-  --nc-focus: #8fb0ff;
-  --nc-accent-fill: #3a6cf0;
-  --nc-on-accent: #ffffff;
-  --nc-scrim: rgba(0, 0, 0, 0.6);
-
-  --nc-text-sub: #c3cad4;
-  --nc-border-strong: #6b7482;
-  --nc-amber: #f2a33a;
-  --nc-amber-soft: #2e2414;
-  --nc-pressed: rgba(255, 255, 255, 0.06);
-  --nc-fill-hover: #4a7af5;
 }

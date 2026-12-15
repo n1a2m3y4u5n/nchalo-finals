@@ -439,9 +439,7 @@ export function ensureLib(name, timeout = 6000) {
 }
 
 export function isDark() {
-  const forced = document.documentElement.dataset.theme;
-  if (forced) return forced === 'dark';
-  return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  return false; // light only: N차로 has no dark theme
 }
 export function cssVar(el, name) { return getComputedStyle(el).getPropertyValue(name).trim(); }
 

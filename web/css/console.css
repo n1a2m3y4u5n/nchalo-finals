@@ -387,7 +387,6 @@ details.cx-twin[open] > summary { margin-bottom: var(--nc-space-2); }
 .cx-map.short { height: 340px; }
 .cx-map .fallback { display: grid; place-items: center; height: 100%; color: var(--cx-muted); padding: var(--nc-space-4); text-align: center; }
 .cx-map .leaflet-tile-pane { filter: grayscale(1) contrast(.85) brightness(1.06); opacity: .8; }
-.cx-map.is-dark .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) grayscale(.8) brightness(.78) contrast(.9); opacity: .9; }
 .cx-map .leaflet-popup-content { font-family: var(--cx-font); font-size: var(--nc-fs-cap); margin: 10px 12px; }
 .cx-map-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--nc-fs-cap); color: var(--cx-muted); margin-top: var(--nc-space-3); align-items: center; }
 .cx-map-legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -481,10 +480,6 @@ details.cx-twin[open] > summary { margin-bottom: var(--nc-space-2); }
   .cx-table { font-size: var(--nc-fs-cap); }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .cx { --cx-heat-1: color-mix(in oklab, var(--nc-accent) 26%, var(--nc-surface)); --cx-heat-2: color-mix(in oklab, var(--nc-accent) 42%, var(--nc-surface)); --cx-heat-3: color-mix(in oklab, var(--nc-accent) 60%, var(--nc-surface)); }
-}
-:root[data-theme="dark"] .cx { --cx-heat-1: color-mix(in oklab, var(--nc-accent) 26%, var(--nc-surface)); --cx-heat-2: color-mix(in oklab, var(--nc-accent) 42%, var(--nc-surface)); --cx-heat-3: color-mix(in oklab, var(--nc-accent) 60%, var(--nc-surface)); }
 
 @media (prefers-reduced-motion: reduce) {
   .cx-enter { animation: none; }
