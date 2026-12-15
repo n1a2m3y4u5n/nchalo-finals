@@ -1,4 +1,4 @@
-# 빌드 컨텍스트는 app/ . 이미지에는 engine/ server/ web/ data/ 만 들어간다.
+# 빌드 컨텍스트는 레포 루트. 이미지에는 engine/ server/ web/ data/ ml/ contracts/ 만 들어간다.
 pipeline/
 **/raw/
 **/__pycache__/
@@ -11,6 +11,18 @@ pipeline/
 .env.*
 *.log
 *.md
+!contracts/*.md
 Dockerfile
 fly.toml
 .dockerignore
+collector/
+docs/
+tools/
+loadtest/
+.github/
+.githooks/
+.claude/
+.worktrees/
+data/*.db
+data/*.db-*
+conftest.py

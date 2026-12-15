@@ -11,6 +11,8 @@ primary_region = "nrt"
   CLIENT_IP_HEADER = "Fly-Client-IP"
   RATE_LIMIT_PER_MIN = "60"
   RATE_LIMIT_BURST = "30"
+  NCHALO_DB_PATH = "/data/nchalo.db"
+  NCHALO_PUBLIC_URL = "https://nchalo-seoul-night.fly.dev"
   # SEOUL_API_KEY 는 여기 적지 않는다: fly secrets set SEOUL_API_KEY=...
   # 키는 모두 secrets 로만 넣는다(값을 이 파일에 적지 않는다). README "환경변수" 참고:
   #   fly secrets set ANTHROPIC_API_KEY=... DATA_GO_KR_KEY=... KOPIS_API_KEY=... SEOUL_SUBWAY_API_KEY=...
@@ -20,9 +22,9 @@ primary_region = "nrt"
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = "stop"
+  auto_stop_machines = "off"
   auto_start_machines = true
-  min_machines_running = 0
+  min_machines_running = 1
   processes = ["app"]
 
   [http_service.concurrency]
@@ -41,3 +43,7 @@ primary_region = "nrt"
   memory = "1gb"
   cpu_kind = "shared"
   cpus = 1
+
+[mounts]
+  source = "nchalo_db"
+  destination = "/data"
