@@ -149,3 +149,18 @@ def test_concierge_packages_have_plan_id(app):
     if r.get("packages"):
         assert r["plan_id"].startswith("p_")
         assert c.get(f"/api/plans/{r['plan_id']}").status_code == 200
+
+
+def test_demo_event_listed_and_plan_times_follow_demo(app):
+    import datetime as dt
+    _, d = demo(app)
+    c = client(app)
+    ev = c.get("/api/events?area=jamsil").json()
+    assert ev[0]["id"] == d["event_id"] and ev[0]["end"] == d["end_time"]
+    plan = c.post("/api/plan", json={"area": "jamsil", "mode": "event", "event_id": d["event_id"], "party_size": 2}).json()
+    end = dt.datetime.fromisoformat(d["end_time"])
+    alley = [s for p in plan["packages"] for s in p["stops"] if s.get("kind") == "alley"]
+    assert alley
+    for s in alley:
+        t = dt.datetime.fromisoformat(s["arrive"])
+        assert end - dt.timedelta(minutes=5) <= t <= end + dt.timedelta(hours=4), (s["arrive"], d["end_time"])
