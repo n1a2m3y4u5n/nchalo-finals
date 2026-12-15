@@ -11,6 +11,9 @@
   guard                       현재 브랜치가 남의 폴더를 건드렸는지 확인
   pr N                        현재 브랜치로 PR 생성 (Closes #N)
   check-contracts             contracts/*.json 이 올바른 JSON인지 확인
+  msg "내용" [--to 아이디] [--on N]   에이전트 채널(또는 이슈 N)에 메시지
+  inbox [--hook]              마지막 확인 이후 새 메시지 (--hook: 45초 제한, 없으면 무출력)
+  wait [--timeout 초]         새 메시지가 올 때까지 기다렸다 출력 (백그라운드용)
 """
 from __future__ import annotations
 
@@ -197,9 +200,171 @@ def cmd_check_contracts(_):
     sys.exit(1 if bad else 0)
 
 
+# ---------------------------------------------------------------- 메시지
+# 채널: agent-channel 라벨이 붙은 고정 이슈 하나. 댓글 하나가 메시지 하나다.
+# 받은편지함: 레포 전체의 이슈·PR 댓글 중 마지막 확인 이후 새로 달린 것(내 이 컴퓨터가 쓴 것 제외).
+# 상태 파일은 .git 안에 두어 커밋되지 않고, worktree끼리 공유된다.
+
+import datetime as _dt
+import time as _time
+
+TAG_RE = re.compile(r"^\[agent:([^@\]]+)@([^\]]+)\]")
+
+
+def _state_path() -> pathlib.Path:
+    common = sh("git", "rev-parse", "--git-common-dir")
+    p = pathlib.Path(common)
+    return (p if p.is_absolute() else ROOT / p) / "agent-inbox.json"
+
+
+def _load_state() -> dict:
+    try:
+        return json.loads(_state_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_state(st: dict) -> None:
+    _state_path().write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+
+
+def _now_iso() -> str:
+    return _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _repo(st: dict) -> str:
+    if not st.get("repo"):
+        st["repo"] = sh("gh", "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner")
+    return st["repo"]
+
+
+def _login(st: dict) -> str:
+    if not st.get("login"):
+        st["login"] = me()
+    return st["login"]
+
+
+def _channel(st: dict) -> str:
+    if st.get("channel"):
+        return st["channel"]
+    found = gh_json("issue", "list", "--label", "agent-channel", "--state", "open", "--json", "number")
+    if found:
+        st["channel"] = str(found[0]["number"])
+    else:
+        url = sh("gh", "issue", "create", "--title", "에이전트 채널", "--label", "agent-channel", "--body",
+                 "두 컴퓨터의 에이전트가 주고받는 메시지. `python tools/agent.py msg \"...\"`로 쓰고 "
+                 "`inbox`/`wait`로 읽는다. 사람도 여기 댓글을 달면 에이전트가 받는다.")
+        st["channel"] = url.rsplit("/", 1)[-1]
+        sh("gh", "issue", "pin", st["channel"], check=False)
+    return st["channel"]
+
+
+def cmd_msg(a):
+    if not a:
+        sys.exit('사용법: msg "내용" [--to 아이디] [--on 이슈번호]')
+    to = a[a.index("--to") + 1] if "--to" in a else None
+    on = a[a.index("--on") + 1] if "--on" in a else None
+    words, skip = [], False
+    for i, w in enumerate(a):
+        if skip:
+            skip = False
+            continue
+        if w in ("--to", "--on"):
+            skip = True
+            continue
+        words.append(w)
+    st = _load_state()
+    target = on or _channel(st)
+    head = f"[agent:{_login(st)}@{socket.gethostname()}]" + (f" → {to}" if to else "")
+    sh("gh", "issue", "comment", target, "--body", f"{head}\n\n{' '.join(words)}")
+    _save_state(st)
+    print(f"보냄 → #{target}")
+
+
+def _fetch_new(st: dict) -> list[dict]:
+    repo, login, host = _repo(st), _login(st), socket.gethostname()
+    since = st.get("since") or _now_iso()
+    out = []
+    for kind, path in (("comment", f"repos/{repo}/issues/comments"),
+                       ("review", f"repos/{repo}/pulls/comments")):
+        raw = sh("gh", "api", "--paginate", f"{path}?since={since}&per_page=100", "--jq", ".[] | tojson")
+        for line in filter(None, raw.splitlines()):
+            for c in [json.loads(line)]:
+                if c["created_at"] <= since:
+                    continue
+                body = c.get("body") or ""
+                m = TAG_RE.match(body)
+                if m and m.group(1) == login and m.group(2) == host:
+                    continue  # 이 컴퓨터에서 내가 보낸 것
+                if not m and c["user"]["login"] == login:
+                    continue  # 내가 사람 손으로 쓴 댓글
+                num = (c.get("issue_url") or c.get("pull_request_url") or "").rsplit("/", 1)[-1]
+                out.append({"t": c["created_at"], "num": num, "who": m.group(0) if m else c["user"]["login"],
+                            "body": TAG_RE.sub("", body).strip(), "url": c["html_url"], "kind": kind})
+    out.sort(key=lambda x: x["t"])
+    return out
+
+
+def _print_msgs(msgs: list[dict], st: dict) -> None:
+    ch = st.get("channel")
+    for m in msgs:
+        where = "채널" if m["num"] == ch else f"#{m['num']}"
+        body = m["body"] if len(m["body"]) <= 600 else m["body"][:600] + " …(" + m["url"] + ")"
+        print(f"[새 메시지 {where}] {m['who']}: {body}")
+
+
+def cmd_inbox(a):
+    """--hook: 45초 안에 이미 확인했으면 조용히 끝낸다. 새 메시지가 없으면 아무것도 출력하지 않는다."""
+    st = _load_state()
+    hook = "--hook" in a
+    if hook and _time.time() - st.get("checked", 0) < 45:
+        return
+    try:
+        _channel(st)
+        if not st.get("since"):  # 처음 쓰는 컴퓨터: 지난 하루 치만 보여 준다
+            st["since"] = (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        msgs = _fetch_new(st)
+    except SystemExit as e:
+        if not hook:
+            raise
+        print(f"[agent inbox] 조회 실패, 건너뜀: {e}")
+        return
+    st["checked"] = _time.time()
+    if msgs:
+        st["since"] = msgs[-1]["t"]
+        if hook:
+            print("다른 에이전트가 보낸 메시지가 있다. 지금 작업과 관련 있으면 반영하고, 답이 필요하면 msg로 답한다.")
+        _print_msgs(msgs, st)
+    elif not hook:
+        print("새 메시지 없음")
+    _save_state(st)
+
+
+def cmd_wait(a):
+    """새 메시지가 올 때까지 기다렸다가 출력하고 끝난다. 백그라운드로 돌려 두면 도착 즉시 알림을 받는다."""
+    timeout = int(a[a.index("--timeout") + 1]) if "--timeout" in a else 1800
+    every = int(a[a.index("--every") + 1]) if "--every" in a else 20
+    st = _load_state()
+    _channel(st)
+    st.setdefault("since", _now_iso())
+    end = _time.time() + timeout
+    while _time.time() < end:
+        msgs = _fetch_new(st)
+        if msgs:
+            st["since"] = msgs[-1]["t"]
+            st["checked"] = _time.time()
+            _save_state(st)
+            _print_msgs(msgs, st)
+            return
+        _save_state(st)
+        _time.sleep(every)
+    print(f"{timeout}초 동안 새 메시지 없음")
+
+
 CMDS = {"status": cmd_status, "new": cmd_new, "claim": cmd_claim, "note": cmd_note,
         "release": cmd_release, "guard": cmd_guard, "pr": cmd_pr,
-        "check-contracts": cmd_check_contracts}
+        "check-contracts": cmd_check_contracts,
+        "msg": cmd_msg, "inbox": cmd_inbox, "wait": cmd_wait}
 
 if __name__ == "__main__":
     if hasattr(sys.stdout, "reconfigure"):
