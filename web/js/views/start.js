@@ -51,37 +51,40 @@ export async function render(root) {
         <h1 id="start-h">${t('start.title').split('|').map((x) => `<span class="h1-line">${esc(x)}</span>`).join('')}</h1>
         <p class="lede">${esc(t('start.lede'))}</p>
       </section>
-      <form class="card ask" novalidate>
+      <form class="ask" novalidate>
         <label class="ask-label" for="q">${esc(t('start.inputLabel'))}</label>
         <div class="ask-box">
           <textarea id="q" rows="3" maxlength="300" placeholder="${esc(en ? EXAMPLES[0].en : EXAMPLES[0].text)}" aria-describedby="q-parsed" enterkeyhint="go">${esc(st.text || '')}</textarea>
         </div>
         <p class="parsed" id="q-parsed" data-role="parsed" aria-live="polite"></p>
-        <button class="btn btn-primary btn-cta btn-block" type="submit" data-role="submit">${esc(t('start.submit'))}</button>
-        <button type="button" class="btn-text ask-edit" data-role="edit" aria-haspopup="dialog">${esc(t('start.details'))}</button>
+        <div class="ask-acts">
+          <button type="button" class="btn btn-secondary btn-lg ask-edit" data-role="edit" aria-haspopup="dialog">${esc(t('start.details'))}</button>
+          <button class="btn btn-primary btn-cta" type="submit" data-role="submit">${esc(t('start.submit'))}</button>
+        </div>
         <p class="status" role="status" aria-live="polite" data-role="status"></p>
         <div data-role="submit-error"></div>
       </form>
-      <div class="chip-row examples" role="group" aria-label="${esc(t('start.examples'))}">
-        ${EXAMPLES.map((x, i) => `<button type="button" class="chip" data-example="${i}">${esc(en ? x.label[1] : x.label[0])}</button>`).join('')}
-      </div>
     </div>
     <div class="home-r">
-      <section class="card today" aria-labelledby="today-h">
-        <div class="card-head"><h2 id="today-h" class="h-s">${esc(t('start.today'))}</h2>
+      <section class="today" aria-labelledby="today-h">
+        <div class="today-head"><h2 id="today-h">${esc(t('start.today'))}</h2>
           <button type="button" class="btn-text" data-role="live-more" aria-haspopup="dialog">${esc(tt('자세히', 'Details'))}${ICON.chevR}</button></div>
         <dl class="today-grid">
-          <div><dt>${esc(tt('잠실역 막차', 'Last train'))}</dt><dd class="v num" data-role="t-train"><span class="sk" aria-hidden="true"></span></dd><dd class="s" data-role="t-train-s">&nbsp;</dd></div>
+          <div class="tg-main"><dt>${esc(tt('잠실역 막차', 'Last train'))}</dt><dd class="v num" data-role="t-train"><span class="sk" aria-hidden="true"></span></dd><dd class="s" data-role="t-train-s">&nbsp;</dd></div>
           <div><dt>${esc(tt('기온', 'Temp'))}</dt><dd class="v num" data-role="t-temp"><span class="sk" aria-hidden="true"></span></dd><dd class="s" data-role="t-temp-s">&nbsp;</dd></div>
           <div><dt>${esc(tt('혼잡', 'Crowds'))}</dt><dd class="v" data-role="t-crowd"><span class="sk" aria-hidden="true"></span></dd><dd class="s" data-role="t-crowd-s">&nbsp;</dd></div>
         </dl>
       </section>
-      <div class="card rows-card">
-        <ul class="rows">
-          <li><a class="row" href="#/how"><span class="row-ico">${ICON.coin}</span><span class="row-text"><span class="row-title">${esc(t('start.howTitle'))}</span><span class="row-sub">${esc(t('start.howSub'))}</span></span>${ICON.chevR}</a></li>
-          <li><a class="row" href="#/sources"><span class="row-ico">${ICON.db}</span><span class="row-text"><span class="row-title">${esc(t('start.dataRow'))}</span><span class="row-sub">${esc(t('start.dataSub'))}</span></span>${ICON.chevR}</a></li>
+      <section class="examples" aria-labelledby="ex-h">
+        <h2 id="ex-h" class="sec-h">${esc(tt('이렇게 써 보세요', 'Try one of these'))}</h2>
+        <ul class="line-list">
+          ${EXAMPLES.map((x, i) => `<li><button type="button" class="line-row" data-example="${i}"><span class="lr-t">${esc(en ? x.label[1] : x.label[0])}</span>${ICON.chevR}</button></li>`).join('')}
         </ul>
-      </div>
+      </section>
+      <ul class="line-list more-list">
+        <li><a class="line-row" href="#/how">${ICON.coin}<span class="lr-t">${esc(t('start.howTitle'))}</span>${ICON.chevR}</a></li>
+        <li><a class="line-row" href="#/sources">${ICON.db}<span class="lr-t">${esc(t('start.dataRow'))}</span>${ICON.chevR}</a></li>
+      </ul>
     </div>
     ${MOCK ? `<p class="caption home-foot">${esc(t('common.mockNotice'))}</p>` : ''}
   </div>`;
