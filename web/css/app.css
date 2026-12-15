@@ -347,8 +347,10 @@ select.input { appearance: none; padding-right: 44px; cursor: pointer; }
 .state-error .msg { flex: 1; min-width: 0; }
 .state-error .detail { color: var(--nc-text-sub); font-size: var(--nc-fs-cap); margin-top: 2px; }
 .state-error .acts { display: flex; align-items: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
-.state-empty { padding: 40px 20px; border-radius: var(--nc-radius-l); background: var(--nc-surface-2); color: var(--nc-text-sub); text-align: center; display: grid; gap: 20px; justify-items: center; }
-.state-empty p { max-width: 28em; }
+/* A안 빈 상태 (#73): 회색 우물 없이 한 문장 + 큰 단추 */
+.state-empty { display: grid; gap: 20px; padding: 12px 0 4px; font-size: var(--nc-fs-m); line-height: 1.5; color: var(--nc-text); }
+.state-empty p { max-width: 32em; }
+.state-empty .se-act .btn-cta { width: 100%; }
 .sk { display: block; border-radius: 8px; background: var(--nc-surface-2); animation: sk-pulse 1.2s ease-in-out infinite alternate; }
 @keyframes sk-pulse { to { opacity: 0.55; } }
 .sk-line { height: 14px; margin: 10px 0; }

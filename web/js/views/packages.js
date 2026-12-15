@@ -211,8 +211,11 @@ export async function render(root) {
   let events = [];
 
   const draw = (packages) => {
-    if (!packages || !packages.length) {
-      emptyBlock(body, t('pkg.empty'), `<a class="btn btn-primary btn-cta" href="#/start">${esc(t('pkg.goStart'))}</a>`);
+    if (!packages || !packages.length) { // A안 빈 상태: 제목 한 줄 + 큰 단추(설명 줄 없음)
+      root.querySelector('[data-role="h1"]').textContent = tt('아직 만든 동선이 없어요', 'No routes yet');
+      const topic = root.querySelector('[data-role="topic"]');
+      if (topic) topic.hidden = true;
+      emptyBlock(body, '', `<a class="btn btn-primary btn-cta btn-block" href="#/start">${esc(t('pkg.goStart'))}</a>`);
       return;
     }
     if (sel >= packages.length) sel = 0;

@@ -1,6 +1,6 @@
 // 내 예약(#/my, #/my/find): 상태, 출발 안내, QR과 예약 번호, 거점 체크인, 귀가, 예약 번호로 찾기.
 // 15초마다 GET /api/bookings/me를 다시 부르고, 예약의 updated_at이 바뀌면 알림을 띄운다.
-import { tt } from '../i18n.js';
+import { t, tt } from '../i18n.js';
 import { esc, wonHTML, hm, dateLabel, people } from '../format.js';
 import { errorBlock, ICON, toast, openSheet, closeSheet, homePlanHTML } from '../ui.js';
 import { fixJosa } from '../format.js';
@@ -185,7 +185,7 @@ export async function render(root, { params }) {
 
   function draw(bookings) {
     if (!bookings.length) {
-      hero.innerHTML = `<div class="bk-empty"><p class="panel-h">${esc(tt('아직 예약이 없어요', 'No bookings yet'))}</p><p class="panel-sub">${esc(tt('한 문장으로 오늘 밤 동선을 만들고 예약해 보세요.', 'Plan tonight in one sentence and book it.'))}</p><a class="btn btn-primary btn-cta btn-block" href="#/start">${esc(tt('동선 만들기', 'Plan my night'))}</a></div>`;
+      hero.innerHTML = `<div class="bk-empty"><p class="panel-h">${esc(tt('아직 예약이 없어요', 'No bookings yet'))}</p><a class="btn btn-primary btn-cta btn-block" href="#/start">${esc(t('pkg.goStart'))}</a></div>`;
       list.innerHTML = '';
       if (map) { layer.clearLayers(); layer.addLayer(mark(map, [KSPO.lat, KSPO.lng], 'venue')); }
       return;
