@@ -27,7 +27,7 @@ function changeMessage(prev, next) {
 function departHTML(b) {
   if (b.status === 'cancelled' || b.status === 'completed' || b.status === 'pending_payment') return '';
   if (!b.departure) return `<div class="bk-depart wait"><p>${esc(tt('주최 측이 출발 시각을 정하면 여기에 알려 드려요.', 'We will show your departure time here once the organiser sets it.'))}</p></div>`;
-  return `<div class="bk-depart"><p class="bk-time num">${esc(hm(b.departure.depart_at))}</p><p>${esc(b.departure.message)}</p></div>`;
+  return `<div class="bk-depart"><p class="bk-depart-k">${esc(tt('출발 시각', 'Leave at'))}</p><p class="bk-time num">${esc(hm(b.departure.depart_at))}</p><p class="bk-msg">${esc(b.departure.message)}</p></div>`;
 }
 
 function stopsHTML(b) {
@@ -51,7 +51,7 @@ function cardHTML(b) {
       <p class="sub num">${esc([first && first.eta ? dateLabel(first.eta) : null, people(b.party_size), b.nickname].filter(Boolean).join(' · '))} · ${wonHTML(b.price.package_total)}</p></div>
     ${b.status === 'pending_payment' ? `<a class="btn btn-primary btn-cta btn-block" href="#/book/${encodeURIComponent(b.package.package_id)}/pay/${encodeURIComponent(b.booking_id)}">${esc(tt('결제하기', 'Pay now'))}</a>` : ''}
     ${departHTML(b)}
-    ${live && b.qr ? `<div class="bk-qr"><div data-qr="${esc(b.qr.url)}"></div><p class="bk-code num" aria-hidden="true">${esc(b.code)}</p><p class="caption">${esc(tt('거점에서 이 QR을 보여 주세요. 스캔이 안 되면 예약 번호를 알려 주세요.', 'Show this QR at the shop. If it will not scan, read out the booking number.'))}</p></div>` : ''}
+    ${live && b.qr ? `<div class="bk-qr"><div data-qr="${esc(b.qr.url)}"></div><p class="bk-code-k">${esc(tt('예약 번호', 'Booking no.'))}</p><p class="bk-code num" aria-hidden="true">${esc(b.code)}</p><p class="bk-qr-note">${esc(tt('거점에서 이 QR을 보여 주세요. 스캔이 안 되면 예약 번호를 알려 주세요.', 'Show this QR at the shop. If it will not scan, read out the booking number.'))}</p></div>` : ''}
     ${b.status !== 'pending_payment' && (b.package.stops || []).length ? stopsHTML(b) : ''}
     ${live || b.status === 'completed' ? homePlanHTML({ ride_home: ride, home_plan: b.package.home_plan || (ride && ride.home_plan), after_last_train: b.package.after_last_train }) : ''}
     ${b.status === 'confirmed' && !(b.checkins || []).length ? `<button type="button" class="btn-text" data-cancel="${esc(b.booking_id)}">${esc(tt('예약 취소', 'Cancel booking'))}</button>` : ''}

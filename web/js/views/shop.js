@@ -62,8 +62,12 @@ async function renderToday(root) {
     const { shop, items, counts } = d;
     const rows = [...items].sort((a, b) => (!!a.checked_in_at - !!b.checked_in_at) || String(a.eta).localeCompare(String(b.eta)));
     root.innerHTML = `
-      <header class="page-head"><div><h1>${esc(shop.name)}</h1>
-        <p class="sub num">${esc([shop.alley_name, tt(`오늘 예약 ${counts.expected}건`, `${counts.expected} bookings today`), tt(`체크인 ${counts.checked_in}건`, `${counts.checked_in} checked in`)].filter(Boolean).join(' · '))}</p></div></header>
+      <header class="page-head"><div><h1>${esc(shop.name)}</h1>${shop.alley_name ? `<p class="sub">${esc(shop.alley_name)}</p>` : ''}</div></header>
+      <section class="shop-counts" aria-label="${esc(tt('오늘 체크인', 'Check-ins today'))}">
+        <p class="sc-k">${esc(tt('오늘 체크인', 'Checked in today'))}</p>
+        <p class="sc-v num"><b>${esc(String(counts.checked_in))}</b><span> / ${esc(String(counts.expected))}${esc(tt('건', ''))}</span></p>
+        <span class="sc-bar" aria-hidden="true"><span style="width:${counts.expected ? Math.round((counts.checked_in / counts.expected) * 100) : 0}%"></span></span>
+      </section>
       ${shop.closed_at ? `<div class="notice"><p>${esc(tt(`${hm(shop.closed_at)}에 마감했어요. 새 체크인을 받지 않아요.`, `Closed at ${hm(shop.closed_at)}. No more check-ins.`))}</p></div>`
         : `<a class="btn btn-primary btn-cta btn-block" href="#/shop/scan">${ICON.photo}<span>${esc(tt('QR 스캔 · 번호 입력', 'Scan QR or enter number'))}</span></a>`}
       <section class="card shop-card" aria-label="${esc(tt('오늘 예약', 'Bookings today'))}">
