@@ -1,0 +1,7 @@
+{
+  "request": {"station_id": "0216", "event_id": "kspo-2026-12-18", "start": "2026-12-18T21:30:00+09:00", "horizon_min": 60, "step_min": 5},
+  "response": {"station_id": "0216", "model_version": "mock-0", "points": [
+    {"t": "2026-12-18T21:30:00+09:00", "queue_people": 120, "p10": 80, "p90": 170},
+    {"t": "2026-12-18T21:35:00+09:00", "queue_people": 940, "p10": 700, "p90": 1210}
+  ]}
+}

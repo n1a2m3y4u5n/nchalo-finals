@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "혼잡도 예측 API (초안, 두 사람 확정 전)",
+  "description": "server -> ml 호출 규격. ml은 이 입력을 받아 아래 출력을 돌려준다. 바꾸려면 contract 이슈부터.",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "required": ["station_id", "start", "horizon_min"],
+      "properties": {
+        "station_id": {"type": "string", "description": "역 코드, 예: 0216 (종합운동장)"},
+        "event_id": {"type": ["string", "null"], "description": "행사 ID, 없으면 null"},
+        "start": {"type": "string", "format": "date-time", "description": "예측 시작 시각 (KST, ISO 8601)"},
+        "horizon_min": {"type": "integer", "minimum": 5, "maximum": 240},
+        "step_min": {"type": "integer", "enum": [5, 10, 15], "default": 5}
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": ["station_id", "model_version", "points"],
+      "properties": {
+        "station_id": {"type": "string"},
+        "model_version": {"type": "string"},
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["t", "queue_people"],
+            "properties": {
+              "t": {"type": "string", "format": "date-time"},
+              "queue_people": {"type": "number", "minimum": 0, "description": "역 앞 대기 인원 예측"},
+              "p10": {"type": "number"},
+              "p90": {"type": "number"}
+            }
+          }
+        }
+      }
+    }
+  }
+}

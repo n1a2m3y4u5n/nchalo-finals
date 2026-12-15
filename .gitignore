@@ -1,0 +1,10 @@
+.env
+.env.*
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+data/raw/
+*.pdf
+.claude/settings.local.json
+.worktrees/

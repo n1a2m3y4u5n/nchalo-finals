@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python tools/agent.py status 2>/dev/null || python3 tools/agent.py status"
+          }
+        ]
+      }
+    ]
+  }
+}
