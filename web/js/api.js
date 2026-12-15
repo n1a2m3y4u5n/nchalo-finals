@@ -102,7 +102,8 @@ async function fakeCall(method, fullPath, body) {
     return await fakeServer(method, fullPath, body);
   } catch (e) {
     if (e instanceof Error) throw e;
-    throw new ApiError(e.message, { status: e.status, code: e.code, detail: { code: e.code } });
+    const { status, code, message, ...rest } = e;
+    throw new ApiError(message, { status, code, detail: { code, ...rest } });
   }
 }
 

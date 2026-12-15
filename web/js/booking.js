@@ -40,6 +40,14 @@ export const myBookings = () => call('GET', '/api/bookings/me');
 export const lookupBooking = (code) => call('GET', `/api/bookings/lookup?code=${encodeURIComponent(code)}`);
 export const cancelBooking = (id) => call('POST', `/api/bookings/${encodeURIComponent(id)}/cancel`);
 
+// 거점 (contracts/api.md 2절). 거점 쿠키(nc_shop)는 로그인이 준다.
+export const listShops = () => call('GET', '/api/shops');
+export const shopLogin = (shop_id, pin) => call('POST', '/api/shop/login', { shop_id, pin });
+export const shopToday = () => call('GET', '/api/shop/today');
+export const shopClose = () => call('POST', '/api/shop/close');
+/** input: QR 주소(또는 <ticket>.<sig>)나 6자리 예약 번호. */
+export const checkin = (input) => call('POST', '/api/checkins', /^[A-Z0-9]{6}$/i.test(input.trim()) ? { code: input.trim().toUpperCase() } : { qr: input.trim() });
+
 /** 화면에 보여 줄 상태 이름과 색. */
 export function statusOf(b) {
   switch (b.status) {

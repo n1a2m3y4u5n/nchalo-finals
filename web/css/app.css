@@ -959,3 +959,25 @@ dialog.sheet::backdrop { background: var(--nc-scrim); animation: fade-in 0.2s; }
 .bk-alert { justify-content: flex-start; flex-wrap: nowrap; margin-bottom: 12px; font-weight: 600; }
 .bk-alert .ico { width: 20px; height: 20px; flex: none; }
 .bk-find { margin-top: 12px; }
+
+/* ---------- 거점 화면 (views/shop.js): 하단 탭 없음 ---------- */
+body[data-route="shop"] .tabbar { display: none; }
+.shop-card { margin-top: 12px; padding: 8px 20px; }
+.shop-list { display: grid; list-style: none; padding: 0; margin: 0; }
+.shop-list li { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--nc-border); }
+.shop-list li:last-child { border-bottom: 0; }
+.shop-code { flex: none; min-width: 5.2em; font-size: var(--nc-fs-m); letter-spacing: 0.08em; }
+.shop-state { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: var(--nc-fs-s); color: var(--nc-text-sub); }
+.shop-list .done .shop-state { color: var(--nc-good); font-weight: 600; }
+.shop-list .done .row-title, .shop-list .done .shop-code { color: var(--nc-text-sub); }
+.shop-state .ico { width: 18px; height: 18px; }
+.scan-box { border-radius: var(--nc-radius-m); overflow: hidden; background: #000; aspect-ratio: 1 / 1; max-height: 56vh; }
+.scan-box video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scan-result { margin-bottom: 12px; border: 2px solid var(--nc-border-strong); }
+.scan-result.ok { border-color: var(--nc-good); }
+.scan-result.bad { border-color: var(--nc-bad); }
+.sr-h { display: flex; align-items: center; gap: 8px; font-size: var(--nc-fs-l); font-weight: 700; }
+.scan-result.ok .sr-h { color: var(--nc-good); }
+.scan-result.bad .sr-h { color: var(--nc-bad); }
+.sr-h .ico { width: 26px; height: 26px; stroke-width: 2.4; }
+.sr-who { margin-top: 8px; font-size: var(--nc-fs-m); font-weight: 600; }

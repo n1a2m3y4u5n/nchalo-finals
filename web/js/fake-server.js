@@ -86,6 +86,58 @@ function cancel(id) {
   return touch(b);
 }
 
+// ------------------------------------------------------------------ 거점 (가짜 서버의 PIN은 모두 000000)
+const FAKE_PIN = '000000';
+function shopRows() {
+  const out = new Map();
+  for (const b of read().bookings) for (const s of b.package.stops) if (!out.has(s.shop_id)) out.set(s.shop_id, { shop_id: s.shop_id, name: s.name, alley_name: s.alley_name, closed_at: (mem.closed || {})[s.shop_id] || null });
+  return [...out.values()];
+}
+function myShop() {
+  const shop = shopRows().find((s) => s.shop_id === read().shop);
+  return shop || fail(403, 'forbidden', '거점 로그인이 필요합니다.');
+}
+function shopLogin(body) {
+  const shop = shopRows().find((s) => s.shop_id === body.shop_id);
+  if (!shop || body.pin !== FAKE_PIN) fail(403, 'forbidden', '가게 또는 PIN이 맞지 않습니다. (목 데이터의 PIN은 000000)');
+  mem.shop = shop.shop_id;
+  write();
+  return { shop_id: shop.shop_id, name: shop.name };
+}
+function shopToday() {
+  const shop = myShop();
+  const items = [];
+  for (const b of mem.bookings) {
+    const s = b.package.stops.find((x) => x.shop_id === shop.shop_id);
+    if (!s || !['confirmed', 'in_progress', 'completed'].includes(b.status)) continue;
+    const c = b.checkins.find((x) => x.stop_index === s.index);
+    items.push({ booking_id: b.booking_id, code: b.code, nickname: b.nickname, party_size: b.party_size, stop_index: s.index, eta: s.eta, checked_in_at: c ? c.at : null });
+  }
+  return { shop, items, counts: { expected: items.length, checked_in: items.filter((i) => i.checked_in_at).length } };
+}
+function checkin(body) {
+  const shop = myShop();
+  if (shop.closed_at) fail(409, 'closed', '오늘 마감한 거점입니다.');
+  const ticket = body.qr ? (String(body.qr).split('#/checkin/').pop().split('.')[0]) : null;
+  const b = mem.bookings.find((x) => (ticket ? x.qr && x.qr.ticket_id === ticket : x.code === String(body.code || '').toUpperCase()));
+  if (!b) fail(ticket ? 400 : 404, ticket ? 'invalid_qr' : 'not_found', ticket ? 'QR이 올바르지 않습니다.' : '예약을 찾을 수 없습니다.');
+  const stop = b.package.stops.find((s) => s.shop_id === shop.shop_id);
+  if (!stop) fail(409, 'wrong_shop', '이 거점이 들어 있지 않은 예약입니다.');
+  const prev = b.checkins.find((c) => c.stop_index === stop.index);
+  if (prev) throw { status: 409, code: 'already_checked_in', message: '이미 체크인한 예약입니다.', at: prev.at };
+  if (!['confirmed', 'in_progress'].includes(b.status)) fail(409, b.status, '체크인할 수 없는 예약입니다.');
+  b.checkins.push({ stop_index: stop.index, shop_id: shop.shop_id, at: iso(), discount_won: 0 });
+  b.status = b.checkins.length >= b.package.stops.length ? 'completed' : 'in_progress';
+  touch(b);
+  return { ok: true, booking: b, stop_index: stop.index, discount_won: 0 };
+}
+function shopClose() {
+  const shop = myShop();
+  mem.closed = { ...(mem.closed || {}), [shop.shop_id]: shop.closed_at || iso() };
+  write();
+  return { closed_at: mem.closed[shop.shop_id] };
+}
+
 /** 맡은 경로면 응답을 돌려주고(실패는 {status, code, message}를 던짐), 아니면 undefined. */
 export async function fakeServer(method, fullPath, body) {
   const url = new URL(fullPath, location.origin);
@@ -97,5 +149,10 @@ export async function fakeServer(method, fullPath, body) {
   if (method === 'GET' && p === '/api/bookings/lookup') return lookup(url.searchParams.get('code'));
   if (method === 'POST' && (m = p.match(/^\/api\/bookings\/([^/]+)\/pay$/))) return pay(m[1]);
   if (method === 'POST' && (m = p.match(/^\/api\/bookings\/([^/]+)\/cancel$/))) return cancel(m[1]);
+  if (method === 'GET' && p === '/api/shops') return { shops: shopRows() };
+  if (method === 'POST' && p === '/api/shop/login') return shopLogin(body || {});
+  if (method === 'GET' && p === '/api/shop/today') return shopToday();
+  if (method === 'POST' && p === '/api/checkins') return checkin(body || {});
+  if (method === 'POST' && p === '/api/shop/close') return shopClose();
   return undefined;
 }
