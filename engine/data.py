@@ -101,12 +101,22 @@ def load_or(name: str, default):
         return default
 
 
+_fp_cache: dict[tuple, str] = {}
+
+
 def fingerprint(name: str) -> str:
+    """파일 내용 기준 지문. 수정 시각을 쓰면 새로 clone할 때마다 모델을 다시 학습·저장해 작업 트리가 더러워진다(#31)."""
     p, mtime = _resolved(name)
     if p is None:
         return "missing"
     src = "fixture" if p.parent == fixtures_dir() else "data"
-    return f"{src}:{p.name}:{int(mtime)}"
+    key = (str(p), mtime)
+    h = _fp_cache.get(key)
+    if h is None:
+        import hashlib
+        h = hashlib.sha1(p.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:16]
+        _fp_cache[key] = h
+    return f"{src}:{p.name}:{h}"
 
 
 def reset_cache() -> None:
