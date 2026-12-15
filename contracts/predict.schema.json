@@ -1,16 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "혼잡도 예측 API (초안, 두 사람 확정 전)",
-  "description": "server -> ml 호출 규격. ml은 이 입력을 받아 아래 출력을 돌려준다. 바꾸려면 contract 이슈부터.",
+  "title": "역 앞 대기 인원 예측 (확정 v1, 2026-12-15)",
+  "description": "server가 ml을 함수로 부른다: ml.predict(request: dict) -> dict. 서버는 한 대이고 ml을 따로 띄우지 않는다. 돌려주는 값은 response 아니면 error 둘 중 하나다. 바꾸려면 contract 이슈부터.",
   "$defs": {
     "request": {
       "type": "object",
       "required": ["station_id", "start", "horizon_min"],
       "properties": {
-        "station_id": {"type": "string", "description": "역 코드, 예: 0216 (종합운동장)"},
-        "event_id": {"type": ["string", "null"], "description": "행사 ID, 없으면 null"},
-        "start": {"type": "string", "format": "date-time", "description": "예측 시작 시각 (KST, ISO 8601)"},
-        "horizon_min": {"type": "integer", "minimum": 5, "maximum": 240},
+        "station_id": {"type": "string", "description": "역 이름. data/transit.json의 subway[].name과 같아야 한다. 예: 종합운동장 ('역'을 붙이지 않는다)"},
+        "event_id": {"type": ["string", "null"], "description": "행사 ID(data/events.json의 id). 없으면 null. 생략과 null은 같은 뜻이다"},
+        "start": {"type": "string", "format": "date-time", "description": "예측 시작 시각. ISO 8601이고 시간대 오프셋이 꼭 있어야 한다. 예: 2026-12-12T21:00:00+09:00"},
+        "horizon_min": {"type": "integer", "minimum": 5, "maximum": 240, "description": "예측할 길이(분). step_min의 배수여야 한다"},
         "step_min": {"type": "integer", "enum": [5, 10, 15], "default": 5}
       }
     },
@@ -18,19 +18,39 @@
       "type": "object",
       "required": ["station_id", "model_version", "points"],
       "properties": {
-        "station_id": {"type": "string"},
+        "station_id": {"type": "string", "description": "요청에 온 값 그대로"},
         "model_version": {"type": "string"},
         "points": {
           "type": "array",
+          "description": "개수는 horizon_min / step_min. 첫 점의 t는 start이고, 끝 시각(start + horizon_min)은 넣지 않는다",
           "items": {
             "type": "object",
             "required": ["t", "queue_people"],
             "properties": {
-              "t": {"type": "string", "format": "date-time"},
-              "queue_people": {"type": "number", "minimum": 0, "description": "역 앞 대기 인원 예측"},
-              "p10": {"type": "number"},
-              "p90": {"type": "number"}
-            }
+              "t": {"type": "string", "format": "date-time", "description": "구간 시작 시각. 요청의 start와 같은 시간대 오프셋으로 쓴다"},
+              "queue_people": {"type": "number", "minimum": 0, "description": "구간 [t, t + step_min) 동안 역 앞 대기 인원의 평균"},
+              "p10": {"type": "number", "minimum": 0, "description": "낮게 잡은 값. p10 <= queue_people"},
+              "p90": {"type": "number", "minimum": 0, "description": "높게 잡은 값. queue_people <= p90"}
+            },
+            "dependentRequired": {"p10": ["p90"], "p90": ["p10"]}
+          }
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": ["error"],
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": ["bad_request", "unknown_station", "unknown_event", "out_of_range", "internal"],
+              "description": "bad_request: 필드 누락·형식 오류. unknown_station: 모르는 역 이름. unknown_event: 모르는 행사 ID. out_of_range: 모델이 다루지 못하는 시각. internal: 그 밖의 실패"
+            },
+            "message": {"type": "string", "description": "사람이 읽는 설명. 화면에 그대로 보여 주지 않는다"}
           }
         }
       }

@@ -1,7 +1,10 @@
 {
-  "request": {"station_id": "0216", "event_id": "kspo-2026-12-18", "start": "2026-12-18T21:30:00+09:00", "horizon_min": 60, "step_min": 5},
-  "response": {"station_id": "0216", "model_version": "mock-0", "points": [
-    {"t": "2026-12-18T21:30:00+09:00", "queue_people": 120, "p10": 80, "p90": 170},
-    {"t": "2026-12-18T21:35:00+09:00", "queue_people": 940, "p10": 700, "p90": 1210}
-  ]}
+  "request": {"station_id": "종합운동장", "event_id": "ev-002", "start": "2026-12-12T21:00:00+09:00", "horizon_min": 20, "step_min": 5},
+  "response": {"station_id": "종합운동장", "model_version": "mock-1", "points": [
+    {"t": "2026-12-12T21:00:00+09:00", "queue_people": 120, "p10": 80, "p90": 170},
+    {"t": "2026-12-12T21:05:00+09:00", "queue_people": 940, "p10": 700, "p90": 1210},
+    {"t": "2026-12-12T21:10:00+09:00", "queue_people": 3100, "p10": 2300, "p90": 3900},
+    {"t": "2026-12-12T21:15:00+09:00", "queue_people": 5200, "p10": 3900, "p90": 6500}
+  ]},
+  "error": {"error": {"code": "unknown_station", "message": "모르는 역 이름: 잠실종합운동장역"}}
 }
