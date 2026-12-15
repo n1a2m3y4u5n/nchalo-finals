@@ -42,10 +42,10 @@ async function http(method, path, { body, form, timeout = 30000 } = {}) {
     }
   }
   if (!res.ok) {
-    // new API: {"error": {"code", "message"}}; older routes: {"error": "..."} or {"detail": "..."}
-    const e = data && data.error;
-    const msg = (e && typeof e === 'object' ? e.message : e) || (data && typeof data.detail === 'string' && data.detail) || `${t('common.error')} (HTTP ${res.status})`;
-    throw new ApiError(msg, { status: res.status, detail: data && data.detail, kind: 'http', code: e && typeof e === 'object' ? e.code : null });
+    // contracts/api.md: {"error": "<한국어>", "detail": {"code": "<영문 코드>", ...}}; older routes may send {"detail": "..."}
+    const msg = (data && (data.error || (typeof data.detail === 'string' && data.detail))) || `${t('common.error')} (HTTP ${res.status})`;
+    const code = data && data.detail && typeof data.detail === 'object' && typeof data.detail.code === 'string' ? data.detail.code : null;
+    throw new ApiError(msg, { status: res.status, detail: data && data.detail, kind: 'http', code });
   }
   return data;
 }
@@ -102,7 +102,7 @@ async function fakeCall(method, fullPath, body) {
     return await fakeServer(method, fullPath, body);
   } catch (e) {
     if (e instanceof Error) throw e;
-    throw new ApiError(e.message, { status: e.status, code: e.code });
+    throw new ApiError(e.message, { status: e.status, code: e.code, detail: { code: e.code } });
   }
 }
 

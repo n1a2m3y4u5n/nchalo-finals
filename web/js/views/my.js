@@ -9,9 +9,12 @@ import { qrSvg } from '../qr.js';
 const POLL_MS = 15000;
 const ordinal = (i) => tt(`${i + 1}차`, `Stop ${i + 1}`);
 
+/** 예약이 바뀌었는지 가리는 값. updated_at은 초 단위라 같은 초에 두 번 바뀌면 그대로일 수 있어 내용도 함께 본다. */
+const stamp = (b) => [b.updated_at, b.status, (b.checkins || []).length, b.departure ? b.departure.depart_at : ''].join('|');
+
 /** 무엇이 바뀌었는지 한 문장으로. 알릴 것이 없으면 null. */
 function changeMessage(prev, next) {
-  if (!prev || prev.updated_at === next.updated_at || next.status === 'cancelled') return null;
+  if (!prev || stamp(prev) === stamp(next) || next.status === 'cancelled') return null;
   if (next.checkins.length > prev.checkins.length) {
     return next.status === 'completed' ? tt('체크인 완료. 오늘 일정이 끝났어요.', 'Checked in. You are done for tonight.') : tt('체크인 완료, 할인 확정', 'Checked in, discount confirmed');
   }
@@ -95,7 +98,7 @@ export async function render(root, { params }) {
     if (!alive) return;
     const bookings = res.bookings || [];
     const messages = known ? bookings.map((b) => changeMessage(known.get(b.booking_id), b)).filter(Boolean) : [];
-    const changed = !known || bookings.length !== known.size || bookings.some((b) => { const p = known.get(b.booking_id); return !p || p.updated_at !== b.updated_at; });
+    const changed = !known || bookings.length !== known.size || bookings.some((b) => { const p = known.get(b.booking_id); return !p || stamp(p) !== stamp(b); });
     known = new Map(bookings.map((b) => [b.booking_id, b]));
     if (changed) draw(bookings);
     if (messages.length) {
@@ -133,7 +136,11 @@ export async function render(root, { params }) {
       await refresh();
       toast(tt('예약을 불러왔어요.', 'Booking found.'));
       window.scrollTo(0, 0);
-    } catch (err) { errorBlock(errEl, err); }
+    } catch (err) {
+      // 없는 번호는 서버 장애가 아니므로 목 데이터 안내가 붙는 errorBlock을 쓰지 않는다
+      if (err.code === 'not_found') errEl.innerHTML = `<div class="state-error" role="alert">${ICON.alert}<div class="msg"><p>${esc(err.message)}</p></div></div>`;
+      else errorBlock(errEl, err);
+    }
   });
 
   await refresh({ first: true });

@@ -10,16 +10,28 @@ export async function isLocal() {
   return localMode;
 }
 
-async function call(method, path, body) {
+async function raw(method, path, body) {
   if (!MOCK && await isLocal()) return api.fake(method, path, body);
   return method === 'GET' ? api.get(path) : api.post(path, body || {});
 }
 
 let sessionPromise = null;
-/** 첫 화면에서 한 번 부른다. 서버가 익명 세션 쿠키를 준다. */
+/** 서버가 익명 세션 쿠키를 준다. 예약 API는 이 쿠키가 있어야 하므로 모든 호출이 먼저 이것을 기다린다. */
 export function ensureSession() {
-  if (!sessionPromise) sessionPromise = call('POST', '/api/session', {}).catch(() => { sessionPromise = null; return null; });
+  if (!sessionPromise) sessionPromise = raw('POST', '/api/session', {}).catch(() => { sessionPromise = null; return null; });
   return sessionPromise;
+}
+
+async function call(method, path, body) {
+  await ensureSession();
+  try {
+    return await raw(method, path, body);
+  } catch (err) {
+    if (err.code !== 'no_session') throw err;
+    sessionPromise = null; // 쿠키가 지워졌거나 만료됨: 다시 받아 한 번만 더 해 본다
+    await ensureSession();
+    return raw(method, path, body);
+  }
 }
 
 export const createBooking = (body) => call('POST', '/api/bookings', body);
