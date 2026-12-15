@@ -11,6 +11,7 @@
 gh auth login                 # GitHub CLI 로그인 (한 번만)
 git clone https://github.com/n1a2m3y4u5n/nchalo-finals.git
 cd nchalo-finals
+git config core.hooksPath .githooks   # main 직접 push 차단 (한 번만)
 python tools/agent.py status  # 지금 누가 뭘 하는지
 ```
 

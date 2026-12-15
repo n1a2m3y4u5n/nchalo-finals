@@ -1,0 +1,10 @@
+#!/bin/sh
+# main에 직접 push 금지 (무료 비공개 레포라 GitHub 브랜치 보호를 못 써서 로컬에서 막는다)
+# 꼭 필요하면: ALLOW_MAIN=1 git push
+while read local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ] && [ "${ALLOW_MAIN:-0}" != "1" ]; then
+    echo "main 직접 push 금지. 이슈 브랜치에서 PR로 올릴 것 (python tools/agent.py pr <번호>)." >&2
+    exit 1
+  fi
+done
+exit 0

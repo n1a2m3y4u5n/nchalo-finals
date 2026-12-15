@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python tools/agent.py status 2>/dev/null || python3 tools/agent.py status"
+            "command": "git config core.hooksPath .githooks; python tools/agent.py status 2>/dev/null || python3 tools/agent.py status"
           }
         ]
       }
