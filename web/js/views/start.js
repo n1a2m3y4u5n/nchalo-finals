@@ -10,12 +10,12 @@ import { errorBlock, ICON, modeLabel, openSheet, closeSheet, congestionPill, lev
 // Each example names its date so it lands on the intended event (checked against the live /api/parse).
 // `expect` is also applied after parsing when that event is in the list, so a chip never drifts to another show.
 const EXAMPLES = [
-  { label: ['12/12 잠실 콘서트', 'Dec 12 Jamsil concert'],
-    text: '12월 12일 잠실 콘서트 끝나고 둘이서 3시간, 1인 5만원, 마곡 귀가',
-    en: 'Two of us after the Jamsil concert on Dec 12, 3 hours, 50,000 won each, home to Magok', expect: 'ev-002' },
-  { label: ['12/15 올림픽공원 공연', 'Dec 15 Olympic Park show'],
-    text: '12월 15일 올림픽공원 공연 끝나고 혼자 조용한 골목에서 한잔, 강남 귀가',
-    en: 'Dec 15 show at Olympic Park, then a quiet drink alone, home to Gangnam', expect: 'sc-2e57eab8-20261215' },
+  { label: ['KSPO DOME 콘서트 뒤 둘이서', 'Two of us after the KSPO DOME show'],
+    text: 'KSPO DOME 콘서트 끝나고 둘이서 조용한 데서 한잔, 11시 반엔 집 가야 해',
+    en: 'Two of us after the KSPO DOME show, a quiet drink, home by 11:30', expect: null },
+  { label: ['공연 뒤 혼자 골목 한잔', 'Alone after the show'],
+    text: '공연 끝나고 혼자 조용한 골목에서 한잔, 1인 3만원, 강남 귀가',
+    en: 'Alone after the show, a quiet alley drink, 30,000 won, home to Gangnam', expect: null },
   { label: ['석촌호수 5km 러닝', 'Seokchon Lake 5 km run'],
     text: '석촌호수 5km 플로깅 러닝', en: '5 km plogging run around Seokchon Lake', expect: null },
 ];
