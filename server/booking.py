@@ -230,6 +230,18 @@ def require_org(store: Store, request: Request) -> None:
         raise err(403, "forbidden", "주최사 로그인이 필요합니다.")
 
 
+def euro(word: str) -> str:
+    """'으로/로' 조사: 받침이 없거나 ㄹ 받침이면 '로'. 한글이 아니면(숫자·영문) 읽는 소리 기준으로 대충 고른다."""
+    w = (word or "").strip()
+    if not w:
+        return "로"
+    c = w[-1]
+    if "가" <= c <= "힣":
+        jong = (ord(c) - 0xAC00) % 28
+        return "로" if jong in (0, 8) else "으로"
+    return "으로" if c in "0136" else "로"
+
+
 def check_stops(package: dict) -> list[dict]:
     """체크인 대상 정거장: 골목 정거장만(행사장 앵커 제외)."""
     return [s for s in (package.get("stops") or []) if isinstance(s, dict) and s.get("kind") == "alley"]
@@ -624,7 +636,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
             dep = parse_t(s.get("release_time"))
             first = (json.loads(b["package_json"]).get("stops") or [{}])[0]
             alley = (first.get("alley_name") or "골목").split("(")[0].strip()
-            msg = f"{dep.strftime('%H:%M')}에 {label}구역 출구로 나와 {alley}(으)로 가세요"
+            msg = f"{dep.strftime('%H:%M')}에 {label}구역 출구로 나와 {alley}{euro(alley)} 가세요"
             stmts.append(("INSERT OR REPLACE INTO departures(booking_id, section_id, depart_at, gate, message, assigned_at) "
                           "VALUES(?,?,?,?,?,?)", (b["id"], label, iso(dep), f"{label}구역 출구", msg, t)))
             stmts.append(("UPDATE bookings SET updated_at=? WHERE id=?", (t, b["id"])))
