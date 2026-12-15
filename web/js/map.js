@@ -1,0 +1,182 @@
+// Leaflet helpers (Leaflet is lazy-loaded by the router for screens that need it).
+// Tiles: OpenStreetMap standard tiles with attribution. Light mode desaturates them so route colours
+// stand out; dark mode inverts them (OSM has no dark style).
+// Legs are drawn straight first, then upgraded to real walking routes from POST /api/route when the
+// server has it (SPEC-v2 O7). Straight lines stay dashed-thin to read as "approximate".
+import { t, tt } from './i18n.js';
+import { esc, hm, won, mins, km } from './format.js';
+import { legLabel } from './ui.js';
+import { api } from './api.js';
+
+export const leafletReady = () => typeof window.L !== 'undefined';
+
+export function isDark() {
+  const forced = document.documentElement.dataset.theme;
+  if (forced) return forced === 'dark';
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+export function cssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+/** Create a map in `el`, or show a fallback sentence and return null when Leaflet failed to load. */
+export function createMap(el, { center = [37.511, 127.098], zoom = 14, label, interactive = true } = {}) {
+  el.setAttribute('role', 'region');
+  // the panel's <section> already carries the plain name; the map region says what it is, so landmarks stay unique
+  el.setAttribute('aria-label', `${label || t('detail.map')} · ${tt('움직이는 지도, 같은 내용은 아래 목록에 있어요', 'interactive map; the list below has the same stops')}`);
+  if (!leafletReady()) {
+    el.innerHTML = `<div class="map-fallback"><p>${esc(t('common.mapUnavailable'))}</p></div>`;
+    return null;
+  }
+  const L = window.L;
+  const map = L.map(el, {
+    scrollWheelZoom: false, zoomControl: interactive, attributionControl: true,
+    dragging: interactive, tap: interactive, touchZoom: interactive, doubleClickZoom: interactive, keyboard: interactive,
+  });
+  el.classList.toggle('map-dark', isDark());
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  }).addTo(map);
+  map.attributionControl.setPrefix(false);
+  map.setView(center, zoom);
+  // Leaflet measures its box once; measure again after layout settles and on resize.
+  setTimeout(() => map.invalidateSize(), 80);
+  if ('ResizeObserver' in window) {
+    const ro = new ResizeObserver(() => map.invalidateSize());
+    ro.observe(el);
+    map.on('unload', () => ro.disconnect());
+  }
+  return map;
+}
+
+/** Fit now and again once layout has settled. */
+export function fit(map, bounds, opts = {}) {
+  if (!map || !bounds || !bounds.isValid()) return;
+  const o = { padding: [28, 28], maxZoom: 16, ...opts };
+  map.fitBounds(bounds, o);
+  setTimeout(() => { try { map.invalidateSize(); map.fitBounds(bounds, o); } catch (_) { /* map removed */ } }, 160);
+}
+
+export function stopIcon(n, kind, dx = 0) {
+  return window.L.divIcon({
+    className: `stop-marker k-${kind}`, html: `<span>${esc(n)}</span>`,
+    iconSize: [30, 30], iconAnchor: [15 - dx, 15], popupAnchor: [dx, -16],
+  });
+}
+
+/** Small labelled square for course amenities (bins, toilets, water); decorative, never focusable. */
+export function amenityIcon(label, kind = '') {
+  return window.L.divIcon({
+    className: `amen${kind ? ` ${kind}` : ''}`, html: `<span>${esc(label)}</span>`,
+    iconSize: [24, 20], iconAnchor: [12, 10],
+  });
+}
+
+/**
+ * Horizontal pixel offsets so markers closer than ~150 m sit side by side instead of on top of
+ * each other (keeps every marker a 30px target with clear space).
+ */
+export function spreadOffsets(points, meters = 260) {
+  const placed = [];
+  const CANDIDATES = [0, 34, -34, 68, -68, 102, -102];
+  return points.map((p) => {
+    const near = placed.filter((q) => distKm([p.lat, p.lng], [q.lat, q.lng]) * 1000 < meters);
+    const taken = near.map((q) => q.dx);
+    // push away from the neighbour, not always to the right: a stop just west of another moves further west
+    const west = near.length && p.lng < near[0].lng ? -1 : 1;
+    const dx = CANDIDATES.map((c) => c * west).find((c) => !taken.includes(c)) ?? 0;
+    placed.push({ lat: p.lat, lng: p.lng, dx });
+    return dx;
+  });
+}
+
+function distKm(a, b) {
+  const R = 6371;
+  const toR = (d) => (d * Math.PI) / 180;
+  const dLat = toR(b[0] - a[0]);
+  const dLng = toR(b[1] - a[1]);
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a[0])) * Math.cos(toR(b[0])) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+
+const ROUTE_MODE = { walk: 'night_safe', bike: 'walk', run: 'run' };
+
+/**
+ * Draw a Package: legs coloured by mode, numbered stops.
+ * Returns { group, localBounds, allBounds, routed } — `routed` resolves to the number of legs that got real paths.
+ */
+export function drawPackage(map, pkg, { onRouted } = {}) {
+  const L = window.L;
+  const stops = pkg.stops || [];
+  const byOrder = new Map(stops.map((s) => [s.order, s]));
+  const group = L.featureGroup().addTo(map);
+  const all = [];
+  const upgrades = [];
+  let realGiven = 0;
+  let straightLeft = 0;
+  for (const leg of pkg.legs || []) {
+    const a = byOrder.get(leg.from);
+    const b = byOrder.get(leg.to);
+    const given = Array.isArray(leg.line) && leg.line.length >= 2 ? leg.line : (a && b ? [[a.lat, a.lng], [b.lat, b.lng]] : null);
+    if (!given) continue;
+    all.push(...given);
+    const straight = given.length <= 2;
+    if (!straight && leg.mode !== 'taxi_share') realGiven += 1;
+    if (straight && leg.mode !== 'taxi_share') straightLeft += 1;
+    const cls = `leg leg-${leg.mode}${straight && leg.mode !== 'taxi_share' ? ' leg-approx' : ''}`;
+    const halo = L.polyline(given, { className: 'leg-halo', weight: 9, opacity: 1, interactive: false }).addTo(group);
+    const line = L.polyline(given, { className: cls, weight: leg.mode === 'taxi_share' ? 4 : 5, opacity: 1 })
+      .bindTooltip(`${legLabel(leg.mode)} · ${mins(leg.minutes)} · ${km(leg.distance_km)}${straight ? tt(' · 직선 근사', ' · straight-line estimate') : ''}`, { sticky: true })
+      .addTo(group);
+    // the timetable lists every leg; keep the lines out of the Tab order (hover still shows the tooltip)
+    const el = line.getElement && line.getElement();
+    if (el) el.setAttribute('tabindex', '-1');
+    if (straight && a && b && ROUTE_MODE[leg.mode]) {
+      upgrades.push(api.route(pkg.area || 'jamsil', a, b, ROUTE_MODE[leg.mode]).then((r) => {
+        if (!r || !map._loaded) return 0;
+        straightLeft -= 1;
+        halo.setLatLngs(r.line);
+        line.setLatLngs(r.line);
+        const el = line.getElement && line.getElement();
+        if (el) el.classList.remove('leg-approx');
+        line.setTooltipContent(`${legLabel(leg.mode)} · ${mins(r.minutes ?? leg.minutes)} · ${km(r.distance_km ?? leg.distance_km)}${typeof r.lit_ratio === 'number' ? tt(` · 밝은 길 ${Math.round(r.lit_ratio * 100)}%`, ` · ${Math.round(r.lit_ratio * 100)}% lit`) : ''}`);
+        return 1;
+      }));
+    }
+  }
+  // the map fits the local stops into ~330px on a phone, so "too close" scales with how spread out they are:
+  // markers nearer than ~34px at that zoom sit side by side (keeps each 30px target clear, WCAG 2.5.8)
+  const nearStops = stops.filter((s) => s.kind !== 'home' && typeof s.lat === 'number');
+  let spanM = 0;
+  nearStops.forEach((a) => nearStops.forEach((b) => { spanM = Math.max(spanM, distKm([a.lat, a.lng], [b.lat, b.lng]) * 1000); }));
+  const offsets = spreadOffsets(stops, Math.max(260, spanM / 9));
+  stops.forEach((s, i) => {
+    all.push([s.lat, s.lng]);
+    const label = `${s.order}. ${s.name}`;
+    const n = s.kind === 'home' ? 'H' : s.order;
+    L.marker([s.lat, s.lng], { icon: stopIcon(n, s.kind, offsets[i]), keyboard: true, title: label, alt: label })
+      .bindPopup(`<h4>${esc(label)}</h4><p class="num">${hm(s.arrive)}${s.kind !== 'home' ? ` – ${hm(s.depart)}` : ''}</p>${s.item ? `<p>${esc(s.item.name)} · <b>${esc(won(s.item.package))}</b></p>` : ''}`)
+      .addTo(group);
+  });
+  // "Local" view = the night out itself: every stop except a far-away home, and the legs between them.
+  const first = stops[0] ? [stops[0].lat, stops[0].lng] : null;
+  const isFarHome = (s) => s && s.kind === 'home' && first && distKm(first, [s.lat, s.lng]) > 4;
+  const local = stops.filter((s) => !isFarHome(s)).map((s) => [s.lat, s.lng]);
+  for (const leg of pkg.legs || []) {
+    if (isFarHome(byOrder.get(leg.to)) || !Array.isArray(leg.line)) continue;
+    local.push(...leg.line);
+  }
+  const routed = Promise.all(upgrades).then((xs) => {
+    const n = xs.reduce((sum, x) => sum + x, 0) + realGiven;
+    if (onRouted) onRouted(n, straightLeft);
+    return { real: n, straight: Math.max(0, straightLeft) };
+  });
+  return { group, localBounds: L.latLngBounds(local.length ? local : all), allBounds: L.latLngBounds(all), routed };
+}
+
+export function modeLegend(modes, { approx = false } = {}) {
+  const uniq = [...new Set(modes)];
+  return `<ul class="legend">${uniq.map((m) => `<li class="m-${esc(m)}"><span class="sw-line"></span>${esc(legLabel(m))}</li>`).join('')}${approx ? `<li class="m-approx"><span class="sw-line"></span>${esc(tt('직선 근사', 'Straight-line estimate'))}</li>` : ''}</ul>`;
+}

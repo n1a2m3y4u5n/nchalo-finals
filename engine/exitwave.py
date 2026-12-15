@@ -1,0 +1,643 @@
+"""O6 퇴장 파동 스케줄러: 역 승강장 처리용량 기반 구역별 퇴장 시각 최적화 (SPEC-v2 §2).
+
+문제: 공연·경기가 끝나면 관객이 한꺼번에 역으로 가서 승강장·개찰구 앞에 긴 줄이 생긴다.
+행사장을 4~8개 구역으로 나눠 **구역별 퇴장 시각**을 정하면 역 도착 유량을 처리용량 아래로 유지할 수 있다.
+늦게 나가는 구역에는 골목 쿠폰을 준다(고베 사례: 65%가 500엔 이하 보상이면 기다리겠다고 응답).
+
+모델 (1분 단위 유체 대기행렬):
+  - 구역 s (인원 N_s) 를 τ_s 분에 내보내면 egress_min(기본 8분) 동안 균일하게 나와 walk_s 분 걸어 역 도착.
+  - 역 처리용량 μ_t = Σ_호선 2방향 × (60/배차간격) × 편성 정원 × 승차 가능 비율 ÷ 60  (명/분)
+      − 평소 승차 bg_t (transit.json hourly(승차+하차)의 50%를 승차로 가정)
+      × 막차 가용률(그 역 last_trains 중 아직 다니는 방향 비율, transit.json).
+  - 대기열 Q_t = max(0, Q_{t−1} + A_t − μ_t),  평균 대기 = ΣQ / ΣA (리틀 법칙), 최대 대기는 FIFO 누적곡선으로.
+최적화:
+  - 선형계획(scipy.optimize.linprog, HiGHS): 구역별 분 단위 퇴장 유량 r_{s,k} (0 ≤ r ≤ N_s/egress, Σ_k r = N_s)
+    목적 = Σ_t Q_t + W_HOLD·Σ k·r_{s,k} + W_MAX·max_t Q_t. 연속 완화라 실제 '한 번에 한 구역' 일정의 하한(bound).
+  - 이산 일정(실제 안내용): 구역마다 한 시각 τ_s ∈ {0, 5, …, max_hold}. 탐욕 초기화(가까운 구역부터) + LP 초기화
+    두 개에서 좌표 하강, 목적이 같은 함수에서 더 좋은 쪽을 쓴다.
+  - 두 시나리오: ① 관리형(구역별 규제 퇴장, 안내 요원 통제 → 전원 준수) ② 자발형(쿠폰을 받은 사람만 기다리고
+    나머지는 τ=0 에 나감). 늦게 나가는 구역(τ ≥ 10분)의 쿠폰 금액은 {0, 2천, 3천, 4천, 5천}원 중에서
+    운영자 비용 = 역 대기 비용(원 환산, O4 와 같은 시간가치) + 기대 쿠폰 지출 이 최소가 되게 고른다.
+    수용률 = 1 − 0.96·exp(−금액/θ), θ 는 '4,600원(≈500엔)에서 65%' 가 되게 맞춘 값(O4 와 공유).
+가정치는 모두 ASSUMPTIONS 에 적고 응답에도 넣는다. 함수 1회 < 0.5초.
+"""
+from __future__ import annotations
+
+import json
+import math
+from datetime import timedelta
+
+from . import alley_score, capacity, data, geo
+
+# ---------------------------------------------------------------- 가정치 (문서화)
+PER_CAR = 160                 # 1량 정원(좌석+표준 입석, 명) — 가정
+# 행사장 역에서 한 열차에 더 태울 수 있는 몫(정원 대비) = 승차 한계 혼잡도 − 도착 열차 탑승률 — 가정.
+# 2호선 5분·10량이면 2방향 × 12편/시 × 10량 × 160명 × 0.5 = 19,200명/시. 실측 최대 시간당 승차(OA-12921 종합운동장(2):
+# 2023-06-30 18,966명, 2025-05-07 14,818명)보다 크다 — 실제로 그만큼 탔으므로 처리용량은 그 이상이어야 한다.
+# (이전 0.30 = 11,520명/시는 실측 최대보다 작아 줄을 과대 추정했다: research/impact/E1_economic_impact.md, E2 §1-3)
+CRUSH_LOAD = 1.5              # 행사일 승차 한계 혼잡도(정원 대비, 통로까지 서는 수준) — 가정
+ARRIVAL_LOAD = 1.0            # 행사장 역에 도착하는 열차의 탑승률(정원 대비, 21~23시) — 가정
+BOARDABLE = CRUSH_LOAD - ARRIVAL_LOAD      # 0.50
+OBSERVED_PEAK_BOARDING_PER_H = {           # 실측 최대 시간당 승차 (OA-12921) — 처리용량 하한 점검용
+    "종합운동장": ({"date": "2023-06-30", "line": "2", "boardings": 18966},
+                {"date": "2025-05-07", "line": "2", "boardings": 14818}),
+}
+LINE_SPEC = {                 # 호선별 야간(21~23시) 배차 간격(분)·편성(량) — 가정(운영사 시간표 근사)
+    "1": {"headway_min": 6.0, "cars": 10}, "2": {"headway_min": 5.0, "cars": 10},
+    "3": {"headway_min": 6.0, "cars": 10}, "4": {"headway_min": 6.0, "cars": 10},
+    "5": {"headway_min": 6.0, "cars": 8}, "6": {"headway_min": 8.0, "cars": 8},
+    "7": {"headway_min": 6.0, "cars": 8}, "8": {"headway_min": 7.0, "cars": 6},
+    "9": {"headway_min": 7.0, "cars": 6},
+}
+LATE_HEADWAY = ((23, 1.4), (24, 1.8))     # 23시 이후 배차 1.4배, 자정 이후 1.8배 — 가정
+# 행사 서지의 호선별 몫(근거 있는 역만). 여러 호선 역은 몰리는 호선이 먼저 막히므로 유효 처리용량 =
+# min(호선 용량 / 그 호선 몫). 표에 없는 역은 호선 용량 합(호선별 자료 없음 — 한계로 둔다).
+LINE_SURGE_SHARE = {
+    "올림픽공원": {"9": 0.72, "5": 0.28},   # KSPO 서지의 약 72%가 9호선(E2 §8, linger v2: OA-12921 + OA-22441)
+    "종합운동장": {"2": 0.96, "9": 0.04},   # 9호선 몫 합산 3.7%(E2 §1, linger v2)
+}
+BOARD_SHARE_OF_HOURLY = 0.5               # transit hourly(승차+하차) 중 승차 비율 — 가정
+EGRESS_MIN = 8.0                          # 한 구역이 다 빠져나가는 시간(분) — 가정
+WALK_KMH = geo.WALK_KMH
+W_HOLD = 0.25                             # 행사장·골목에서 기다리는 1인·분 비용 / 역 줄 1인·분 비용 — 가정
+W_MAX = 2.0                               # 최대 대기열 가중(사람) — 안전 목적
+COUPON_LEVELS = (0, 2000, 3000, 4000, 5000)   # 쿠폰 금액 후보(원) — 5,000원 ≈ 고베 500엔 상한
+COUPON_FROM_MIN = 10                      # 이 이상 늦게 나가는 구역에 쿠폰
+VOT_WON_PER_H = 12000                     # 야간 여가 통행 시간가치(원/인·시간) — 가정(최저임금·예타 비업무 수준)
+WAIT_WEIGHT = 2.0                         # 줄 서서 기다리는 1분 = 이동 2분 (교통 평가 관행 1.5~2.5) — 가정
+VOT_WAIT_PER_MIN = VOT_WON_PER_H / 60.0 * WAIT_WEIGHT     # 400원/인·분
+YEN_TO_WON = 9.2                          # 환율 가정
+KOBE_REWARD_WON = 500 * YEN_TO_WON        # 고베 실증 '500엔 이하 보상이면 기다린다' 65%
+KOBE_ACCEPT = 0.65
+NATURAL_LINGER = 0.04                     # 보상 없이도 남는 비율(근거: 잠실 경기일 약 3%, simulate drop_share 4%)
+THETA_WON = KOBE_REWARD_WON / math.log((1 - NATURAL_LINGER) / (1 - KOBE_ACCEPT))
+
+ASSUMPTIONS = [
+    f"승강장 처리용량 = Σ호선 2방향 × (60/배차) × 편성 × {PER_CAR}명/량 × 승차 가능 몫 {BOARDABLE:.2f}"
+    f"(= 승차 한계 혼잡도 {CRUSH_LOAD:g} − 도착 열차 탑승률 {ARRIVAL_LOAD:g}). "
+    "2호선 5분·10량이면 시간당 19,200명 ≥ 종합운동장(2) 실측 최대 시간당 승차 18,966명(2023-06-30)·14,818명(2025-05-07, "
+    "OA-12921) — 실제로 그만큼 탔으므로 처리용량은 그 이상(이전 가정 11,520명/시는 실측보다 작았음)",
+    "여러 호선 역의 유효 처리용량 = min(호선 용량 / 행사 서지 호선 몫): 올림픽공원 9호선 72%·5호선 28%, "
+    "종합운동장 2호선 96%·9호선 4%(E2, linger v2). 그 밖의 역은 호선 용량 합(호선별 서지 자료 없음)",
+    "배차 간격(가정): " + ", ".join(f"{k}호선 {v['headway_min']:g}분·{v['cars']}량" for k, v in LINE_SPEC.items())
+    + "; 23시 이후 ×1.4, 자정 이후 ×1.8, 막차 이후 해당 방향 0 (transit.json last_trains)",
+    f"평소 승차 = transit.json 시간대별 승하차 × {BOARD_SHARE_OF_HOURLY} (주말/평일 구분)",
+    f"구역은 정원 비례(기본 균등), 출구는 행사장 중심 둘레(반경 80~300m)에 고르게, 한 구역 퇴장 {EGRESS_MIN:g}분, "
+    f"도보 {WALK_KMH}km/h × 직선거리 1.3배",
+    f"목적: 역 줄 1인·분 = 1, 행사장·골목 대기 1인·분 = {W_HOLD}, 최대 줄 가중 {W_MAX}",
+    f"쿠폰 후보 {', '.join(f'{v:,}' for v in COUPON_LEVELS)}원, 수용률 = 1 − "
+    f"{1-NATURAL_LINGER:.2f}·exp(−금액/{THETA_WON:,.0f}원) (고베: 500엔≈{KOBE_REWARD_WON:,.0f}원에 65%), "
+    f"금액은 역 대기 비용({VOT_WAIT_PER_MIN:.0f}원/인·분 = 시간가치 {VOT_WON_PER_H:,}원/시간 × 대기 가중 {WAIT_WEIGHT:g}) "
+    "+ 기대 쿠폰 지출 최소로 선택",
+    "관리형 = 안내 요원이 구역별로 문을 여는 규제 퇴장(전원 준수), 자발형 = 쿠폰 받은 사람만 기다림",
+    "보수적 가정: 쿠폰 이용자도 배정 시각에 행사장 역으로 간다(다른 역으로 흩어지는 효과는 빼고 계산)",
+]
+
+
+def accept_prob(reward_won: float) -> float:
+    """보상 r(원)을 받으면 늦게 나가기를 받아들일 확률 (고베 65%@500엔 보정 지수 분포)."""
+    r = max(0.0, float(reward_won or 0.0))
+    return 1.0 - (1.0 - NATURAL_LINGER) * math.exp(-r / THETA_WON)
+
+
+# ---------------------------------------------------------------- 역 처리용량
+def _lines(station: dict) -> list[str]:
+    return [str(x) for x in station.get("lines") or [] if str(x) in LINE_SPEC]
+
+
+def _headway_factor(t) -> float:
+    h = t.hour + (24 if t.hour < 5 else 0)
+    f = 1.0
+    for hh, ff in LATE_HEADWAY:
+        if h >= hh:
+            f = ff
+    return f
+
+
+def _availability(station: dict, t) -> float:
+    lts = [x.get("time") for x in station.get("last_trains") or [] if x.get("time")]
+    if not lts:
+        lt = station.get("last_train")
+        lts = [lt] if lt else []
+    if not lts:
+        return 1.0
+    base = t if t.hour >= 12 else t - timedelta(hours=12)
+    ok = 0
+    for s in lts:
+        try:
+            if geo.clock_on_night(base, s) >= t:
+                ok += 1
+        except (ValueError, TypeError):
+            ok += 1
+    return ok / len(lts)
+
+
+def line_capacity_per_min(line: str, t=None) -> float:
+    sp = LINE_SPEC.get(str(line))
+    if not sp:
+        return 0.0
+    hw = sp["headway_min"] * (_headway_factor(t) if t is not None else 1.0)
+    return 2.0 * (1.0 / hw) * sp["cars"] * PER_CAR * BOARDABLE
+
+
+def station_capacity_per_min(station: dict, t=None) -> float:
+    """역 유효 처리용량(명/분): 서지 호선 몫이 있으면 min(호선 용량 / 몫), 없으면 호선 용량 합."""
+    lines = _lines(station)
+    share = LINE_SURGE_SHARE.get(station.get("name") or "")
+    caps = {l: line_capacity_per_min(l, t) for l in lines}
+    if share and all(l in caps for l in share):
+        return min(caps[l] / sh for l, sh in share.items() if sh > 0)
+    return sum(caps.values())
+
+
+def background_per_min(station: dict, t) -> float:
+    hourly = station.get("hourly") or {}
+    prof = hourly.get("weekend" if geo.is_weekend(t) else "weekday") or hourly.get("weekday") or []
+    if len(prof) < 24:
+        return 0.0
+    h = t.hour + t.minute / 60.0
+    i = int(h) % 24
+    f = h - int(h)
+    v = float(prof[i]) * (1 - f) + float(prof[(i + 1) % 24]) * f
+    return BOARD_SHARE_OF_HOURLY * v / 60.0
+
+
+def capacity_profile(station: dict, start, minutes: int) -> dict:
+    """1분 단위 {"gross": [...], "background": [...], "net": [...]} (명/분)."""
+    gross, bg, net = [], [], []
+    for m in range(int(minutes)):
+        t = start + timedelta(minutes=m)
+        av = _availability(station, t)
+        g = station_capacity_per_min(station, t) * av
+        b = background_per_min(station, t) * av
+        gross.append(g)
+        bg.append(b)
+        net.append(max(0.0, g - b))
+    return {"gross": gross, "background": bg, "net": net}
+
+
+def station_summary(station: dict, t) -> dict:
+    lines = _lines(station)
+    per = {l: round(line_capacity_per_min(l, t), 1) for l in lines}
+    g = station_capacity_per_min(station, t)
+    return {"name": station.get("name"), "lines": station.get("lines"), "modeled_lines": lines,
+            "capacity_per_min": round(g, 1), "capacity_per_15min": int(round(15 * g)),
+            "capacity_per_line_per_min": per, "background_per_min": round(background_per_min(station, t), 1),
+            "last_trains": station.get("last_trains"), "lat": station.get("lat"), "lng": station.get("lng")}
+
+
+# ---------------------------------------------------------------- 유체 대기행렬
+def queue_sim(arrivals, capacity) -> dict:
+    """arrivals[t], capacity[t] (명/분, 같은 길이) → Q[t] (분 끝 대기 인원), served, 대기 통계."""
+    n = len(arrivals)
+    Q = [0.0] * n
+    served = [0.0] * n
+    q = 0.0
+    for t in range(n):
+        x = q + arrivals[t]
+        s = min(x, capacity[t])
+        q = x - s
+        Q[t] = q
+        served[t] = s
+    tot_a = sum(arrivals)
+    pm = sum(Q)
+    # FIFO 최대 대기: 누적 도착 A(t) 가 누적 처리 S(τ) 로 따라잡히는 시간
+    max_wait = 0.0
+    if tot_a > 0:
+        ca, cs = [], []
+        a = s = 0.0
+        for t in range(n):
+            a += arrivals[t]
+            s += served[t]
+            ca.append(a)
+            cs.append(s)
+        j = 0
+        for t in range(n):
+            if arrivals[t] <= 1e-9:
+                continue
+            while j < n and cs[j] + 1e-6 < ca[t]:
+                j += 1
+            max_wait = max(max_wait, (j if j < n else n + Q[-1] / max(1e-9, capacity[-1] or 1e-9)) - t)
+    clear = 0
+    for t in range(n - 1, -1, -1):
+        if Q[t] > 0.5:
+            clear = t + 1
+            break
+    return {"Q": Q, "served": served, "queue_max": max(Q) if Q else 0.0, "person_min": pm,
+            "avg_wait_min": pm / tot_a if tot_a > 0 else 0.0, "max_wait_min": max_wait, "clear_min": clear,
+            "unserved_end": Q[-1] if Q else 0.0}
+
+
+# ---------------------------------------------------------------- 구역·도착 유량
+def _sections(center, station, attendance: int, n_sec: int, shares=None) -> list[dict]:
+    r_km = geo.clamp(0.06 + attendance / 200000.0, 0.08, 0.30)
+    b0 = geo.bearing_deg(center, station)
+    if shares:
+        w = [max(0.0, float(x)) for x in shares][:n_sec]
+        w += [1.0] * (n_sec - len(w))
+    else:
+        w = [1.0] * n_sec
+    tw = sum(w) or 1.0
+    sizes = [int(attendance * x / tw) for x in w]
+    for i in range(attendance - sum(sizes)):
+        sizes[i % n_sec] += 1
+    out = []
+    for i in range(n_sec):
+        b = (b0 + 360.0 * i / n_sec) % 360.0
+        la, ln = geo.destination(center[0], center[1], b, r_km)
+        out.append({"id": f"S{i + 1}", "size": sizes[i], "gate": [round(la, 6), round(ln, 6)],
+                    "bearing_deg": round(b, 1), "walk_min": round(geo.walk_minutes((la, ln), station), 1)})
+    return out
+
+
+def _arrivals(secs: list[dict], taus: list[float], T: int, egress: float, frac=None) -> list[float]:
+    """구역별 퇴장 시각 τ → 역 도착 유량(명/분). frac[s] = 그 시각에 나가는 비율(나머지는 τ=0)."""
+    A = [0.0] * T
+    e = max(1, int(round(egress)))
+    for i, s in enumerate(secs):
+        parts = [(taus[i], 1.0)] if frac is None else [(taus[i], frac[i]), (0.0, 1.0 - frac[i])]
+        for tau, f in parts:
+            if f <= 0:
+                continue
+            start = tau + s["walk_min"]
+            rate = s["size"] * f / e
+            for k in range(e):
+                x = start + k
+                lo = int(math.floor(x))
+                w = x - lo
+                if 0 <= lo < T:
+                    A[lo] += rate * (1 - w)
+                if 0 <= lo + 1 < T:
+                    A[lo + 1] += rate * w
+    return A
+
+
+def _objective(sim: dict, secs, taus) -> float:
+    hold = sum(s["size"] * t for s, t in zip(secs, taus))
+    return sim["person_min"] + W_HOLD * hold + W_MAX * sim["queue_max"]
+
+
+def _stats(sim: dict, window: int) -> dict:
+    w = max(1, window)
+    return {"queue_max": int(round(sim["queue_max"])), "queue_mean": round(sum(sim["Q"][:w]) / w, 1),
+            "queue_person_min": int(round(sim["person_min"])), "avg_wait_min": round(sim["avg_wait_min"], 1),
+            "max_wait_min": round(sim["max_wait_min"], 1), "clear_min": sim["clear_min"]}
+
+
+# ---------------------------------------------------------------- 최적화
+def _lp(secs, cap_net: list[float], T: int, max_hold: int, egress: float) -> dict | None:
+    """연속 완화 LP: 구역별 분 단위 퇴장 유량. 실패하면 None."""
+    try:
+        import numpy as np
+        from scipy.optimize import linprog
+        from scipy.sparse import lil_matrix
+    except ImportError:
+        return None
+    S = len(secs)
+    K = int(max_hold + egress) + 1                  # 퇴장 가능 분 0..K-1
+    nr = S * K
+    iq = nr                                         # Q_t 시작 인덱스
+    imax = nr + T
+    nv = nr + T + 1
+    c = np.zeros(nv)
+    for s in range(S):
+        for k in range(K):
+            c[s * K + k] = W_HOLD * k
+    c[iq:iq + T] = 1.0
+    c[imax] = W_MAX
+    A = lil_matrix((2 * T, nv))
+    b = np.zeros(2 * T)
+    for t in range(T):
+        # Q_{t-1} + Σ r_{s, t − walk_s} − Q_t ≤ μ_t
+        A[t, iq + t] = -1.0
+        if t > 0:
+            A[t, iq + t - 1] = 1.0
+        for s, sec in enumerate(secs):
+            k = t - int(round(sec["walk_min"]))
+            if 0 <= k < K:
+                A[t, s * K + k] = 1.0
+        b[t] = cap_net[t] if t < len(cap_net) else 0.0
+        A[T + t, iq + t] = 1.0                       # Q_t − Qmax ≤ 0
+        A[T + t, imax] = -1.0
+    Aeq = lil_matrix((S, nv))
+    beq = np.zeros(S)
+    for s, sec in enumerate(secs):
+        for k in range(K):
+            Aeq[s, s * K + k] = 1.0
+        beq[s] = sec["size"]
+    bounds = [(0.0, sec["size"] / egress) for sec in secs for _ in range(K)] + [(0.0, None)] * (T + 1)
+    res = linprog(c, A_ub=A.tocsr(), b_ub=b, A_eq=Aeq.tocsr(), b_eq=beq, bounds=bounds, method="highs")
+    if not res.success:
+        return None
+    x = res.x
+    rel = []
+    for s in range(S):
+        r = x[s * K:(s + 1) * K]
+        tot = float(r.sum()) or 1.0
+        mean_k = float((r * np.arange(K)).sum()) / tot
+        rel.append(max(0.0, mean_k - (egress - 1) / 2.0))
+    Qs = x[iq:iq + T]
+    # 보류 비용을 관리형 목적함수(_objective: 구역 퇴장 시작 τ × 인원)와 같은 기준으로 맞춘다. LP 변수는 '나가는 분' k 라
+    # 시작 τ 인 구역은 τ..τ+퇴장분−1 에 걸쳐 나가 평균 k = τ + (퇴장분−1)/2 다 → 그 상수 몫을 뺀다(해는 그대로).
+    # 빼지 않으면 줄이 작은 밤(처리용량이 넉넉할 때) LP 값이 관리형보다 커져 '하한'이 깨진다.
+    spread = (int(max(1, round(egress))) - 1) / 2.0
+    hold0 = spread * sum(sec["size"] for sec in secs)
+    hold = float(sum(x[s * K + k] * k for s in range(S) for k in range(K))) - hold0
+    return {"release_start_est": rel, "queue_max": float(Qs.max()), "queue_person_min": float(Qs.sum()),
+            "hold_person_min": max(0.0, hold), "objective": float(res.fun) - W_HOLD * hold0}
+
+
+def _search(secs, cap_net, T, grid, egress, init) -> tuple[list[float], dict]:
+    taus = list(init)
+
+    def ev(ts):
+        return queue_sim(_arrivals(secs, ts, T, egress), cap_net)
+
+    best_sim = ev(taus)
+    best = _objective(best_sim, secs, taus)
+    for _ in range(8):
+        improved = False
+        for i in range(len(secs)):
+            for g in grid:
+                if g == taus[i]:
+                    continue
+                trial = taus[:i] + [g] + taus[i + 1:]
+                sim = ev(trial)
+                val = _objective(sim, secs, trial)
+                if val < best - 1e-6:
+                    best, best_sim, taus, improved = val, sim, trial, True
+        if not improved:
+            break
+    return taus, best_sim
+
+
+def _greedy_init(secs, cap_net, T, grid, egress) -> list[float]:
+    order = sorted(range(len(secs)), key=lambda i: (secs[i]["walk_min"], i))
+    taus = [None] * len(secs)
+    for i in order:
+        best = None
+        for g in grid:
+            placed = [j for j in range(len(secs)) if taus[j] is not None] + [i]
+            sub = [secs[j] for j in placed]
+            ts = [taus[j] if j != i else g for j in placed]
+            sim = queue_sim(_arrivals(sub, ts, T, egress), cap_net)
+            val = _objective(sim, sub, ts)
+            if best is None or val < best[0] - 1e-9:
+                best = (val, g)
+        taus[i] = best[1]
+    return taus
+
+
+# ---------------------------------------------------------------- 쿠폰 골목
+def _coupon_alleys(area: str | None, center) -> list[dict]:
+    if not area:
+        return []
+    try:
+        rows = alley_score.dispersal_alleys(area)
+    except Exception:
+        return []
+    out = []
+    for a in rows:
+        w = geo.walk_minutes(center, a)
+        if w <= 28 and (alley_score._f(a.get("night_stores"), 0.0) >= 10) and capacity.night_status(a)[0]:
+            out.append(a)                 # 밤 영업 근거(21~24시 외식 매출)가 없는 골목엔 쿠폰을 주지 않는다
+    if not out:
+        ok = [a for a in rows if capacity.night_status(a)[0]] or rows
+        out = sorted(ok, key=lambda a: geo.dist_km(center, a))[:3]
+    return out
+
+
+def _pick_coupon(sec: dict, alleys: list[dict], release_dt, used: dict) -> dict | None:
+    best = None
+    for a in alleys:
+        close = a.get("close_by")
+        if close:
+            h, m = (int(x) for x in close.split(":")[:2])
+            lim = release_dt.replace(hour=h % 24, minute=m, second=0, microsecond=0)
+            if release_dt.hour < 12 <= h:
+                lim -= timedelta(days=1)
+            if release_dt > lim:
+                continue
+        w = geo.walk_minutes(sec["gate"], a)
+        cost = w - 0.15 * float(a.get("potential") or 0) + 6.0 * used.get(str(a["code"]), 0)
+        if best is None or cost < best[0]:
+            best = (cost, a, w)
+    if best is None:
+        return None
+    _, a, w = best
+    used[str(a["code"])] = used.get(str(a["code"]), 0) + 1
+    return {"alley_code": str(a["code"]), "alley_name": a.get("name"), "walk_min_from_gate": round(w, 1),
+            "potential": a.get("potential")}
+
+
+def _voluntary(secs, taus, values, T, egress, net) -> tuple[dict, list[float], float]:
+    frac = [accept_prob(v) if t >= COUPON_FROM_MIN else 1.0 for t, v in zip(taus, values)]
+    sim = queue_sim(_arrivals(secs, taus, T, egress, frac=frac), net)
+    hold = sum(s["size"] * t * f for s, t, f in zip(secs, taus, frac))
+    paid = sum(s["size"] * f * v for s, f, v, t in zip(secs, frac, values, taus) if t >= COUPON_FROM_MIN)
+    cost = VOT_WAIT_PER_MIN * (sim["person_min"] + W_HOLD * hold) + paid
+    return sim, frac, cost
+
+
+def _coupon_opt(secs, taus, T, egress, net) -> list[int]:
+    """늦게 나가는 구역별 쿠폰 금액(좌표 하강): 역 대기 비용 + 대기 비용 + 기대 쿠폰 지출 최소."""
+    vals = [COUPON_LEVELS[-1] if t >= COUPON_FROM_MIN else 0 for t in taus]
+    best = _voluntary(secs, taus, vals, T, egress, net)[2]
+    for _ in range(4):
+        improved = False
+        for i, t in enumerate(taus):
+            if t < COUPON_FROM_MIN:
+                continue
+            for v in COUPON_LEVELS:
+                if v == vals[i]:
+                    continue
+                trial = vals[:i] + [v] + vals[i + 1:]
+                c = _voluntary(secs, taus, trial, T, egress, net)[2]
+                if c < best - 1e-6:
+                    best, vals, improved = c, trial, True
+        if not improved:
+            break
+    return vals
+
+
+# ---------------------------------------------------------------- 공개 함수
+def _venue(venue_code: str, end_time, attendance, event_id):
+    ev = None
+    evs = [e for e in data.events() if e.get("venue_code") == venue_code]
+    if event_id:
+        ev = data.event(event_id)
+    elif evs and (end_time is None or attendance is None):
+        ev = sorted(evs, key=lambda e: e.get("start", ""))[0]
+    p = data.place(venue_code)
+    if p is None and ev is None:
+        raise KeyError(f"알 수 없는 행사장: {venue_code}")
+    if ev and ev.get("lat") is not None:
+        center = (float(ev["lat"]), float(ev["lng"]))
+    else:
+        center = (float(p["lat"]), float(p["lng"]))
+    name = (ev or {}).get("hall") or (p or {}).get("name") or (ev or {}).get("venue_name")
+    area = (p or {}).get("area") or (ev or {}).get("area")
+    if end_time is None:
+        end_time = ev["end"] if ev else geo.iso(geo.now_kst().replace(hour=21, minute=30, second=0, microsecond=0))
+    if attendance is None:
+        attendance = int((ev or {}).get("expected_attendance") or 20000)
+    return ev, center, name, area, end_time, int(attendance)
+
+
+def plan_exit_waves(venue_code: str = "POI109", attendance: int | None = None, end_time: str | None = None,
+                    sections: int = 6, max_hold_min: int = 60, step_min: int = 5, egress_min: float = EGRESS_MIN,
+                    event_id: str | None = None, station: str | None = None, shares: list | None = None) -> dict:
+    """구역별 퇴장 시각·역 대기(최대·평균)·기존(동시 퇴장) 대비 감소율·구역별 쿠폰 골목.
+
+    attendance·end_time 이 없으면 그 행사장의 첫 샘플 행사(events.json) 값을 쓴다."""
+    ev, center, venue_name, area, end_time, attendance = _venue(venue_code, end_time, attendance, event_id)
+    attendance = int(max(100, min(120000, attendance)))
+    n_sec = int(max(4, min(8, int(sections or 6))))
+    max_hold = int(max(10, min(120, int(max_hold_min or 60))))
+    step = int(max(1, min(15, int(step_min or 5))))
+    egress = float(max(2.0, min(30.0, float(egress_min or EGRESS_MIN))))
+    t_end = geo.parse_iso(end_time)
+    stations = data.subway()
+    if station:
+        st = next((s for s in stations if s.get("name") == station), None)
+        if st is None:
+            raise KeyError(f"알 수 없는 역: {station}")
+    else:
+        st = min((s for s in stations if _lines(s)), key=lambda s: geo.dist_km(center, s))
+    secs = _sections(center, st, attendance, n_sec, shares)
+    cap0 = sum(line_capacity_per_min(l, t_end) for l in _lines(st))
+    max_walk = max(s["walk_min"] for s in secs)
+    T = int(max_hold + egress + max_walk + attendance / max(30.0, 0.6 * cap0) + 45)
+    T = min(T, 600)
+    prof = capacity_profile(st, t_end, T)
+    net = prof["net"]
+    grid = [float(g) for g in range(0, max_hold + 1, step)]
+
+    # 기존: 모두 동시에 퇴장
+    base_sim = queue_sim(_arrivals(secs, [0.0] * n_sec, T, egress), net)
+    window = max(15, base_sim["clear_min"])
+    # LP 하한 + 두 초기값에서 좌표 하강
+    lp = _lp(secs, net, T, max_hold, egress)
+    inits = [_greedy_init(secs, net, T, grid, egress)]
+    if lp:
+        inits.append([min(grid, key=lambda g: abs(g - r)) for r in lp["release_start_est"]])
+    best = None
+    for init in inits:
+        taus, sim = _search(secs, net, T, grid, egress, init)
+        val = _objective(sim, secs, taus)
+        if best is None or val < best[0] - 1e-9:
+            best = (val, taus, sim)
+    best_obj, taus, wave_sim = best
+
+    # 쿠폰(자발형 시나리오에서 비용 최소 금액)·골목 배정
+    values = _coupon_opt(secs, taus, T, egress, net)
+    exp_sim, frac, exp_cost = _voluntary(secs, taus, values, T, egress, net)
+    alleys = _coupon_alleys(area, center)
+    used: dict = {}
+    out_secs = []
+    for s, tau, v, f in zip(secs, taus, values, frac):
+        rel_dt = t_end + timedelta(minutes=tau)
+        coupon = None
+        if tau >= COUPON_FROM_MIN:
+            pick = _pick_coupon(s, alleys, rel_dt, used)
+            coupon = {"value_won": int(v), "expected_uptake": round(f, 3),
+                      "valid_from": geo.iso(t_end), "valid_until": geo.iso(rel_dt + timedelta(minutes=10)),
+                      **(pick or {"alley_code": None, "alley_name": None, "walk_min_from_gate": None})}
+        out_secs.append({**s, "release_offset_min": int(tau), "release_time": geo.iso(rel_dt),
+                         "station_arrival_from": geo.iso(rel_dt + timedelta(minutes=s["walk_min"])),
+                         "coupon": coupon})
+
+    def pct(a, b):
+        return round((a - b) / a, 3) if a > 1e-9 else 0.0
+
+    bs, ws, es = _stats(base_sim, window), _stats(wave_sim, window), _stats(exp_sim, window)
+    A_base = _arrivals(secs, [0.0] * n_sec, T, egress)
+    A_wave = _arrivals(secs, taus, T, egress)
+    timeline = []
+    for m in range(0, min(T, max(window, wave_sim["clear_min"], int(max_hold + egress + max_walk)) + 15), 5):
+        sl = slice(m, min(T, m + 5))
+        timeline.append({"t": geo.iso(t_end + timedelta(minutes=m)), "min": m,
+                         "arrivals_all_at_once": int(round(sum(A_base[sl]))), "arrivals_waves": int(round(sum(A_wave[sl]))),
+                         "capacity": int(round(sum(net[sl]))), "queue_all_at_once": int(round(base_sim["Q"][m])),
+                         "queue_waves": int(round(wave_sim["Q"][m])), "queue_expected": int(round(exp_sim["Q"][m]))})
+    budget = sum(s["size"] * (s["coupon"]["value_won"] * s["coupon"]["expected_uptake"]) for s in out_secs if s["coupon"])
+    base_cost = VOT_WAIT_PER_MIN * base_sim["person_min"]
+    min_clear = attendance / max(1e-9, sum(net[:max(1, int(max_hold + egress + max_walk))]) /
+                                 max(1, int(max_hold + egress + max_walk)))
+    return {
+        "venue_code": venue_code, "venue_name": venue_name, "event_id": (ev or {}).get("id"),
+        "area": area, "attendance": attendance, "end_time": geo.iso(t_end), "n_sections": n_sec,
+        "station": {**station_summary(st, t_end), "walk_min_from_venue": round(geo.walk_minutes(center, st), 1)},
+        "sections": out_secs,
+        "all_at_once": bs,
+        "waves": {**ws, "compliance": "full (관리형 규제 퇴장)"},
+        "waves_expected_compliance": {**es, "compliance": "expected (자발형: 쿠폰 수용률, 고베 보정)"},
+        "reduction": {"queue_max_pct": pct(bs["queue_max"], ws["queue_max"]),
+                      "queue_mean_pct": pct(bs["queue_mean"], ws["queue_mean"]),
+                      "avg_wait_pct": pct(bs["avg_wait_min"], ws["avg_wait_min"]),
+                      "queue_max_pct_expected": pct(bs["queue_max"], es["queue_max"]),
+                      "queue_mean_pct_expected": pct(bs["queue_mean"], es["queue_mean"])},
+        "lp_bound": ({"queue_max": int(round(lp["queue_max"])), "queue_person_min": int(round(lp["queue_person_min"])),
+                      "hold_person_min": int(round(lp["hold_person_min"])), "solver": "scipy.optimize.linprog(HiGHS)",
+                      # 연속 완화: 한 구역을 여러 분에 걸쳐 조금씩(분당 최대 정원/퇴장 분) 내보낼 수 있다고 본다.
+                      # 실제 안내안은 구역마다 한 시각에 내보내므로 줄이 남을 수 있다(버그 아님, 목적함수 하한).
+                      "kind": "fluid_lp_relaxation", "bounds": "objective",
+                      "objective": round(float(lp["objective"]), 1), "objective_managed": round(float(best_obj), 1),
+                      "gap_queue_max_vs_managed": int(round(ws["queue_max"] - lp["queue_max"])),
+                      "label": "이론 하한(연속 완화)", "label_en": "Theoretical lower bound (continuous relaxation)",
+                      "note": ("구역 퇴장을 분 단위로 쪼개 조금씩 내보낼 수 있다고 본 연속 완화(선형계획) 값이다. "
+                               "처리용량 × 최대 지연 시간이 관객 수보다 크면 줄 0이 가능하다. 실제 안내안(관리형)은 "
+                               "구역마다 한 시각에 내보내(퇴장 {:.0f}분 균일) 최대 대기 {:,}명이 남는다. "
+                               "LP 는 목적함수(역 대기 + 보류 비용 + 최대 대기 가중)의 하한이고, 대기를 0으로 만드는 대신 "
+                               "보류(늦게 나가기)를 더 쓴다.").format(egress, int(round(ws["queue_max"]))),
+                      "note_en": ("Continuous LP relaxation where each section may trickle out minute by minute. "
+                                  "When capacity × max hold exceeds attendance it can reach zero queue; the managed "
+                                  "plan releases each section at one time, so a residual queue remains. The LP bounds "
+                                  "the objective (queue + holding + peak weight), not the managed plan's peak.")}
+                     if lp else None),
+        "coupon_budget_expected_won": int(round(budget)),
+        "queue_cost_won": {"all_at_once": int(round(base_cost)),
+                           "waves_full": int(round(VOT_WAIT_PER_MIN * wave_sim["person_min"])),
+                           "waves_expected": int(round(VOT_WAIT_PER_MIN * exp_sim["person_min"])),
+                           "vot_wait_won_per_min": VOT_WAIT_PER_MIN},
+        "feasibility": {"queue_free_possible": bool(lp and lp["queue_max"] < 1.0),
+                        "min_clear_min_at_capacity": round(min_clear, 1),
+                        "note": ("최대 지연 안에 줄 없이 보낼 수 있음" if lp and lp["queue_max"] < 1.0 else
+                                 "처리용량이 부족해 최대 지연 안에서는 줄을 없앨 수 없음(완화만 가능)")},
+        "hold_person_min": int(round(sum(s["size"] * t for s, t in zip(secs, taus)))),
+        "params": {"max_hold_min": max_hold, "step_min": step, "egress_min": egress, "horizon_min": T,
+                   "queue_mean_window_min": window},
+        "timeline": timeline,
+        "assumptions": ASSUMPTIONS,
+        "data_sources": ["OA-12921", "OA-21285", "transit.json(last_trains)", "events: sample"],
+        "simulated": True, "fallback": False,
+    }
+
+
+SCORES_FILE = "exit_waves.json"
+
+
+def build() -> dict:
+    """행사장별(events.json 의 각 행사) 기본 계획을 data/scores/exit_waves.json 에 캐시."""
+    plans = {}
+    for e in data.events():
+        try:
+            plans[e["id"]] = plan_exit_waves(e["venue_code"], event_id=e["id"])
+        except (KeyError, ValueError) as ex:   # 역이 없는 행사장 등
+            plans[e["id"]] = {"error": str(ex)}
+    doc = {"built_at": geo.iso(geo.now_kst()), "plans": plans}
+    d = data.scores_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    with (d / SCORES_FILE).open("w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
+    return {k: (v.get("reduction") if "reduction" in v else v) for k, v in plans.items()}
+
+
+if __name__ == "__main__":
+    r = plan_exit_waves("POI109", event_id="ev-002")
+    print(json.dumps({k: r[k] for k in ("station", "all_at_once", "waves", "waves_expected_compliance", "reduction",
+                                         "lp_bound", "coupon_budget_expected_won")}, ensure_ascii=False, indent=1))
+    for s in r["sections"]:
+        print(s["id"], s["size"], s["walk_min"], s["release_offset_min"], (s["coupon"] or {}).get("alley_name"),
+              (s["coupon"] or {}).get("value_won"))
+    print(json.dumps(build(), ensure_ascii=False, indent=1))

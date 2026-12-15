@@ -1,0 +1,216 @@
+{
+ "built_at": "2026-11-24T14:11:06+09:00",
+ "window": [
+  "2026-11-24",
+  "2027-01-08"
+ ],
+ "provenance": {
+  "OA-15486": {
+   "method": "api_cache",
+   "file": "culturalEventInfo_20261124.json"
+  },
+  "OA-15497": {
+   "method": "api_cache",
+   "file": "stadiumScheduleInfo_20261124.json"
+  },
+  "OA-15487": {
+   "method": "api_cache",
+   "file": "culturalSpaceInfo_20261124.json"
+  },
+  "OA-16021": {
+   "method": "api_cache",
+   "file": "LOCALDATA_030601_20261124.json"
+  }
+ },
+ "rows_per_area_source": {
+  "jamsil:sample": 6,
+  "jamsil:seoul-culture": 7,
+  "mapo:sample": 4,
+  "mapo:seoul-culture": 2,
+  "yeouido:sample": 4,
+  "yeouido:seoul-culture": 7
+ },
+ "series_per_area_source": {
+  "jamsil:sample": 6,
+  "jamsil:seoul-culture": 5,
+  "mapo:sample": 4,
+  "mapo:seoul-culture": 1,
+  "yeouido:sample": 4,
+  "yeouido:seoul-culture": 3
+ },
+ "times_known_real": 16,
+ "real_rows": 16,
+ "attendance_methods": {
+  "seats_x_fill": 3,
+  "assumed_default": 13,
+  "assumed_sample": 14
+ },
+ "sources": {
+  "OA-15486": {
+   "rows": 19789,
+   "in_window": 298,
+   "in_areas": 51,
+   "kept_events": 9,
+   "kept_rows": 16,
+   "dropped": {
+    "outside_areas": 247,
+    "category:전시/미술": 18,
+    "category:교육/체험": 14,
+    "category:영화": 1,
+    "category:기타": 7,
+    "festival_longer_than_31_days": 2
+   },
+   "by_area_category": {
+    "yeouido:콘서트": 1,
+    "jamsil:클래식": 3,
+    "mapo:전시/미술": 7,
+    "yeouido:뮤지컬/오페라": 1,
+    "jamsil:국악": 1,
+    "jamsil:연극": 1,
+    "mapo:교육/체험": 9,
+    "jamsil:교육/체험": 5,
+    "jamsil:전시/미술": 9,
+    "mapo:무용": 1,
+    "yeouido:축제-문화/예술": 2,
+    "yeouido:전시/미술": 2,
+    "jamsil:영화": 1,
+    "mapo:기타": 6,
+    "jamsil:축제-문화/예술": 1,
+    "yeouido:기타": 1
+   }
+  },
+  "OA-15497": {
+   "rows": 2449,
+   "in_window": 10,
+   "in_areas": 0,
+   "kept_events": 0,
+   "kept_rows": 0,
+   "dropped": {
+    "outside_areas:신월야구공원": 2,
+    "outside_areas:목동실내빙상장": 2,
+    "outside_areas:목동야구장": 1,
+    "outside_areas:목동주경기장": 5
+   },
+   "latest_event_date": "20261130",
+   "latest_reg_date": "2026-11-13"
+  }
+ },
+ "samples_kept": [
+  "ev-001",
+  "ev-002",
+  "ev-003",
+  "ev-004",
+  "ev-005",
+  "ev-006",
+  "ev-101",
+  "ev-102",
+  "ev-103",
+  "ev-104",
+  "ev-201",
+  "ev-202",
+  "ev-203",
+  "ev-204"
+ ],
+ "samples_dropped": [],
+ "capacities": {
+  "jamsil-main": {
+   "hall": "잠실종합운동장 주경기장(올림픽주경기장)",
+   "venue_code": "POI109",
+   "seats": 69599,
+   "capacity": 100000,
+   "facility": "잠실종합운동장",
+   "sheet": "육상경기장"
+  },
+  "jamsil-aux": {
+   "hall": "잠실보조경기장",
+   "venue_code": "POI109",
+   "seats": 1809,
+   "capacity": 4000,
+   "facility": "잠실보조경기장",
+   "sheet": "육상경기장"
+  },
+  "jamsil-baseball": {
+   "hall": "잠실야구장",
+   "venue_code": "POI109",
+   "seats": 24278,
+   "capacity": 25000,
+   "facility": "잠실 야구장",
+   "sheet": "야구장"
+  },
+  "jamsil-arena": {
+   "hall": "잠실실내체육관",
+   "venue_code": "POI109",
+   "seats": 11044,
+   "capacity": 20000,
+   "facility": "잠실실내체육관",
+   "sheet": "구기체육관"
+  },
+  "jamsil-student": {
+   "hall": "잠실학생체육관",
+   "venue_code": "POI109",
+   "seats": 5400,
+   "capacity": null,
+   "facility": "서울시교육청학생체육관",
+   "sheet": "구기체육관"
+  },
+  "kspo-dome": {
+   "hall": "KSPO DOME(올림픽공원)",
+   "venue_code": "POI127",
+   "seats": 14595,
+   "capacity": null,
+   "facility": "올림픽공원 제1체육관",
+   "sheet": "구기체육관",
+   "match_note": "15119078의 '올림픽공원 제1체육관'(1986, 핸드볼·체조)을 옛 체조경기장 = KSPO DOME으로 매칭(가정)"
+  },
+  "olympic-handball": {
+   "hall": "핸드볼경기장(올림픽공원)",
+   "venue_code": "POI127",
+   "seats": 6858,
+   "capacity": null,
+   "facility": "올림픽공원 제2체육관",
+   "sheet": "구기체육관",
+   "match_note": "'올림픽공원 제2체육관'(핸드볼·펜싱)으로 매칭(불확실: 2011 재건축 전 수치일 수 있음)"
+  },
+  "woori-art-hall": {
+   "hall": "우리금융아트홀(올림픽역도경기장)",
+   "venue_code": "POI127",
+   "seats": 1184,
+   "capacity": null,
+   "facility": "올림픽역도경기장",
+   "sheet": "투기체육관"
+  },
+  "worldcup": {
+   "hall": "서울월드컵경기장",
+   "venue_code": "POI106",
+   "seats": 66704,
+   "capacity": null,
+   "facility": "서울월드컵경기장",
+   "sheet": "축구장"
+  },
+  "gocheok": {
+   "hall": "고척스카이돔",
+   "venue_code": null,
+   "seats": 16744,
+   "capacity": 16744,
+   "facility": "고척스카이돔 야구장",
+   "sheet": "야구장",
+   "match_note": "구로구, 세 대상 지역 bbox 밖 → 행사는 events.json에 넣지 않는다(용량만 기록)"
+  }
+ },
+ "capacity_source": {
+  "dataset": "15119078",
+  "file": "문화체육관광부_전국공공체육시설 현황 _20211231.xlsx",
+  "basis_date": "2021-12-31",
+  "url": "https://www.data.go.kr/data/15119078/fileData.do",
+  "license": "공공누리 제1유형(출처표시), 상업 이용 가능 (data.go.kr 카탈로그)"
+ },
+ "assumptions": [
+  "점유율 {'concert': 0.75, 'festival': 0.75, 'baseball': 0.6} (0.75 = server/external.py KOPIS_FILL_BASE와 같음, 경기 0.6은 가정)",
+  "좌석 수 자료가 없으면 기본값 {'concert': 150, 'festival': 500, 'baseball': 1000}",
+  "시각 문구가 없으면 시작 {'concert': (19, 30), 'festival': (18, 0), 'baseball': (18, 30)}, 종료 = 시작 + {'concert': 120, 'festival': 180, 'baseball': 180}분",
+  "한 공연의 회차는 창 안 최대 7밤까지만 행으로 만든다(occurrences 에 전체 날짜)",
+  "31일보다 긴 축제(시즌·도시 전역형)는 퇴장 인파가 한 밤에 몰리지 않아 뺀다",
+  "전시/미술·교육/체험·영화·기타 분류는 공연 종료 퇴장 인파가 없어 뺀다(coverage 의 dropped 참고)",
+  "'7시'처럼 오전/오후 없는 1~8시는 저녁으로 본다"
+ ]
+}

@@ -1,0 +1,522 @@
+{
+ "POI109": {
+  "code": "POI109",
+  "name": "잠실종합운동장",
+  "simulated": true,
+  "source": "engine.congestion.forecast",
+  "congestion": {
+   "level": "붐빔",
+   "message": "공연 종료 직후라 사람이 몰려 있어요. 15~30분 뒤 이동을 권해요.",
+   "time": "2026-12-12T21:40:00+09:00",
+   "index": 0.93,
+   "drivers": [
+    "공연 종료 21:30 (샘플 행사)",
+    "경기·공연일 21~23시 승차 평소의 10.6배 (2025, OA-12921)"
+   ]
+  },
+  "population": {
+   "min": null,
+   "max": null,
+   "estimate": 41000
+  },
+  "forecast": [
+   {
+    "time": "2026-12-12T22:00:00+09:00",
+    "level": "약간 붐빔",
+    "index": 0.73,
+    "people_est": 32150
+   },
+   {
+    "time": "2026-12-12T23:00:00+09:00",
+    "level": "약간 붐빔",
+    "index": 0.57,
+    "people_est": 25100
+   },
+   {
+    "time": "2026-12-13T00:00:00+09:00",
+    "level": "보통",
+    "index": 0.44,
+    "people_est": 19400
+   },
+   {
+    "time": "2026-12-13T01:00:00+09:00",
+    "level": "여유",
+    "index": 0.34,
+    "people_est": 15000
+   },
+   {
+    "time": "2026-12-13T02:00:00+09:00",
+    "level": "여유",
+    "index": 0.27,
+    "people_est": 11900
+   },
+   {
+    "time": "2026-12-13T03:00:00+09:00",
+    "level": "여유",
+    "index": 0.21,
+    "people_est": 9250
+   }
+  ],
+  "transit": null,
+  "road": null,
+  "weather": null,
+  "events": [],
+  "commerce": null,
+  "attribution": "시뮬레이션 값(실측 아님) · N차로 혼잡 예측 모델"
+ },
+ "POI005": {
+  "code": "POI005",
+  "name": "잠실 관광특구",
+  "simulated": true,
+  "source": "engine.congestion.forecast",
+  "congestion": {
+   "level": "약간 붐빔",
+   "message": "사람이 몰려 있을 수 있지만 크게 붐비지는 않아요.",
+   "time": "2026-12-12T21:40:00+09:00",
+   "index": 0.71,
+   "drivers": [
+    "토요일 저녁 상권 결제 증가",
+    "롯데월드몰 영업 22시까지"
+   ]
+  },
+  "population": {
+   "min": null,
+   "max": null,
+   "estimate": 28000
+  },
+  "forecast": [
+   {
+    "time": "2026-12-12T22:00:00+09:00",
+    "level": "약간 붐빔",
+    "index": 0.66,
+    "people_est": 26050
+   },
+   {
+    "time": "2026-12-12T23:00:00+09:00",
+    "level": "약간 붐빔",
+    "index": 0.61,
+    "people_est": 24050
+   },
+   {
+    "time": "2026-12-13T00:00:00+09:00",
+    "level": "약간 붐빔",
+    "index": 0.57,
+    "people_est": 22500
+   },
+   {
+    "time": "2026-12-13T01:00:00+09:00",
+    "level": "보통",
+    "index": 0.53,
+    "people_est": 20900
+   },
+   {
+    "time": "2026-12-13T02:00:00+09:00",
+    "level": "보통",
+    "index": 0.49,
+    "people_est": 19300
+   },
+   {
+    "time": "2026-12-13T03:00:00+09:00",
+    "level": "보통",
+    "index": 0.46,
+    "people_est": 18150
+   }
+  ],
+  "transit": null,
+  "road": null,
+  "weather": null,
+  "events": [],
+  "commerce": null,
+  "attribution": "시뮬레이션 값(실측 아님) · N차로 혼잡 예측 모델"
+ },
+ "POI110": {
+  "code": "POI110",
+  "name": "잠실한강공원",
+  "simulated": true,
+  "source": "engine.congestion.forecast",
+  "congestion": {
+   "level": "여유",
+   "message": "사람이 몰려 있을 수 있지만 크게 붐비지는 않아요.",
+   "time": "2026-12-12T21:40:00+09:00",
+   "index": 0.22,
+   "drivers": [
+    "12월 야간 기온 영하권",
+    "주말 평균보다 낮음"
+   ]
+  },
+  "population": {
+   "min": null,
+   "max": null,
+   "estimate": 2100
+  },
+  "forecast": [
+   {
+    "time": "2026-12-12T22:00:00+09:00",
+    "level": "여유",
+    "index": 0.2,
+    "people_est": 1950
+   },
+   {
+    "time": "2026-12-12T23:00:00+09:00",
+    "level": "여유",
+    "index": 0.19,
+    "people_est": 1850
+   },
+   {
+    "time": "2026-12-13T00:00:00+09:00",
+    "level": "여유",
+    "index": 0.18,
+    "people_est": 1750
+   },
+   {
+    "time": "2026-12-13T01:00:00+09:00",
+    "level": "여유",
+    "index": 0.16,
+    "people_est": 1550
+   },
+   {
+    "time": "2026-12-13T02:00:00+09:00",
+    "level": "여유",
+    "index": 0.15,
+    "people_est": 1450
+   },
+   {
+    "time": "2026-12-13T03:00:00+09:00",
+    "level": "여유",
+    "index": 0.14,
+    "people_est": 1350
+   }
+  ],
+  "transit": null,
+  "road": null,
+  "weather": null,
+  "events": [],
+  "commerce": null,
+  "attribution": "시뮬레이션 값(실측 아님) · N차로 혼잡 예측 모델"
+ },
+ "POI118": {
+  "code": "POI118",
+  "name": "잠실새내역",
+  "simulated": true,
+  "source": "engine.congestion.forecast",
+  "congestion": {
+   "level": "붐빔",
+   "message": "공연 종료 직후라 사람이 몰려 있어요. 15~30분 뒤 이동을 권해요.",
+   "time": "2026-12-12T21:40:00+09:00",
+   "index": 0.81,
+   "drivers": [
+    "경기 뒤 늦은 승차가 느는 유일한 역 (2025, OA-12921)",
+    "먹자골목 주말 피크 21~23시"
+   ]
+  },
+  "population": {
+   "min": null,
+   "max": null,
+   "estimate": 16500
+  },
+  "forecast": [
+   {
+    "time": "2026-12-12T22:00:00+09:00",
+    "level": "약간 붐빔",
+    "index": 0.63,
+    "people_est": 12800
+   },
+   {
+    "time": "2026-12-12T23:00:00+09:00",
+    "level": "보통",
+    "index": 0.49,
+    "people_est": 9950
+   },
+   {
+    "time": "2026-12-13T00:00:00+09:00",
+    "level": "보통",
+    "index": 0.38,
+    "people_est": 7750
+   },
+   {
+    "time": "2026-12-13T01:00:00+09:00",
+    "level": "여유",
+    "index": 0.3,
+    "people_est": 6150
+   },
+   {
+    "time": "2026-12-13T02:00:00+09:00",
+    "level": "여유",
+    "index": 0.23,
+    "people_est": 4700
+   },
+   {
+    "time": "2026-12-13T03:00:00+09:00",
+    "level": "여유",
+    "index": 0.18,
+    "people_est": 3650
+   }
+  ],
+  "transit": null,
+  "road": null,
+  "weather": null,
+  "events": [],
+  "commerce": null,
+  "attribution": "시뮬레이션 값(실측 아님) · N차로 혼잡 예측 모델"
+ },
+ "POI119": {
+  "code": "POI119",
+  "name": "잠실역",
+  "simulated": true,
+  "source": "engine.congestion.forecast",
+  "congestion": {
+   "level": "약간 붐빔",
+   "message": "사람이 몰려 있을 수 있지만 크게 붐비지는 않아요.",
+   "time": "2026-12-12T21:40:00+09:00",
+   "index": 0.64,
+   "drivers": [
+    "2·8호선 환승",
+    "광역버스 정류장 대기"
+   ]
+  },
+  "population": {
+   "min": null,
+   "max": null,
+   "estimate": 22000
+  },
+  "forecast": [
+   {
+    "time": "2026-12-12T22:00:00+09:00",
+    "level": "약간 붐빔",
+    "index": 0.6,
+    "people_est": 20600
+   },
+   {
+    "time": "2026-12-12T23:00:00+09:00",
+    "level": "약간 붐빔",
+    "index": 0.55,
+    "people_est": 18900
+   },
+   {
+    "time": "2026-12-13T00:00:00+09:00",
+    "level": "보통",
+    "index": 0.51,
+    "people_est": 17550
+   },
+   {
+    "time": "2026-12-13T01:00:00+09:00",
+    "level": "보통",
+    "index": 0.48,
+    "people_est": 16500
+   },
+   {
+    "time": "2026-12-13T02:00:00+09:00",
+    "level": "보통",
+    "index": 0.45,
+    "people_est": 15450
+   },
+   {
+    "time": "2026-12-13T03:00:00+09:00",
+    "level": "보통",
+    "index": 0.41,
+    "people_est": 14050
+   }
+  ],
+  "transit": null,
+  "road": null,
+  "weather": null,
+  "events": [],
+  "commerce": null,
+  "attribution": "시뮬레이션 값(실측 아님) · N차로 혼잡 예측 모델"
+ },
+ "POI120": {
+  "code": "POI120",
+  "name": "잠실롯데타워·석촌호수",
+  "simulated": true,
+  "source": "engine.congestion.forecast",
+  "congestion": {
+   "level": "보통",
+   "message": "사람이 몰려 있을 수 있지만 크게 붐비지는 않아요.",
+   "time": "2026-12-12T21:40:00+09:00",
+   "index": 0.47,
+   "drivers": [
+    "호숫가 야경 수요",
+    "22시 이후 감소"
+   ]
+  },
+  "population": {
+   "min": null,
+   "max": null,
+   "estimate": 12000
+  },
+  "forecast": [
+   {
+    "time": "2026-12-12T22:00:00+09:00",
+    "level": "보통",
+    "index": 0.44,
+    "people_est": 11200
+   },
+   {
+    "time": "2026-12-12T23:00:00+09:00",
+    "level": "보통",
+    "index": 0.41,
+    "people_est": 10450
+   },
+   {
+    "time": "2026-12-13T00:00:00+09:00",
+    "level": "보통",
+    "index": 0.38,
+    "people_est": 9700
+   },
+   {
+    "time": "2026-12-13T01:00:00+09:00",
+    "level": "보통",
+    "index": 0.35,
+    "people_est": 8900
+   },
+   {
+    "time": "2026-12-13T02:00:00+09:00",
+    "level": "여유",
+    "index": 0.33,
+    "people_est": 8450
+   },
+   {
+    "time": "2026-12-13T03:00:00+09:00",
+    "level": "여유",
+    "index": 0.3,
+    "people_est": 7650
+   }
+  ],
+  "transit": null,
+  "road": null,
+  "weather": null,
+  "events": [],
+  "commerce": null,
+  "attribution": "시뮬레이션 값(실측 아님) · N차로 혼잡 예측 모델"
+ },
+ "POI121": {
+  "code": "POI121",
+  "name": "송리단길·호수단길",
+  "simulated": true,
+  "source": "engine.congestion.forecast",
+  "congestion": {
+   "level": "보통",
+   "message": "사람이 몰려 있을 수 있지만 크게 붐비지는 않아요.",
+   "time": "2026-12-12T21:40:00+09:00",
+   "index": 0.44,
+   "drivers": [
+    "골목 주점·카페 저녁 수요",
+    "주거 인접 23시 이후 감소"
+   ]
+  },
+  "population": {
+   "min": null,
+   "max": null,
+   "estimate": 5400
+  },
+  "forecast": [
+   {
+    "time": "2026-12-12T22:00:00+09:00",
+    "level": "보통",
+    "index": 0.41,
+    "people_est": 5000
+   },
+   {
+    "time": "2026-12-12T23:00:00+09:00",
+    "level": "보통",
+    "index": 0.38,
+    "people_est": 4650
+   },
+   {
+    "time": "2026-12-13T00:00:00+09:00",
+    "level": "보통",
+    "index": 0.35,
+    "people_est": 4300
+   },
+   {
+    "time": "2026-12-13T01:00:00+09:00",
+    "level": "여유",
+    "index": 0.33,
+    "people_est": 4050
+   },
+   {
+    "time": "2026-12-13T02:00:00+09:00",
+    "level": "여유",
+    "index": 0.31,
+    "people_est": 3800
+   },
+   {
+    "time": "2026-12-13T03:00:00+09:00",
+    "level": "여유",
+    "index": 0.28,
+    "people_est": 3450
+   }
+  ],
+  "transit": null,
+  "road": null,
+  "weather": null,
+  "events": [],
+  "commerce": null,
+  "attribution": "시뮬레이션 값(실측 아님) · N차로 혼잡 예측 모델"
+ },
+ "POI127": {
+  "code": "POI127",
+  "name": "올림픽공원",
+  "simulated": true,
+  "source": "engine.congestion.forecast",
+  "congestion": {
+   "level": "여유",
+   "message": "사람이 몰려 있을 수 있지만 크게 붐비지는 않아요.",
+   "time": "2026-12-12T21:40:00+09:00",
+   "index": 0.29,
+   "drivers": [
+    "KSPO DOME 행사 없음",
+    "공원 야간 산책"
+   ]
+  },
+  "population": {
+   "min": null,
+   "max": null,
+   "estimate": 6100
+  },
+  "forecast": [
+   {
+    "time": "2026-12-12T22:00:00+09:00",
+    "level": "여유",
+    "index": 0.27,
+    "people_est": 5650
+   },
+   {
+    "time": "2026-12-12T23:00:00+09:00",
+    "level": "여유",
+    "index": 0.25,
+    "people_est": 5250
+   },
+   {
+    "time": "2026-12-13T00:00:00+09:00",
+    "level": "여유",
+    "index": 0.23,
+    "people_est": 4800
+   },
+   {
+    "time": "2026-12-13T01:00:00+09:00",
+    "level": "여유",
+    "index": 0.22,
+    "people_est": 4600
+   },
+   {
+    "time": "2026-12-13T02:00:00+09:00",
+    "level": "여유",
+    "index": 0.2,
+    "people_est": 4200
+   },
+   {
+    "time": "2026-12-13T03:00:00+09:00",
+    "level": "여유",
+    "index": 0.19,
+    "people_est": 3950
+   }
+  ],
+  "transit": null,
+  "road": null,
+  "weather": null,
+  "events": [],
+  "commerce": null,
+  "attribution": "시뮬레이션 값(실측 아님) · N차로 혼잡 예측 모델"
+ }
+}

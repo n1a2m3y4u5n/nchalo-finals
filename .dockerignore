@@ -1,0 +1,16 @@
+# 빌드 컨텍스트는 app/ . 이미지에는 engine/ server/ web/ data/ 만 들어간다.
+pipeline/
+**/raw/
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+**/tests/
+.git/
+.gitignore
+.env
+.env.*
+*.log
+*.md
+Dockerfile
+fly.toml
+.dockerignore

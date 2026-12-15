@@ -1,0 +1,215 @@
+[
+ {
+  "file": "walknet_jamsil.json",
+  "datasets": [
+   {
+    "id": "OSM",
+    "name": "OpenStreetMap (Overpass API extract)",
+    "license": "ODbL 1.0",
+    "attribution": "© OpenStreetMap contributors (ODbL)",
+    "url": "https://www.openstreetmap.org/copyright",
+    "osm_base": "2026-11-24T03:42:32Z"
+   },
+   {
+    "id": "OA-22205",
+    "name": "서울시 가로등 위치 정보 (safety.json streetlights, 100 m 격자)",
+    "license": "이용허락범위 제한 없음",
+    "attribution": "출처: 서울 열린데이터광장(data.seoul.go.kr)"
+   },
+   {
+    "id": "OA-21695",
+    "name": "서울시 안심귀갓길 (safety.json safe_routes)",
+    "license": "이용허락범위 제한 없음",
+    "attribution": "출처: 서울 열린데이터광장(data.seoul.go.kr)"
+   },
+   {
+    "id": "OA-16094",
+    "name": "일반음식점 인허가 (pois.json, 영업 점포 불빛 대리값)",
+    "license": "이용허락범위 제한 없음",
+    "attribution": "출처: 서울 열린데이터광장(data.seoul.go.kr)"
+   },
+   {
+    "id": "OA-21285",
+    "name": "121곳 영역 (places.json 공원 폴리곤 보조)",
+    "license": "이용허락범위 제한 없음",
+    "attribution": "출처: 서울 열린데이터광장(data.seoul.go.kr)"
+   }
+  ],
+  "method": "Overpass API로 SPEC §2 bbox의 보행 가능 도로(highway=footway, path, pedestrian, residential, living_street, service, unclassified, tertiary, secondary, primary, steps, cycleway, track, 보도 태그가 있는 trunk)를 받고 foot=no/private, access=private/no(보행 허용 태그 없음)를 제외. 교차점에서 분할 후 속성이 같은 차수 2 노드를 축약, 최대 연결 성분만 유지, 기하는 약 1.5 m Douglas-Peucker 단순화·1e-6도 정수 차분 부호화. 간선 속성: 길이(m), 종류(footway/park/road), 밝음 비율 lit(20 m 표본마다 도로 등급 사전값·가로등 100 m 격자·영업 점포 수·안심귀갓길·OSM lit 태그로 밝기 b를 계산해 b ≥ 0.6인 표본 비율), 안심귀갓길 25 m 근접, OSM 공원·121곳 공원 폴리곤 내부, 수면 150 m·하천선 80 m 근접. 가로등 자료는 시 관리분만 있어 '자료 없음 ≠ 어두움'이므로 도로 등급 사전값을 함께 쓴 휴리스틱(실측 조도 아님).",
+  "built_at": "2026-11-24T12:53:28+09:00",
+  "stats": {
+   "nodes": 8080,
+   "edges": 12315,
+   "km": 796.4,
+   "raw_ways": 5372,
+   "raw_segments": 13072,
+   "components_dropped": 29,
+   "main_component_share": 0.9845,
+   "km_by_kind": {
+    "footway": 211.4,
+    "park": 100.2,
+    "road": 484.8
+   },
+   "lit_share": 0.392,
+   "safe_route_km": 8.7,
+   "park_km": 104.5,
+   "river_km": 115.3,
+   "osm_lit_tag_km": 44.9,
+   "streetlight_cells": 302,
+   "shops": 1500,
+   "safe_route_pts": 645,
+   "park_polygons": {
+    "osm": 114,
+    "places_json": 4,
+    "gardens_ge_1ha": 1
+   },
+   "water_polygons": 23,
+   "water_bodies_ge_2ha": 3,
+   "water_lines": 14
+  },
+  "script": "pipeline/build_walknet.py",
+  "engine": "engine/walknet.py (A* shortest_path, loop_course), engine/hooks_walknet.py"
+ },
+ {
+  "file": "walknet_mapo.json",
+  "datasets": [
+   {
+    "id": "OSM",
+    "name": "OpenStreetMap (Overpass API extract)",
+    "license": "ODbL 1.0",
+    "attribution": "© OpenStreetMap contributors (ODbL)",
+    "url": "https://www.openstreetmap.org/copyright",
+    "osm_base": "2026-11-24T03:44:31Z"
+   },
+   {
+    "id": "OA-22205",
+    "name": "서울시 가로등 위치 정보 (safety.json streetlights, 100 m 격자)",
+    "license": "이용허락범위 제한 없음",
+    "attribution": "출처: 서울 열린데이터광장(data.seoul.go.kr)"
+   },
+   {
+    "id": "OA-21695",
+    "name": "서울시 안심귀갓길 (safety.json safe_routes)",
+    "license": "이용허락범위 제한 없음",
+    "attribution": "출처: 서울 열린데이터광장(data.seoul.go.kr)"
+   },
+   {
+    "id": "OA-16094",
+    "name": "일반음식점 인허가 (pois.json, 영업 점포 불빛 대리값)",
+    "license": "이용허락범위 제한 없음",
+    "attribution": "출처: 서울 열린데이터광장(data.seoul.go.kr)"
+   },
+   {
+    "id": "OA-21285",
+    "name": "121곳 영역 (places.json 공원 폴리곤 보조)",
+    "license": "이용허락범위 제한 없음",
+    "attribution": "출처: 서울 열린데이터광장(data.seoul.go.kr)"
+   }
+  ],
+  "method": "Overpass API로 SPEC §2 bbox의 보행 가능 도로(highway=footway, path, pedestrian, residential, living_street, service, unclassified, tertiary, secondary, primary, steps, cycleway, track, 보도 태그가 있는 trunk)를 받고 foot=no/private, access=private/no(보행 허용 태그 없음)를 제외. 교차점에서 분할 후 속성이 같은 차수 2 노드를 축약, 최대 연결 성분만 유지, 기하는 약 1.5 m Douglas-Peucker 단순화·1e-6도 정수 차분 부호화. 간선 속성: 길이(m), 종류(footway/park/road), 밝음 비율 lit(20 m 표본마다 도로 등급 사전값·가로등 100 m 격자·영업 점포 수·안심귀갓길·OSM lit 태그로 밝기 b를 계산해 b ≥ 0.6인 표본 비율), 안심귀갓길 25 m 근접, OSM 공원·121곳 공원 폴리곤 내부, 수면 150 m·하천선 80 m 근접. 가로등 자료는 시 관리분만 있어 '자료 없음 ≠ 어두움'이므로 도로 등급 사전값을 함께 쓴 휴리스틱(실측 조도 아님).",
+  "built_at": "2026-11-24T12:53:28+09:00",
+  "stats": {
+   "nodes": 9171,
+   "edges": 12846,
+   "km": 628.3,
+   "raw_ways": 5874,
+   "raw_segments": 13442,
+   "components_dropped": 47,
+   "main_component_share": 0.9788,
+   "km_by_kind": {
+    "footway": 130.1,
+    "park": 47.2,
+    "road": 450.9
+   },
+   "lit_share": 0.402,
+   "safe_route_km": 9.9,
+   "park_km": 61.4,
+   "river_km": 114.2,
+   "osm_lit_tag_km": 22.0,
+   "streetlight_cells": 192,
+   "shops": 1500,
+   "safe_route_pts": 536,
+   "park_polygons": {
+    "osm": 77,
+    "places_json": 2,
+    "gardens_ge_1ha": 1
+   },
+   "water_polygons": 20,
+   "water_bodies_ge_2ha": 2,
+   "water_lines": 16
+  },
+  "script": "pipeline/build_walknet.py",
+  "engine": "engine/walknet.py (A* shortest_path, loop_course), engine/hooks_walknet.py"
+ },
+ {
+  "file": "walknet_yeouido.json",
+  "datasets": [
+   {
+    "id": "OSM",
+    "name": "OpenStreetMap (Overpass API extract)",
+    "license": "ODbL 1.0",
+    "attribution": "© OpenStreetMap contributors (ODbL)",
+    "url": "https://www.openstreetmap.org/copyright",
+    "osm_base": "2026-11-24T03:46:35Z"
+   },
+   {
+    "id": "OA-22205",
+    "name": "서울시 가로등 위치 정보 (safety.json streetlights, 100 m 격자)",
+    "license": "이용허락범위 제한 없음",
+    "attribution": "출처: 서울 열린데이터광장(data.seoul.go.kr)"
+   },
+   {
+    "id": "OA-21695",
+    "name": "서울시 안심귀갓길 (safety.json safe_routes)",
+    "license": "이용허락범위 제한 없음",
+    "attribution": "출처: 서울 열린데이터광장(data.seoul.go.kr)"
+   },
+   {
+    "id": "OA-16094",
+    "name": "일반음식점 인허가 (pois.json, 영업 점포 불빛 대리값)",
+    "license": "이용허락범위 제한 없음",
+    "attribution": "출처: 서울 열린데이터광장(data.seoul.go.kr)"
+   },
+   {
+    "id": "OA-21285",
+    "name": "121곳 영역 (places.json 공원 폴리곤 보조)",
+    "license": "이용허락범위 제한 없음",
+    "attribution": "출처: 서울 열린데이터광장(data.seoul.go.kr)"
+   }
+  ],
+  "method": "Overpass API로 SPEC §2 bbox의 보행 가능 도로(highway=footway, path, pedestrian, residential, living_street, service, unclassified, tertiary, secondary, primary, steps, cycleway, track, 보도 태그가 있는 trunk)를 받고 foot=no/private, access=private/no(보행 허용 태그 없음)를 제외. 교차점에서 분할 후 속성이 같은 차수 2 노드를 축약, 최대 연결 성분만 유지, 기하는 약 1.5 m Douglas-Peucker 단순화·1e-6도 정수 차분 부호화. 간선 속성: 길이(m), 종류(footway/park/road), 밝음 비율 lit(20 m 표본마다 도로 등급 사전값·가로등 100 m 격자·영업 점포 수·안심귀갓길·OSM lit 태그로 밝기 b를 계산해 b ≥ 0.6인 표본 비율), 안심귀갓길 25 m 근접, OSM 공원·121곳 공원 폴리곤 내부, 수면 150 m·하천선 80 m 근접. 가로등 자료는 시 관리분만 있어 '자료 없음 ≠ 어두움'이므로 도로 등급 사전값을 함께 쓴 휴리스틱(실측 조도 아님).",
+  "built_at": "2026-11-24T12:53:28+09:00",
+  "stats": {
+   "nodes": 6600,
+   "edges": 10016,
+   "km": 641.6,
+   "raw_ways": 4400,
+   "raw_segments": 10528,
+   "components_dropped": 26,
+   "main_component_share": 0.9875,
+   "km_by_kind": {
+    "footway": 148.5,
+    "park": 77.9,
+    "road": 415.3
+   },
+   "lit_share": 0.575,
+   "safe_route_km": 9.4,
+   "park_km": 88.3,
+   "river_km": 96.5,
+   "osm_lit_tag_km": 40.3,
+   "streetlight_cells": 310,
+   "shops": 1500,
+   "safe_route_pts": 583,
+   "park_polygons": {
+    "osm": 50,
+    "places_json": 2,
+    "gardens_ge_1ha": 0
+   },
+   "water_polygons": 10,
+   "water_bodies_ge_2ha": 1,
+   "water_lines": 36
+  },
+  "script": "pipeline/build_walknet.py",
+  "engine": "engine/walknet.py (A* shortest_path, loop_course), engine/hooks_walknet.py"
+ }
+]

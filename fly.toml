@@ -1,0 +1,43 @@
+# N차로 (nchalo-seoul-night) Fly.io 설정. 배포는 오케스트레이터가 한다(README 참고).
+app = "nchalo-seoul-night"
+primary_region = "nrt"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  APP_VERSION = "0.1.0"
+  # Fly 프록시가 넣는 실제 클라이언트 IP 헤더를 요청 제한에 쓴다.
+  CLIENT_IP_HEADER = "Fly-Client-IP"
+  RATE_LIMIT_PER_MIN = "60"
+  RATE_LIMIT_BURST = "30"
+  # SEOUL_API_KEY 는 여기 적지 않는다: fly secrets set SEOUL_API_KEY=...
+  # 키는 모두 secrets 로만 넣는다(값을 이 파일에 적지 않는다). README "환경변수" 참고:
+  #   fly secrets set ANTHROPIC_API_KEY=... DATA_GO_KR_KEY=... KOPIS_API_KEY=... SEOUL_SUBWAY_API_KEY=...
+  # 모델·비용 한도(선택, 기본값 있음): NCHALO_MODEL=claude-sonnet-5-5, NCHALO_LIGHT_MODEL=claude-haiku-5-5,
+  #   AI_RATE_PER_MIN=6, AI_RATE_BURST=3, AI_DAILY_LIMIT=500, NCHALO_MAX_TOKENS=8000
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ["app"]
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 40
+    hard_limit = 80
+
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "30s"
+    method = "GET"
+    path = "/api/health"
+    timeout = "5s"
+
+[[vm]]
+  memory = "1gb"
+  cpu_kind = "shared"
+  cpus = 1

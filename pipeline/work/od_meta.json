@@ -1,0 +1,1 @@
+{"days": ["20261030", "20261031"], "night_departure_hours": ["00", "01", "22", "23"], "areas": {"jamsil": {"trips": 149777.7, "destinations": 55, "home_purpose_share": 0.654}, "mapo": {"trips": 111842.9, "destinations": 55, "home_purpose_share": 0.58}, "yeouido": {"trips": 97479.3, "destinations": 55, "home_purpose_share": 0.651}}}

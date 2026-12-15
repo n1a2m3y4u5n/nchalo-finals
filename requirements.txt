@@ -1,0 +1,16 @@
+# N차로 런타임 의존성 (서버 + engine). 이 PC에 설치된 버전으로 고정.
+# engine import 확인(2026-11-24): numpy, scipy, sklearn, joblib, PIL, httpx. pandas·lightgbm 은 쓰지 않아 뺐다.
+# anthropic: server/ai.py(O8 Claude 컨시어지·비전·골목 소개)와 engine.nlp 보강 훅. 2.x 는 httpx2 를 함께 설치한다.
+# ANTHROPIC_API_KEY 가 없으면 import 하지 않고 규칙 기반으로 동작한다.
+fastapi==0.165.0
+starlette==1.10.0
+uvicorn[standard]==0.54.0
+pydantic==2.14.4
+httpx==0.28.1
+python-multipart==0.0.34
+numpy==2.5.5
+scipy==1.18.1
+scikit-learn==1.9.1
+joblib==1.6.0
+pillow==13.0.0
+anthropic==2.13.0
