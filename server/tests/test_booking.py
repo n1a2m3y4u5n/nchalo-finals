@@ -221,6 +221,14 @@ def test_shop_name_stable_across_plans(app):
             assert st["name"] in names, (st["name"], names)
 
 
+def test_shop_numbers_rarely_collide():
+    """#79: 같은 골목·업종의 서로 다른 가게 번호가 거의 겹치지 않는다(10~99호)."""
+    from server.booking import shop_name
+    names = {shop_name({"alley_name": "한성백제역 3번", "poi_kind": "restaurant", "ref": f"OA16095-x-{i}"}) for i in range(12)}
+    assert len(names) >= 11, names
+    assert all(n.endswith("호(가상)") and n.split()[-1][:2].isdigit() for n in names)
+
+
 def test_eta_follows_departure(app):
     """#67: 출발 배정 뒤에는 정거장 예정 시각이 출발 시각보다 앞서지 않는다. 예약에는 출발지 좌표가 남는다."""
     from server.booking import parse_t
