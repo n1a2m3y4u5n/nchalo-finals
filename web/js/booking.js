@@ -41,7 +41,7 @@ export const lookupBooking = (code) => call('GET', `/api/bookings/lookup?code=${
 export const cancelBooking = (id) => call('POST', `/api/bookings/${encodeURIComponent(id)}/cancel`);
 
 // 거점 (contracts/api.md 2절). 거점 쿠키(nc_shop)는 로그인이 준다.
-export const listShops = () => call('GET', '/api/shops');
+export const listShops = (eventId) => call('GET', eventId ? `/api/shops?event_id=${encodeURIComponent(eventId)}` : '/api/shops');
 export const shopLogin = (shop_id, pin) => call('POST', '/api/shop/login', { shop_id, pin });
 export const shopToday = () => call('GET', '/api/shop/today');
 export const shopClose = () => call('POST', '/api/shop/close');
