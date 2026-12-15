@@ -1,0 +1,162 @@
+# N차로 본선 API 규격 v1
+
+이슈 #23. 범위는 `docs/plan/02-scenario-scope.md` 7절의 "반드시"다. 기존 API(`/api/parse`, `/api/plan`, `/api/exit-waves` 등)는 그대로 두고, 아래를 더한다. 바꾸려면 `contract` 이슈부터 연다.
+
+## 0. 공통
+
+- 모든 요청과 응답은 JSON이고 UTF-8이다. 시각은 KST 오프셋을 붙인 ISO 8601이다(`2026-12-18T21:52:00+09:00`).
+- 오류 응답은 기존 서버 형식을 따른다: HTTP 4xx/5xx + `{"error": "<사람이 읽는 한국어>", "detail": {"code": "<영문 코드>", …}}`. 화면은 `detail.code`로 분기하고 `error`를 그대로 보여 준다. 입력 검증 실패(422)는 `detail`이 필드 목록이다.
+- 주요 오류 코드: `no_session`(401), `forbidden`(403), `not_found`(404), `plan_expired`(410), `already_checked_in`(409, `detail.at`에 처음 체크인 시각), `closed`(409), `wrong_shop`(409), `invalid_qr`(400), `cancelled`·`completed`·`pending_payment`(409, 체크인할 수 없는 상태), `not_cancellable`(409), `exit_plan_failed`(503)
+- 인증은 세 종류이고 모두 HttpOnly 쿠키다. 화면은 같은 출처로만 부르므로 따로 헤더를 붙이지 않는다.
+  - 관객: `nc_sid` (익명 세션). `POST /api/session`이 준다.
+  - 거점: `nc_shop` (가게 하나에 묶임). `POST /api/shop/login`이 준다.
+  - 주최사: `nc_org`. `POST /api/organizer/login`이 준다.
+- 예약 번호(`code`)는 6자리 대문자·숫자이고 헷갈리는 글자(0, O, 1, I)는 쓰지 않는다. 예: `K7P3XM`.
+
+## 1. 관객
+
+### `POST /api/session`
+쿠키가 있으면 그대로, 없으면 새로 발급한다. 화면은 첫 로드 때 한 번 부른다.
+- 요청: `{}` 또는 `{"nickname": "윤수"}`
+- 응답: `{"session_id": "s_…", "nickname": "윤수" | null, "created_at": "…"}`
+
+### `POST /api/plan` (기존, 응답에 필드 추가)
+- 응답에 `plan_id`가 추가되고, 각 패키지의 `id`가 `package_id`로 쓰인다. 서버는 이 결과를 2시간 보관한다.
+- 응답: `{"plan_id": "p_…", "request": {…}, "packages": [{"id": "pkg-…", …기존 필드}]}`
+
+### `GET /api/plans/{plan_id}`
+보관한 plan 다시 받기(패키지 상세 주소 공유, 새로고침 대비).
+- 응답: `{"plan_id", "request", "packages", "expires_at"}`
+- 오류: `not_found`, `plan_expired`
+
+### `POST /api/bookings`
+plan 결과 중 패키지 하나를 예약한다. 가격은 서버가 보관한 plan에서 다시 계산한다(화면이 보낸 가격은 받지 않는다). 예약은 `pending_payment` 상태로 만들어진다.
+- 요청: `{"plan_id": "p_…", "package_id": "pkg-…", "party_size": 2, "nickname": "윤수"}` (party_size 1~8, nickname 1~20자)
+- 응답(201): `Booking` (아래 5절)
+- 오류: `plan_expired`, `not_found`, `validation`
+
+### `POST /api/bookings/{booking_id}/pay`
+가상 결제. 카드 정보는 받지 않는다. 성공하면 상태가 `confirmed`가 되고 QR이 생긴다.
+- 요청: `{"method": "virtual"}`
+- 응답: `Booking`
+
+### `GET /api/bookings/me`
+내 세션의 예약 목록(최근 순). 화면은 15초마다 부르고, 예약의 `updated_at`이 바뀌면 알림을 띄운다.
+- 응답: `{"bookings": [Booking, …], "server_time": "…"}`
+
+### `GET /api/bookings/lookup?code=K7P3XM`
+예약 번호로 한 건 조회. 세션이 달라도 된다(메신저 안 브라우저 대비). 조회에 성공하면 그 예약을 지금 세션에도 묶는다.
+- 응답: `Booking`
+
+### `POST /api/bookings/{booking_id}/cancel`
+`confirmed`이고 아직 체크인 전일 때만 된다.
+- 응답: `Booking`
+
+## 2. 거점 (가상 가게)
+
+### `GET /api/shops?event_id=…`
+로그인 화면용 가게 목록. PIN은 내보내지 않는다.
+- 응답: `{"shops": [{"shop_id": "sh_…", "name": "송리단 야간식당(가상)", "alley_code": "3110…", "alley_name": "송리단길", "lat": …, "lng": …}]}`
+
+### `POST /api/shop/login`
+- 요청: `{"shop_id": "sh_…", "pin": "123456"}`
+- 응답: `{"shop_id": "sh_…", "name": "…"}` + `nc_shop` 쿠키
+
+### `GET /api/shop/today`
+이 가게에 오늘 올 예약. 체크인 여부와 예정 시각을 함께 준다.
+- 응답: `{"shop": {…, "closed_at": null}, "items": [{"booking_id", "code", "nickname", "party_size", "stop_index", "eta", "checked_in_at": null | "…"}], "counts": {"expected": 12, "checked_in": 5}}`
+
+### `POST /api/checkins`
+QR 주소 전체, `<ticket>.<sig>` 부분, 예약 번호 중 하나를 받는다.
+- 요청: `{"qr": "https://…/#/checkin/t_….abcd"}` 또는 `{"code": "K7P3XM"}`
+- 응답: `{"ok": true, "booking": Booking, "stop_index": 0, "discount_won": 8000}`
+- 오류: `invalid_qr`, `already_checked_in`(응답 본문에 처음 체크인한 시각), `wrong_shop`(이 가게가 그 예약의 다음 거점이 아님), `closed`
+
+### `POST /api/shop/close`
+당일 마감. 이후 이 가게의 체크인은 `closed` 오류.
+- 응답: `{"closed_at": "…"}`
+
+## 3. 주최사
+
+### `POST /api/organizer/login`
+- 요청: `{"code": "<운영자 코드>"}` (값은 서버 환경변수 `NCHALO_ORG_CODE`)
+- 응답: `{"ok": true}` + `nc_org` 쿠키
+
+### `GET /api/organizer/live?event_id=…`
+"오늘 운영" 화면 한 장에 필요한 것 전부.
+- 응답:
+  - `event`: `{event_id, title, venue_name, end_time, attendance}`
+  - `bookings`: `{total, confirmed, checked_in_any, completed, cancelled}`
+  - `shops`: `[{shop_id, name, pin, expected, checked_in, closed_at}]` (주최사만 보므로 시연용 PIN을 함께 준다)
+  - `departures`: `{assigned: 30, unassigned: 4, by_section: [{section_id, depart_at, count}]}`
+  - `station_forecast`: `{station, points: [{t, queue_people, p10, p90}], source: "ml" | "rule"}` (ML이 없으면 규칙 기반)
+  - `exit_plan`: 마지막 배정에 쓴 `/api/exit-waves` 결과 요약 또는 null
+
+### `POST /api/organizer/departures`
+퇴장 배정 실행. `/api/exit-waves`로 구역별 퇴장 시각을 구하고, 확정된 예약을 구역에 나눠 넣어 예약마다 `departure`를 쓴다. 다시 실행하면 덮어쓴다.
+- 요청: `{"event_id": "…", "sections": 6}`
+- 응답: `{"assigned": 30, "by_section": […], "exit_plan": {…}}`
+
+### `POST /api/organizer/demo/reset`
+시연 데이터 초기화. 시연 행사(`demo-MMDD`, KSPO DOME 샘플 콘서트 `ev-001` 기준)를 "지금부터 20분 뒤 종료"로 다시 만들고, 예약·체크인·배정을 지우고, 가상 가게를 다시 깐다.
+- 요청: `{"end_in_min": 20}`
+- 응답: `{"event_id": "demo-…", "end_time": "…", "shops": [{shop_id, name, pin}]}` (시연용이라 PIN을 돌려준다)
+
+### `POST /api/organizer/demo/advance`
+시간 당기기. 시연 행사의 종료 시각과 배정된 출발 시각을 지금 기준으로 앞당긴다.
+- 요청: `{"to": "end" | "depart"}`: `end`면 종료 시각을 지금으로, `depart`면 첫 출발 시각을 지금으로
+- 응답: `{"end_time": "…", "first_depart_at": "…"}`
+
+## 4. QR
+
+- 내용: `https://<호스트>/#/checkin/<ticket_id>.<sig>`
+- `ticket_id`: `t_` + 무작위 16자. `sig`: `HMAC-SHA256(NCHALO_QR_SECRET, ticket_id)` 앞 12자(base32).
+- 개인정보는 넣지 않는다. 체크인 기록은 `checkins` 표에 남고, QR 자체는 같은 예약의 다음 거점에서 다시 쓴다(거점마다 한 번).
+- 관객이 이 주소를 자기 휴대폰으로 열면 내 예약 화면(QR 크게 보기)으로 간다. 거점 쿠키가 있는 기기에서 열면 체크인을 시도한다.
+
+## 5. Booking 객체
+
+```json
+{
+  "booking_id": "b_…",
+  "code": "K7P3XM",
+  "status": "pending_payment | confirmed | in_progress | completed | cancelled",
+  "nickname": "윤수",
+  "party_size": 2,
+  "event_id": "…",
+  "package": {
+    "package_id": "pkg-…",
+    "title": "공연 끝, 송리단길 2차",
+    "stops": [{"index": 0, "shop_id": "sh_…", "name": "…", "alley_name": "…", "eta": "…", "lat": …, "lng": …}],
+    "ride_home": {…기존 plan의 ride_home}
+  },
+  "price": {"list_total": 64000, "package_total": 51000, "saving": 13000, "per_person": 25500},
+  "paid_at": "…" | null,
+  "qr": {"url": "https://…/#/checkin/t_….sig", "ticket_id": "t_…"} | null,
+  "departure": {"section_id": "B", "depart_at": "…", "gate": "B구역 출구", "first_stop": "…", "message": "21:52에 B구역 출구로 나와 송리단길로 가세요"} | null,
+  "checkins": [{"stop_index": 0, "shop_id": "sh_…", "at": "…", "discount_won": 8000}],
+  "created_at": "…",
+  "updated_at": "…"
+}
+```
+
+상태 변화: `pending_payment` →(pay)→ `confirmed` →(첫 체크인)→ `in_progress` →(마지막 거점 체크인)→ `completed`. `confirmed`에서만 `cancelled`로 갈 수 있다.
+
+## 부록: DB (SQLite, 파일 하나, Fly 볼륨 `/data/nchalo.db`)
+
+- `sessions(id PK, nickname, created_at, last_seen)`
+- `plans(id PK, session_id, request_json, packages_json, created_at, expires_at)`
+- `events(id PK, title, venue_code, venue_name, area, end_time, attendance, is_demo, json)`
+- `shops(id PK, event_id, name, alley_code, alley_name, lat, lng, pin_hash, closed_at)`
+- `bookings(id PK, code UNIQUE, session_id, event_id, plan_id, package_id, package_json, party_size, nickname, price_json, status, paid_at, created_at, updated_at)`
+- `booking_sessions(booking_id, session_id)`: 예약 번호 조회로 묶인 세션
+- `tickets(id PK, booking_id UNIQUE, sig, created_at)`
+- `departures(booking_id PK, section_id, depart_at, gate, message, assigned_at)`
+- `checkins(id PK, booking_id, shop_id, stop_index, at, discount_won, UNIQUE(booking_id, stop_index))`
+- `audit(id PK, at, actor, action, detail_json)`
+
+환경변수: `NCHALO_DB_PATH`(기본 `./data/nchalo.db`, 로컬), `NCHALO_QR_SECRET`, `NCHALO_ORG_CODE`, `NCHALO_PUBLIC_URL`(QR 주소의 호스트). 비밀값은 Fly 비밀값으로만 둔다.
+
+## 부록: 시연 행사로 plan 받기
+
+화면은 `POST /api/plan`에 `{"area": "jamsil", "mode": "event", "event_id": "demo-MMDD", "party_size": 2, …}`를 보낸다. 서버는 기준 행사(`ev-001`)로 계산하고 시작 시각은 시연 행사의 종료 시각을 쓴다. 예약은 `demo-MMDD`에 묶인다. 현재 시연 행사 ID는 `POST /api/organizer/demo/reset` 응답이나 `GET /api/shops`의 `event_id`로 알 수 있다.
