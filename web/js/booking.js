@@ -48,6 +48,13 @@ export const shopClose = () => call('POST', '/api/shop/close');
 /** input: QR 주소(또는 <ticket>.<sig>)나 6자리 예약 번호. */
 export const checkin = (input) => call('POST', '/api/checkins', /^[A-Z0-9]{6}$/i.test(input.trim()) ? { code: input.trim().toUpperCase() } : { qr: input.trim() });
 
+// 주최사 (contracts/api.md 3절). 주최사 쿠키(nc_org)는 로그인이 준다.
+export const orgLogin = (code) => call('POST', '/api/organizer/login', { code });
+export const orgLive = (eventId) => call('GET', `/api/organizer/live?event_id=${encodeURIComponent(eventId)}`);
+export const orgDepartures = (eventId, sections = 6) => call('POST', '/api/organizer/departures', { event_id: eventId, sections });
+export const demoReset = (endInMin = 20) => call('POST', '/api/organizer/demo/reset', { end_in_min: endInMin });
+export const demoAdvance = (to) => call('POST', '/api/organizer/demo/advance', { to });
+
 /** 화면에 보여 줄 상태 이름과 색. */
 export function statusOf(b) {
   switch (b.status) {

@@ -53,7 +53,7 @@ function cardHTML(b) {
     ${departHTML(b)}
     ${live && b.qr ? `<div class="bk-qr"><div data-qr="${esc(b.qr.url)}"></div><p class="bk-code num" aria-hidden="true">${esc(b.code)}</p><p class="caption">${esc(tt('거점에서 이 QR을 보여 주세요. 스캔이 안 되면 예약 번호를 알려 주세요.', 'Show this QR at the shop. If it will not scan, read out the booking number.'))}</p></div>` : ''}
     ${b.status !== 'pending_payment' && (b.package.stops || []).length ? stopsHTML(b) : ''}
-    ${live || b.status === 'completed' ? homePlanHTML({ ride_home: ride, home_plan: ride && ride.home_plan }) : ''}
+    ${live || b.status === 'completed' ? homePlanHTML({ ride_home: ride, home_plan: b.package.home_plan || (ride && ride.home_plan), after_last_train: b.package.after_last_train }) : ''}
     ${b.status === 'confirmed' && !(b.checkins || []).length ? `<button type="button" class="btn-text" data-cancel="${esc(b.booking_id)}">${esc(tt('예약 취소', 'Cancel booking'))}</button>` : ''}
   </article>`;
 }
