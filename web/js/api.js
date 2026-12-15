@@ -244,6 +244,25 @@ async function optional(method, path, body) {
   return call(method, path, { body });
 }
 
+/** A demo event made by the organizer's 시연 초기화 (id demo-MMDD). Only /api/events lists it, at the top. */
+export const isDemoEvent = (e) => !!e && (e.is_demo === true || e.source === 'demo');
+
+/**
+ * Events for the pickers: the KOPIS / Seoul-culture list when the server has it (else /api/events), with the
+ * demo event(s) from /api/events put first, since the external list never has them (#54).
+ */
+async function events(area = 'jamsil') {
+  const q = `?area=${encodeURIComponent(area)}`;
+  const [ext, own] = await Promise.all([
+    optional('GET', `/api/external/events${q}`).catch(() => null),
+    call('GET', `/api/events${q}`).catch(() => null),
+  ]);
+  const local = Array.isArray(own) ? own : [];
+  const base = ext && Array.isArray(ext.events) && ext.events.length ? ext.events : local;
+  const demos = local.filter(isDemoEvent);
+  return [...demos, ...base.filter((e) => !demos.some((d) => d.id === e.id))];
+}
+
 const routeCache = new Map();
 /**
  * Real walking/bike route between two points via POST /api/route {area, a, b, mode} -> {line, distance_km, minutes, ...}.
@@ -264,6 +283,7 @@ export const api = {
   post: (path, body) => call('POST', path, { body }),
   upload: (path, form) => (MOCK ? mockCall('POST', path, null) : http('POST', path, { form, timeout: 45000 })),
   optional,
+  events,
   route,
   /** The in-browser booking API, for a live server that has no booking routes yet. */
   fake: async (method, path, body) => {

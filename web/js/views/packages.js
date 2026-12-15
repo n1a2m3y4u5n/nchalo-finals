@@ -175,8 +175,7 @@ export async function render(root) {
   // Enrich the summary with the event name (non-blocking).
   const req = getState().request;
   if (req && req.event_id) {
-    api.optional('GET', `/api/external/events?area=${encodeURIComponent(req.area || 'jamsil')}`).catch(() => null)
-      .then((ext) => (ext && Array.isArray(ext.events) && ext.events.length ? ext.events : api.get(`/api/events?area=${encodeURIComponent(req.area || 'jamsil')}`)))
+    api.events(req.area || 'jamsil')
       .then((evs) => { events = evs || []; const el = root.querySelector('[data-role="topic"]'); if (el) el.textContent = requestTopic(getState().request, events); })
       .catch(() => {});
   }
