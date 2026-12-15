@@ -190,3 +190,73 @@ def test_live_forecast_before_departures(app):
     o, d = demo(app)
     sf = o.get(f"/api/organizer/live?event_id={d['event_id']}").json()["station_forecast"]
     assert sf and sf["points"], sf
+
+
+def test_parse_prefers_demo_event(app):
+    """#62: 시연 행사가 있으면 '공연'만 쓴 문장은 시연 행사로 간다."""
+    o, d = demo(app)
+    r = client(app).post("/api/parse", json={"text": "공연 끝나고 둘이서 조용한 데서 한잔"}).json()
+    assert r["event_id"] == d["event_id"], r
+
+
+def test_departure_message_josa(app):
+    from server.booking import euro
+    assert euro("한성백제역 3번") == "으로" and euro("방이시장") == "으로" and euro("송리단길") == "로" and euro("석촌호수") == "로"
+
+
+def test_shop_list_hides_stale_events(app):
+    """#60: 거점 로그인 목록에는 최신 시연 행사 거점과 예약이 살아 있는 행사 거점만."""
+    o, d = demo(app)
+    shops = client(app).get("/api/shops").json()["shops"]
+    assert shops and all(s["event_id"] == d["event_id"] for s in shops), shops
+
+
+def test_shop_name_stable_across_plans(app):
+    """#64: 패키지 화면의 가상 거점 이름과 예약 후 거점 이름이 같아야 한다."""
+    o, d = demo(app)
+    _, me = book(app, d["event_id"])
+    names = {s["name"] for s in client(app).get("/api/shops").json()["shops"]}
+    for st in me["package"]["stops"]:
+        if st.get("kind") == "alley":
+            assert st["name"] in names, (st["name"], names)
+
+
+def test_shop_numbers_rarely_collide():
+    """#79: 같은 골목·업종의 서로 다른 가게 번호가 거의 겹치지 않는다(10~99호)."""
+    from server.booking import shop_name
+    names = {shop_name({"alley_name": "한성백제역 3번", "poi_kind": "restaurant", "ref": f"OA16095-x-{i}"}) for i in range(12)}
+    assert len(names) >= 11, names
+    assert all(n.endswith("호(가상)") and n.split()[-1][:2].isdigit() for n in names)
+
+
+def test_eta_follows_departure(app):
+    """#67: 출발 배정 뒤에는 정거장 예정 시각이 출발 시각보다 앞서지 않는다. 예약에는 출발지 좌표가 남는다."""
+    from server.booking import parse_t
+    o, d = demo(app)
+    c, b = book(app, d["event_id"])
+    assert b["package"].get("origin") and b["package"].get("leave_at"), b["package"]
+    assert o.post("/api/organizer/departures", json={"event_id": d["event_id"], "sections": 6}).status_code == 200
+    me = next(x for x in c.get("/api/bookings/me").json()["bookings"] if x["booking_id"] == b["booking_id"])
+    dep = parse_t(me["departure"]["depart_at"])
+    etas = [parse_t(s["eta"]) for s in me["package"]["stops"] if s.get("eta")]
+    assert etas and all(t >= dep for t in etas), (dep, etas)
+    assert etas == sorted(etas)
+    assert all(s.get("eta_planned") for s in me["package"]["stops"]) or me["departure"]["depart_at"] == me["package"]["leave_at"]
+
+
+def test_shift_to_departure_noop_without_leave_at():
+    from server.booking import shift_to_departure
+    pkg = {"stops": [{"eta": "2026-12-15T20:00:00+09:00"}]}
+    assert shift_to_departure(pkg, "2026-12-15T21:00:00+09:00") is pkg
+
+
+def test_shift_keeps_last_train_deadline():
+    """#68 검토: 막차 마감 leave_by 는 출발이 늦어져도 그대로, 넘기면 late_for_last_train."""
+    from server.booking import shift_to_departure
+    pkg = {"leave_at": "2026-12-15T20:00:00+09:00", "home_plan": {"leave_by": "2026-12-15T21:00:00+09:00"},
+           "stops": [{"eta": "2026-12-15T20:15:00+09:00"}, {"eta": "2026-12-15T20:45:00+09:00"}]}
+    out = shift_to_departure(pkg, "2026-12-15T20:30:00+09:00")
+    assert out["home_plan"]["leave_by"] == "2026-12-15T21:00:00+09:00"
+    assert out["stops"][1]["eta"] == "2026-12-15T21:15:00+09:00" and out.get("late_for_last_train") is True
+    ok = shift_to_departure(pkg, "2026-12-15T20:05:00+09:00")
+    assert not ok.get("late_for_last_train")

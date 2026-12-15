@@ -2,7 +2,7 @@
 // #/packages. The conditions are editable in a sheet; "오늘 잠실" is one compact card (last train,
 // temperature, crowding) whose details open in a sheet; the explainer and the data page are list rows.
 import { t, tt, getLang } from '../i18n.js';
-import { api, MOCK } from '../api.js';
+import { api, MOCK, isDemoEvent } from '../api.js';
 import { getState, setState, HOMES, nearestHome } from '../state.js';
 import { esc, won, dateLabel, hm, people } from '../format.js';
 import { errorBlock, ICON, modeLabel, openSheet, closeSheet, congestionPill, levelFromIndex, levelLabel, levelRank, tag } from '../ui.js';
@@ -21,7 +21,10 @@ const EXAMPLES = [
 ];
 const MODES = ['event', 'running', 'daily', 'foreign'];
 const PREFS = [['야경', 'Night view'], ['음식', 'Food'], ['디저트', 'Dessert'], ['조용한 곳', 'Quiet'], ['플로깅', 'Plogging']];
-const DEFAULT_FORM = { mode: 'event', event_id: 'ev-002', party_size: 2, budget_per_person: 50000, home: 'magok', prefs: [], gender: null };
+// event_id is picked once the event list arrives: the demo event (시연 행사, /api/events top) when there is one,
+// otherwise FALLBACK_EVENT, otherwise the first event (#54).
+const DEFAULT_FORM = { mode: 'event', event_id: null, party_size: 2, budget_per_person: 50000, home: 'magok', prefs: [], gender: null };
+const FALLBACK_EVENT = 'ev-002';
 
 function tonightIso(hour = 20) {
   const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -156,10 +159,12 @@ export async function render(root) {
   // events (sample + real shows) for the conditions sheet and the chips
   const eventsReady = (async () => {
     try {
-      // KOPIS / Seoul culture showtimes (when the server has them) come merged with the sample events.
-      const ext = await api.optional('GET', '/api/external/events?area=jamsil').catch(() => null);
-      events = ext && Array.isArray(ext.events) && ext.events.length ? ext.events : await api.get('/api/events?area=jamsil');
-      if (!events.some((e) => e.id === form.event_id)) form.event_id = events[0] ? events[0].id : null;
+      // KOPIS / Seoul culture showtimes (when the server has them) come merged with the sample events; the demo event is first.
+      events = await api.events('jamsil');
+      if (!events.some((e) => e.id === form.event_id)) {
+        const pick = events.find(isDemoEvent) || events.find((e) => e.id === FALLBACK_EVENT) || events[0];
+        form.event_id = pick ? pick.id : null;
+      }
       drawParsed();
     } catch (_) { events = []; }
   })();
