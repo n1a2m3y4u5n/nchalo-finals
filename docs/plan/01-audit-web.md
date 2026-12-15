@@ -123,10 +123,43 @@
 
 지울 것을 권하는 화면은 없습니다. 메뉴에서 내리는 것만으로 충분합니다.
 
+## 5. 서버 점검 문서(#14, PR #15)와 맞춰 본 결과
+
+`01-audit-server.md` 5절의 API 초안과 이 문서 3절을 비교했습니다.
+
+### 같은 것
+
+익명 기기 토큰(`POST /api/session`), 예약 생성·취소, 거점 PIN 로그인, `POST /api/checkins`, 주최사 현황 조회, 출발 알림은 화면이 열려 있는 동안 주기적으로 조회, plan 결과를 서버가 스냅샷으로 보관.
+
+### 서버 초안을 따르면 되는 것 (3절 제안을 거둡니다)
+
+| 항목 | 3절 | 서버 초안 | 정리 |
+|---|---|---|---|
+| 거점 경로 이름 | `/api/hubs/...` | `/api/shop/...` | `shop`으로 통일 |
+| 토큰 보관 | localStorage | 쿠키 | 쿠키. 화면이 같은 출처로만 호출하므로 코드가 더 단순함 |
+| 내 예약 조회 | `GET /api/bookings` | `GET /api/bookings/me` | `me` |
+| 당일 마감 | 없음 | `POST /api/shop/close` | 거점 화면에 마감 버튼 추가 |
+| ML 호출 | #1에서 HTTP를 1안으로 제안 | 함수 호출 | 함수 호출. `ml.predict`가 이미 그 형태(PR #12) |
+
+### 서버 초안에 더하거나 바꾸기를 제안하는 것
+
+1. **예약 번호로 조회.** 서버 초안은 쿠키로만 내 예약을 찾습니다. 메신저 안 브라우저에서 예약하고 기본 브라우저로 다시 열면 쿠키가 달라 예약이 안 보입니다. 사람이 읽을 수 있는 짧은 예약 번호(예: 6자리)를 발급하고, 번호로도 조회되게 하기를 제안합니다.
+2. **QR에 주소를 담기.** 서버 초안은 `ticket_id`와 서명만 담고 거점 화면의 카메라로만 읽습니다. 같은 내용을 주소 형태(`…/#/checkin/<ticket_id>.<서명>`)로 담으면 거점 화면 스캔이 안 될 때 휴대폰 기본 카메라로 열어 체크인할 수 있습니다. 예약 번호 수동 입력도 대비책으로 둡니다.
+3. **브라우저 QR 스캔은 라이브러리가 필요합니다.** 아이폰 사파리에는 내장 QR 인식 기능이 없어 화면 쪽에 인식 라이브러리를 넣어야 합니다. 카메라 권한은 HTTPS에서만 됩니다.
+4. **`/api/plan` 응답에 식별자.** `packages` 스냅샷 표가 있으니, plan 응답에 `plan_id`(또는 패키지별 고유 id)를 넣어 예약 때 그 값만 보내도록 명시하면 좋겠습니다. 덤으로 `#/package/<id>` 주소 공유가 되살아납니다.
+5. **출발 시각은 예약 조회에 포함.** `GET /api/bookings/{id}/departure`를 따로 두기보다 `GET /api/bookings/me` 응답에 출발 배정과 `updated_at`을 넣으면 화면이 한 곳만 주기적으로 조회하면 됩니다.
+6. **주최사 현황에 역 앞 대기 예측.** `GET /api/organizer/live`에 `ml.predict` 결과를 넣기를 제안합니다(#4의 쓰임새).
+
+### 서버 문서에서 사실이 다른 것
+
+- 콘솔 뷰는 10개가 아니라 8개입니다(1절).
+- `GET /api/trash-hotspots`는 러닝 전용이 아닙니다. 콘솔의 overview와 live가 부릅니다. 정리하면 두 뷰를 함께 고쳐야 합니다.
+- `POST /api/ai/describe-alley`는 화면이 부르지 않습니다.
+
 ## 부록: 화면이 지금 부르는 API
 
 모두 `server/`에 선언돼 있습니다.
 
 - 관객: `/api/health`, `/api/parse`, `/api/plan`, `/api/events`, `/api/external/events`, `/api/places`, `/api/external/subway`, `/api/external/weather`, `/api/sources`, `/api/concierge`, `/api/run-course`, `/api/plogging/verify`, `/api/plogging/verify-ai`, `/api/route`
 - 콘솔: `/api/simulate`, `/api/bench`, `/api/externality`, `/api/exit-waves`, `/api/frontier`, `/api/alleys`, `/api/external/buzz`, `/api/linger`, `/api/linger/{venue}`, `/api/places`, `/api/realtime/{code}`, `/api/external/weather`, `/api/external/crowd`, `/api/external/subway`, `/api/trash-hotspots`, `/api/models`, `/api/sources`, `/api/external/status`, `/api/events`
-- 서버에는 있는데 화면이 안 쓰는 것: `/api/areas`, `/api/groups`, `/api/history`, `/api/forecast-score`, `/api/collection`
+- 서버에는 있는데 화면이 안 쓰는 것: `/api/areas`, `/api/groups`, `/api/ai/describe-alley`, `/api/history`, `/api/forecast-score`, `/api/collection`
