@@ -1,0 +1,140 @@
+"""본선 예약 흐름 끝에서 끝까지: 세션 → plan → 예약 → 가상 결제 → QR → 배정 → 거점 체크인 → 완료 (contracts/api.md)."""
+from __future__ import annotations
+
+import warnings
+
+warnings.filterwarnings("ignore")
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from server.main import create_app  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def app():
+    return create_app()
+
+
+def client(app):
+    return TestClient(app)
+
+
+def org(app):
+    c = client(app)
+    assert c.post("/api/organizer/login", json={"code": "test-org"}).status_code == 200
+    return c
+
+
+def demo(app):
+    o = org(app)
+    r = o.post("/api/organizer/demo/reset", json={"end_in_min": 20}).json()
+    assert r["event_id"].startswith("demo-") and r["shops"], r
+    return o, r
+
+
+def book(app, event_id, party=2, nick="심사위원"):
+    c = client(app)
+    s = c.post("/api/session", json={}).json()
+    assert s["session_id"].startswith("s_")
+    plan = c.post("/api/plan", json={"area": "jamsil", "mode": "event", "event_id": event_id, "party_size": party}).json()
+    assert plan["plan_id"].startswith("p_") and plan["packages"], plan
+    pkg = next(p for p in plan["packages"] if any(s.get("kind") == "alley" for s in p["stops"]))
+    again = c.get(f"/api/plans/{plan['plan_id']}").json()
+    assert [p["id"] for p in again["packages"]] == [p["id"] for p in plan["packages"]]
+    r = c.post("/api/bookings", json={"plan_id": plan["plan_id"], "package_id": pkg["id"], "party_size": party,
+                                      "nickname": nick})
+    assert r.status_code == 201, r.text
+    b = r.json()
+    assert b["status"] == "pending_payment" and b["qr"] is None and len(b["code"]) == 6
+    b = c.post(f"/api/bookings/{b['booking_id']}/pay", json={"method": "virtual"}).json()
+    assert b["status"] == "confirmed" and "#/checkin/t_" in b["qr"]["url"]
+    return c, b
+
+
+def test_full_flow(app):
+    o, d = demo(app)
+    eid = d["event_id"]
+    c, b = book(app, eid)
+    # 가격은 서버가 정한다: 인원 2명이면 1인가 × 2
+    assert b["price"]["package_total"] == b["price"]["per_person"] * 2
+    # 출발 배정 → 내 예약에 출발 시각과 updated_at 변화
+    before = b["updated_at"]
+    r = o.post("/api/organizer/departures", json={"event_id": eid, "sections": 6})
+    assert r.status_code == 200, r.text
+    assert r.json()["assigned"] >= 1
+    me = c.get("/api/bookings/me").json()["bookings"][0]
+    assert me["departure"] and "구역 출구" in me["departure"]["message"]
+    assert me["updated_at"] >= before
+    # 거점 로그인 → 오늘 목록 → QR 체크인 → 중복 차단
+    stops = me["package"]["stops"]
+    live = o.get(f"/api/organizer/live?event_id={eid}").json()
+    pins = {s["shop_id"]: s["pin"] for s in live["shops"]}
+    for i, stop in enumerate(stops):
+        shop = client(app)
+        assert shop.post("/api/shop/login", json={"shop_id": stop["shop_id"], "pin": pins[stop["shop_id"]]}).status_code == 200
+        today = shop.get("/api/shop/today").json()
+        assert any(x["code"] == me["code"] for x in today["items"])
+        r = shop.post("/api/checkins", json={"qr": me["qr"]["url"]})
+        assert r.status_code == 200, r.text
+        assert r.json()["stop_index"] == stop["index"]
+        dup = shop.post("/api/checkins", json={"code": me["code"]})
+        assert dup.status_code == 409 and dup.json()["detail"]["code"] == "already_checked_in"
+    final = c.get("/api/bookings/me").json()["bookings"][0]
+    assert final["status"] == "completed" and len(final["checkins"]) == len(stops)
+    live = o.get(f"/api/organizer/live?event_id={eid}").json()
+    assert live["bookings"]["completed"] >= 1 and live["departures"]["assigned"] >= 1
+
+
+def test_lookup_by_code_binds_new_session(app):
+    _, d = demo(app)
+    c, b = book(app, d["event_id"])
+    other = client(app)
+    other.post("/api/session", json={})
+    assert other.get(f"/api/bookings/lookup?code={b['code'].lower()}").json()["booking_id"] == b["booking_id"]
+    assert other.get("/api/bookings/me").json()["bookings"][0]["code"] == b["code"]
+
+
+def test_guards(app):
+    _, d = demo(app)
+    c, b = book(app, d["event_id"])
+    anon = client(app)
+    assert anon.get("/api/bookings/me").status_code == 401
+    assert anon.get(f"/api/organizer/live?event_id={d['event_id']}").status_code == 403
+    assert anon.post("/api/checkins", json={"code": b["code"]}).status_code == 403
+    assert anon.post("/api/organizer/login", json={"code": "wrong"}).status_code == 403
+    # 위조 QR
+    shop_id = b["package"]["stops"][0]["shop_id"]
+    o = org(app)
+    pin = {s["shop_id"]: s["pin"] for s in o.get(f"/api/organizer/live?event_id={d['event_id']}").json()["shops"]}[shop_id]
+    shop = client(app)
+    shop.post("/api/shop/login", json={"shop_id": shop_id, "pin": pin})
+    bad = b["qr"]["url"][:-3] + "xyz"
+    assert shop.post("/api/checkins", json={"qr": bad}).json()["detail"]["code"] == "invalid_qr"
+    # 마감 후 체크인 불가
+    assert shop.post("/api/shop/close").status_code == 200
+    assert shop.post("/api/checkins", json={"code": b["code"]}).json()["detail"]["code"] == "closed"
+
+
+def test_cancel_and_demo_advance(app):
+    o, d = demo(app)
+    c, b = book(app, d["event_id"])
+    o.post("/api/organizer/departures", json={"event_id": d["event_id"]})
+    adv = o.post("/api/organizer/demo/advance", json={"to": "depart"}).json()
+    assert adv["first_depart_at"]
+    me = c.get("/api/bookings/me").json()["bookings"][0]
+    assert me["departure"]["depart_at"][:16] == adv["first_depart_at"][:16] or me["departure"]["depart_at"] >= adv["first_depart_at"]
+    r = c.post(f"/api/bookings/{b['booking_id']}/cancel").json()
+    assert r["status"] == "cancelled"
+
+
+def test_tampered_price_ignored(app):
+    _, d = demo(app)
+    c = client(app)
+    c.post("/api/session", json={})
+    plan = c.post("/api/plan", json={"area": "jamsil", "mode": "event", "event_id": d["event_id"], "party_size": 1}).json()
+    pkg = plan["packages"][0]
+    r = c.post("/api/bookings", json={"plan_id": plan["plan_id"], "package_id": pkg["id"], "party_size": 1,
+                                      "nickname": "x", "price": 1})
+    assert r.status_code == 201
+    assert r.json()["price"]["package_total"] == pkg["price"]["package_total"]

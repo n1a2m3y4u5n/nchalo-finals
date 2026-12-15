@@ -39,6 +39,7 @@ from .guards import (UPLOAD_BODY_LIMIT, UPLOAD_MAX_BYTES, UPLOAD_PATH, GuardMidd
 from .ai import AI_UPLOAD_PATH, register_ai_routes  # noqa: E402  (O8, SPEC-v2)
 from .external import ServerDeps, register_external_routes  # noqa: E402  (O9, SPEC-v2)
 from .history import register_history_routes  # noqa: E402  (수집 이력·예측 성적, collector/)
+from .booking import DEMO_EVENT_BASE, register_booking_routes, remember_plan  # noqa: E402  (본선 예약 흐름)
 from .jsonutil import KoreanJSONResponse, ok  # noqa: E402
 from .realtime import CODE_RE, RealtimeService  # noqa: E402
 from .v2 import (add_people_scale, extra_models, install_walknet, merge_sources_v2,  # noqa: E402  (SPEC-v2 §3)
@@ -503,9 +504,17 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
         return ok(st.engine.call("nlp", "parse_request", body.text, body.defaults))
 
     @app.post("/api/plan")
-    def plan(body: PlanRequest, k: int = Query(3, ge=1, le=5)):
+    def plan(body: PlanRequest, request: Request, k: int = Query(3, ge=1, le=5)):
         ensure_area(st, body.area)
         req = body.model_dump()
+        engine_req = req
+        demo = None
+        if (req.get("event_id") or "").startswith("demo-"):  # 시연 행사: 기준 행사로 계산하고 시연 시각을 쓴다
+            demo = booking_store.one("SELECT * FROM events WHERE id=?", (req["event_id"],))
+            if demo is None:
+                raise ApiError(404, "시연 행사를 찾을 수 없습니다.", {"code": "not_found"})
+            req["start"] = req.get("start") or demo["end_time"]
+            engine_req = {**req, "event_id": DEMO_EVENT_BASE}
         if not req.get("start"):
             start = None
             if req.get("mode") == "event" and req.get("event_id"):
@@ -514,8 +523,9 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
                         start = e["end"]
                         break
             req["start"] = start or round_up_10min(now_kst()).isoformat()
-        packages = st.engine.call("router", "plan_packages", req, k=k)
-        return ok({"request": req, "packages": packages})
+        packages = st.engine.call("router", "plan_packages", engine_req if demo is not None else req, k=k)
+        plan_id = remember_plan(booking_store, request, req, packages if isinstance(packages, list) else [])
+        return ok({"plan_id": plan_id, "request": req, "packages": packages})
 
     @app.post("/api/simulate")
     def simulate(body: SimulateRequest):
@@ -593,6 +603,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
     register_ai_routes(app, deps)
     register_v2_routes(app, deps)  # SPEC-v2 §3: linger·frontier·externality·exit-waves·bench·route
     register_history_routes(app)  # /api/history·forecast-score·collection → nchalo-collector.internal
+    booking_store = register_booking_routes(app, deps)  # 본선: 예약·QR·체크인·주최사·시연 (contracts/api.md)
 
     # ---------------------------------------------------------------- 그 밖
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"],

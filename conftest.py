@@ -1,0 +1,5 @@
+import os
+
+# 테스트는 디스크 DB를 건드리지 않는다: 앱마다 새 메모리 DB
+os.environ.setdefault("NCHALO_DB_PATH", ":memory:")
+os.environ.setdefault("NCHALO_ORG_CODE", "test-org")
