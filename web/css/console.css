@@ -500,7 +500,7 @@ details.cx-twin[open] > summary { margin-bottom: var(--nc-space-2); }
 .ops-top { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: 0 var(--nc-space-9); padding-bottom: var(--nc-space-7); }
 .ops-q-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
 .ops-q-head h3 { font-size: var(--nc-fs-l); font-weight: 700; letter-spacing: var(--nc-track-tight); }
-.ops-q-head .cx-take { margin: 0; color: var(--cx-sub); font-size: var(--nc-fs-cap); }
+.ops-q-head .cx-take { margin: 0; color: var(--cx-text); font-size: var(--nc-fs-cap); }
 .ops-peak { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 4px; margin: var(--nc-space-3) 0 var(--nc-space-4); }
 .ops-peak b { font-size: 64px; line-height: 1; font-weight: 700; letter-spacing: -0.03em; color: var(--cx-accent-ink); }
 .ops-peak small { font-size: var(--nc-fs-xl); font-weight: 700; color: var(--cx-accent-ink); margin-right: 14px; }
@@ -510,11 +510,11 @@ details.cx-twin[open] > summary { margin-bottom: var(--nc-space-2); }
 .ops-nums > div { padding: var(--nc-space-5) 0; border-top: 1px solid var(--cx-border); }
 .ops-nums > div:first-child { border-top: 0; padding-top: 4px; }
 .ops-nums dt { font-size: var(--nc-fs-s); font-weight: 600; color: var(--cx-text); }
-.ops-nums dd { display: flex; align-items: baseline; gap: 2px; margin-top: 4px; }
+.ops-nums dd { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px; margin-top: 4px; }
 .ops-nums dd b { font-size: var(--nc-fs-3xl); line-height: 1.05; font-weight: 700; letter-spacing: var(--nc-track-tight); }
 .ops-nums dd small { font-size: var(--nc-fs-l); font-weight: 600; color: var(--cx-sub); }
-.ops-nums dd.note { display: block; margin-top: 4px; font-size: var(--nc-fs-cap); color: var(--cx-sub); }
-.ops-nums .todo dd.note { color: var(--cx-accent-ink); font-weight: 600; }
+.ops-nums dd .note { margin-left: 14px; font-size: var(--nc-fs-s); color: var(--cx-text); }
+.ops-nums .todo dd .note { color: var(--cx-accent-ink); font-weight: 600; }
 @media (max-width: 960px) {
   .ops-top { grid-template-columns: 1fr; }
   .ops-nums { border-left: 0; padding-left: 0; margin-top: var(--nc-space-6); grid-template-columns: repeat(3, minmax(0, 1fr)); }

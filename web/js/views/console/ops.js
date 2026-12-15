@@ -124,7 +124,7 @@ export async function mount(el) {
     const pts = (fc && fc.points) || [];
     const peak = pts.reduce((a, p) => (!a || p.queue_people > a.queue_people ? p : a), null);
     const active = (bk.confirmed || 0) + (bk.checked_in_any || 0);
-    const row = (k, v, unit, note, cls = '') => `<div class="${cls}"><dt>${esc(k)}</dt><dd><b class="num">${v}</b><small>${esc(unit)}</small></dd>${note ? `<dd class="note">${note}</dd>` : ''}</div>`;
+    const row = (k, v, unit, note, cls = '') => `<div class="${cls}"><dt>${esc(k)}</dt><dd><b class="num">${v}</b><small>${esc(unit)}</small>${note ? `<span class="note">${note}</span>` : ''}</dd></div>`;
     $('[data-role="kpis"]').innerHTML = [
       row(L('예약', 'Bookings'), esc(num(active)), L('건', ''), esc(L(`결제 대기 ${num(bk.pending_payment || 0)} · 취소 ${num(bk.cancelled || 0)}`, `${num(bk.pending_payment || 0)} unpaid · ${num(bk.cancelled || 0)} cancelled`))),
       row(L('체크인한 예약', 'Checked in'), esc(num(bk.checked_in_any || 0)), L('건', ''), esc(L(`마지막 거점까지 ${num(bk.completed || 0)}건`, `${num(bk.completed || 0)} finished`))),
