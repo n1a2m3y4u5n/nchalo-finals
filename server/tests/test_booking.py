@@ -260,3 +260,19 @@ def test_shift_keeps_last_train_deadline():
     assert out["stops"][1]["eta"] == "2026-12-15T21:15:00+09:00" and out.get("late_for_last_train") is True
     ok = shift_to_departure(pkg, "2026-12-15T20:05:00+09:00")
     assert not ok.get("late_for_last_train")
+
+
+def test_live_sections_for_map(app):
+    """#88: 오늘 운영 지도용 구역 출구·공연장 좌표. 배정 전에는 미리보기, 배정 뒤에는 배정 라벨과 같은 구역."""
+    o, d = demo(app)
+    eid = d["event_id"]
+    live = o.get(f"/api/organizer/live?event_id={eid}").json()
+    assert live["event"]["lat"] and live["event"]["lng"], live["event"]
+    assert live["sections"] and live["sections_assigned"] is False, live.get("sections")
+    assert all(s["section_id"] in "ABCDEFGH" and s.get("gate") for s in live["sections"]), live["sections"]
+    book(app, eid)
+    assert o.post("/api/organizer/departures", json={"event_id": eid, "sections": 6}).status_code == 200
+    live = o.get(f"/api/organizer/live?event_id={eid}").json()
+    assert live["sections_assigned"] is True and live["exit_plan"]["sections"]
+    labels = {s["section_id"] for s in live["exit_plan"]["sections"]}
+    assert {x["section_id"] for x in live["departures"]["by_section"]} <= labels
