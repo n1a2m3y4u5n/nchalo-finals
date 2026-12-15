@@ -240,3 +240,15 @@ def test_shift_to_departure_noop_without_leave_at():
     from server.booking import shift_to_departure
     pkg = {"stops": [{"eta": "2026-12-15T20:00:00+09:00"}]}
     assert shift_to_departure(pkg, "2026-12-15T21:00:00+09:00") is pkg
+
+
+def test_shift_keeps_last_train_deadline():
+    """#68 검토: 막차 마감 leave_by 는 출발이 늦어져도 그대로, 넘기면 late_for_last_train."""
+    from server.booking import shift_to_departure
+    pkg = {"leave_at": "2026-12-15T20:00:00+09:00", "home_plan": {"leave_by": "2026-12-15T21:00:00+09:00"},
+           "stops": [{"eta": "2026-12-15T20:15:00+09:00"}, {"eta": "2026-12-15T20:45:00+09:00"}]}
+    out = shift_to_departure(pkg, "2026-12-15T20:30:00+09:00")
+    assert out["home_plan"]["leave_by"] == "2026-12-15T21:00:00+09:00"
+    assert out["stops"][1]["eta"] == "2026-12-15T21:15:00+09:00" and out.get("late_for_last_train") is True
+    ok = shift_to_departure(pkg, "2026-12-15T20:05:00+09:00")
+    assert not ok.get("late_for_last_train")

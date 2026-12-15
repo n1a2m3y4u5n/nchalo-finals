@@ -307,10 +307,11 @@ def ensure_shop(store: Store, event_id: str, stop: dict) -> sqlite3.Row:
 
 
 def shift_to_departure(pkg: dict, depart_at: str | None) -> dict:
-    """출발 배정이 계획한 공연장 출발 시각과 다르면, 정거장 예정 시각과 귀가 출발 시각을 그만큼 옮긴다(#67).
+    """출발 배정이 계획한 공연장 출발 시각과 다르면, 정거장 예정 시각을 그만큼 옮긴다(#67).
 
     plan은 공연 종료 직후 출발을 가정해 계산하고, 주최사는 구역별로 출발을 늦춘다. 그대로 두면 2차 예정 시각이
     출발 시각보다 이른 예약이 생긴다. 원래 값은 eta_planned 로 남긴다. leave_at 이 없는 예전 예약은 그대로 둔다.
+    막차 마감(home_plan.leave_by)은 옮기지 않는다.
     """
     leave, dep = parse_t(pkg.get("leave_at")), parse_t(depart_at)
     if not leave or not dep or leave == dep:
@@ -325,12 +326,13 @@ def shift_to_departure(pkg: dict, depart_at: str | None) -> dict:
             s["eta"] = iso(parse_t(s["eta"]) + delta)
         stops.append(s)
     out["stops"] = stops
+    # home_plan.leave_by 는 막차에서 거꾸로 잡은 마감이라 출발이 늦어져도 그대로 둔다(#68 검토).
+    # 늦어진 마지막 정거장이 그 마감을 넘기면 화면이 경고하도록 표시만 한다.
     hp = pkg.get("home_plan")
-    if isinstance(hp, dict) and hp.get("leave_by"):
-        try:
-            out["home_plan"] = {**hp, "leave_by": iso(parse_t(hp["leave_by"]) + delta), "leave_by_planned": hp["leave_by"]}
-        except ValueError:
-            pass
+    lb = parse_t(hp.get("leave_by")) if isinstance(hp, dict) and hp.get("leave_by") else None
+    last = parse_t(stops[-1].get("eta")) if stops and stops[-1].get("eta") else None
+    if lb and last and last > lb:
+        out["late_for_last_train"] = True
     return out
 
 
