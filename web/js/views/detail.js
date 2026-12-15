@@ -9,7 +9,7 @@ import { congestionPill, tag, emptyBlock, errorBlock, skeleton, toast, ICON, MOD
 import { receiptHTML, fundBarHTML, offPeak, OFFPEAK_TIP, offPeakNone, OFFPEAK_NONE } from '../price.js';
 import { createMap, drawPackage, modeLegend, fit } from '../map.js';
 import { lanesHTML } from '../lanes.js';
-import { genderAskHTML, replanWithGender, shortTitle, pkgTag } from './packages.js';
+import { genderAskHTML, replanWithGender, shortTitle, timeBarHTML } from './packages.js';
 
 const SAMPLE_TEXT = '12월 12일 잠실 콘서트 끝나고 둘이서 3시간, 1인 5만원, 마곡 귀가';
 
@@ -70,7 +70,7 @@ export function rideHTML(pkg) {
     const taxiRef = r.taxi_solo_won ?? r.fare_solo;
     const subLine = ((pkg.price && pkg.price.breakdown) || []).find((x) => /귀가 지하철|subway home/i.test(x.name || ''));
     return `${plan}
-      <dl class="ride-figs">
+      <dl class="ride-figs confirm">
         <div><dt>${esc(tt('귀가 지하철', 'Subway home'))}</dt><dd class="num">${wonHTML(subLine ? subLine.package : null)}</dd></div>
         <div><dt>${esc(tt('역으로 출발', 'Leave for the station'))}</dt><dd class="num">${esc(hm(hp.leave_by))}</dd></div>
         <div><dt>${esc(tt('택시라면', 'By taxi'))}</dt><dd class="num">${wonHTML(taxiRef)}</dd></div>
@@ -78,7 +78,7 @@ export function rideHTML(pkg) {
   }
   if (r.needs_gender && !r.matched) {
     return `${plan}
-      <dl class="ride-figs">
+      <dl class="ride-figs confirm">
         <div><dt>${esc(tt('지금 요금', 'Now'))}</dt><dd class="num">${wonHTML(r.fare_each ?? r.fare_solo ?? r.taxi_solo_won)}</dd></div>
         <div><dt>${esc(t('detail.depart'))}</dt><dd class="num">${esc(hm(r.depart))}</dd></div>
         <div><dt>${esc(t('detail.meetAt'))}</dt><dd class="txt">${esc(r.end_alley || '—')}</dd></div>
@@ -96,7 +96,7 @@ export function rideHTML(pkg) {
     <p class="ride-what">${esc([r.gender_rule || r.vehicle, r.direction ? tt(`${r.direction} 방향`, `heading ${r.direction}`) : null].filter(Boolean).join(' · '))}</p>
     <p class="ride-when"><b class="num">${esc(hm(r.depart))}</b> ${esc(tt(`${r.end_alley || ''}에서 함께 출발`, `leave together from ${r.end_alley || ''}`))}${r.minutes ? ` · ${esc(tt(`약 ${Math.round(r.minutes)}분`, `about ${Math.round(r.minutes)} min`))}` : ''}</p>
     </div>
-    <dl class="ride-figs">
+    <dl class="ride-figs confirm">
       <div><dt>${esc(t('pkg.solo'))}</dt><dd class="num">${typeof r.fare_solo === 'number' ? `<s>${esc(won(r.fare_solo))}</s>` : '<span class="dash">—</span>'}</dd></div>
       <div><dt>${esc(shared ? tt('동승 1인', 'Shared, each') : tt('일행끼리 1인', 'Your party, each'))}</dt><dd class="num accent">${wonHTML(r.fare_each)}</dd></div>
       <div><dt>${esc(tt('아끼는 돈', 'You save'))}</dt><dd class="num">${saved > 0 ? `${wonHTML(saved)} <small>${esc(pct(r.saving_rate ?? saved / r.fare_solo))}</small>` : '<span class="dash">—</span>'}</dd></div>
@@ -138,8 +138,6 @@ export async function render(root, { params }) {
   const modes = (pkg.legs || []).map((l) => l.mode);
   const hasFarHome = stops.some((s) => s.kind === 'home');
   const why = pkg.dispersion ? (getLang() === 'en' ? (pkg.dispersion.why_en || pkg.dispersion.why) : pkg.dispersion.why) : '';
-  const all = getState().packages || [];
-  const tg = pkgTag(pkg, all.some((p) => p.id === pkg.id) ? all : [pkg]);
   const price = pkg.price || {};
   const saving = Number(price.saving) || 0;
   const r = pkg.ride_home;
@@ -155,11 +153,11 @@ export async function render(root, { params }) {
     ${back}
     <header class="d-head">
       <div class="d-head-l">
-        <p class="d-kicker">${tg ? `<span class="pc-tag${tg.top ? ' top' : ''}">${esc(tg.label)}</span>` : ''}<span>${esc(modeLabel(pkg.mode))}</span></p>
         <h1>${esc(shortTitle(pkg))}</h1>
         <p class="d-when num">${first ? `${esc(dateLabel(first.depart || first.arrive))} ${esc(spanText(pkg))}${homeArrivalText(pkg) ? ` · ${esc(homeArrivalText(pkg))}` : ''}` : ''}</p>
       </div>
       ${priceHTML('d-price d-price-m')}
+      ${timeBarHTML(pkg)}
     </header>
     ${soldOutHTML(pkg)}
     <div class="detail-grid">
@@ -188,7 +186,7 @@ export async function render(root, { params }) {
         <div class="card folds-card">
           ${foldHTML('price', t('detail.price'), esc(tt(`따로 사면 ${won(price.list_total)} · 할인 ${won(disc)}`, `Separately ${won(price.list_total)} · ${won(disc)} off`)),
             `${receiptHTML(price)}${fundBarHTML(price)}${offPeakHTML(pkg)}<p class="caption">${esc(tt('가격·할인율은 설명용 예시예요.', 'Prices and discount rates are examples.'))}</p>`)}
-          ${pkg.dispersion ? foldHTML('lanes', t('detail.dispersion'), esc(tt('같은 패키지 구매자와 시간과 순서를 나눠요', 'Buyers of this package split times and order')),
+          ${pkg.dispersion ? foldHTML('lanes', t('detail.dispersion'), esc(tt('구매자끼리 시간 나누기', 'Buyers split the times')),
             `<p class="finding">${esc(tt('중간은 흩어지고, 끝은 모여요.', 'The middle spreads out, the end comes together.'))}</p><div data-role="lanes"></div>${why ? `<p class="why">${esc(why)}</p>` : ''}`) : ''}
           ${(pkg.explain || []).length ? foldHTML('why', t('detail.explain'), esc(tt(`근거 ${pkg.explain.length}가지`, `${pkg.explain.length} reasons`)),
             `<ul class="explain">${pkg.explain.map((x) => `<li><span>${esc(x)}</span></li>`).join('')}</ul>${(pkg.assumptions || []).length ? `<p class="caption">${esc(pkg.assumptions.join(' · '))}</p>` : ''}`) : ''}
