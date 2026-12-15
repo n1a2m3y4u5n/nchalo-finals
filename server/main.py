@@ -39,7 +39,7 @@ from .guards import (UPLOAD_BODY_LIMIT, UPLOAD_MAX_BYTES, UPLOAD_PATH, GuardMidd
 from .ai import AI_UPLOAD_PATH, register_ai_routes  # noqa: E402  (O8, SPEC-v2)
 from .external import ServerDeps, register_external_routes  # noqa: E402  (O9, SPEC-v2)
 from .history import register_history_routes  # noqa: E402  (수집 이력·예측 성적, collector/)
-from .booking import DEMO_EVENT_BASE, demo_events, register_booking_routes, remember_plan, shift_demo_times  # noqa: E402  (본선 예약 흐름)
+from .booking import DEMO_EVENT_BASE, demo_events, register_booking_routes, remember_plan, shift_demo_times, virtualize_names  # noqa: E402  (본선 예약 흐름)
 from .jsonutil import KoreanJSONResponse, ok  # noqa: E402
 from .realtime import CODE_RE, RealtimeService  # noqa: E402
 from .v2 import (add_people_scale, extra_models, install_walknet, merge_sources_v2,  # noqa: E402  (SPEC-v2 §3)
@@ -529,6 +529,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
         packages = st.engine.call("router", "plan_packages", engine_req if demo is not None else req, k=k)
         if demo is not None:  # 기준 행사 일정으로 계산된 시각을 시연 종료 시각 기준으로 옮긴다(#40)
             packages = shift_demo_times(packages, st.store.get("events") or [], demo["end_time"])
+        packages = virtualize_names(packages)  # 실제 상호 대신 가상 거점 이름(#51)
         plan_id = remember_plan(booking_store, request, req, packages if isinstance(packages, list) else [])
         return ok({"plan_id": plan_id, "request": req, "packages": packages})
 

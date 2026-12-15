@@ -173,3 +173,13 @@ def test_live_station_forecast_has_points(app):
     sf = o.get(f"/api/organizer/live?event_id={d['event_id']}").json()["station_forecast"]
     assert sf and sf["points"], sf
     assert all("t" in p and p.get("queue_people") is not None for p in sf["points"])
+
+
+def test_plan_uses_virtual_shop_names(app):
+    """#51: 제휴하지 않은 실제 상호 대신 가상 거점 이름. 예약 후 거점 이름과 같아야 한다."""
+    c = client(app)
+    r = c.post("/api/plan", json={"event_id": "ev-001", "party_size": 2, "budget_per_person": 50000}).json()
+    for p in r["packages"]:
+        for s in p["stops"]:
+            if s["kind"] == "alley":
+                assert s["name"].endswith("(가상)") and s.get("virtual"), s["name"]

@@ -235,10 +235,48 @@ def check_stops(package: dict) -> list[dict]:
     return [s for s in (package.get("stops") or []) if isinstance(s, dict) and s.get("kind") == "alley"]
 
 
+_KIND_KO = {"restaurant": "식당", "bar": "주점", "pub": "주점", "cafe": "카페", "dessert": "디저트 가게",
+            "bakery": "빵집", "karaoke": "노래방", "game": "오락실", "culture": "문화 공간"}
+
+
 def shop_name(stop: dict) -> str:
+    """가상 거점 이름. 실제 상호는 쓰지 않는다(제휴하지 않은 가게). 골목 + 업종 + 정거장 순번."""
     alley = (stop.get("alley_name") or "골목").split("(")[0].strip()
-    item = (stop.get("item") or {}).get("name") or "거점"
-    return f"{alley} {item} 거점(가상)"
+    kind = _KIND_KO.get(str(stop.get("poi_kind") or ""), "가게")
+    n = stop.get("order")
+    return f"{alley} {kind}{' ' + str(n) + '호' if isinstance(n, int) else ''}(가상)"
+
+
+def virtualize_names(packages):
+    """패키지에 나오는 실제 상호를 가상 거점 이름으로 바꾼 사본(#51). 제휴하지 않은 가게라 상호를 화면·예약에 남기지 않는다.
+    골목 정거장과, 인허가 데이터(OA16094)에서 온 앵커(주점 등)가 대상이다. 설명·제목·구간 문구 속 상호도 같이 바꾼다."""
+    import json as _json
+    if not isinstance(packages, list):
+        return packages
+    out = []
+    for p in packages:
+        if not isinstance(p, dict):
+            out.append(p)
+            continue
+        names: dict[str, str] = {}
+        for s in p.get("stops") or []:
+            if not isinstance(s, dict) or not s.get("name"):
+                continue
+            if s.get("kind") == "alley" or str(s.get("ref") or "").startswith("OA16094"):
+                v = shop_name(s)
+                names[str(s["name"])] = v
+                base = str(s["name"]).split("(")[0].strip()
+                if len(base) >= 2:
+                    names.setdefault(base, v)
+        txt = _json.dumps(p, ensure_ascii=False, default=str)
+        for orig in sorted(names, key=len, reverse=True):
+            txt = txt.replace(_json.dumps(orig, ensure_ascii=False)[1:-1], names[orig])
+        q = _json.loads(txt)
+        for s in q.get("stops") or []:
+            if isinstance(s, dict) and s.get("name") in names.values():
+                s["virtual"] = True
+        out.append(q)
+    return out
 
 
 def ensure_shop(store: Store, event_id: str, stop: dict) -> sqlite3.Row:
