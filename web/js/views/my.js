@@ -3,6 +3,7 @@
 import { tt } from '../i18n.js';
 import { esc, wonHTML, hm, dateLabel, people } from '../format.js';
 import { errorBlock, ICON, toast, openSheet, closeSheet, homePlanHTML } from '../ui.js';
+import { fixJosa } from '../format.js';
 import { myBookings, lookupBooking, cancelBooking, statusOf, localNoteHTML } from '../booking.js';
 import { qrSvg } from '../qr.js';
 
@@ -18,7 +19,7 @@ function changeMessage(prev, next) {
   if (next.checkins.length > prev.checkins.length) {
     return next.status === 'completed' ? tt('체크인 완료. 오늘 일정이 끝났어요.', 'Checked in. You are done for tonight.') : tt('체크인 완료, 할인 확정', 'Checked in, discount confirmed');
   }
-  if (next.departure && !prev.departure) return next.departure.message;
+  if (next.departure && !prev.departure) return fixJosa(next.departure.message);
   if (next.departure && prev.departure && next.departure.depart_at !== prev.departure.depart_at) return tt(`출발 시각이 바뀌었어요: ${hm(next.departure.depart_at)}`, `Your departure time changed: ${hm(next.departure.depart_at)}`);
   if (next.status === 'confirmed' && prev.status === 'pending_payment') return null;
   return tt('예약 내용이 바뀌었어요.', 'Your booking was updated.');
@@ -27,7 +28,7 @@ function changeMessage(prev, next) {
 function departHTML(b) {
   if (b.status === 'cancelled' || b.status === 'completed' || b.status === 'pending_payment') return '';
   if (!b.departure) return `<div class="bk-depart wait"><p>${esc(tt('주최 측이 출발 시각을 정하면 여기에 알려 드려요.', 'We will show your departure time here once the organiser sets it.'))}</p></div>`;
-  return `<div class="bk-depart"><p class="bk-depart-k">${esc(tt('출발 시각', 'Leave at'))}</p><p class="bk-time num">${esc(hm(b.departure.depart_at))}</p><p class="bk-msg">${esc(b.departure.message)}</p></div>`;
+  return `<div class="bk-depart"><p class="bk-depart-k">${esc(tt('출발 시각', 'Leave at'))}</p><p class="bk-time num">${esc(hm(b.departure.depart_at))}</p><p class="bk-msg">${esc(fixJosa(b.departure.message))}</p></div>`;
 }
 
 function stopsHTML(b) {
@@ -103,7 +104,10 @@ export async function render(root, { params }) {
     if (changed) draw(bookings);
     if (messages.length) {
       $('[data-role="alert"]').innerHTML = messages.map((m) => `<div class="notice bk-alert" role="status">${ICON.info}<p>${esc(m)}</p></div>`).join('');
-      toast(messages[0]);
+      // 출발 블록이 이미 화면에 크게 보이면 같은 문장을 토스트로 또 띄우지 않는다(QR을 가림).
+      const dep = root.querySelector('.bk-depart:not(.wait)');
+      const box = dep ? dep.getBoundingClientRect() : null;
+      if (!(box && box.top < innerHeight && box.bottom > 0)) toast(messages[0]);
       if (navigator.vibrate) navigator.vibrate(200);
     }
   }

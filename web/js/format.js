@@ -109,3 +109,21 @@ export function dayKey(iso) {
   if (!p) return '';
   return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
 }
+
+/** 받침 없는 숫자 읽기(0 영, 1 일 …)에서 '로'를 쓰는 자리: 1·2·4·5·7·8·9. */
+const DIGIT_RO = new Set('1245789');
+/** 단어 뒤 조사 "으로/로". 받침이 없거나 ㄹ 받침이면 "로". 끝의 괄호 덧말("(가상)")은 건너뛴다. */
+export function euro(word) {
+  const w = String(word ?? '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+  const ch = w.slice(-1);
+  if (!ch) return '로';
+  const c = ch.charCodeAt(0);
+  if (c >= 0xac00 && c <= 0xd7a3) {
+    const jong = (c - 0xac00) % 28;
+    return jong === 0 || jong === 8 ? '로' : '으로';
+  }
+  if (/[0-9]/.test(ch)) return DIGIT_RO.has(ch) ? '로' : '으로';
+  return '로';
+}
+/** 서버 문장 속 "X(으)로"를 받침에 맞춰 고친다. 화면 표시 전용. */
+export const fixJosa = (text) => String(text ?? '').replace(/(\S+?)\(으\)로/g, (_, w) => `${w}${euro(w)}`);
