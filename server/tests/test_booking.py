@@ -164,3 +164,12 @@ def test_demo_event_listed_and_plan_times_follow_demo(app):
     for s in alley:
         t = dt.datetime.fromisoformat(s["arrive"])
         assert end - dt.timedelta(minutes=5) <= t <= end + dt.timedelta(hours=4), (s["arrive"], d["end_time"])
+
+
+def test_live_station_forecast_has_points(app):
+    """#44: 배정 실행 후 역 앞 대기 예측이 비어 있지 않아야 한다(ML 또는 규칙 기반)."""
+    o, d = demo(app)
+    o.post("/api/organizer/departures", json={"event_id": d["event_id"]})
+    sf = o.get(f"/api/organizer/live?event_id={d['event_id']}").json()["station_forecast"]
+    assert sf and sf["points"], sf
+    assert all("t" in p and p.get("queue_people") is not None for p in sf["points"])
