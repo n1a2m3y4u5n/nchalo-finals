@@ -17,7 +17,7 @@ function demoId() {
 }
 const VIRTUAL = /\s*\(가상\)\s*$/;
 const isLL = (p) => p && typeof p.lat === 'number' && typeof p.lng === 'number';
-/** 구역 출구: 서버가 주면 쓴다(#88). exit_plan.sections 또는 최상위 sections, gate는 [lat, lng]. */
+/** 구역 출구(#88): 최상위 sections(배정 전에는 미리보기 계획) 또는 exit_plan.sections, gate는 [lat, lng]. */
 function sectionsOf(d) {
   const xs = (Array.isArray(d.sections) && d.sections) || (d.exit_plan && Array.isArray(d.exit_plan.sections) && d.exit_plan.sections) || [];
   return xs.map((s, i) => ({ id: s.section_id || s.label || 'ABCDEFGH'[i] || String(i + 1), lat: s.gate && s.gate[0], lng: s.gate && s.gate[1], at: s.release_time })).filter(isLL);
@@ -182,10 +182,12 @@ export async function mount(el) {
     // 출구는 공연장 둘레에 몰려 있어 점으로만 찍고, 다음에 나갈 구역 하나만 크게 + 시각 라벨. 나머지 시각은 옆 목록에.
     const now = Date.parse(d.server_time || '') || Date.now();
     const atOf = (g) => (by[g.id] && by[g.id].depart_at) || g.at;
-    const nextGate = gates.filter((g) => Date.parse(atOf(g)) > now).sort((a, b) => Date.parse(atOf(a)) - Date.parse(atOf(b)))[0];
+    // 배정 전(sections_assigned: false)에는 미리보기 계획의 출구라 흰 점으로만 찍고 "다음" 라벨을 달지 않는다(#88).
+    const assigned = d.sections_assigned !== false && (d.departures.by_section || []).length > 0;
+    const nextGate = assigned ? gates.filter((g) => Date.parse(atOf(g)) > now).sort((a, b) => Date.parse(atOf(a)) - Date.parse(atOf(b)))[0] : null;
     gates.forEach((g) => {
       if (g === nextGate) return;
-      put(mark(map, [g.lat, g.lng], Date.parse(atOf(g)) <= now ? 'gate-past' : 'gate', g.id));
+      put(mark(map, [g.lat, g.lng], !assigned ? 'gate-plan' : Date.parse(atOf(g)) <= now ? 'gate-past' : 'gate', g.id));
     });
     // 다음 출구 라벨: 출구 점 사이에는 자리가 없어, 공연장에서 그 출구 쪽으로 2.4배 나간 자리부터 45°씩 돌려 가며
     // 빈 자리를 찾고(settle), 출구 점과 가는 선으로 잇는다. 첫 구역은 엔진이 역 쪽에 두므로 역 라벨과 자주 겹친다.

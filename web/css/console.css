@@ -546,6 +546,7 @@ details.cx-twin[open] > summary { margin-bottom: var(--nc-space-2); }
 /* 지도 표시: 구역 출구(파란 원에 A~H), 거점(흰 원, 체크인 있으면 파란 원) */
 .mk-gate span, .mk-gate-past span { width: 12px; height: 12px; border-radius: 50%; background: var(--nc-accent); font-size: 0; box-shadow: 0 0 0 2px var(--nc-surface); }
 .mk-gate-past span { background: var(--nc-text-muted); }
+.mk-gate-plan span { width: 12px; height: 12px; border-radius: 50%; background: var(--nc-surface); font-size: 0; box-shadow: inset 0 0 0 3px var(--nc-accent), 0 0 0 2px var(--nc-surface); }
 .ops-map path.ops-lead { stroke: var(--nc-accent); stroke-linecap: round; fill: none; }
 .mk-gate-next span { width: 22px; height: 22px; border-radius: 50%; background: var(--nc-accent); color: #fff; font-size: 12px; font-weight: 800; box-shadow: 0 0 0 3px var(--nc-surface), 0 0 0 9px rgba(31, 91, 255, 0.22); }
 .mk-shop span, .mk-shop-in span { width: 18px; height: 18px; border-radius: 50%; background: var(--nc-surface); box-shadow: inset 0 0 0 4px var(--nc-accent), 0 2px 6px rgba(25, 31, 40, 0.2); }
