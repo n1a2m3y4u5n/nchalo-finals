@@ -583,6 +583,20 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         return call_v2(st, "exitwave", "plan_exit_waves", event.get("venue_code"),
                        int(event.get("expected_attendance") or 10000), end, sections, event_id=event.get("id"))
 
+    _preview: dict[tuple, dict] = {}
+
+    def preview_plan(ev: dict) -> dict | None:
+        """저장하지 않는 퇴장 계획(역 이름·대기열 예측용). 행사·종료 시각별로 한 번만 계산한다."""
+        key = (ev.get("id"), ev.get("end"))
+        if key not in _preview:
+            try:
+                _preview.clear() if len(_preview) > 16 else None
+                _preview[key] = exit_plan(ev if not ev.get("is_demo") else {**ev, "id": DEMO_EVENT_BASE}, 6)
+            except Exception as e:  # 계산 실패는 예측 없음으로
+                log.info("미리보기 퇴장 계획 실패: %s", e)
+                _preview[key] = None
+        return _preview[key]
+
     @app.post("/api/organizer/departures")
     def departures(body: DeparturesBody, request: Request):
         require_org(store, request)
@@ -679,6 +693,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         active = sum(cnt.get(k, 0) for k in ("confirmed", "in_progress", "completed"))
         p = store.one("SELECT json FROM exit_plans WHERE event_id=?", (event_id,))
         plan = json.loads(p["json"]) if p else None
+        fc_plan = plan or preview_plan(ev)  # 배정 전에도 역 앞 대기 예측을 보여 준다(#52)
         return ok({
             "event": {"event_id": event_id, "title": ev.get("title"), "venue_name": ev.get("venue_name"),
                       "end_time": ev.get("end"), "attendance": ev.get("expected_attendance"),
@@ -689,7 +704,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
             "shops": shops_out,
             "departures": {"assigned": len(deps_rows), "unassigned": max(0, active - len(deps_rows)),
                            "by_section": sorted(by.values(), key=lambda x: x["depart_at"] or "")},
-            "station_forecast": station_forecast(ev, plan),
+            "station_forecast": station_forecast(ev, fc_plan),
             "exit_plan": summarize_plan(plan),
             "server_time": iso(now()),
         })
