@@ -8,12 +8,12 @@ import { errorBlock, ensureLibs, loadStyle, openSheet, ICON } from './ui.js';
 import { esc } from './format.js';
 
 const ROUTES = [
-  { re: /^\/?(?:start)?$/, load: () => import('./views/start.js'), nav: 'start' },
+  { re: /^\/?(?:start)?$/, load: () => import('./views/start.js'), nav: 'start', libs: ['leaflet'], stage: true },
   { re: /^\/how$/, load: () => import('./views/how.js'), nav: 'start' },
-  { re: /^\/packages$/, load: () => import('./views/packages.js'), nav: 'packages' },
+  { re: /^\/packages$/, load: () => import('./views/packages.js'), nav: 'packages', libs: ['leaflet'], stage: true },
   { re: /^\/package\/(.+)$/, load: () => import('./views/detail.js'), nav: 'packages', libs: ['leaflet'] },
   { re: /^\/book\/([^/]+)(?:\/pay\/([^/]+))?$/, load: () => import('./views/book.js'), nav: 'packages' },
-  { re: /^\/my(?:\/(find))?$/, load: () => import('./views/my.js'), nav: 'my' },
+  { re: /^\/my(?:\/(find))?$/, load: () => import('./views/my.js'), nav: 'my', libs: ['leaflet'], stage: true },
   { re: /^\/shop(?:\/(scan))?$/, load: () => import('./views/shop.js'), nav: 'shop' },
   { re: /^\/checkin\/(.+)$/, load: () => import('./views/shop.js').then((m) => ({ render: m.renderCheckin })), nav: 'shop' },
   { re: /^\/concierge$/, load: () => import('./views/concierge.js'), nav: 'concierge' },
@@ -50,6 +50,7 @@ async function route({ keepFocus = false } = {}) {
   const r = match(location.hash);
   markNav(r.nav);
   document.body.classList.toggle('wide', !!r.wide);
+  document.body.classList.toggle('staged', !!r.stage);
   if (!keepFocus) window.scrollTo(0, 0);
   view.setAttribute('aria-busy', 'true');
   try {

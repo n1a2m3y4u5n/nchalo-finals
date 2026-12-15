@@ -5,6 +5,7 @@ import { t, tt, getLang } from '../i18n.js';
 import { api, MOCK, isDemoEvent } from '../api.js';
 import { getState, setState, HOMES, nearestHome } from '../state.js';
 import { esc, won, dateLabel, hm, people } from '../format.js';
+import { stageMap, chip, mark, frame, distM, KSPO, STATIONS } from '../stage.js';
 import { errorBlock, ICON, modeLabel, openSheet, closeSheet, congestionPill, levelFromIndex, levelLabel, levelRank, tag } from '../ui.js';
 
 // Each example names its date so it lands on the intended event (checked against the live /api/parse).
@@ -30,6 +31,7 @@ function tonightIso(hour = 20) {
   const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' });
   return `${f.format(new Date())}T${String(hour).padStart(2, '0')}:00:00+09:00`;
 }
+const PIN = '<svg viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></svg>';
 const evTitle = (e) => String(e.title || '').replace(/^\[샘플\]\s*/, '');
 
 export async function render(root) {
@@ -45,27 +47,29 @@ export async function render(root) {
   let parsing = false;
 
   root.innerHTML = `
-  <div class="home">
-    <div class="home-l">
-      <section class="hero" aria-labelledby="start-h">
-        <h1 id="start-h">${t('start.title').split('|').map((x) => `<span class="h1-line">${esc(x)}</span>`).join('')}</h1>
-        <p class="lede">${esc(t('start.lede'))}</p>
-      </section>
+  <div class="scr scr-home">
+    <div class="stage">
+      <div class="stage-el" data-role="map" aria-label="${esc(tt('공연장 주변 지도: 공연 끝 시각, 가까운 역 막차, 2차 골목', 'Map around the venue'))}"></div>
+      <div class="float-bar">
+        <span class="fb-pin" aria-hidden="true">${PIN}</span>
+        <span class="fb-t" data-role="fb-venue">${esc(tt('잠실·송파', 'Jamsil'))}</span>
+        <span class="fb-s num" data-role="fb-date"></span>
+        <button type="button" class="fb-menu" data-role="open-menu" aria-label="${esc(tt('메뉴', 'Menu'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></svg></button>
+      </div>
+    </div>
+    <div class="panel">
+      <span class="grab" aria-hidden="true"></span>
       <form class="ask" novalidate>
-        <label class="ask-label" for="q">${esc(t('start.inputLabel'))}</label>
-        <div class="ask-box">
-          <textarea id="q" rows="3" maxlength="300" placeholder="${esc(en ? 'Two of us after the show, a quiet drink somewhere, home by 11:30' : '공연 끝나고 둘이서 조용한 데서 한잔, 11시 반엔 집 가야 해')}" aria-describedby="q-parsed" enterkeyhint="go">${esc(st.text || '')}</textarea>
-        </div>
+        <h1 id="start-h" class="panel-h"><label for="q">${esc(tt('공연 끝나고, 어떤 밤을 보낼까요?', 'After the show, what kind of night?'))}</label></h1>
+        <textarea id="q" class="ask-well" rows="2" maxlength="300" placeholder="${esc(en ? 'Two of us after the show, a quiet drink somewhere, home by 11:30' : '공연 끝나고 둘이서 조용한 데서 한잔, 11시 반엔 집 가야 해')}" aria-describedby="q-parsed" enterkeyhint="go">${esc(st.text || '')}</textarea>
         <p class="parsed" id="q-parsed" data-role="parsed" aria-live="polite"></p>
         <div class="ask-acts">
-          <button type="button" class="btn btn-secondary btn-lg ask-edit" data-role="edit" aria-haspopup="dialog">${esc(t('start.details'))}</button>
-          <button class="btn btn-primary btn-cta" type="submit" data-role="submit">${esc(t('start.submit'))}</button>
+          <button class="btn btn-primary btn-cta" type="submit" data-role="submit">${esc(tt('이 문장으로 동선 만들기', 'Plan my night'))}</button>
+          <button type="button" class="btn btn-secondary ask-edit" data-role="edit" aria-haspopup="dialog">${esc(tt('조건', 'Options'))}</button>
         </div>
         <p class="status" role="status" aria-live="polite" data-role="status"></p>
         <div data-role="submit-error"></div>
       </form>
-    </div>
-    <div class="home-r">
       <section class="today" aria-labelledby="today-h">
         <div class="today-head"><h2 id="today-h">${esc(t('start.today'))}</h2>
           <button type="button" class="btn-text" data-role="live-more" aria-haspopup="dialog">${esc(tt('자세히', 'Details'))}${ICON.chevR}</button></div>
@@ -83,10 +87,11 @@ export async function render(root) {
       </section>
       <ul class="line-list more-list">
         <li><a class="line-row" href="#/how">${ICON.coin}<span class="lr-t">${esc(t('start.howTitle'))}</span>${ICON.chevR}</a></li>
+        <li><a class="line-row" href="#/shop">${ICON.store}<span class="lr-t">${esc(tt('거점 체크인 (가게 직원용)', 'Shop check-in (staff)'))}</span>${ICON.chevR}</a></li>
         <li><a class="line-row" href="#/sources">${ICON.db}<span class="lr-t">${esc(t('start.dataRow'))}</span>${ICON.chevR}</a></li>
       </ul>
+      ${MOCK ? `<p class="caption home-foot">${esc(t('common.mockNotice'))}</p>` : ''}
     </div>
-    ${MOCK ? `<p class="caption home-foot">${esc(t('common.mockNotice'))}</p>` : ''}
   </div>`;
 
   const $ = (sel) => root.querySelector(sel);
@@ -170,7 +175,43 @@ export async function render(root) {
       }
       drawParsed();
     } catch (_) { events = []; }
+    drawStage();
   })();
+
+  // ---------------------------------------------------------------- the map: venue, end time, stations, alleys
+  const map = stageMap($('[data-role="map"]'), { zoom: 15 });
+  async function drawStage() {
+    const ev = events.find((e) => e.id === form.event_id) || events.find(isDemoEvent) || null;
+    const v = ev && typeof ev.lat === 'number' ? { lat: ev.lat, lng: ev.lng } : KSPO;
+    if (ev) {
+      $('[data-role="fb-venue"]').textContent = ev.hall ? String(ev.hall).replace(/\(.*\)$/, '') : (ev.venue_name || evTitle(ev));
+      $('[data-role="fb-date"]').textContent = dateLabel(ev.end || ev.start);
+    }
+    if (!map) return;
+    const pts = [[v.lat, v.lng]];
+    mark(map, [v.lat, v.lng], 'venue');
+    if (ev && ev.end && (ev.times_known !== false || isDemoEvent(ev))) chip(map, [v.lat, v.lng], tt(`공연 끝 ${hm(ev.end)}`, `Show ends ${hm(ev.end)}`), { tone: 'ink', side: 'b' });
+    const near = STATIONS.map((s) => ({ ...s, d: distM(v, s) })).filter((s) => s.d < 2200).sort((a, b) => a.d - b.d).slice(0, 2);
+    let alleys = [];
+    try { alleys = await api.get('/api/alleys?area=jamsil'); } catch (_) { alleys = []; }
+    const picks = (alleys || []).filter((a) => typeof a.lat === 'number' && distM(v, a) < 1600 && distM(v, a) > 250)
+      .sort((a, b) => (b.potential || 0) - (a.potential || 0)).slice(0, 2);
+    near.forEach((s, i) => {
+      mark(map, [s.lat, s.lng], 'station');
+      pts.push([s.lat, s.lng]);
+      const c = chip(map, [s.lat, s.lng], s.name, { side: i ? 'r' : 'l' });
+      api.optional('GET', `/api/external/subway?station=${encodeURIComponent(s.name.replace(/역$/, ''))}`).then((r) => {
+        const tt0 = (r && r.timetable) || {};
+        const weekend = [0, 6].includes(new Date().getDay());
+        const last = weekend && tt0.last_train_weekend ? tt0.last_train_weekend : tt0.last_train;
+        const b = c && c.getElement() && c.getElement().querySelector('b');
+        if (last && b) b.textContent = tt(`${s.name} 막차 ${last}`, `${s.name} last ${last}`);
+      }).catch(() => {});
+    });
+    // alleys after the stations: a last-train label outranks an alley name when space runs out
+    picks.forEach((a, i) => { mark(map, [a.lat, a.lng], 'pin'); chip(map, [a.lat, a.lng], tt(`${a.name} 골목`, `${a.name} alley`), { side: i % 2 ? 'l' : 'r', tone: 'blue' }); pts.push([a.lat, a.lng]); });
+    frame(map, pts, { top: 110, under: 60, side: 36 });
+  }
 
   // ---------------------------------------------------------------- conditions sheet
   function openConditions() {
@@ -305,7 +346,8 @@ export async function render(root) {
     }
   });
 
-  return () => { clearTimeout(parseTimer); closeSheet(); };
+  $('[data-role="open-menu"]').addEventListener('click', () => document.querySelector('.topbar [data-role="menu"]')?.click());
+  return () => { clearTimeout(parseTimer); closeSheet(); if (map) map.remove(); };
 }
 
 // ------------------------------------------------------------------ today in Jamsil

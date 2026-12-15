@@ -73,7 +73,7 @@ async function renderToday(root) {
       <section class="card shop-card" aria-label="${esc(tt('오늘 예약', 'Bookings today'))}">
         ${rows.length ? `<ul class="shop-list">${rows.map((i) => `<li class="${i.checked_in_at ? 'done' : ''}">
             <b class="num shop-code">${esc(i.code)}</b>
-            <span class="row-text"><span class="row-title">${esc(i.nickname)} · ${esc(people(i.party_size))}</span><span class="row-sub num">${esc(tt(`${i.stop_index + 1}차 · ${hm(i.eta)} 예정`, `Stop ${i.stop_index + 1} · around ${hm(i.eta)}`))}</span></span>
+            <span class="row-text"><span class="row-title">${esc(i.nickname)} · ${esc(people(i.party_size))}</span><span class="row-sub num">${esc(tt(`${i.stop_index + 2}차 · ${hm(i.eta)} 예정`, `Stop ${i.stop_index + 2} · around ${hm(i.eta)}`))}</span></span>
             <span class="shop-state num">${i.checked_in_at ? `${ICON.check}${esc(hm(i.checked_in_at))}` : esc(tt('오기 전', 'Not yet'))}</span></li>`).join('')}</ul>`
           : `<p class="caption">${esc(tt('아직 이 가게로 오는 예약이 없어요.', 'No bookings for this shop yet.'))}</p>`}
       </section>
@@ -114,7 +114,7 @@ function resultHTML(res, err) {
     const b = res.booking;
     return `<div class="card scan-result ok" role="status"><p class="sr-h">${ICON.check}<span>${esc(tt('체크인 완료', 'Checked in'))}</span></p>
       <p class="sr-who">${esc(b.nickname)} · ${esc(people(b.party_size))} · <span class="num">${esc(b.code)}</span></p>
-      <p class="sub">${esc(tt(`${res.stop_index + 1}차 거점`, `Stop ${res.stop_index + 1}`))}${res.discount_won ? ` · ${esc(tt('할인', 'Discount'))} ${wonHTML(res.discount_won)}` : ''}${b.status === 'completed' ? ` · ${esc(tt('마지막 거점', 'Last stop'))}` : ''}</p></div>`;
+      <p class="sub">${esc(tt(`${res.stop_index + 2}차 거점`, `Stop ${res.stop_index + 2}`))}${res.discount_won ? ` · ${esc(tt('할인', 'Discount'))} ${wonHTML(res.discount_won)}` : ''}${b.status === 'completed' ? ` · ${esc(tt('마지막 거점', 'Last stop'))}` : ''}</p></div>`;
   }
   const at = err.detail && err.detail.at;
   const head = err.code === 'already_checked_in' ? tt('이미 체크인됨', 'Already checked in') : tt('체크인하지 못했어요', 'Not checked in');

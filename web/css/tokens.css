@@ -1,4 +1,5 @@
-/* N차로 design tokens v4 "가로등" (docs/design/nchalo-design-language.md). Light only: no dark theme.
+/* N차로 design tokens v5 "지도" (A안, 12-15). v4 "가로등" names kept.
+ * Was: N차로 design tokens v4 "가로등" (docs/design/nchalo-design-language.md). Light only: no dark theme.
  *
  * Direction: white page, sections split by space, hairlines and one alternate surface; cards only for things you
  * tap. ONE colour, the sodium street-lamp orange, for the primary action, my route, savings and selection.
@@ -14,22 +15,22 @@
 
   --nc-bg: #ffffff;          /* page */
   --nc-surface: #ffffff;     /* sheets, top bar, tab bar, tappable cards */
-  --nc-surface-2: #f5f4f1;   /* the one alternate band per screen, wells, secondary buttons */
-  --nc-border: #e7e5e1;      /* hairlines */
-  --nc-text: #1b1d21;
-  --nc-text-muted: #6b6f76;  /* captions, units, sources only */
-  --nc-accent: #d4440f;      /* street-lamp orange: marks, lines, selection */
-  --nc-accent-ink: #b83a0c;  /* orange as TEXT (savings, links) */
-  --nc-accent-soft: #fdeee7; /* pale orange behind accent-ink */
+  --nc-surface-2: #f2f4f6;   /* the one alternate band per screen, wells, secondary buttons */
+  --nc-border: #e5e8eb;      /* hairlines */
+  --nc-text: #191f28;
+  --nc-text-muted: #6b7684;  /* captions, units, sources only */
+  --nc-accent: #1f5bff;      /* route blue: my route, pins, selection, primary action */
+  --nc-accent-ink: #1747d1;  /* blue as TEXT (savings, links, departure time) */
+  --nc-accent-soft: #eaf0ff; /* selected tile */
   --nc-good: #0b7a4b;
   --nc-warn: #8f5b00;
   --nc-bad: #c21f3a;
-  --nc-info: #1b1d21;
+  --nc-info: #191f28;
 
-  --nc-chart-1: #d4440f; /* N차로 / this plan */
+  --nc-chart-1: #1f5bff; /* N차로 / this plan */
   --nc-chart-2: #8a8d93; /* baseline / 기존 */
   --nc-chart-3: #0f8a80;
-  --nc-chart-4: #2f6fdb;
+  --nc-chart-4: #d4440f;
   --nc-chart-5: #c2407a;
   --nc-chart-6: #b9bbbf; /* neutral / other (pair with a label) */
 
@@ -38,16 +39,16 @@
   --nc-cong-3: #b8641e; /* 약간 붐빔 */
   --nc-cong-4: #c21f3a; /* 붐빔 */
 
-  --nc-mode-walk: #6b6f76;
+  --nc-mode-walk: #6b7684;
   --nc-mode-bike: #16935a;   /* 따릉이 green */
   --nc-mode-run: #c2407a;
-  --nc-mode-taxi: #d4440f;   /* the shared taxi is the product: same orange */
-  --nc-mode-bus: #2f6fdb;
+  --nc-mode-taxi: #1f5bff;   /* the shared taxi is the product: same blue */
+  --nc-mode-bus: #0f8a80;
 
   --nc-radius-s: 8px;
-  --nc-radius-m: 12px;  /* buttons, inputs, cards */
-  --nc-radius-l: 12px;
-  --nc-radius-sheet: 20px;
+  --nc-radius-m: 16px;  /* buttons, inputs, cards */
+  --nc-radius-l: 18px;
+  --nc-radius-sheet: 26px;
 
   --nc-space-1: 4px;
   --nc-space-2: 8px;
@@ -62,19 +63,19 @@
   --nc-font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
   --nc-font-num: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 
-  --nc-shadow-1: 0 8px 24px rgba(27, 29, 33, 0.10);  /* floating layers only */
-  --nc-focus: #b83a0c;
+  --nc-shadow-1: 0 8px 24px rgba(25, 31, 40, 0.10);  /* floating layers only */
+  --nc-focus: #1747d1;
 
-  --nc-accent-fill: #d4440f; /* primary button */
+  --nc-accent-fill: #1f5bff; /* primary button (white text 5.0:1) */
   --nc-on-accent: #ffffff;
-  --nc-scrim: rgba(27, 29, 33, 0.48);
+  --nc-scrim: rgba(25, 31, 40, 0.48);
 
-  --nc-text-sub: #4e525a;       /* secondary text; still reads as body */
-  --nc-border-strong: #8a8d93;  /* input / control outlines (3:1 vs white) */
-  --nc-amber: #d4440f;          /* v3 name: 2차 골목 mark -> the accent */
-  --nc-amber-soft: #fdeee7;
-  --nc-pressed: rgba(27, 29, 33, 0.05);
-  --nc-fill-hover: #bd3c0c;
+  --nc-text-sub: #4e5968;       /* secondary text; still reads as body */
+  --nc-border-strong: #8b95a1;  /* input / control outlines (3:1 vs white) */
+  --nc-amber: #1f5bff;          /* v3 name: 2차 골목 mark -> the accent */
+  --nc-amber-soft: #eaf0ff;
+  --nc-pressed: rgba(25, 31, 40, 0.05);
+  --nc-fill-hover: #1747d1;
 
   /* type scale (px) */
   --nc-fs-cap: 15px;    /* captions, meta, footnotes (floor) */
