@@ -255,8 +255,9 @@ def shop_name(stop: dict) -> str:
     """가상 거점 이름. 실제 상호는 쓰지 않는다(제휴하지 않은 가게). 골목 + 업종 + 정거장 순번."""
     alley = (stop.get("alley_name") or "골목").split("(")[0].strip()
     kind = _KIND_KO.get(str(stop.get("poi_kind") or ""), "가게")
-    n = stop.get("order")
-    return f"{alley} {kind}{' ' + str(n) + '호' if isinstance(n, int) else ''}(가상)"
+    ref = str(stop.get("ref") or f"{stop.get('lat')},{stop.get('lng')}")
+    n = int(hashlib.sha1(ref.encode()).hexdigest(), 16) % 9 + 1  # 정거장 순번이 아니라 가게(ref)마다 고정(#64)
+    return f"{alley} {kind} {n}호(가상)"
 
 
 def virtualize_names(packages):
@@ -486,7 +487,13 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
     # ------------------------------------------------ 거점
     @app.get("/api/shops")
     def shops(event_id: str | None = None):
-        rows = store.q("SELECT * FROM shops WHERE (? IS NULL OR event_id=?) ORDER BY name", (event_id, event_id))
+        if event_id:
+            rows = store.q("SELECT * FROM shops WHERE event_id=? ORDER BY name", (event_id,))
+        else:  # 거점 로그인 목록: 최신 시연 행사 거점 + 예약이 살아 있는 행사의 거점만(#60)
+            rows = store.q(
+                "SELECT s.* FROM shops s WHERE s.event_id=(SELECT id FROM events WHERE is_demo=1 ORDER BY end_time DESC LIMIT 1) "
+                "OR EXISTS(SELECT 1 FROM bookings b WHERE b.event_id=s.event_id AND b.status IN ('confirmed','in_progress')) "
+                "ORDER BY (s.event_id LIKE 'demo-%') DESC, s.name")
         return ok({"shops": [{"shop_id": r["id"], "event_id": r["event_id"], "name": r["name"],
                               "alley_code": r["alley_code"], "alley_name": r["alley_name"], "lat": r["lat"],
                               "lng": r["lng"], "closed_at": r["closed_at"]} for r in rows]})

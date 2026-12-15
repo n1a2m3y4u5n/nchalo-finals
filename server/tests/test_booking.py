@@ -202,3 +202,20 @@ def test_parse_prefers_demo_event(app):
 def test_departure_message_josa(app):
     from server.booking import euro
     assert euro("한성백제역 3번") == "으로" and euro("방이시장") == "으로" and euro("송리단길") == "로" and euro("석촌호수") == "로"
+
+
+def test_shop_list_hides_stale_events(app):
+    """#60: 거점 로그인 목록에는 최신 시연 행사 거점과 예약이 살아 있는 행사 거점만."""
+    o, d = demo(app)
+    shops = client(app).get("/api/shops").json()["shops"]
+    assert shops and all(s["event_id"] == d["event_id"] for s in shops), shops
+
+
+def test_shop_name_stable_across_plans(app):
+    """#64: 패키지 화면의 가상 거점 이름과 예약 후 거점 이름이 같아야 한다."""
+    o, d = demo(app)
+    _, me = book(app, d["event_id"])
+    names = {s["name"] for s in client(app).get("/api/shops").json()["shops"]}
+    for st in me["package"]["stops"]:
+        if st.get("kind") == "alley":
+            assert st["name"] in names, (st["name"], names)
