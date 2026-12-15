@@ -17,7 +17,7 @@
 - `POST /api/plan`: 조건 → 패키지 3안(동선, 가격, 귀가). 오리엔티어링 휴리스틱 + 실데이터, 실동작. 새 흐름의 중심.
 - `POST /api/groups`: 귀가 동승 조 편성. 제약 기반 군집, 실동작.
 - `POST /api/route`: 걷기 경로. walknet(잠실·마포·여의도) 기반, 실동작. 첫 호출이 느리다(walknet 미예열).
-- `POST /api/concierge`, `/api/ai/describe-alley`, `/api/plogging/verify-ai`: Claude 컨시어지·골목 소개·사진 인증. 키가 있으면 실동작, 없으면 규칙 기반으로 대신한다.
+- `POST /api/concierge`, `/api/plogging/verify-ai`: Claude 컨시어지·사진 인증. (`/api/ai/describe-alley`는 서버에만 있고 화면이 부르지 않는다.) 키가 있으면 실동작, 없으면 규칙 기반으로 대신한다.
 - `GET /api/alleys`, `/api/areas`, `/api/events`, `/api/places`: 기준 데이터 조회.
 
 주최사 화면에 쓰이는 것
@@ -29,7 +29,7 @@
 - `GET /api/models`, `/api/sources`, `/api/health`: 모델·출처·상태.
 
 새 흐름과 관계가 적은 것
-- `POST /api/run-course`, `/api/plogging/verify`, `GET /api/trash-hotspots`: 러닝·플로깅 부가 기능. 정리 후보.
+- `POST /api/run-course`, `/api/plogging/verify`: 러닝·플로깅 부가 기능. 정리 후보. `GET /api/trash-hotspots`는 콘솔 overview·live도 부르므로 남긴다.
 
 ## 3. 엔진 모델 12개 상태
 
@@ -86,4 +86,13 @@ API 초안
 
 - 화면 쪽에서 필요한 API 목록과 5절 초안의 차이
 - 러닝·플로깅, 컨시어지를 새 흐름에 남길지
-- 주최사 콘솔 10개 뷰 중 본선 시연에 남길 것
+- 주최사 콘솔 8개 뷰 중 본선 시연에 남길 것
+
+## 8. #13 검토 반영 (12-15)
+
+백진원 쪽 검토(PR #15 댓글, `01-audit-web.md` 5절)의 제안 5건을 모두 받는다.
+1. 사람이 읽는 6자리 예약 번호를 발급하고, 번호로도 예약을 조회한다(메신저 안 브라우저 → 기본 브라우저 이동 대비).
+2. QR에는 주소를 담는다: `https://<host>/#/checkin/<ticket_id>.<서명>`. 거점 화면 스캔이 안 되면 기본 카메라로 열어 체크인하고, 예약 번호 수동 입력도 둔다.
+3. `/api/plan` 응답에 `plan_id`와 패키지별 `package_id`를 넣고, 서버가 계산 결과를 보관한다. 가격은 서버만 정한다.
+4. 출발 배정은 `GET /api/bookings/me` 응답에 `updated_at`과 함께 넣는다. 별도 departure 조회는 두지 않는다.
+5. `GET /api/organizer/live`에 `ml.predict` 역 앞 대기 예측을 넣는다. ML은 함수 호출로 붙인다.
