@@ -486,7 +486,13 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
     # ------------------------------------------------ 거점
     @app.get("/api/shops")
     def shops(event_id: str | None = None):
-        rows = store.q("SELECT * FROM shops WHERE (? IS NULL OR event_id=?) ORDER BY name", (event_id, event_id))
+        if event_id:
+            rows = store.q("SELECT * FROM shops WHERE event_id=? ORDER BY name", (event_id,))
+        else:  # 거점 로그인 목록: 최신 시연 행사 거점 + 예약이 살아 있는 행사의 거점만(#60)
+            rows = store.q(
+                "SELECT s.* FROM shops s WHERE s.event_id=(SELECT id FROM events WHERE is_demo=1 ORDER BY end_time DESC LIMIT 1) "
+                "OR EXISTS(SELECT 1 FROM bookings b WHERE b.event_id=s.event_id AND b.status!='cancelled') "
+                "ORDER BY (s.event_id LIKE 'demo-%') DESC, s.name")
         return ok({"shops": [{"shop_id": r["id"], "event_id": r["event_id"], "name": r["name"],
                               "alley_code": r["alley_code"], "alley_name": r["alley_name"], "lat": r["lat"],
                               "lng": r["lng"], "closed_at": r["closed_at"]} for r in rows]})
