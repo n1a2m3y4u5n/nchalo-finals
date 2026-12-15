@@ -219,3 +219,24 @@ def test_shop_name_stable_across_plans(app):
     for st in me["package"]["stops"]:
         if st.get("kind") == "alley":
             assert st["name"] in names, (st["name"], names)
+
+
+def test_eta_follows_departure(app):
+    """#67: 출발 배정 뒤에는 정거장 예정 시각이 출발 시각보다 앞서지 않는다. 예약에는 출발지 좌표가 남는다."""
+    from server.booking import parse_t
+    o, d = demo(app)
+    c, b = book(app, d["event_id"])
+    assert b["package"].get("origin") and b["package"].get("leave_at"), b["package"]
+    assert o.post("/api/organizer/departures", json={"event_id": d["event_id"], "sections": 6}).status_code == 200
+    me = next(x for x in c.get("/api/bookings/me").json()["bookings"] if x["booking_id"] == b["booking_id"])
+    dep = parse_t(me["departure"]["depart_at"])
+    etas = [parse_t(s["eta"]) for s in me["package"]["stops"] if s.get("eta")]
+    assert etas and all(t >= dep for t in etas), (dep, etas)
+    assert etas == sorted(etas)
+    assert all(s.get("eta_planned") for s in me["package"]["stops"]) or me["departure"]["depart_at"] == me["package"]["leave_at"]
+
+
+def test_shift_to_departure_noop_without_leave_at():
+    from server.booking import shift_to_departure
+    pkg = {"stops": [{"eta": "2026-12-15T20:00:00+09:00"}]}
+    assert shift_to_departure(pkg, "2026-12-15T21:00:00+09:00") is pkg
