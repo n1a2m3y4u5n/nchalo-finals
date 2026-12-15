@@ -1,0 +1,615 @@
+"""N차로 FastAPI 서버 (SPEC §5).
+
+`app/` 에서 실행한다:  python -m uvicorn server.main:app --port 8765
+"""
+from __future__ import annotations
+
+import datetime as dt
+import io
+import json
+import logging
+import mimetypes
+import os
+import re
+import sys
+import threading
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+APP_DIR = Path(__file__).resolve().parent.parent
+if str(APP_DIR) not in sys.path:  # 다른 작업 디렉터리에서 실행해도 `import engine` 이 되게
+    sys.path.insert(0, str(APP_DIR))
+
+from fastapi import FastAPI, File, Form, Query, Request, UploadFile  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from fastapi.middleware.gzip import GZipMiddleware  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+from pydantic import ValidationError  # noqa: E402
+from starlette.concurrency import run_in_threadpool  # noqa: E402
+from starlette.responses import HTMLResponse  # noqa: E402
+
+from . import __version__  # noqa: E402
+from .datastore import DataStore  # noqa: E402
+from .engine_bridge import EngineBridge  # noqa: E402
+from .errors import ApiError, EngineUnavailable, install_handlers  # noqa: E402
+from .guards import (UPLOAD_BODY_LIMIT, UPLOAD_MAX_BYTES, UPLOAD_PATH, GuardMiddleware,  # noqa: E402
+                     HeadersMiddleware, RateLimitConfig, TokenBucketLimiter)
+from .ai import AI_UPLOAD_PATH, register_ai_routes  # noqa: E402  (O8, SPEC-v2)
+from .external import ServerDeps, register_external_routes  # noqa: E402  (O9, SPEC-v2)
+from .history import register_history_routes  # noqa: E402  (수집 이력·예측 성적, collector/)
+from .jsonutil import KoreanJSONResponse, ok  # noqa: E402
+from .realtime import CODE_RE, RealtimeService  # noqa: E402
+from .v2 import (add_people_scale, extra_models, install_walknet, merge_sources_v2,  # noqa: E402  (SPEC-v2 §3)
+                 normalize_models, register_v2_routes, warm_walknet)
+from .schemas import (KST, GroupsRequest, ParseRequest, PlanRequest,  # noqa: E402
+                      PloggingMeta, RunCourseRequest, SimulateRequest, normalize_iso,
+                      now_iso, now_kst)
+
+# ES 모듈은 JavaScript MIME 이 아니면 브라우저가 거부한다. Windows 레지스트리 값에 기대지 않고 고정한다.
+for _type, _ext in (("text/javascript", ".js"), ("text/javascript", ".mjs"), ("text/css", ".css"),
+                    ("text/html", ".html"), ("application/json", ".json"), ("image/svg+xml", ".svg"),
+                    ("image/webp", ".webp"), ("application/manifest+json", ".webmanifest"),
+                    ("font/woff2", ".woff2")):
+    mimetypes.add_type(_type, _ext)
+
+log = logging.getLogger("nchalo.server")
+if not log.handlers:
+    _h = logging.StreamHandler()
+    _h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    log.addHandler(_h)
+    log.setLevel(logging.INFO)
+    log.propagate = False
+
+VERSION = os.environ.get("APP_VERSION", __version__)
+DEFAULT_AREAS = ("jamsil", "mapo", "yeouido")
+ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/jpg", "image/pjpeg", "image/png", "image/webp", "image/gif"}
+MAX_IMAGE_PIXELS = 40_000_000
+
+MANDATORY_ATTRIBUTION = "출처: 서울 열린데이터광장"
+KT_ATTRIBUTION = "출처: 서울특별시·KT, 서울시 통신데이터"
+MAP_ATTRIBUTION = "지도: © OpenStreetMap contributors"
+_KT_RE = re.compile(r"(?<![A-Za-z])KT(?![A-Za-z])")
+
+CONGESTION_MESSAGES = {
+    "여유": "사람이 몰려 있을 가능성이 낮고 붐빔은 거의 느껴지지 않을 것으로 예측돼요.",
+    "보통": "사람이 몰려 있을 수 있지만 크게 붐비지는 않을 것으로 예측돼요.",
+    "약간 붐빔": "사람들이 몰려 있을 수 있어요. 인구 밀도가 높게 느껴질 수 있어요(예측).",
+    "붐빔": "사람들이 몰려 있을 가능성이 크고 붐빔이 느껴질 수 있어요(예측).",
+}
+
+
+# =========================================================================== 상태
+class TTLCache:
+    def __init__(self, max_items: int = 256):
+        self.max_items = max_items
+        self._d: dict[Any, tuple[float, Any]] = {}
+        self._lock = threading.Lock()
+
+    def get(self, key: Any) -> Any | None:
+        hit = self._d.get(key)
+        if hit and hit[0] > time.monotonic():
+            return hit[1]
+        return None
+
+    def put(self, key: Any, value: Any, ttl: float) -> None:
+        with self._lock:
+            if len(self._d) >= self.max_items:
+                now = time.monotonic()
+                for k in [k for k, (exp, _) in self._d.items() if exp <= now] or list(self._d)[: self.max_items // 4]:
+                    self._d.pop(k, None)
+            self._d[key] = (time.monotonic() + ttl, value)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._d.clear()
+
+
+class AppState:
+    def __init__(self, engine: EngineBridge, store: DataStore, realtime: RealtimeService):
+        self.engine = engine
+        self.store = store
+        self.realtime = realtime
+        self.cache = TTLCache()
+        self.alleys: list[dict] | None = None
+        self.alleys_source: str | None = None
+        self.alleys_lock = threading.Lock()
+        self.walknet: dict | None = None         # install_walknet 결과(SPEC-v2 O7)
+        self.walknet_graphs: dict | None = None  # warm_walknet 결과 {area: bool}
+
+
+def _state(request: Request) -> AppState:
+    return request.app.state.nchalo
+
+
+# =========================================================================== 도우미
+def area_ids(st: AppState) -> list[str]:
+    areas = st.store.get("areas", None)
+    if isinstance(areas, list) and areas:
+        ids = [a.get("id") for a in areas if isinstance(a, dict) and a.get("id")]
+        if ids:
+            return ids
+    return list(DEFAULT_AREAS)
+
+
+def ensure_area(st: AppState, area: str | None) -> None:
+    if area is None:
+        return
+    ids = area_ids(st)
+    if area not in ids:
+        raise ApiError(422, f"지원하지 않는 지역입니다: {area}", {"field": "area", "allowed": ids})
+
+
+def area_center(st: AppState, area: str) -> dict | None:
+    areas = st.store.get("areas", None) or []
+    for a in areas:
+        if isinstance(a, dict) and a.get("id") == area:
+            c = a.get("center")
+            if isinstance(c, (list, tuple)) and len(c) == 2:
+                return {"lat": float(c[0]), "lng": float(c[1])}
+            bbox = a.get("bbox")
+            if isinstance(bbox, (list, tuple)) and len(bbox) == 4:
+                return {"lat": (bbox[0] + bbox[1]) / 2, "lng": (bbox[2] + bbox[3]) / 2}
+    return None
+
+
+def filter_area(rows: Any, area: str | None) -> list:
+    if not isinstance(rows, list):
+        return []
+    if area is None:
+        return rows
+    return [r for r in rows if isinstance(r, dict) and r.get("area") == area]
+
+
+def parse_when(when: str | None) -> str:
+    if when is None:
+        return now_iso()
+    try:
+        return normalize_iso(when)
+    except ValueError as e:
+        raise ApiError(422, "시각 형식이 올바르지 않습니다.", {"field": "when", "reason": str(e)}) from None
+
+
+def round_up_10min(t: dt.datetime) -> dt.datetime:
+    t = t.replace(second=0, microsecond=0)
+    add = (10 - t.minute % 10) % 10
+    return t + dt.timedelta(minutes=add)
+
+
+def place_index(st: AppState) -> dict[str, dict]:
+    places = st.store.get("places", None)
+    if not isinstance(places, list):
+        return {}
+    return {p["code"]: p for p in places if isinstance(p, dict) and p.get("code")}
+
+
+def normalize_alley_scores(pre: Any, alleys: list[dict] | None) -> list[dict] | None:
+    """data/scores/alley_scores.json 을 list[alley] 로 맞춘다(list, {"alleys": [...]}, {code: {...}} 지원)."""
+    if isinstance(pre, list):
+        return pre
+    if isinstance(pre, dict):
+        if isinstance(pre.get("alleys"), list):
+            return pre["alleys"]
+        if alleys and all(isinstance(v, dict) for v in pre.values()):
+            return [{**a, **pre.get(str(a.get("code")), {})} for a in alleys]
+    return None
+
+
+def scored_alleys(st: AppState) -> tuple[list[dict], str]:
+    if st.alleys is not None:
+        return st.alleys, st.alleys_source or "?"
+    with st.alleys_lock:
+        if st.alleys is not None:
+            return st.alleys, st.alleys_source or "?"
+        pre = st.store.read_optional("scores/alley_scores.json")
+        alleys = None
+        if pre is not None:
+            alleys = normalize_alley_scores(pre, st.store.get("alleys", None))
+            source = "data/scores/alley_scores.json"
+        if alleys is None and st.engine.has("alley_score", "scored_alleys"):
+            # 엔진의 지역별 캐시 함수(score_alleys 를 지역 단위로 부름)가 있으면 router 와 같은 점수를 쓴다
+            alleys = []
+            for a in area_ids(st):
+                for row in st.engine.call("alley_score", "scored_alleys", a) or []:
+                    if isinstance(row, dict):
+                        row = dict(row)
+                        if not row.get("area"):
+                            row["area"] = a
+                    alleys.append(row)
+            source = "engine.alley_score.score_alleys"
+        if alleys is None:
+            raw = st.store.get("alleys")
+            places = st.store.get("places", [])
+            alleys = st.engine.call("alley_score", "score_alleys", raw, places)
+            source = "engine.alley_score.score_alleys"
+        if not isinstance(alleys, list):
+            raise ApiError(500, "골목 점수 형식이 올바르지 않습니다.", {"type": type(alleys).__name__})
+        st.alleys, st.alleys_source = alleys, source
+        log.info("골목 점수 %d건 준비 (%s)", len(alleys), source)
+        return alleys, source
+
+
+def warm_up(st: AppState) -> None:
+    t0 = time.monotonic()
+    try:
+        scored_alleys(st)
+    except ApiError as e:
+        log.warning("시작 시 골목 점수 계산 실패: %s %s", e.error, e.extra)
+    except Exception:
+        log.exception("시작 시 골목 점수 계산 오류")
+    for name in ("areas", "places", "events", "sources"):
+        st.store.get(name, None)
+    st.walknet_graphs = warm_walknet(st)  # O7 보행 네트워크 그래프 적재(설치는 lifespan 에서)
+    log.info("워밍업 %.1f초, 엔진 상태: %s", time.monotonic() - t0, st.engine.status())
+
+
+def sniff_image(data: bytes) -> str | None:
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    return None
+
+
+def check_image_pixels(data: bytes) -> tuple[int, int] | None:
+    """Pillow 로 헤더만 열어 크기를 확인한다(압축 폭탄 차단). Pillow 가 없으면 None."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return None
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            w, h = im.size
+    except Exception as e:
+        raise ApiError(415, "이미지 파일을 읽을 수 없습니다.", {"reason": type(e).__name__}) from None
+    if w * h > MAX_IMAGE_PIXELS:
+        raise ApiError(413, "이미지 해상도가 너무 큽니다.", {"pixels": w * h, "max_pixels": MAX_IMAGE_PIXELS})
+    return w, h
+
+
+def has_kt(sources: Any) -> bool:
+    try:
+        return bool(_KT_RE.search(json.dumps(sources, ensure_ascii=False)))
+    except (TypeError, ValueError):
+        return False
+
+
+def simulated_realtime(st: AppState, code: str) -> dict:
+    """SEOUL_API_KEY 가 없거나 호출이 실패하면 engine.congestion 예측으로 같은 모양의 요약을 만든다."""
+    now = now_iso()
+    events = st.store.get("events", []) or []
+    f = st.engine.call("congestion", "forecast", code, now, events)
+    if not isinstance(f, dict):
+        f = {}
+    timeline: list[dict] = []
+    if st.engine.has("congestion", "timeline"):
+        try:
+            tl = [r for r in (st.engine.call("congestion", "timeline", code, now, 12, events) or [])
+                  if isinstance(r, dict)]
+            if len(tl) > 13:  # 15분 간격 등 → 1시간 간격 12개(+1h~+12h)로 줄인다
+                step = max(1, round((len(tl) - 1) / 12))
+                tl = tl[step::step]
+            elif len(tl) == 13:
+                tl = tl[1:]
+            for row in tl[:12]:
+                if not isinstance(row, dict):
+                    continue
+                t = row.get("t") or row.get("time") or row.get("when") or row.get("at")
+                timeline.append({"time": t, "level": row.get("level"), "index": row.get("index"),
+                                 "people_est": row.get("people_est")})
+        except ApiError as e:
+            log.info("congestion.timeline 실패(%s): %s", code, e.extra)
+    place = place_index(st).get(code, {})
+    level = f.get("level")
+    venue_events = [
+        {"name": e.get("title"), "period": f"{e.get('start')}~{e.get('end')}", "place": e.get("venue_name"),
+         "lat": place.get("lat"), "lng": place.get("lng"), "url": None, "thumbnail": None,
+         "expected_attendance": e.get("expected_attendance"), "source": e.get("source", "sample")}
+        for e in events if isinstance(e, dict) and e.get("venue_code") == code
+    ]
+    return {
+        "code": code,
+        "name": place.get("name"),
+        "simulated": True,
+        "source": "engine.congestion.forecast",
+        "congestion": {"level": level, "message": f.get("message") or CONGESTION_MESSAGES.get(level, "예측값입니다."),
+                       "time": now, "index": f.get("index"), "drivers": f.get("drivers", [])},
+        "population": {"min": None, "max": None, "estimate": f.get("people_est")},
+        "forecast": timeline,
+        "transit": None,
+        "road": None,
+        "weather": None,
+        "events": venue_events,
+        "commerce": None,
+        "attribution": "시뮬레이션 값(실측 아님) · N차로 혼잡 예측 모델",
+    }
+
+
+# =========================================================================== 앱
+def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
+               fixtures_dir: Path | None = None, web_dir: Path | None = None,
+               rate_limit: RateLimitConfig | None = None, realtime: RealtimeService | None = None,
+               warm: bool = True) -> FastAPI:
+    engine = engine or EngineBridge()
+    data_dir = Path(data_dir) if data_dir else APP_DIR / "data"
+    fixtures_dir = Path(fixtures_dir) if fixtures_dir else APP_DIR / "engine" / "fixtures"
+    web_dir = Path(web_dir) if web_dir else APP_DIR / "web"
+    st = AppState(engine, DataStore(engine, data_dir, fixtures_dir), realtime or RealtimeService())
+    limiter = TokenBucketLimiter(rate_limit or RateLimitConfig.from_env())
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        log.info("N차로 서버 %s 시작 (data=%s, web=%s, SEOUL_API_KEY=%s)", VERSION, data_dir,
+                 web_dir if web_dir.is_dir() else "없음", "있음" if RealtimeService.env_key() else "없음")
+        if warm:
+            # O7: 요청을 받기 전에 router·running 의 도보 구간·러닝 코스를 OSM 실제 경로 래퍼로 바꾼다(빠름)
+            st.walknet = install_walknet(st)
+            threading.Thread(target=warm_up, args=(st,), name="nchalo-warmup", daemon=True).start()
+        yield
+
+    app = FastAPI(title="N차로 API", version=VERSION, lifespan=lifespan,
+                  default_response_class=KoreanJSONResponse,
+                  description="AI 야간 동선 패키지 N차로 시제품 API (SPEC §5)")
+    app.state.nchalo = st
+    app.state.limiter = limiter
+    install_handlers(app)
+
+    # 미들웨어: 나중에 추가한 것이 바깥쪽이다. CORS → GZip → 헤더 → 요청 제한/본문 제한 → 라우터
+    app.add_middleware(GuardMiddleware, limiter=limiter,
+                       body_limits={UPLOAD_PATH: UPLOAD_BODY_LIMIT, AI_UPLOAD_PATH: UPLOAD_BODY_LIMIT})
+    app.add_middleware(HeadersMiddleware)
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
+    extra_origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=extra_origins,
+        allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$",
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["*"],
+        max_age=600,
+    )
+
+    # ---------------------------------------------------------------- GET
+    @app.get("/api/health")
+    async def health(request: Request, detail: bool = False):
+        body: dict[str, Any] = {"ok": True, "version": VERSION,
+                                "realtime": "live-key" if RealtimeService.env_key() else "sample-key(POI009)",
+                                "alleys_ready": st.alleys is not None}
+        if detail:
+            body["engine"] = await run_in_threadpool(st.engine.status)
+            body["walknet"] = {**(getattr(st, "walknet", None) or {"installed": False, "reason": "시작 전"}),
+                               "warmed": getattr(st, "walknet_graphs", None)}
+        return ok(body)
+
+    @app.get("/api/areas")
+    def areas():
+        return ok(st.store.get("areas"))
+
+    @app.get("/api/places")
+    def places(area: str | None = Query(None, max_length=32), when: str | None = Query(None, max_length=40)):
+        ensure_area(st, area)
+        t = parse_when(when)
+        key = ("places", area, when)
+        hit = st.cache.get(key)
+        if hit is not None:
+            return ok(hit[0], headers=hit[1])
+        rows = filter_area(st.store.get("places"), area)
+        events = st.store.get("events", []) or []
+        headers: dict[str, str] = {}
+        try:
+            fc = st.engine.func("congestion", "forecast")
+        except EngineUnavailable:
+            fc = None
+            headers["X-Engine-Degraded"] = "congestion.forecast"
+        out, failed = [], 0
+        for p in rows:
+            q = dict(p)
+            q["congestion"] = None
+            if fc is not None:
+                try:
+                    q["congestion"] = fc(p.get("code"), t, events)
+                except Exception as e:  # 대상 지역 밖 장소 등은 예측이 없을 수 있다
+                    failed += 1
+                    if failed == 1:
+                        log.info("congestion.forecast(%s) 실패: %r", p.get("code"), e)
+            out.append(q)
+        if failed:
+            log.info("places: 혼잡 예측 실패 %d/%d건", failed, len(rows))
+        st.cache.put(key, (out, headers), ttl=60 if when is None else 300)
+        return ok(out, headers=headers)
+
+    @app.get("/api/alleys")
+    def alleys(area: str | None = Query(None, max_length=32)):
+        ensure_area(st, area)
+        rows, source = scored_alleys(st)
+        return ok(filter_area(rows, area), headers={"X-Score-Source": source.replace("/", "-")})
+
+    @app.get("/api/events")
+    def events(area: str | None = Query(None, max_length=32)):
+        ensure_area(st, area)
+        return ok(filter_area(st.store.get("events"), area))
+
+    @app.get("/api/trash-hotspots")
+    def trash_hotspots(area: str | None = Query(None, max_length=32)):
+        ensure_area(st, area)
+        targets = [area] if area else area_ids(st)
+        key = ("trash", area)
+        hit = st.cache.get(key)
+        if hit is not None:
+            return ok(hit)
+        out: list[dict] = []
+        for a in targets:
+            rows = st.engine.call("plogging", "trash_hotspots", a) or []
+            for r in rows:
+                if isinstance(r, dict):
+                    r = dict(r)
+                    r.setdefault("area", a)
+                out.append(r)
+        st.cache.put(key, out, ttl=300)
+        return ok(out)
+
+    @app.get("/api/realtime/{code}")
+    async def realtime_city(code: str):
+        code = code.strip().upper()
+        if not CODE_RE.match(code):
+            raise ApiError(422, "장소 코드 형식이 올바르지 않습니다 (예: POI009).", {"field": "code"})
+        idx = await run_in_threadpool(place_index, st)
+        if idx and code not in idx:
+            raise ApiError(404, f"실시간 도시데이터 121곳에 없는 장소 코드입니다: {code}", {"code": code})
+
+        async def simulate(c: str) -> dict:
+            return await run_in_threadpool(simulated_realtime, st, c)
+
+        return ok(await st.realtime.get(code, simulate))
+
+    @app.get("/api/models")
+    def models():
+        base = st.engine.call("registry", "models")
+        rows = list(base) if isinstance(base, list) else []
+        seen = {r.get("id") for r in rows if isinstance(r, dict)}
+        rows += [m for m in extra_models(st, app) if m["id"] not in seen]  # SPEC-v2 모델(B 의 목록은 그대로)
+        return ok(normalize_models(rows))  # headline 은 항상 문자열 목록
+
+    @app.get("/api/sources")
+    def sources():
+        src = st.store.get("sources", None)
+        lines = [MANDATORY_ATTRIBUTION]
+        kt = has_kt(src)
+        if kt:
+            lines.append(KT_ATTRIBUTION)
+        lines.append(MAP_ATTRIBUTION)
+        src, lines = merge_sources_v2(st, src if isinstance(src, list) else [], lines)  # + sources_v2.json(OSM)
+        return ok({
+            "sources": src,
+            "attributions": lines,
+            "uses_kt_data": kt,
+            "map_tiles": {"provider": "OpenStreetMap",
+                          "attribution": "© OpenStreetMap contributors",
+                          "links": ["https://www.openstreetmap.org/copyright"]},
+            "realtime": {"service": "서울시 실시간 도시데이터 (OA-21285)", "attribution": MANDATORY_ATTRIBUTION,
+                         "mode": "live-key" if RealtimeService.env_key() else "sample-key(POI009)+simulated"},
+            "notes": ["행사(events)는 샘플 데이터입니다.",
+                      "혼잡 예측·시뮬레이션·가격은 모델 추정치 또는 가정치입니다."],
+        })
+
+    # ---------------------------------------------------------------- POST
+    @app.post("/api/parse")
+    def parse(body: ParseRequest):
+        return ok(st.engine.call("nlp", "parse_request", body.text, body.defaults))
+
+    @app.post("/api/plan")
+    def plan(body: PlanRequest, k: int = Query(3, ge=1, le=5)):
+        ensure_area(st, body.area)
+        req = body.model_dump()
+        if not req.get("start"):
+            start = None
+            if req.get("mode") == "event" and req.get("event_id"):
+                for e in st.store.get("events", []) or []:
+                    if isinstance(e, dict) and e.get("id") == req["event_id"] and e.get("end"):
+                        start = e["end"]
+                        break
+            req["start"] = start or round_up_10min(now_kst()).isoformat()
+        packages = st.engine.call("router", "plan_packages", req, k=k)
+        return ok({"request": req, "packages": packages})
+
+    @app.post("/api/simulate")
+    def simulate(body: SimulateRequest):
+        ensure_area(st, body.area)
+        key = ("sim", body.area, body.event_id, body.n_users, body.seed, body.adoption, body.compliance,
+               body.calibration, body.district_scope)
+        hit = st.cache.get(key)
+        if hit is None:
+            extra = {k: v for k, v in (("adoption", body.adoption), ("compliance", body.compliance),
+                                       ("calibration", body.calibration), ("district_scope", body.district_scope))
+                     if v is not None}  # 없으면 엔진 기본값
+            hit = add_people_scale(st.engine.call("simulate", "simulate", body.area, body.event_id,
+                                                  n_users=body.n_users, seed=body.seed, **extra))
+            st.cache.put(key, hit, ttl=600)
+        return ok(hit)
+
+    @app.post("/api/groups")
+    def groups(body: GroupsRequest):
+        for b in body.buyers:
+            ensure_area(st, b.area)
+        buyers = [b.model_dump() for b in body.buyers]
+        result = st.engine.call("grouping", "form_groups", buyers, max_size=body.max_size)
+        if isinstance(result, dict) and "groups" in result:
+            return ok(result)
+        return ok({"groups": result})
+
+    @app.post("/api/run-course")
+    def run_course(body: RunCourseRequest):
+        ensure_area(st, body.area)
+        start = body.start.model_dump() if body.start else area_center(st, body.area)
+        if start is None:
+            raise ApiError(422, "출발 위치(start)가 필요합니다.", {"field": "start"})
+        return ok(st.engine.call("running", "run_course", body.area, start,
+                                 distance_km=body.distance_km, plogging=body.plogging, when=body.when))
+
+    @app.post("/api/plogging/verify")
+    async def plogging_verify(photo: UploadFile = File(..., description="봉투 사진(JPEG/PNG/WEBP, 5MB 이하)"),
+                              meta: str = Form("{}", max_length=4000)):
+        ctype = (photo.content_type or "").split(";")[0].strip().lower()
+        if ctype not in ALLOWED_IMAGE_TYPES:
+            raise ApiError(415, "이미지 파일(JPEG, PNG, WEBP)만 올릴 수 있습니다.", {"content_type": ctype or None})
+        data = await photo.read(UPLOAD_MAX_BYTES + 1)
+        if len(data) > UPLOAD_MAX_BYTES:
+            raise ApiError(413, "사진은 5MB 이하만 올릴 수 있습니다.", {"max_bytes": UPLOAD_MAX_BYTES})
+        if not data:
+            raise ApiError(400, "빈 파일입니다.", {"field": "photo"})
+        if sniff_image(data) is None:
+            raise ApiError(415, "이미지 파일 내용이 아닙니다.", {"content_type": ctype})
+        size = await run_in_threadpool(check_image_pixels, data)
+        try:
+            meta_obj = json.loads(meta or "{}")
+        except ValueError:
+            raise ApiError(422, "meta 는 JSON 문자열이어야 합니다.", {"field": "meta"}) from None
+        if not isinstance(meta_obj, dict):
+            raise ApiError(422, "meta 는 JSON 객체여야 합니다.", {"field": "meta"})
+        try:
+            m = PloggingMeta.model_validate(meta_obj).model_dump()
+        except ValidationError as e:
+            raise ApiError(422, "meta 값이 올바르지 않습니다.",
+                           [{"field": ".".join(map(str, x["loc"])), "msg": x["msg"], "type": x["type"]}
+                            for x in e.errors()]) from None
+        if not m.get("ts"):
+            m["ts"] = now_iso()
+        result = await run_in_threadpool(st.engine.call, "plogging", "verify", data, m)
+        if isinstance(result, dict) and size:
+            result = {**result, "image": {"width": size[0], "height": size[1], "bytes": len(data)}}
+        return ok(result)
+
+    # ---------------------------------------------------------------- O8·O9 (SPEC-v2, server/ai.py · external.py)
+    deps = ServerDeps(st=st, area_ids=lambda: area_ids(st), area_center=lambda a: area_center(st, a),
+                      ensure_area=lambda a: ensure_area(st, a), scored_alleys=lambda: scored_alleys(st)[0],
+                      sniff_image=sniff_image, check_image_pixels=check_image_pixels,
+                      allowed_image_types=ALLOWED_IMAGE_TYPES, round_up_10min=round_up_10min)
+    register_external_routes(app, deps)
+    register_ai_routes(app, deps)
+    register_v2_routes(app, deps)  # SPEC-v2 §3: linger·frontier·externality·exit-waves·bench·route
+    register_history_routes(app)  # /api/history·forecast-score·collection → nchalo-collector.internal
+
+    # ---------------------------------------------------------------- 그 밖
+    @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+                   include_in_schema=False)
+    async def api_not_found(rest: str):
+        raise ApiError(404, "없는 API 경로입니다.", {"path": f"/api/{rest}"})
+
+    if web_dir.is_dir():
+        app.mount("/", StaticFiles(directory=str(web_dir), html=True), name="web")
+    else:
+        @app.get("/", include_in_schema=False)
+        async def no_web():
+            return HTMLResponse("<!doctype html><meta charset=utf-8><title>N차로</title>"
+                                "<p>프런트엔드(web/)가 아직 없습니다. API 문서: <a href=/docs>/docs</a></p>",
+                                headers={"Cache-Control": "no-cache"})
+
+    return app
+
+
+app = create_app()

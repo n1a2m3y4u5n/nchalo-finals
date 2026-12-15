@@ -1,0 +1,17 @@
+{
+ "synthetic": true,
+ "note": "SYNTHETIC FIXTURE — 합성 데이터(실제 아님). 잠실 상권 이름·코드·좌표·야간 매출 비중만 research/evidence(OA-15572·OA-15560 2025Q4) 분석값을 옮겼고 나머지는 합성. engine/fixtures/README.md 참고",
+ "seed": 2026,
+ "area": "jamsil",
+ "counts": {
+  "places": 9,
+  "alleys": 30,
+  "alley_features_all": 730,
+  "pois": 216,
+  "subway": 10,
+  "bike": 44,
+  "streetlight_cells": 1209,
+  "events": 4
+ },
+ "generator": "engine/fixtures/_build_fixtures.py"
+}

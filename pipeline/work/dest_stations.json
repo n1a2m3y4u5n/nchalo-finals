@@ -1,0 +1,836 @@
+{
+ "built_at": "2026-11-24T16:02:28+09:00",
+ "method": "engine.router.plan_packages(mode=event, district_scope 기본 same_gu) × 행사장 행사 × 귀가지(od_demand 상위 85%·최대 12곳, OD 비중 가중) × 일행 [1, 2, 4] × 취향 [[], ['술']], k=3. home_plan.station(막차 노선) 빈도 가중, 2% 이상·행사장 역 제외",
+ "events_fingerprint": "data:events.json:1795497066",
+ "alleys_fingerprint": "data:alleys.json:1795503572",
+ "venues": {
+  "POI109": {
+   "venue_code": "POI109",
+   "venue": "잠실종합운동장",
+   "area": "jamsil",
+   "events": [
+    "ev-002",
+    "ev-003",
+    "ev-004"
+   ],
+   "n_requests": 162,
+   "n_packages": 486,
+   "homes": [
+    {
+     "dest": "송파구",
+     "share": 0.502
+    },
+    {
+     "dest": "강남구",
+     "share": 0.1119
+    },
+    {
+     "dest": "강동구",
+     "share": 0.0951
+    },
+    {
+     "dest": "광진구",
+     "share": 0.0487
+    },
+    {
+     "dest": "성남시",
+     "share": 0.0297
+    },
+    {
+     "dest": "하남시",
+     "share": 0.0246
+    },
+    {
+     "dest": "서초구",
+     "share": 0.0191
+    },
+    {
+     "dest": "남양주시",
+     "share": 0.0162
+    },
+    {
+     "dest": "성동구",
+     "share": 0.0117
+    }
+   ],
+   "od_share_covered": 0.859,
+   "home_plan_modes": {
+    "subway": 0.9186,
+    "taxi_solo": 0.0468,
+    "taxi_share": 0.0346
+   },
+   "stations_all": [
+    {
+     "line": "9",
+     "station": "삼전",
+     "share": 0.3968,
+     "oa": [
+      "9호선",
+      "삼전"
+     ],
+     "label": "삼전(9)",
+     "venue_station": false
+    },
+    {
+     "line": "9",
+     "station": "석촌고분",
+     "share": 0.2723,
+     "oa": [
+      "9호선",
+      "석촌고분"
+     ],
+     "label": "석촌고분(9)",
+     "venue_station": false
+    },
+    {
+     "line": "8",
+     "station": "석촌",
+     "share": 0.1009,
+     "oa": [
+      "8호선",
+      "석촌"
+     ],
+     "label": "석촌(8)",
+     "venue_station": false
+    },
+    {
+     "line": "9",
+     "station": "석촌",
+     "share": 0.1009,
+     "oa": [
+      "9호선",
+      "석촌"
+     ],
+     "label": "석촌(9)",
+     "venue_station": false
+    },
+    {
+     "line": "8",
+     "station": "송파",
+     "share": 0.0793,
+     "oa": [
+      "8호선",
+      "송파"
+     ],
+     "label": "송파(8)",
+     "venue_station": false
+    },
+    {
+     "line": "9",
+     "station": "송파나루",
+     "share": 0.0413,
+     "oa": [
+      "9호선",
+      "송파나루"
+     ],
+     "label": "송파나루(9)",
+     "venue_station": false
+    },
+    {
+     "line": "2",
+     "station": "잠실새내",
+     "share": 0.0085,
+     "oa": [
+      "2호선",
+      "잠실새내"
+     ],
+     "label": "잠실새내(2)",
+     "venue_station": false
+    }
+   ],
+   "stations": [
+    [
+     "9호선",
+     "삼전"
+    ],
+    [
+     "9호선",
+     "석촌고분"
+    ],
+    [
+     "8호선",
+     "석촌"
+    ],
+    [
+     "9호선",
+     "석촌"
+    ],
+    [
+     "8호선",
+     "송파"
+    ],
+    [
+     "9호선",
+     "송파나루"
+    ]
+   ],
+   "labels": [
+    "삼전(9)",
+    "석촌고분(9)",
+    "석촌(8)",
+    "석촌(9)",
+    "송파(8)",
+    "송파나루(9)"
+   ],
+   "share_covered": 0.9915,
+   "dropped": [
+    {
+     "label": "잠실새내(2)",
+     "share": 0.0085,
+     "why": "2% 미만"
+    }
+   ],
+   "seconds": 13.5
+  },
+  "POI106": {
+   "venue_code": "POI106",
+   "venue": "서울월드컵경기장",
+   "area": "mapo",
+   "events": [
+    "ev-101"
+   ],
+   "n_requests": 72,
+   "n_packages": 216,
+   "homes": [
+    {
+     "dest": "마포구",
+     "share": 0.4276
+    },
+    {
+     "dest": "서대문구",
+     "share": 0.1874
+    },
+    {
+     "dest": "은평구",
+     "share": 0.058
+    },
+    {
+     "dest": "고양시",
+     "share": 0.0282
+    },
+    {
+     "dest": "영등포구",
+     "share": 0.0278
+    },
+    {
+     "dest": "강서구",
+     "share": 0.0267
+    },
+    {
+     "dest": "용산구",
+     "share": 0.0203
+    },
+    {
+     "dest": "관악구",
+     "share": 0.0202
+    },
+    {
+     "dest": "인천광역시",
+     "share": 0.0195
+    },
+    {
+     "dest": "양천구",
+     "share": 0.0156
+    },
+    {
+     "dest": "구로구",
+     "share": 0.0145
+    },
+    {
+     "dest": "동작구",
+     "share": 0.0106
+    }
+   ],
+   "od_share_covered": 0.856,
+   "home_plan_modes": {
+    "subway": 0.9946,
+    "taxi_share": 0.0054
+   },
+   "stations_all": [
+    {
+     "line": "6",
+     "station": "마포구청",
+     "share": 0.6667,
+     "oa": [
+      "6호선",
+      "마포구청"
+     ],
+     "label": "마포구청(6)",
+     "venue_station": false
+    },
+    {
+     "line": "6",
+     "station": "망원",
+     "share": 0.1759,
+     "oa": [
+      "6호선",
+      "망원"
+     ],
+     "label": "망원(6)",
+     "venue_station": false
+    },
+    {
+     "line": "2",
+     "station": "홍대입구",
+     "share": 0.0511,
+     "oa": [
+      "2호선",
+      "홍대입구"
+     ],
+     "label": "홍대입구(2)",
+     "venue_station": false
+    },
+    {
+     "line": "경의중앙",
+     "station": "홍대입구",
+     "share": 0.0511,
+     "oa": null,
+     "label": "홍대입구(경의중앙)",
+     "venue_station": false
+    },
+    {
+     "line": "공항철도",
+     "station": "홍대입구",
+     "share": 0.0511,
+     "oa": null,
+     "label": "홍대입구(공항철도)",
+     "venue_station": false
+    },
+    {
+     "line": "6",
+     "station": "상수",
+     "share": 0.004,
+     "oa": [
+      "6호선",
+      "상수"
+     ],
+     "label": "상수(6)",
+     "venue_station": false
+    }
+   ],
+   "stations": [
+    [
+     "6호선",
+     "마포구청"
+    ],
+    [
+     "6호선",
+     "망원"
+    ],
+    [
+     "2호선",
+     "홍대입구"
+    ]
+   ],
+   "labels": [
+    "마포구청(6)",
+    "망원(6)",
+    "홍대입구(2)"
+   ],
+   "share_covered": 0.8937,
+   "dropped": [
+    {
+     "label": "홍대입구(경의중앙)",
+     "share": 0.0511,
+     "why": "자료 없음(9호선 1단계·코레일 등)"
+    },
+    {
+     "label": "홍대입구(공항철도)",
+     "share": 0.0511,
+     "why": "자료 없음(9호선 1단계·코레일 등)"
+    },
+    {
+     "label": "상수(6)",
+     "share": 0.004,
+     "why": "2% 미만"
+    }
+   ],
+   "seconds": 5.2
+  },
+  "POI127": {
+   "venue_code": "POI127",
+   "venue": "올림픽공원(KSPO돔)",
+   "area": "jamsil",
+   "events": [
+    "ev-001",
+    "sc-2e57eab8-20261215"
+   ],
+   "n_requests": 108,
+   "n_packages": 324,
+   "homes": [
+    {
+     "dest": "송파구",
+     "share": 0.502
+    },
+    {
+     "dest": "강남구",
+     "share": 0.1119
+    },
+    {
+     "dest": "강동구",
+     "share": 0.0951
+    },
+    {
+     "dest": "광진구",
+     "share": 0.0487
+    },
+    {
+     "dest": "성남시",
+     "share": 0.0297
+    },
+    {
+     "dest": "하남시",
+     "share": 0.0246
+    },
+    {
+     "dest": "서초구",
+     "share": 0.0191
+    },
+    {
+     "dest": "남양주시",
+     "share": 0.0162
+    },
+    {
+     "dest": "성동구",
+     "share": 0.0117
+    }
+   ],
+   "od_share_covered": 0.859,
+   "home_plan_modes": {
+    "subway": 0.9853,
+    "taxi_share": 0.0147
+   },
+   "stations_all": [
+    {
+     "line": "9",
+     "station": "한성백제",
+     "share": 0.5071,
+     "oa": [
+      "9호선",
+      "한성백제"
+     ],
+     "label": "한성백제(9)",
+     "venue_station": true
+    },
+    {
+     "line": "9",
+     "station": "송파나루",
+     "share": 0.1437,
+     "oa": [
+      "9호선",
+      "송파나루"
+     ],
+     "label": "송파나루(9)",
+     "venue_station": false
+    },
+    {
+     "line": "5",
+     "station": "방이",
+     "share": 0.1121,
+     "oa": [
+      "5호선",
+      "방이"
+     ],
+     "label": "방이(5)",
+     "venue_station": false
+    },
+    {
+     "line": "5",
+     "station": "올림픽공원",
+     "share": 0.0913,
+     "oa": [
+      "5호선",
+      "올림픽공원(한국체대)"
+     ],
+     "label": "올림픽공원(5)",
+     "venue_station": true
+    },
+    {
+     "line": "9",
+     "station": "올림픽공원",
+     "share": 0.0913,
+     "oa": [
+      "9호선",
+      "올림픽공원"
+     ],
+     "label": "올림픽공원(9)",
+     "venue_station": true
+    },
+    {
+     "line": "3",
+     "station": "경찰병원",
+     "share": 0.0216,
+     "oa": [
+      "3호선",
+      "경찰병원"
+     ],
+     "label": "경찰병원(3)",
+     "venue_station": false
+    },
+    {
+     "line": "3",
+     "station": "오금",
+     "share": 0.0165,
+     "oa": [
+      "3호선",
+      "오금"
+     ],
+     "label": "오금(3)",
+     "venue_station": false
+    },
+    {
+     "line": "5",
+     "station": "오금",
+     "share": 0.0165,
+     "oa": [
+      "5호선",
+      "오금"
+     ],
+     "label": "오금(5)",
+     "venue_station": false
+    }
+   ],
+   "stations": [
+    [
+     "9호선",
+     "송파나루"
+    ],
+    [
+     "5호선",
+     "방이"
+    ],
+    [
+     "3호선",
+     "경찰병원"
+    ]
+   ],
+   "labels": [
+    "송파나루(9)",
+    "방이(5)",
+    "경찰병원(3)"
+   ],
+   "share_covered": 0.2774,
+   "dropped": [
+    {
+     "label": "한성백제(9)",
+     "share": 0.5071,
+     "why": "행사장 역"
+    },
+    {
+     "label": "올림픽공원(5)",
+     "share": 0.0913,
+     "why": "행사장 역"
+    },
+    {
+     "label": "올림픽공원(9)",
+     "share": 0.0913,
+     "why": "행사장 역"
+    },
+    {
+     "label": "오금(3)",
+     "share": 0.0165,
+     "why": "2% 미만"
+    },
+    {
+     "label": "오금(5)",
+     "share": 0.0165,
+     "why": "2% 미만"
+    }
+   ],
+   "seconds": 8.0
+  },
+  "POI105": {
+   "venue_code": "POI105",
+   "venue": "여의도한강공원",
+   "area": "yeouido",
+   "events": [
+    "ev-201",
+    "ev-203"
+   ],
+   "n_requests": 144,
+   "n_packages": 432,
+   "homes": [
+    {
+     "dest": "영등포구",
+     "share": 0.4002
+    },
+    {
+     "dest": "동작구",
+     "share": 0.1412
+    },
+    {
+     "dest": "마포구",
+     "share": 0.0607
+    },
+    {
+     "dest": "구로구",
+     "share": 0.0542
+    },
+    {
+     "dest": "강서구",
+     "share": 0.0366
+    },
+    {
+     "dest": "양천구",
+     "share": 0.0344
+    },
+    {
+     "dest": "관악구",
+     "share": 0.0311
+    },
+    {
+     "dest": "용산구",
+     "share": 0.0243
+    },
+    {
+     "dest": "인천광역시",
+     "share": 0.0223
+    },
+    {
+     "dest": "고양시",
+     "share": 0.0151
+    },
+    {
+     "dest": "부천시",
+     "share": 0.0146
+    },
+    {
+     "dest": "금천구",
+     "share": 0.0133
+    }
+   ],
+   "od_share_covered": 0.848,
+   "home_plan_modes": {
+    "subway": 0.9886,
+    "taxi_share": 0.0085,
+    "taxi_solo": 0.0029
+   },
+   "stations_all": [
+    {
+     "line": "1",
+     "station": "영등포",
+     "share": 0.3683,
+     "oa": null,
+     "label": "영등포(1)",
+     "venue_station": false
+    },
+    {
+     "line": "5",
+     "station": "영등포시장",
+     "share": 0.3042,
+     "oa": [
+      "5호선",
+      "영등포시장"
+     ],
+     "label": "영등포시장(5)",
+     "venue_station": false
+    },
+    {
+     "line": "1",
+     "station": "신길",
+     "share": 0.1063,
+     "oa": null,
+     "label": "신길(1)",
+     "venue_station": false
+    },
+    {
+     "line": "5",
+     "station": "신길",
+     "share": 0.1063,
+     "oa": [
+      "5호선",
+      "신길"
+     ],
+     "label": "신길(5)",
+     "venue_station": false
+    },
+    {
+     "line": "2",
+     "station": "영등포구청",
+     "share": 0.0179,
+     "oa": [
+      "2호선",
+      "영등포구청"
+     ],
+     "label": "영등포구청(2)",
+     "venue_station": false
+    },
+    {
+     "line": "5",
+     "station": "영등포구청",
+     "share": 0.0179,
+     "oa": [
+      "5호선",
+      "영등포구청"
+     ],
+     "label": "영등포구청(5)",
+     "venue_station": false
+    },
+    {
+     "line": "2",
+     "station": "당산",
+     "share": 0.017,
+     "oa": [
+      "2호선",
+      "당산"
+     ],
+     "label": "당산(2)",
+     "venue_station": false
+    },
+    {
+     "line": "9",
+     "station": "당산",
+     "share": 0.017,
+     "oa": null,
+     "label": "당산(9)",
+     "venue_station": false
+    },
+    {
+     "line": "2",
+     "station": "문래",
+     "share": 0.0102,
+     "oa": [
+      "2호선",
+      "문래"
+     ],
+     "label": "문래(2)",
+     "venue_station": false
+    },
+    {
+     "line": "1",
+     "station": "노량진",
+     "share": 0.0085,
+     "oa": null,
+     "label": "노량진(1)",
+     "venue_station": false
+    },
+    {
+     "line": "9",
+     "station": "노량진",
+     "share": 0.0085,
+     "oa": null,
+     "label": "노량진(9)",
+     "venue_station": false
+    },
+    {
+     "line": "1",
+     "station": "신도림",
+     "share": 0.0068,
+     "oa": null,
+     "label": "신도림(1)",
+     "venue_station": false
+    },
+    {
+     "line": "2",
+     "station": "신도림",
+     "share": 0.0068,
+     "oa": [
+      "2호선",
+      "신도림"
+     ],
+     "label": "신도림(2)",
+     "venue_station": false
+    },
+    {
+     "line": "1",
+     "station": "대방",
+     "share": 0.0022,
+     "oa": null,
+     "label": "대방(1)",
+     "venue_station": false
+    },
+    {
+     "line": "신림",
+     "station": "대방",
+     "share": 0.0022,
+     "oa": null,
+     "label": "대방(신림)",
+     "venue_station": false
+    }
+   ],
+   "stations": [
+    [
+     "5호선",
+     "영등포시장"
+    ],
+    [
+     "5호선",
+     "신길"
+    ]
+   ],
+   "labels": [
+    "영등포시장(5)",
+    "신길(5)"
+   ],
+   "share_covered": 0.4105,
+   "dropped": [
+    {
+     "label": "영등포(1)",
+     "share": 0.3683,
+     "why": "자료 없음(9호선 1단계·코레일 등)"
+    },
+    {
+     "label": "신길(1)",
+     "share": 0.1063,
+     "why": "자료 없음(9호선 1단계·코레일 등)"
+    },
+    {
+     "label": "영등포구청(2)",
+     "share": 0.0179,
+     "why": "2% 미만"
+    },
+    {
+     "label": "영등포구청(5)",
+     "share": 0.0179,
+     "why": "2% 미만"
+    },
+    {
+     "label": "당산(2)",
+     "share": 0.017,
+     "why": "2% 미만"
+    },
+    {
+     "label": "당산(9)",
+     "share": 0.017,
+     "why": "자료 없음(9호선 1단계·코레일 등)"
+    },
+    {
+     "label": "문래(2)",
+     "share": 0.0102,
+     "why": "2% 미만"
+    },
+    {
+     "label": "노량진(1)",
+     "share": 0.0085,
+     "why": "자료 없음(9호선 1단계·코레일 등)"
+    },
+    {
+     "label": "노량진(9)",
+     "share": 0.0085,
+     "why": "자료 없음(9호선 1단계·코레일 등)"
+    },
+    {
+     "label": "신도림(1)",
+     "share": 0.0068,
+     "why": "자료 없음(9호선 1단계·코레일 등)"
+    },
+    {
+     "label": "신도림(2)",
+     "share": 0.0068,
+     "why": "2% 미만"
+    },
+    {
+     "label": "대방(1)",
+     "share": 0.0022,
+     "why": "자료 없음(9호선 1단계·코레일 등)"
+    },
+    {
+     "label": "대방(신림)",
+     "share": 0.0022,
+     "why": "자료 없음(9호선 1단계·코레일 등)"
+    }
+   ],
+   "seconds": 13.3
+  }
+ }
+}

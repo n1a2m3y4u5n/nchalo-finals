@@ -1,0 +1,124 @@
+{
+ "model": "HistGradientBoostingRegressor",
+ "target": "night_sales_share",
+ "trained_on": "data",
+ "trained_on_note": "실제 데이터 app/data/alley_features_all.json (서울 전체 상권)",
+ "n_samples": 1566,
+ "n_dropped_null_target": 84,
+ "n_features": 35,
+ "features": [
+  "log_stores",
+  "log_store_density",
+  "night_store_share",
+  "bar_store_share",
+  "franchise_share",
+  "open_rate",
+  "close_rate",
+  "log_footfall",
+  "night_footfall_share",
+  "owl_footfall_share",
+  "footfall_2030_share",
+  "footfall_weekend_share",
+  "sales_2030_share",
+  "residential_ratio",
+  "log_residents",
+  "log_workers",
+  "food_sales_ratio",
+  "bar_share",
+  "cafe_share",
+  "cat:한식음식점",
+  "cat:편의점",
+  "cat:커피-음료",
+  "cat:호프-간이주점",
+  "cat:분식전문점",
+  "cat:제과점",
+  "cat:중식음식점",
+  "cat:양식음식점",
+  "cat:패스트푸드점",
+  "cat:치킨전문점",
+  "cat:노래방",
+  "cat:일식음식점",
+  "type:골목상권",
+  "type:발달상권",
+  "type:전통시장",
+  "type:관광특구"
+ ],
+ "excluded_leak_fields": [
+  "sales_21_24",
+  "sales_00_06",
+  "sales_17_21",
+  "night_sales_share_prev_year",
+  "food_night_sales_share",
+  "weekend_sales_share"
+ ],
+ "cv_folds": 5,
+ "cv_r2_mean": 0.5358,
+ "cv_r2_std": 0.0579,
+ "cv_mae_mean": 0.0332,
+ "fold_r2": [
+  0.6268,
+  0.4671,
+  0.4824,
+  0.5367,
+  0.566
+ ],
+ "oof_r2": 0.5351,
+ "baseline_mae_mean_predictor": 0.0546,
+ "ridge_cv_r2_mean": 0.4579,
+ "ridge_cv_mae_mean": 0.037,
+ "persistence_r2_prev_year_reference": 0.7411,
+ "target_mean": 0.0925,
+ "top_features": [
+  {
+   "feature": "sales_2030_share",
+   "importance": 0.4288
+  },
+  {
+   "feature": "food_sales_ratio",
+   "importance": 0.3433
+  },
+  {
+   "feature": "bar_share",
+   "importance": 0.109
+  },
+  {
+   "feature": "cafe_share",
+   "importance": 0.1053
+  },
+  {
+   "feature": "bar_store_share",
+   "importance": 0.0785
+  },
+  {
+   "feature": "night_footfall_share",
+   "importance": 0.0624
+  },
+  {
+   "feature": "log_workers",
+   "importance": 0.0374
+  },
+  {
+   "feature": "log_residents",
+   "importance": 0.0356
+  },
+  {
+   "feature": "cat:커피-음료",
+   "importance": 0.0339
+  },
+  {
+   "feature": "footfall_2030_share",
+   "importance": 0.0331
+  }
+ ],
+ "anchor_rule": "유형 내 야간 비중 백분위 ≥ 75 또는 121곳 장소 자체 → 앵커 후보",
+ "data_fingerprint": "data:alley_features_all.json:1797307108",
+ "trained_at": "2026-12-15T12:59:11+09:00",
+ "inputs": [
+  "OA-15572",
+  "OA-15568",
+  "OA-15577",
+  "OA-15560",
+  "OA-15584",
+  "OA-15569"
+ ]
+}

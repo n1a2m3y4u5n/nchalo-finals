@@ -4,9 +4,9 @@
 
 ## 사람과 담당
 
-- 남윤수 (`n1a2m3y4u5n`): `server/`, `engine/`, `pipeline/`. 배정 엔진, 백엔드, 실시간 데이터, 배포.
+- 남윤수 (`n1a2m3y4u5n`): `server/`, `engine/`, `pipeline/`, `collector/`, 배포 파일. 배정 엔진, 백엔드, 실시간 데이터, 배포.
 - 백진원 (`jwbaik100`): `ml/`, `web/`. 혼잡도·수요 예측 모델, 화면.
-- `contracts/`와 이 파일은 공동 소유이며, 두 사람 승인이 있어야 바뀐다.
+- `data/`, `docs/`, `contracts/`와 이 파일은 공동 소유이며, 두 사람 승인이 있어야 바뀐다.
 
 ## 작업 순서
 
@@ -30,6 +30,10 @@
 
 ## 실행
 
-- Python 3.11 이상.
-- 테스트: `python -m pytest -q`
+- Python 3.11 이상. 의존성: `python -m pip install --user -r requirements.txt`
+- 서버: `python -m uvicorn server.main:app --port 8765 --reload` → http://127.0.0.1:8765/ (목 데이터 모드 `/?mock=1`, API 문서 `/docs`)
+- 테스트: `python -m pytest -q` (약 40초, 370여 개)
 - 스키마 검사: `python tools/agent.py check-contracts`
+- 상세 설명: `docs/APP-README.md`, 규격 `docs/SPEC.md`·`docs/SPEC-v2.md`, 운영 `docs/RUNBOOK.md`
+- `collector/`는 실시간 도시데이터 수집기다. Fly.io `nchalo-collector`에서 상시 돌고 있으니 함부로 재배포하지 않는다.
+- 배포는 남윤수만 한다. API 키는 Fly 비밀값에만 있다.

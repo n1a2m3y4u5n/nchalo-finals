@@ -1,0 +1,49 @@
+# nchalo-collector: 서울시 실시간 도시데이터 상시 수집기 (메인 앱 nchalo-seoul-night 와 별도 앱).
+# 배포: GitHub Actions .github/workflows/deploy-collector.yml (이 PC 에서는 flyctl 이 애플리케이션 제어 정책으로 막힘)
+#   flyctl deploy --remote-only --ha=false --yes   (--ha=false: 볼륨이 하나라 머신도 1대)
+app = "nchalo-collector"
+primary_region = "nrt"
+kill_signal = "SIGINT"
+kill_timeout = "10s"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  NCHALO_DATA_DIR = "/data"
+  PORT = "8080"
+  FAST_INTERVAL_SEC = "600"    # 대상 지역 23곳
+  SLOW_INTERVAL_SEC = "1200"   # 나머지 98곳
+  MAX_BACKOFF_FACTOR = "8"
+  # SEOUL_API_KEY, NCHALO_INTERNAL_TOKEN 은 secrets 로만 넣는다(이 파일에 쓰지 않는다).
+
+# 시작 명령을 명시한다(첫 배포 머신의 init.cmd·files 가 남아 있어도 이미지의 /srv/collector 를 실행).
+[processes]
+  app = "python -u /srv/collector/collector.py serve"
+
+[[mounts]]
+  source = "nchalo_data"
+  destination = "/data"
+  processes = ["app"]
+
+# 읽기 전용 GET API. 메인 앱은 내부망 http://nchalo-collector.internal:8080 으로 읽는다.
+# /internal/* 은 Fly 프록시(공개 주소)를 거친 요청이면 404 를 준다(내부망 + X-Internal-Token 전용).
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
+  processes = ["app"]

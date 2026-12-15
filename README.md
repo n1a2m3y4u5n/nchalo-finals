@@ -1,6 +1,12 @@
 # N차로 본선 (CNSAi)
 
-2026 서울 야간경제 활성화 해커톤 본선 개발 레포. 비공개.
+2026 서울 야간경제 활성화 해커톤 본선 개발 레포. 비공개. 예선 시제품(배정 엔진, 서버, 화면, 수집기)을 그대로 옮겨 와 이어서 개발한다.
+
+```bash
+python -m pip install --user -r requirements.txt
+python -m uvicorn server.main:app --port 8765 --reload   # http://127.0.0.1:8765/
+python -m pytest -q
+```
 
 - 남윤수 (`n1a2m3y4u5n`): server, engine, pipeline
 - 백진원 (`jwbaik100`): ml, web

@@ -1,0 +1,74 @@
+"""시스템에 들어간 모델 목록 (GET /api/models)."""
+from __future__ import annotations
+
+import json
+
+from . import data
+
+
+def _alley_metrics() -> dict | None:
+    p = data.models_dir() / "alley_model_metrics.json"
+    if p.is_file():
+        try:
+            with p.open(encoding="utf-8") as f:
+                m = json.load(f)
+            return {k: m.get(k) for k in ("trained_on", "n_samples", "cv_folds", "cv_r2_mean", "cv_r2_std",
+                                          "cv_mae_mean", "baseline_mae_mean_predictor", "ridge_cv_r2_mean",
+                                          "trained_at", "top_features")}
+        except (OSError, ValueError):
+            return None
+    return None
+
+
+def models() -> list[dict]:
+    """[{"id","name","purpose","type","status":"implemented|heuristic|planned","inputs":[dataset ids], ...}]"""
+    return [
+        {"id": "alley-gbm-v2", "name": "골목 야간 잠재력 모델", "module": "engine.alley_score",
+         "purpose": "구조 변수로 야간 매출 비중을 예측해 '밤에 맞는데 덜 쓰이는' 골목을 찾고, 이미 뜬 상권은 앵커로 분류",
+         "type": "지도학습 회귀(HistGradientBoosting, 5겹 CV) + 가중 점수", "status": "implemented",
+         "inputs": ["OA-15572", "OA-15568", "OA-15577", "OA-15560", "OA-15584", "OA-15569", "OA-15969", "OA-21285"],
+         "metrics": _alley_metrics()},
+        {"id": "congestion-profile-v1", "name": "앵커 혼잡 예측", "module": "engine.congestion",
+         "purpose": "시간대 프로파일 × 평일/주말 × 행사 효과(입장 램프·퇴장 급증 90분 감쇠) → 4단계",
+         "type": "규칙 기반 시계열 + 포화 함수", "status": "heuristic",
+         "inputs": ["OA-21285", "OA-12252", "OA-12921", "OA-15568"]},
+        {"id": "taxi-fare-seoul", "name": "서울 택시 요금", "module": "engine.pricing",
+         "purpose": "중형 기본 4,800원·131m당 100원·저속 30초당 100원·심야할증 20/40%, 대형은 가정치",
+         "type": "요금 규칙", "status": "implemented", "inputs": []},
+        {"id": "dynamic-discount-v1", "name": "분산 보상 동적 할인", "module": "engine.pricing",
+         "purpose": "한산한 시간대·잠재력 높은 골목일수록 가게 할인 확대(0~30%)", "type": "휴리스틱",
+         "status": "heuristic", "inputs": ["OA-21285", "OA-15572"]},
+        {"id": "ride-grouping-v1", "name": "귀가 동승 그룹", "module": "engine.grouping",
+         "purpose": "방위각 부채꼴 + 경로상 탐욕 군집, 중형 동성(≤4)·혼성은 대형(≤6), 우회율 ≤1.35, 단독보다 싼 분담",
+         "type": "제약 기반 군집", "status": "implemented", "inputs": ["OA-22300", "OA-22657"]},
+        {"id": "package-router-v1", "name": "패키지 동선 생성", "module": "engine.router",
+         "purpose": "앵커+확산 골목 1~2곳, 시간창 오리엔티어링(탐욕 삽입 + 2-opt·교체 지역 탐색)",
+         "type": "조합 최적화 휴리스틱", "status": "implemented",
+         "inputs": ["OA-21285", "OA-15572", "OA-16094", "OA-21235", "OA-13252", "OA-15492"]},
+        {"id": "group-first-dispersion-v1", "name": "귀가 그룹 우선 역산 분산", "module": "engine.router / engine.dispersion",
+         "purpose": "그룹 먼저 → 그룹별 마지막 골목·종료 시각(10~20분 엇갈림) → 구성원별 순서·출발 지연(15분 정원)",
+         "type": "탐욕 최소비용 배정", "status": "implemented", "inputs": ["OA-22300", "OA-21285"]},
+        {"id": "crowd-sim-v1", "name": "행사 후 분산 시뮬레이터", "module": "engine.simulate",
+         "purpose": "가상 이용자 N명: 기존(바로 역) vs N차로(패키지·동승) 피크·지니·동승률·절감액",
+         "type": "에이전트 기반 시뮬레이션(시드 고정)", "status": "implemented",
+         "inputs": ["OA-12921", "OA-22300", "OA-15572"]},
+        {"id": "run-course-v1", "name": "안전 야간 러닝 코스", "module": "engine.running",
+         "purpose": "가로등·점포 불빛·안심귀갓길·공원 둘레 점 그래프에서 밝고 덜 붐비는 루프, 반납 가게 연결",
+         "type": "그래프 최단경로(근사, 도로망 없음)", "status": "heuristic",
+         "inputs": ["OA-22205", "OA-21695", "OA-21696", "OA-15069", "OA-20884", "OA-22586", "OA-11994"]},
+        {"id": "plogging-verify-v0", "name": "플로깅 봉투 사진 인증", "module": "engine.plogging",
+         "purpose": "크기·채움 비율·지각 해시 중복·QR 1회용·시각·코스 거리 검사", "type": "이미지 휴리스틱(heuristic-v0)",
+         "status": "heuristic", "inputs": []},
+        {"id": "trash-hotspot-v1", "name": "야간 쓰레기 위험 지도", "module": "engine.plogging",
+         "purpose": "100m 격자: 야간 활동(유동·점포·주점) × 휴지통 거리", "type": "휴리스틱 지수", "status": "heuristic",
+         "inputs": ["OA-15069", "OA-15568", "OA-16094"]},
+        {"id": "nlp-rule-ko-v1", "name": "자연어 요청 파서", "module": "engine.nlp",
+         "purpose": "인원·예산·시간·지역·모드·귀가 동네·취향 추출(ANTHROPIC_API_KEY 있으면 LLM 보강)",
+         "type": "규칙 기반(+선택적 LLM)", "status": "implemented", "inputs": []},
+        {"id": "plogging-cnn", "name": "봉투 채움 이미지 분류기", "purpose": "수거 사진으로 학습한 CNN으로 v0 대체",
+         "type": "이미지 분류", "status": "planned", "inputs": []},
+        {"id": "realtime-reorder", "name": "실시간 혼잡 기반 순서 재조정", "purpose": "OA-21285 실시간 값이 예측과 다르면 순서 변경 제안",
+         "type": "온라인 재최적화", "status": "planned", "inputs": ["OA-21285"]},
+        {"id": "station-demand-gbm", "name": "행사일 역 승차 예측", "purpose": "OA-12921 일별 승하차로 행사일 피크 학습",
+         "type": "LightGBM 회귀", "status": "planned", "inputs": ["OA-12921", "OA-15486"]},
+    ]

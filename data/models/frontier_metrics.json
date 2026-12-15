@@ -1,0 +1,543 @@
+{
+ "model": "HistGradientBoostingRegressor(loss='quantile')",
+ "model_id": "frontier-qgbm-v1",
+ "target": "night_sales_share (21~24시 매출 / 전체 매출)",
+ "quantiles": [
+  0.1,
+  0.5,
+  0.9
+ ],
+ "trained_on": "data",
+ "n_samples": 1566,
+ "n_dropped_null_target": 84,
+ "n_features": 35,
+ "features": [
+  "log_stores",
+  "log_store_density",
+  "night_store_share",
+  "bar_store_share",
+  "franchise_share",
+  "open_rate",
+  "close_rate",
+  "log_footfall",
+  "night_footfall_share",
+  "owl_footfall_share",
+  "footfall_2030_share",
+  "footfall_weekend_share",
+  "sales_2030_share",
+  "residential_ratio",
+  "log_residents",
+  "log_workers",
+  "food_sales_ratio",
+  "bar_share",
+  "cafe_share",
+  "cat:한식음식점",
+  "cat:편의점",
+  "cat:커피-음료",
+  "cat:호프-간이주점",
+  "cat:분식전문점",
+  "cat:제과점",
+  "cat:중식음식점",
+  "cat:양식음식점",
+  "cat:패스트푸드점",
+  "cat:치킨전문점",
+  "cat:노래방",
+  "cat:일식음식점",
+  "type:골목상권",
+  "type:발달상권",
+  "type:전통시장",
+  "type:관광특구"
+ ],
+ "excluded_leak_fields": [
+  "sales_21_24",
+  "sales_00_06",
+  "sales_17_21",
+  "night_sales_share_prev_year",
+  "food_night_sales_share",
+  "weekend_sales_share"
+ ],
+ "hyperparameters": {
+  "0.5": {
+   "max_iter": 300,
+   "learning_rate": 0.05,
+   "max_leaf_nodes": 15,
+   "min_samples_leaf": 20
+  },
+  "tail": {
+   "max_iter": 100,
+   "learning_rate": 0.05,
+   "max_leaf_nodes": 8,
+   "min_samples_leaf": 80
+  }
+ },
+ "cv_folds": 5,
+ "cv": {
+  "q10": {
+   "pinball": 0.00618,
+   "pinball_constant_baseline": 0.00895,
+   "skill": 0.31,
+   "fold_pinball": [
+    0.00624,
+    0.00645,
+    0.00617,
+    0.00666,
+    0.00536
+   ]
+  },
+  "q50": {
+   "pinball": 0.01558,
+   "pinball_constant_baseline": 0.02688,
+   "skill": 0.4205,
+   "fold_pinball": [
+    0.015,
+    0.01583,
+    0.0162,
+    0.01716,
+    0.01393
+   ]
+  },
+  "q90": {
+   "pinball": 0.00949,
+   "pinball_constant_baseline": 0.01527,
+   "skill": 0.3789,
+   "fold_pinball": [
+    0.00848,
+    0.00962,
+    0.00972,
+    0.01081,
+    0.00888
+   ]
+  },
+  "coverage_q90_raw": 0.8742,
+  "coverage_q90_raw_fold_sd": 0.0212,
+  "coverage_q90_calibrated": 0.8985,
+  "coverage_q90_calibrated_fold_sd": 0.0172,
+  "coverage_q50_raw": 0.516,
+  "coverage_q10_raw": 0.1488,
+  "interval80_coverage_raw": 0.7254,
+  "interval80_coverage_calibrated": 0.802,
+  "interval80_mean_width_raw": 0.1039,
+  "quantile_crossing_rate_before_fix": 0.0319,
+  "conformal_offset_q90": 0.0066,
+  "conformal_offset_interval80": 0.00367,
+  "per_fold": [
+   {
+    "fold": 0,
+    "n_test": 314,
+    "pinball_q10": 0.00624,
+    "pinball_const_q10": 0.00914,
+    "pinball_q50": 0.015,
+    "pinball_const_q50": 0.02624,
+    "pinball_q90": 0.00848,
+    "pinball_const_q90": 0.01397,
+    "coverage_q90": 0.8631
+   },
+   {
+    "fold": 1,
+    "n_test": 313,
+    "pinball_q10": 0.00645,
+    "pinball_const_q10": 0.00918,
+    "pinball_q50": 0.01583,
+    "pinball_const_q50": 0.02663,
+    "pinball_q90": 0.00962,
+    "pinball_const_q90": 0.01517,
+    "coverage_q90": 0.8626
+   },
+   {
+    "fold": 2,
+    "n_test": 313,
+    "pinball_q10": 0.00617,
+    "pinball_const_q10": 0.00895,
+    "pinball_q50": 0.0162,
+    "pinball_const_q50": 0.02662,
+    "pinball_q90": 0.00972,
+    "pinball_const_q90": 0.01551,
+    "coverage_q90": 0.885
+   },
+   {
+    "fold": 3,
+    "n_test": 313,
+    "pinball_q10": 0.00666,
+    "pinball_const_q10": 0.00949,
+    "pinball_q50": 0.01716,
+    "pinball_const_q50": 0.02895,
+    "pinball_q90": 0.01081,
+    "pinball_const_q90": 0.01646,
+    "coverage_q90": 0.8403
+   },
+   {
+    "fold": 4,
+    "n_test": 313,
+    "pinball_q10": 0.00536,
+    "pinball_const_q10": 0.008,
+    "pinball_q50": 0.01393,
+    "pinball_const_q50": 0.02596,
+    "pinball_q90": 0.00888,
+    "pinball_const_q90": 0.01526,
+    "coverage_q90": 0.9073
+   }
+  ]
+ },
+ "calibration": "cross-conformal(CQR 단측): 폴드 k 의 q90 을 나머지 폴드 OOF 잔차 0.9 분위수만큼 이동. achievable = 보정 q90 (상수 이동이라 gap 순위 불변)",
+ "target_mean": 0.0925,
+ "data_fingerprint": "data:alley_features_all.json:1795503572",
+ "trained_at": "2026-11-24T16:00:18+09:00",
+ "inputs": [
+  "OA-15572",
+  "OA-15568",
+  "OA-15577",
+  "OA-15560",
+  "OA-15584",
+  "OA-15569"
+ ],
+ "n_scored": 1566,
+ "comparison_jamsil": {
+  "area": "jamsil",
+  "source": "data/scores/alley_scores.json",
+  "n": 64,
+  "spearman_gap_vs_potential": -0.015,
+  "spearman_gap_vs_potential_dispersal_only": -0.2255,
+  "spearman_frontier_gap_vs_mean_gap": 0.7989,
+  "spearman_gap_vs_potential_viable_only": 0.2263,
+  "n_viable_night_stores_ge_25": 51,
+  "spearman_headroom_won_vs_potential": 0.4396,
+  "top10_overlap": 1,
+  "top10_overlap_potential_vs_headroom_won": 3,
+  "top10_by_headroom_won": [
+   {
+    "code": "3001495",
+    "name": "잠실 관광특구",
+    "headroom_sales_won": 29137214025,
+    "frontier_gap": 0.0742,
+    "potential": 30.0,
+    "potential_rank": 38,
+    "role": "anchor"
+   },
+   {
+    "code": "3120227",
+    "name": "잠실역",
+    "headroom_sales_won": 28403364024,
+    "frontier_gap": 0.0888,
+    "potential": 30.0,
+    "potential_rank": 49,
+    "role": "anchor"
+   },
+   {
+    "code": "3001496",
+    "name": "강남 마이스 관광특구",
+    "headroom_sales_won": 9361203235,
+    "frontier_gap": 0.0805,
+    "potential": 37.1,
+    "potential_rank": 30,
+    "role": "dispersal"
+   },
+   {
+    "code": "3120222",
+    "name": "삼성역",
+    "headroom_sales_won": 9028926178,
+    "frontier_gap": 0.0729,
+    "potential": 54.5,
+    "potential_rank": 10,
+    "role": "dispersal"
+   },
+   {
+    "code": "3120223",
+    "name": "휘문고교사거리",
+    "headroom_sales_won": 4943409799,
+    "frontier_gap": 0.087,
+    "potential": 39.5,
+    "potential_rank": 28,
+    "role": "dispersal"
+   },
+   {
+    "code": "3120245",
+    "name": "둔촌역",
+    "headroom_sales_won": 2560979524,
+    "frontier_gap": 0.0447,
+    "potential": 50.7,
+    "potential_rank": 11,
+    "role": "dispersal"
+   },
+   {
+    "code": "3120229",
+    "name": "방이동먹자골목",
+    "headroom_sales_won": 2246685855,
+    "frontier_gap": 0.0281,
+    "potential": 30.0,
+    "potential_rank": 50,
+    "role": "anchor"
+   },
+   {
+    "code": "3120225",
+    "name": "잠실새내역(신천)",
+    "headroom_sales_won": 1706813355,
+    "frontier_gap": 0.0109,
+    "potential": 30.0,
+    "potential_rank": 48,
+    "role": "anchor"
+   },
+   {
+    "code": "3120228",
+    "name": "석촌역(석촌호수)",
+    "headroom_sales_won": 1611268780,
+    "frontier_gap": 0.0443,
+    "potential": 57.9,
+    "potential_rank": 7,
+    "role": "dispersal"
+   },
+   {
+    "code": "3120221",
+    "name": "봉은사역",
+    "headroom_sales_won": 1567994657,
+    "frontier_gap": 0.0717,
+    "potential": 60.9,
+    "potential_rank": 6,
+    "role": "dispersal"
+   }
+  ],
+  "top10_by_potential": [
+   {
+    "code": "3120215",
+    "name": "포스코사거리",
+    "potential": 65.8,
+    "frontier_gap": 0.0132,
+    "frontier_rank": 47
+   },
+   {
+    "code": "3120239",
+    "name": "오금역",
+    "potential": 65.8,
+    "frontier_gap": 0.0738,
+    "frontier_rank": 15
+   },
+   {
+    "code": "3111019",
+    "name": "한성백제역 3번",
+    "potential": 65.4,
+    "frontier_gap": 0.0817,
+    "frontier_rank": 10
+   },
+   {
+    "code": "3130313",
+    "name": "방이시장",
+    "potential": 62.6,
+    "frontier_gap": 0.042,
+    "frontier_rank": 32
+   },
+   {
+    "code": "3120242",
+    "name": "강동구청역",
+    "potential": 61.7,
+    "frontier_gap": 0.0481,
+    "frontier_rank": 27
+   },
+   {
+    "code": "3120221",
+    "name": "봉은사역",
+    "potential": 60.9,
+    "frontier_gap": 0.0717,
+    "frontier_rank": 17
+   },
+   {
+    "code": "3120228",
+    "name": "석촌역(석촌호수)",
+    "potential": 57.9,
+    "frontier_gap": 0.0443,
+    "frontier_rank": 30
+   },
+   {
+    "code": "3120237",
+    "name": "경찰병원역",
+    "potential": 56.6,
+    "frontier_gap": 0.0291,
+    "frontier_rank": 39
+   },
+   {
+    "code": "3120226",
+    "name": "석촌고분역",
+    "potential": 55.9,
+    "frontier_gap": 0.0033,
+    "frontier_rank": 52
+   },
+   {
+    "code": "3120222",
+    "name": "삼성역",
+    "potential": 54.5,
+    "frontier_gap": 0.0729,
+    "frontier_rank": 16
+   }
+  ],
+  "top10_by_frontier_gap": [
+   {
+    "code": "3110990",
+    "name": "청담역 12번",
+    "frontier_gap": 0.1673,
+    "efficiency": 0.0,
+    "potential": 9.1,
+    "potential_rank": 63
+   },
+   {
+    "code": "3130321",
+    "name": "장신구 특화거리 상점가",
+    "frontier_gap": 0.1492,
+    "efficiency": 0.0,
+    "potential": 37.1,
+    "potential_rank": 31
+   },
+   {
+    "code": "3111017",
+    "name": "송파나루역 3번",
+    "frontier_gap": 0.1369,
+    "efficiency": 0.1005,
+    "potential": 12.9,
+    "potential_rank": 60
+   },
+   {
+    "code": "3111022",
+    "name": "석촌중학교(방이육교)",
+    "frontier_gap": 0.1029,
+    "efficiency": 0.2378,
+    "potential": 7.6,
+    "potential_rank": 64
+   },
+   {
+    "code": "3111029",
+    "name": "오금역 4번",
+    "frontier_gap": 0.0939,
+    "efficiency": 0.0918,
+    "potential": 9.3,
+    "potential_rank": 62
+   },
+   {
+    "code": "3111009",
+    "name": "송파책박물관",
+    "frontier_gap": 0.0917,
+    "efficiency": 0.1533,
+    "potential": 9.8,
+    "potential_rank": 61
+   },
+   {
+    "code": "3120227",
+    "name": "잠실역",
+    "frontier_gap": 0.0888,
+    "efficiency": 0.3215,
+    "potential": 30.0,
+    "potential_rank": 49
+   },
+   {
+    "code": "3120223",
+    "name": "휘문고교사거리",
+    "frontier_gap": 0.087,
+    "efficiency": 0.1257,
+    "potential": 39.5,
+    "potential_rank": 28
+   },
+   {
+    "code": "3111020",
+    "name": "방이동고분군(방산고등학교)",
+    "frontier_gap": 0.0843,
+    "efficiency": 0.3373,
+    "potential": 38.9,
+    "potential_rank": 29
+   },
+   {
+    "code": "3111019",
+    "name": "한성백제역 3번",
+    "frontier_gap": 0.0817,
+    "efficiency": 0.4258,
+    "potential": 65.4,
+    "potential_rank": 3
+   }
+  ],
+  "largest_rank_differences": [
+   {
+    "code": "3110990",
+    "name": "청담역 12번",
+    "potential_rank": 63,
+    "frontier_rank": 1,
+    "headroom_rank": 52,
+    "potential": 9.1,
+    "frontier_gap": 0.1673,
+    "role": "dispersal",
+    "why": [
+     "구조가 이질적이라 상위 10% 수준(q90 17%)이 평균 예측(1%)보다 훨씬 높음",
+     "야간 업종 점포가 적어 규모 감점(viability 0.30)",
+     "실제 야간 매출 0(소규모 상권 추정매출 미집계 가능성) — 비율 gap 만 크고 금액 여지는 작음"
+    ]
+   },
+   {
+    "code": "3111022",
+    "name": "석촌중학교(방이육교)",
+    "potential_rank": 64,
+    "frontier_rank": 4,
+    "headroom_rank": 43,
+    "potential": 7.6,
+    "frontier_gap": 0.1029,
+    "role": "dispersal",
+    "why": [
+     "구조가 이질적이라 상위 10% 수준(q90 14%)이 평균 예측(4%)보다 훨씬 높음",
+     "주거·소음 벌점 0.53 — 잠재력만 감점",
+     "야간 업종 점포가 적어 규모 감점(viability 0.36)"
+    ]
+   },
+   {
+    "code": "3111017",
+    "name": "송파나루역 3번",
+    "potential_rank": 60,
+    "frontier_rank": 3,
+    "headroom_rank": 50,
+    "potential": 12.9,
+    "frontier_gap": 0.1369,
+    "role": "dispersal",
+    "why": [
+     "구조가 이질적이라 상위 10% 수준(q90 15%)이 평균 예측(3%)보다 훨씬 높음",
+     "야간 업종 점포가 적어 규모 감점(viability 0.40)"
+    ]
+   },
+   {
+    "code": "3111029",
+    "name": "오금역 4번",
+    "potential_rank": 62,
+    "frontier_rank": 5,
+    "headroom_rank": 36,
+    "potential": 9.3,
+    "frontier_gap": 0.0939,
+    "role": "dispersal",
+    "why": [
+     "구조가 이질적이라 상위 10% 수준(q90 10%)이 평균 예측(3%)보다 훨씬 높음",
+     "야간 업종 점포가 적어 규모 감점(viability 0.36)"
+    ]
+   },
+   {
+    "code": "3111009",
+    "name": "송파책박물관",
+    "potential_rank": 61,
+    "frontier_rank": 6,
+    "headroom_rank": 51,
+    "potential": 9.8,
+    "frontier_gap": 0.0917,
+    "role": "dispersal",
+    "why": [
+     "구조가 이질적이라 상위 10% 수준(q90 11%)이 평균 예측(3%)보다 훨씬 높음",
+     "주거·소음 벌점 0.67 — 잠재력만 감점",
+     "야간 업종 점포가 적어 규모 감점(viability 0.44)"
+    ]
+   },
+   {
+    "code": "3120215",
+    "name": "포스코사거리",
+    "potential_rank": 1,
+    "frontier_rank": 47,
+    "headroom_rank": 12,
+    "potential": 65.8,
+    "frontier_gap": 0.0132,
+    "role": "dispersal",
+    "why": [
+     "앵커 접근성 높음(access 0.90)이 잠재력 순위를 끌어올림",
+     "기존 유동이 많아(demand 0.98) 잠재력 가점"
+    ]
+   }
+  ],
+  "explanation": "잠재력(alley_score)은 평균 예측 대비 갭 30% + 구조 적합 20% + 앵커 접근성 20% + 야간 점포 15% + 기존 유동 15% − 주거 벌점이고 앵커는 30점 상한이다. 프론티어 gap 은 '같은 구조 상위 10% 수준까지 남은 야간 매출 비중'만 본다. 그래서 (1) 접근성·주거 벌점 때문에 잠재력이 낮지만 구조상 여지가 큰 골목은 프론티어에서 올라가고, (2) 앵커와 가까워 잠재력이 높지만 이미 구조 대비 잘하고 있는 상권은 내려간다. (3) 구조가 이질적인(업종 구성이 넓은) 상권은 평균 예측보다 q90 이 훨씬 높아 gap 이 커진다. (4) 비율 gap 상위에는 야간 업종 점포가 적거나 실제 야간 매출이 0으로 잡힌 소규모 상권이 많다 — 잠재력은 규모 감점(viability)으로 이들을 내리므로, 실무 순위는 금액 여지(headroom_sales_won)나 야간 점포 25곳 이상 상권으로 본다. 라우터에는 둘을 함께 쓴다(hooks_h.apply_frontier: 효용에 gap 가점, 규모 감점 동일 적용)."
+ }
+}

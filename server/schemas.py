@@ -1,0 +1,155 @@
+"""요청 검증용 pydantic 모델 (SPEC §4·§5 를 그대로 따른다).
+
+엔진 함수 입력을 바꾸지 않도록 알 수 없는 필드는 대체로 통과시킨다(extra="allow").
+"""
+from __future__ import annotations
+
+import datetime as dt
+from typing import Annotated, Any, Literal
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
+
+KST = dt.timezone(dt.timedelta(hours=9))
+
+
+def now_kst() -> dt.datetime:
+    return dt.datetime.now(KST).replace(microsecond=0)
+
+
+def now_iso() -> str:
+    return now_kst().isoformat()
+
+
+def normalize_iso(value: str) -> str:
+    """ISO 8601 문자열을 검사하고 시간대가 없으면 +09:00 을 붙인다."""
+    if not isinstance(value, str):
+        raise ValueError("ISO 8601 문자열이어야 합니다")
+    s = value.strip()
+    if not s or len(s) > 40:
+        raise ValueError("ISO 8601 시각 형식이 아닙니다")
+    try:
+        t = dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        raise ValueError("ISO 8601 시각 형식이 아닙니다 (예: 2026-12-12T21:30:00+09:00)") from None
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=KST)
+    return t.isoformat()
+
+
+IsoTime = Annotated[str, AfterValidator(normalize_iso)]
+AreaId = Annotated[str, Field(min_length=2, max_length=32, pattern=r"^[a-z][a-z0-9_-]*$")]
+ShortText = Annotated[str, Field(max_length=100)]
+
+
+class LatLng(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    lat: float = Field(ge=33.0, le=39.0, description="위도(WGS84)")
+    lng: float = Field(ge=124.0, le=132.0, description="경도(WGS84)")
+
+
+class ParseRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
+    defaults: dict[str, Any] | None = None
+
+
+class PlanRequest(BaseModel):
+    """router.plan_packages 의 req (SPEC §4)."""
+
+    model_config = ConfigDict(extra="allow")
+    area: AreaId = "jamsil"
+    mode: Literal["event", "daily", "running", "foreign"] = "daily"
+    event_id: ShortText | None = None
+    start: IsoTime | None = None
+    duration_min: int = Field(180, ge=30, le=720)
+    party_size: int = Field(2, ge=1, le=12)
+    budget_per_person: int = Field(50000, ge=0, le=2_000_000)
+    prefs: list[ShortText] = Field(default_factory=list, max_length=20)
+    home: LatLng | None = None
+    gender: ShortText | None = None
+    lang: Literal["ko", "en"] = "ko"
+    district_scope: Literal["same_gu", "any"] | None = Field(
+        None, description="골목 범위: same_gu(행사 기본, 행사장과 같은 자치구) | any(구 경계 무시). 없으면 엔진 기본값")
+
+
+class SimulateRequest(BaseModel):
+    area: AreaId = "jamsil"
+    event_id: ShortText | None = None
+    n_users: int = Field(500, ge=10, le=5000)
+    seed: int = Field(7, ge=0, le=1_000_000)
+    adoption: float | None = Field(None, ge=0.005, le=1.0, description="패키지 구매 비율. 없으면 엔진 기본값(0.3)")
+    compliance: float | None = Field(None, ge=0.0, le=1.0,
+                                     description="구매 일행 중 배정을 따르는 비율(가정). 없으면 엔진 기본값(0.75)")
+    calibration: Literal["fitted-2023-25", "fitted-concert", "legacy"] | None = Field(
+        None, description="퇴장 분포: 없으면 행사 종류로(공연·축제 fitted-concert, 스포츠·모름 fitted-2023-25) | "
+                          "legacy(이전 엔진, 비교용)")
+    district_scope: Literal["same_gu", "any"] | None = Field(
+        None, description="패키지 골목 범위: same_gu(기본) | any. 없으면 엔진 기본값")
+
+
+class Buyer(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    id: ShortText
+    gender: ShortText | None = None
+    home: LatLng
+    end_window: list[IsoTime] = Field(min_length=2, max_length=2)
+    area: AreaId
+
+
+class GroupsRequest(BaseModel):
+    buyers: list[Buyer] = Field(min_length=1, max_length=2000)
+    max_size: int = Field(4, ge=2, le=8)
+
+    @field_validator("buyers")
+    @classmethod
+    def _unique_ids(cls, v: list[Buyer]) -> list[Buyer]:
+        ids = [b.id for b in v]
+        if len(set(ids)) != len(ids):
+            raise ValueError("buyers 의 id 가 중복되었습니다")
+        return v
+
+
+class RunCourseRequest(BaseModel):
+    area: AreaId = "jamsil"
+    start: LatLng | None = None
+    distance_km: float = Field(5.0, ge=1.0, le=21.1)
+    plogging: bool = True
+    when: IsoTime | None = None
+
+
+class PloggingMeta(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    lat: float | None = Field(None, ge=33.0, le=39.0)
+    lng: float | None = Field(None, ge=124.0, le=132.0)
+    ts: IsoTime | None = None
+    bag_qr: Annotated[str, Field(max_length=200)] | None = None
+    course_id: ShortText | None = None
+
+
+# --------------------------------------------------------------------------- O8 (SPEC-v2): AI 기능
+Lang = Literal["ko", "en", "ja", "zh"]
+CONCIERGE_MAX_CHARS = 8000
+
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class ConciergeRequest(BaseModel):
+    messages: list[ChatMessage] = Field(min_length=1, max_length=20)
+    area: AreaId | None = None
+    lang: Lang = "ko"
+
+    @field_validator("messages")
+    @classmethod
+    def _shape(cls, v: list[ChatMessage]) -> list[ChatMessage]:
+        if v[-1].role != "user":
+            raise ValueError("마지막 메시지는 user 여야 합니다")
+        if sum(len(m.content) for m in v) > CONCIERGE_MAX_CHARS:
+            raise ValueError(f"대화 전체 길이는 {CONCIERGE_MAX_CHARS}자 이하여야 합니다")
+        return v
+
+
+class DescribeAlleyRequest(BaseModel):
+    code: str = Field(min_length=1, max_length=40, pattern=r"^[0-9A-Za-z_-]+$")
+    lang: Lang = "ko"
