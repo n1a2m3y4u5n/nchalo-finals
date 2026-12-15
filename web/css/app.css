@@ -1019,14 +1019,14 @@ dialog.sheet::backdrop { background: var(--nc-scrim); animation: fade-in 0.2s; }
 .bk-code { font-size: var(--nc-fs-2xl); font-weight: 700; letter-spacing: 0.16em; line-height: 1.2; padding-left: 0.16em; }
 .bk-qr-note { margin-top: 8px; max-width: 30em; font-size: var(--nc-fs-cap); color: var(--nc-text-sub); }
 .bk-stops { display: grid; gap: 0; list-style: none; padding: 0; margin: 0; }
-.bk-stops li { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid var(--nc-border); }
+.bk-stops li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; padding: 14px 0; border-top: 1px solid var(--nc-border); }
 .bk-dot { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--nc-border-strong); }
 .bk-stops .done .bk-dot { box-shadow: none; background: var(--nc-good); color: var(--nc-surface); animation: pop 0.25s var(--nc-ease); }
 @keyframes pop { from { transform: scale(0.6); } }
 .bk-dot .ico { width: 16px; height: 16px; stroke-width: 2.6; }
 .bk-stop { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .bk-stop .row-sub { font-size: var(--nc-fs-cap); color: var(--nc-text-sub); }
-.bk-check { flex: none; font-size: var(--nc-fs-s); color: var(--nc-text-sub); }
+.bk-check { flex: 0 0 calc(100% - 38px); margin-left: 38px; font-size: var(--nc-fs-s); color: var(--nc-text-sub); }
 .bk-stops .done .bk-check { color: var(--nc-good); font-weight: 700; }
 .bk-alert { justify-content: flex-start; flex-wrap: nowrap; margin-bottom: 16px; font-weight: 600; background: var(--nc-surface); box-shadow: inset 0 0 0 1.5px var(--nc-accent); }
 .bk-alert .ico { width: 20px; height: 20px; flex: none; color: var(--nc-accent-ink); }
@@ -1053,7 +1053,9 @@ body[data-route="shop"] .tabbar { display: none; }
 .shop-list .done .row-title, .shop-list .done .shop-code { color: var(--nc-text-sub); }
 .shop-list .row-sub { font-size: var(--nc-fs-cap); color: var(--nc-text-sub); }
 .shop-state .ico { width: 18px; height: 18px; }
-[data-role="close"] { margin-top: 12px; color: var(--nc-text); }
+[data-role="close"] { display: flex; align-items: center; min-height: 44px; margin-top: 12px; padding: 0; font-weight: 500; color: var(--nc-text-sub); text-decoration: underline; text-underline-offset: 4px; }
+/* 출발 시각 블록이 같은 문장을 크게 보여 주므로 위 알림 줄은 숨긴다(토스트는 남음). */
+main:has(.bk-depart:not(.wait)) .bk-alert { display: none; }
 .scan-box { border-radius: var(--nc-radius-m); overflow: hidden; background: var(--nc-text); aspect-ratio: 1 / 1; max-height: 56vh; }
 .scan-box video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .scan-result.card { margin-bottom: 16px; padding: 20px; border: 0; border-radius: var(--nc-radius-m); background: var(--nc-surface-2); animation: bk-in 0.22s var(--nc-ease) both; }
