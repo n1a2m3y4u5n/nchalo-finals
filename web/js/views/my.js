@@ -141,7 +141,7 @@ async function drawStage(map, layer, b, events) {
   }
   add(mark(map, [v.lat, v.lng], 'venue'));
   const gate = b.departure && b.departure.gate ? b.departure.gate : null;
-  add(chip(map, [v.lat, v.lng], gate ? (/출구$/.test(gate) ? gate : tt(`${gate} 출구`, `Exit ${gate}`)) : (ev && ev.hall ? String(ev.hall).replace(/\(.*\)$/, '') : 'KSPO DOME'), { tone: gate ? 'blue' : 'ink', side: 'r' }));
+  add(chip(map, [v.lat, v.lng], gate ? (/출구$/.test(gate) ? gate : tt(`${gate} 출구`, `Exit ${gate}`)) : (ev && ev.hall ? String(ev.hall).replace(/\(.*\)$/, '') : (o && o.name) || (ev && ev.venue_name) || 'KSPO DOME'), { tone: gate ? 'blue' : 'ink', side: 'r' }));
   const done = new Set((b.checkins || []).map((c) => c.stop_index));
   stops.forEach((s, i) => {
     add(mark(map, [s.lat, s.lng], done.has(s.index) ? 'num-done' : 'num', String(i + 2)));
