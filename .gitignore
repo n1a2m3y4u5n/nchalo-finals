@@ -8,3 +8,7 @@ data/raw/
 *.pdf
 .claude/settings.local.json
 .worktrees/
+
+# 로컬 DB
+data/*.db
+data/*.db-*
