@@ -252,11 +252,12 @@ _KIND_KO = {"restaurant": "식당", "bar": "주점", "pub": "주점", "cafe": "�
 
 
 def shop_name(stop: dict) -> str:
-    """가상 거점 이름. 실제 상호는 쓰지 않는다(제휴하지 않은 가게). 골목 + 업종 + 정거장 순번."""
+    """가상 거점 이름. 실제 상호는 쓰지 않는다(제휴하지 않은 가게). 골목 + 업종 + 가게마다 고정된 번호."""
     alley = (stop.get("alley_name") or "골목").split("(")[0].strip()
     kind = _KIND_KO.get(str(stop.get("poi_kind") or ""), "가게")
     ref = str(stop.get("ref") or f"{stop.get('lat')},{stop.get('lng')}")
-    n = int(hashlib.sha1(ref.encode()).hexdigest(), 16) % 9 + 1  # 정거장 순번이 아니라 가게(ref)마다 고정(#64)
+    # 정거장 순번이 아니라 가게(ref)마다 고정(#64). 10~99호: 같은 골목·업종 두 곳이 겹칠 확률 1/9 → 1/90(#79)
+    n = int(hashlib.sha1(ref.encode()).hexdigest(), 16) % 90 + 10
     return f"{alley} {kind} {n}호(가상)"
 
 
@@ -306,10 +307,42 @@ def ensure_shop(store: Store, event_id: str, stop: dict) -> sqlite3.Row:
     return store.one("SELECT * FROM shops WHERE event_id=? AND ref=?", (event_id, ref))
 
 
+def shift_to_departure(pkg: dict, depart_at: str | None) -> dict:
+    """출발 배정이 계획한 공연장 출발 시각과 다르면, 정거장 예정 시각을 그만큼 옮긴다(#67).
+
+    plan은 공연 종료 직후 출발을 가정해 계산하고, 주최사는 구역별로 출발을 늦춘다. 그대로 두면 2차 예정 시각이
+    출발 시각보다 이른 예약이 생긴다. 원래 값은 eta_planned 로 남긴다. leave_at 이 없는 예전 예약은 그대로 둔다.
+    막차 마감(home_plan.leave_by)은 옮기지 않는다.
+    """
+    leave, dep = parse_t(pkg.get("leave_at")), parse_t(depart_at)
+    if not leave or not dep or leave == dep:
+        return pkg
+    delta = dep - leave
+    out = dict(pkg)
+    stops = []
+    for s in pkg.get("stops") or []:
+        s = dict(s)
+        if s.get("eta"):
+            s["eta_planned"] = s["eta"]
+            s["eta"] = iso(parse_t(s["eta"]) + delta)
+        stops.append(s)
+    out["stops"] = stops
+    # home_plan.leave_by 는 막차에서 거꾸로 잡은 마감이라 출발이 늦어져도 그대로 둔다(#68 검토).
+    # 늦어진 마지막 정거장이 그 마감을 넘기면 화면이 경고하도록 표시만 한다.
+    hp = pkg.get("home_plan")
+    lb = parse_t(hp.get("leave_by")) if isinstance(hp, dict) and hp.get("leave_by") else None
+    last = parse_t(stops[-1].get("eta")) if stops and stops[-1].get("eta") else None
+    if lb and last and last > lb:
+        out["late_for_last_train"] = True
+    return out
+
+
 def booking_doc(store: Store, b: sqlite3.Row, base: str) -> dict:
     pkg = json.loads(b["package_json"])
     t = store.one("SELECT * FROM tickets WHERE booking_id=?", (b["id"],))
     d = store.one("SELECT * FROM departures WHERE booking_id=?", (b["id"],))
+    if d:
+        pkg = shift_to_departure(pkg, d["depart_at"])
     cks = store.q("SELECT * FROM checkins WHERE booking_id=? ORDER BY stop_index", (b["id"],))
     return {
         "booking_id": b["id"], "code": b["code"], "status": b["status"], "nickname": b["nickname"],
@@ -332,6 +365,17 @@ def touch(store: Store, booking_id: str, status: str | None = None) -> None:
         store.x("UPDATE bookings SET updated_at=? WHERE id=?", (iso(now()), booking_id))
 
 
+def origin_of(pkg: dict) -> dict:
+    """공연장(첫 정거장) 좌표와 계획한 출발 시각. 내 예약 지도의 출발점과 #67 시각 보정에 쓴다."""
+    first = (pkg.get("stops") or [None])[0]
+    if not isinstance(first, dict) or first.get("kind") == "alley":
+        return {}
+    out = {"leave_at": first.get("depart") or first.get("arrive")}
+    if first.get("lat") is not None and first.get("lng") is not None:
+        out["origin"] = {"name": first.get("name"), "lat": first.get("lat"), "lng": first.get("lng")}
+    return out
+
+
 def snapshot_package(store: Store, event_id: str, pkg: dict, party: int) -> tuple[dict, dict]:
     """예약에 남길 패키지 요약과 가격. 가격은 서버가 plan 결과로 다시 계산한다(1인 가격 × 인원)."""
     stops = []
@@ -349,7 +393,7 @@ def snapshot_package(store: Store, event_id: str, pkg: dict, party: int) -> tupl
              "per_person": int(p.get("package_total", 0)) if per else round(int(p.get("package_total", 0)) / party)}
     snap = {"package_id": pkg.get("id"), "title": pkg.get("title_ko") or pkg.get("title"), "area": pkg.get("area"),
             "stops": stops, "ride_home": pkg.get("ride_home"), "home_plan": pkg.get("home_plan"),
-            "after_last_train": pkg.get("after_last_train")}
+            "after_last_train": pkg.get("after_last_train"), **origin_of(pkg)}
     return snap, price
 
 
@@ -513,7 +557,9 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         out = []
         for b in store.q("SELECT * FROM bookings WHERE event_id=? AND status IN ('confirmed','in_progress','completed')",
                          (shop["event_id"],)):
-            for s in json.loads(b["package_json"]).get("stops", []):
+            d = store.one("SELECT depart_at FROM departures WHERE booking_id=?", (b["id"],))
+            pkg = json.loads(b["package_json"])
+            for s in (shift_to_departure(pkg, d["depart_at"]) if d else pkg).get("stops", []):
                 if s.get("shop_id") == shop["id"]:
                     c = store.one("SELECT at FROM checkins WHERE booking_id=? AND stop_index=?", (b["id"], s["index"]))
                     out.append({"booking_id": b["id"], "code": b["code"], "nickname": b["nickname"],
