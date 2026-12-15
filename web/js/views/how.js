@@ -1,6 +1,6 @@
 // 어떻게 더 싸지나요: the explainer behind the home screen's list row. One worked example (1인 가격,
 // marked as an example), the lanes diagram with its three callouts, and the research numbers with
-// dataset IDs. Everything here used to sit on the v2 start screen.
+// dataset IDs. Everything here used to sit on the v2 start screen. A안 (#81): body-colour lede, 44px price, plain numbers.
 import { t, tt, getLang } from '../i18n.js';
 import { esc, won, wonHTML, pct } from '../format.js';
 import { ICON } from '../ui.js';
@@ -65,15 +65,13 @@ export async function render(root) {
   root.innerHTML = `
     <div class="how">
       <a class="back" href="#/start">${ICON.chevL}<span>${esc(t('nav.home'))}</span></a>
-      <header class="page-head" style="margin-top:4px"><div>
-        <h1>${esc(t('start.howTitle'))}</h1>
-        <p class="sub">${esc(t('brand.tagline'))}</p>
-      </div></header>
+      <h1 class="scr-h how-h1">${esc(t('start.howTitle'))}</h1>
+      <p class="how-lede">${esc(t('brand.tagline'))}</p>
 
       <section class="card" aria-labelledby="ex-h">
         <div class="card-head"><h2 id="ex-h">${esc(tt('잠실 공연 뒤, 1인 예시', 'After a Jamsil show, per person'))}</h2></div>
         <ol class="ex-route">${legs.map(([k, name, how]) => `<li><b>${esc(k)}</b><span>${esc(name)} <span class="how-h">· ${esc(how)}</span></span></li>`).join('')}</ol>
-        <div class="price">
+        <div class="price how-price">
           <p class="price-row"><span class="price-now num">${wonHTML(p.package_total)}</span><span class="price-list num"><span class="sr-only">${esc(t('pkg.list'))} </span><s>${esc(won(p.list_total))}</s></span></p>
           <p class="price-save num">${esc(tt(`${won(p.saving)} 아껴요`, `${won(p.saving)} less`))}<span class="rate">${esc(pct(p.saving_rate))}</span></p>
         </div>
@@ -83,7 +81,7 @@ export async function render(root) {
 
       <div class="card folds-card">
         <details class="fold">
-          <summary><span class="row-text"><span class="row-title">${esc(tt('항목별 가격', 'Each item'))}</span><span class="row-sub">${esc(tt('따로 살 때와 패키지 가격을 나란히 봐요', 'Bought separately next to the package price'))}</span></span>${ICON.chevD}</summary>
+          <summary><span class="row-text"><span class="row-title">${esc(tt('항목별 가격', 'Each item'))}</span><span class="row-sub num">${esc(tt(`따로 사면 ${won(p.list_total)}`, `Separately ${won(p.list_total)}`))}</span></span>${ICON.chevD}</summary>
           <div class="fold-body">${receiptHTML(p)}</div>
         </details>
       </div>

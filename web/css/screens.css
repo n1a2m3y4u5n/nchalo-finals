@@ -73,3 +73,26 @@
 .scr-dt .tl-name { padding-top: 2px; }
 .scr-dt .tl-ord { margin-right: 4px; color: var(--nc-accent-ink); font-weight: 800; }
 .scr-dt .tl-stop:first-child .tl-ord, .scr-dt .tl-stop.k-home .tl-ord { color: var(--nc-text); }
+
+/* ------------------------------------------------------------------ AI 상담 (#/concierge), 이용 안내 (#/how) (#81) */
+.chat-head { align-items: center; margin: 12px 0 8px; }
+.chat-head .scr-h { margin: 0; }
+.msg .bubble { border-radius: var(--nc-radius-l); font-size: var(--nc-fs-m); }
+.msg-user .bubble { border-bottom-right-radius: 6px; }
+.msg-ai .bubble { padding-left: 0; padding-right: 0; }
+.msg-rule { font-size: var(--nc-fs-cap); font-weight: 600; color: var(--nc-text-sub); }
+.chat-suggest { margin: 4px 0 20px; border-top: 1px solid var(--nc-border); border-bottom: 1px solid var(--nc-border); }
+.chat-suggest[hidden] { display: none; }
+.chat-suggest .line-row { width: 100%; min-height: 60px; border: 0; background: none; color: var(--nc-text); font: inherit; font-size: var(--nc-fs-m); font-weight: 600; line-height: 1.45; text-align: left; cursor: pointer; }
+.chat-pkg a { gap: 6px; padding: 16px 18px; border: 2px solid var(--nc-border); border-radius: var(--nc-radius-l); background: var(--nc-surface); }
+.chat-pkg a:hover { box-shadow: none; border-color: var(--nc-accent); background: var(--nc-accent-soft); }
+.chat-pkg .cp-price b { font-size: 25px; font-weight: 800; letter-spacing: -0.03em; }
+
+.how-h1 { margin-bottom: 6px; }
+.how-lede { margin-bottom: 8px; font-size: var(--nc-fs-m); color: var(--nc-text); }
+.how-price .price-now { font-size: var(--nc-fs-3xl); font-weight: 800; letter-spacing: -0.035em; }
+.how-price .price-save { font-size: 19px; font-weight: 800; }
+.ex-route b { font-size: var(--nc-fs-s); font-weight: 800; color: var(--nc-accent-ink); }
+.how-co .co-n { width: auto; height: auto; margin-top: 0; border-radius: 0; background: none; font-size: var(--nc-fs-m); font-weight: 800; }
+.how-co p { color: var(--nc-text); }
+.how-lanes { border-radius: var(--nc-radius-l); }
