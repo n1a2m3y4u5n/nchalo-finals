@@ -5,8 +5,8 @@
 ## 0. 공통
 
 - 모든 요청과 응답은 JSON이고 UTF-8이다. 시각은 KST 오프셋을 붙인 ISO 8601이다(`2026-12-18T21:52:00+09:00`).
-- 오류 응답 형식은 하나다: HTTP 4xx/5xx + `{"error": {"code": "<영문 코드>", "message": "<사람이 읽는 한국어>"}}`
-- 주요 오류 코드: `no_session`(401), `forbidden`(403), `not_found`(404), `plan_expired`(410), `already_checked_in`(409), `closed`(409), `wrong_shop`(409), `invalid_qr`(400), `validation`(422)
+- 오류 응답은 기존 서버 형식을 따른다: HTTP 4xx/5xx + `{"error": "<사람이 읽는 한국어>", "detail": {"code": "<영문 코드>", …}}`. 화면은 `detail.code`로 분기하고 `error`를 그대로 보여 준다. 입력 검증 실패(422)는 `detail`이 필드 목록이다.
+- 주요 오류 코드: `no_session`(401), `forbidden`(403), `not_found`(404), `plan_expired`(410), `already_checked_in`(409, `detail.at`에 처음 체크인 시각), `closed`(409), `wrong_shop`(409), `invalid_qr`(400), `cancelled`·`completed`·`pending_payment`(409, 체크인할 수 없는 상태), `not_cancellable`(409), `exit_plan_failed`(503)
 - 인증은 세 종류이고 모두 HttpOnly 쿠키다. 화면은 같은 출처로만 부르므로 따로 헤더를 붙이지 않는다.
   - 관객: `nc_sid` (익명 세션). `POST /api/session`이 준다.
   - 거점: `nc_shop` (가게 하나에 묶임). `POST /api/shop/login`이 준다.
@@ -24,9 +24,14 @@
 - 응답에 `plan_id`가 추가되고, 각 패키지의 `id`가 `package_id`로 쓰인다. 서버는 이 결과를 2시간 보관한다.
 - 응답: `{"plan_id": "p_…", "request": {…}, "packages": [{"id": "pkg-…", …기존 필드}]}`
 
+### `GET /api/plans/{plan_id}`
+보관한 plan 다시 받기(패키지 상세 주소 공유, 새로고침 대비).
+- 응답: `{"plan_id", "request", "packages", "expires_at"}`
+- 오류: `not_found`, `plan_expired`
+
 ### `POST /api/bookings`
 plan 결과 중 패키지 하나를 예약한다. 가격은 서버가 보관한 plan에서 다시 계산한다(화면이 보낸 가격은 받지 않는다). 예약은 `pending_payment` 상태로 만들어진다.
-- 요청: `{"plan_id": "p_…", "package_id": "pkg-…", "party_size": 2, "nickname": "윤수"}`
+- 요청: `{"plan_id": "p_…", "package_id": "pkg-…", "party_size": 2, "nickname": "윤수"}` (party_size 1~8, nickname 1~20자)
 - 응답(201): `Booking` (아래 5절)
 - 오류: `plan_expired`, `not_found`, `validation`
 
@@ -82,7 +87,7 @@ QR 주소 전체, `<ticket>.<sig>` 부분, 예약 번호 중 하나를 받는다
 - 응답:
   - `event`: `{event_id, title, venue_name, end_time, attendance}`
   - `bookings`: `{total, confirmed, checked_in_any, completed, cancelled}`
-  - `shops`: `[{shop_id, name, expected, checked_in, closed_at}]`
+  - `shops`: `[{shop_id, name, pin, expected, checked_in, closed_at}]` (주최사만 보므로 시연용 PIN을 함께 준다)
   - `departures`: `{assigned: 30, unassigned: 4, by_section: [{section_id, depart_at, count}]}`
   - `station_forecast`: `{station, points: [{t, queue_people, p10, p90}], source: "ml" | "rule"}` (ML이 없으면 규칙 기반)
   - `exit_plan`: 마지막 배정에 쓴 `/api/exit-waves` 결과 요약 또는 null
@@ -93,7 +98,7 @@ QR 주소 전체, `<ticket>.<sig>` 부분, 예약 번호 중 하나를 받는다
 - 응답: `{"assigned": 30, "by_section": […], "exit_plan": {…}}`
 
 ### `POST /api/organizer/demo/reset`
-시연 데이터 초기화. 시연 행사를 "지금부터 20분 뒤 종료"로 다시 만들고, 예약·체크인·배정을 지우고, 가상 가게를 다시 깐다.
+시연 데이터 초기화. 시연 행사(`demo-MMDD`, KSPO DOME 샘플 콘서트 `ev-001` 기준)를 "지금부터 20분 뒤 종료"로 다시 만들고, 예약·체크인·배정을 지우고, 가상 가게를 다시 깐다.
 - 요청: `{"end_in_min": 20}`
 - 응답: `{"event_id": "demo-…", "end_time": "…", "shops": [{shop_id, name, pin}]}` (시연용이라 PIN을 돌려준다)
 
@@ -151,3 +156,7 @@ QR 주소 전체, `<ticket>.<sig>` 부분, 예약 번호 중 하나를 받는다
 - `audit(id PK, at, actor, action, detail_json)`
 
 환경변수: `NCHALO_DB_PATH`(기본 `./data/nchalo.db`, 로컬), `NCHALO_QR_SECRET`, `NCHALO_ORG_CODE`, `NCHALO_PUBLIC_URL`(QR 주소의 호스트). 비밀값은 Fly 비밀값으로만 둔다.
+
+## 부록: 시연 행사로 plan 받기
+
+화면은 `POST /api/plan`에 `{"area": "jamsil", "mode": "event", "event_id": "demo-MMDD", "party_size": 2, …}`를 보낸다. 서버는 기준 행사(`ev-001`)로 계산하고 시작 시각은 시연 행사의 종료 시각을 쓴다. 예약은 `demo-MMDD`에 묶인다. 현재 시연 행사 ID는 `POST /api/organizer/demo/reset` 응답이나 `GET /api/shops`의 `event_id`로 알 수 있다.
