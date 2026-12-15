@@ -12,6 +12,7 @@ import { MOCK, mockHref } from '../api-console.js';
 import { esc, bindTips, legendLine, AREA_NAMES, areaName, hideTip, L, seg, onSeg } from './console/shared.js';
 
 const VIEWS = {
+  ops: { label: () => L('오늘 운영', 'Tonight'), load: () => import('./console/ops.js') },
   overview: { label: () => L('개요', 'Overview'), load: () => import('./console/overview.js') },
   dispersion: { label: () => L('분산 시뮬레이션', 'Dispersion'), load: () => import('./console/dispersion.js') },
   discount: { label: () => L('역혼잡 할인', 'Off-peak discount'), load: () => import('./console/discount.js') },
@@ -22,11 +23,11 @@ const VIEWS = {
   models: { label: () => L('모델·출처', 'Models & sources'), load: () => import('./console/models.js') },
 };
 const SECTIONS = [
-  { id: 'overview', label: () => L('개요', 'Overview'), views: ['overview'] },
-  { id: 'flow', label: () => L('혼잡 분산', 'Crowd flow'), views: ['dispersion', 'discount', 'exit'] },
-  { id: 'alleys', label: () => L('골목·체류', 'Alleys & lingering'), views: ['frontier', 'linger'] },
-  { id: 'data', label: () => L('데이터·모델', 'Data & models'), views: ['live', 'models'] },
+  { id: 'ops', label: () => L('오늘 운영', 'Tonight'), views: ['ops'] },
+  { id: 'analysis', label: () => L('분석', 'Analysis'), views: ['overview', 'dispersion', 'discount', 'exit', 'frontier', 'linger', 'live', 'models'] },
 ];
+// v3 had four analysis sections; their ids still open the first view they used to hold
+const OLD_SECTIONS = { flow: 'dispersion', alleys: 'frontier', data: 'live' };
 const SECTION_OF = Object.fromEntries(SECTIONS.flatMap((s) => s.views.map((v) => [v, s])));
 const BY_ID = Object.fromEntries(SECTIONS.map((s) => [s.id, s]));
 const AREA_KEY = 'nchalo.console.area';
@@ -37,6 +38,7 @@ function viewFrom(h) {
   if (!m) return null;
   if (VIEWS[m[1]]) return m[1];
   if (BY_ID[m[1]]) return BY_ID[m[1]].views[0];
+  if (OLD_SECTIONS[m[1]]) return OLD_SECTIONS[m[1]];
   return null;
 }
 let pendingView = null;
@@ -85,7 +87,7 @@ function tabKeys(list, open) {
 
 export async function render(root) {
   ensureCss();
-  let view = pendingView || viewFrom(location.hash) || 'overview';
+  let view = pendingView || viewFrom(location.hash) || 'ops';
   pendingView = null;
   let area = readArea();
   let viewCleanup = null;
