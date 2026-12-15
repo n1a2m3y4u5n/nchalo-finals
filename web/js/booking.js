@@ -1,0 +1,59 @@
+// 예약 API 클라이언트 (contracts/api.md 1절). 실제 서버에 예약 경로가 없으면 fake-server.js로 대신한다.
+import { api, MOCK, hasEndpoint } from './api.js';
+import { tt } from './i18n.js';
+import { esc } from './format.js';
+
+let localMode = null;
+/** true면 예약이 이 기기에만 저장된다(목 모드이거나, 서버에 예약 API가 아직 없음). */
+export async function isLocal() {
+  if (localMode === null) localMode = MOCK || !(await hasEndpoint('/api/bookings', true));
+  return localMode;
+}
+
+async function raw(method, path, body) {
+  if (!MOCK && await isLocal()) return api.fake(method, path, body);
+  return method === 'GET' ? api.get(path) : api.post(path, body || {});
+}
+
+let sessionPromise = null;
+/** 서버가 익명 세션 쿠키를 준다. 예약 API는 이 쿠키가 있어야 하므로 모든 호출이 먼저 이것을 기다린다. */
+export function ensureSession() {
+  if (!sessionPromise) sessionPromise = raw('POST', '/api/session', {}).catch(() => { sessionPromise = null; return null; });
+  return sessionPromise;
+}
+
+async function call(method, path, body) {
+  await ensureSession();
+  try {
+    return await raw(method, path, body);
+  } catch (err) {
+    if (err.code !== 'no_session') throw err;
+    sessionPromise = null; // 쿠키가 지워졌거나 만료됨: 다시 받아 한 번만 더 해 본다
+    await ensureSession();
+    return raw(method, path, body);
+  }
+}
+
+export const createBooking = (body) => call('POST', '/api/bookings', body);
+export const payBooking = (id) => call('POST', `/api/bookings/${encodeURIComponent(id)}/pay`, { method: 'virtual' });
+export const myBookings = () => call('GET', '/api/bookings/me');
+export const lookupBooking = (code) => call('GET', `/api/bookings/lookup?code=${encodeURIComponent(code)}`);
+export const cancelBooking = (id) => call('POST', `/api/bookings/${encodeURIComponent(id)}/cancel`);
+
+/** 화면에 보여 줄 상태 이름과 색. */
+export function statusOf(b) {
+  switch (b.status) {
+    case 'pending_payment': return { label: tt('결제 대기', 'Awaiting payment'), tone: 'warn' };
+    case 'confirmed': return b.departure ? { label: tt('출발 배정됨', 'Departure set'), tone: 'good' } : { label: tt('배정 대기', 'Waiting for a slot'), tone: '' };
+    case 'in_progress': return { label: tt('진행 중', 'In progress'), tone: 'good' };
+    case 'completed': return { label: tt('완료', 'Done'), tone: '' };
+    case 'cancelled': return { label: tt('취소됨', 'Cancelled'), tone: '' };
+    default: return { label: b.status, tone: '' };
+  }
+}
+
+/** 서버 예약 기능이 없을 때 보여 주는 안내. 목 모드에서는 상단 표시가 이미 있어 생략한다. */
+export async function localNoteHTML() {
+  if (MOCK || !(await isLocal())) return '';
+  return `<div class="notice"><p>${esc(tt('서버 예약 기능을 준비하고 있어요. 지금은 예약이 이 기기에만 저장돼요.', 'Server bookings are not ready yet. For now a booking is kept on this device only.'))}</p></div>`;
+}

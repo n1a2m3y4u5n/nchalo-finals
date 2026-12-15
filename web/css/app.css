@@ -938,3 +938,24 @@ dialog.sheet::backdrop { background: var(--nc-scrim); animation: fade-in 0.2s; }
   .topbar, .tabbar, .buybar, .composer { display: none !important; }
   .canvas { padding: 0; }
 }
+
+/* ---------- 내 예약 (views/my.js), 예약 확정·결제 (views/book.js) ---------- */
+.bk-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.bk h2 { font-size: var(--nc-fs-l); line-height: 1.35; }
+.bk-depart { padding: 16px; border-radius: var(--nc-radius-m); background: var(--nc-accent-soft); color: var(--nc-accent-ink); }
+.bk-depart.wait { background: var(--nc-surface-2); color: var(--nc-text-sub); font-size: var(--nc-fs-s); }
+.bk-time { font-size: 32px; font-weight: 700; line-height: 1.15; letter-spacing: var(--nc-track-tight); }
+.bk-qr { display: grid; justify-items: center; gap: 8px; padding: 8px 0; text-align: center; }
+.bk-qr .qr { width: min(240px, 68vw); height: auto; border-radius: 12px; border: 1px solid var(--nc-border); }
+.bk-code { font-size: 28px; font-weight: 700; letter-spacing: 0.18em; }
+.bk-stops { display: grid; gap: 0; list-style: none; padding: 0; margin: 0; }
+.bk-stops li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--nc-border); }
+.bk-dot { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; border: 2px solid var(--nc-border-strong); }
+.bk-stops .done .bk-dot { border-color: var(--nc-good); background: var(--nc-good); color: var(--nc-surface); }
+.bk-dot .ico { width: 16px; height: 16px; stroke-width: 2.6; }
+.bk-stop { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.bk-check { flex: none; font-size: var(--nc-fs-s); color: var(--nc-text-sub); }
+.bk-stops .done .bk-check { color: var(--nc-text); font-weight: 600; }
+.bk-alert { justify-content: flex-start; flex-wrap: nowrap; margin-bottom: 12px; font-weight: 600; }
+.bk-alert .ico { width: 20px; height: 20px; flex: none; }
+.bk-find { margin-top: 12px; }
