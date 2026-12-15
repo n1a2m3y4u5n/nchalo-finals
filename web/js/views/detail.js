@@ -4,8 +4,8 @@
 import { t, tt, getLang } from '../i18n.js';
 import { api, MOCK } from '../api.js';
 import { getState, setState, findPackage } from '../state.js';
-import { esc, won, wonHTML, hm, dateLabel, mins, km, pct, people } from '../format.js';
-import { congestionPill, tag, emptyBlock, errorBlock, skeleton, toast, ICON, MODE_ICON, modeLabel, legLabel, kindLabel, tipHTML, homePlan, homePlanHTML, spanText, homeArrivalText, soldOutHTML, seatsLeftText, openSheet, closeSheet } from '../ui.js';
+import { esc, won, wonHTML, hm, dateLabel, mins, km, pct } from '../format.js';
+import { congestionPill, tag, emptyBlock, errorBlock, skeleton, toast, ICON, MODE_ICON, modeLabel, legLabel, kindLabel, tipHTML, homePlan, homePlanHTML, spanText, homeArrivalText, soldOutHTML, seatsLeftText, closeSheet } from '../ui.js';
 import { receiptHTML, fundBarHTML, offPeak, OFFPEAK_TIP, offPeakNone, OFFPEAK_NONE } from '../price.js';
 import { createMap, drawPackage, modeLegend, fit } from '../map.js';
 import { lanesHTML } from '../lanes.js';
@@ -219,25 +219,8 @@ export async function render(root, { params }) {
     });
   }
 
-  // booking: a confirmation sheet (prototype, no payment)
-  const openConfirm = () => {
-    const party = (getState().request && getState().request.party_size) || 1;
-    const h = homePlan(pkg);
-    const dlg = openSheet({
-      title: t('detail.confirm'),
-      body: `<dl class="confirm">
-          <div><dt>${esc(tt('패키지', 'Package'))}</dt><dd>${esc(shortTitle(pkg))}</dd></div>
-          <div><dt>${esc(tt('일시', 'When'))}</dt><dd class="num">${first ? `${esc(dateLabel(first.depart || first.arrive))} ${esc(spanText(pkg))}` : '—'}</dd></div>
-          <div><dt>${esc(tt('인원', 'People'))}</dt><dd class="num">${esc(people(party))}</dd></div>
-          ${h ? `<div><dt>${esc(tt('귀가', 'Home'))}</dt><dd>${esc(h.v)}</dd></div>` : ''}
-          <div class="total"><dt>${esc(tt('합계', 'Total'))}</dt><dd class="num">${wonHTML((price.package_total || 0) * party)}</dd></div>
-        </dl>
-        <p class="caption">${esc(tt(`1인 ${won(price.package_total)} × ${party}명, 예시 가격이에요. 시제품이라 결제와 택시 호출은 일어나지 않아요.`, `${won(price.package_total)} × ${party}, example prices. This is a prototype: nothing is charged and no taxi is called.`))}</p>`,
-      foot: `<button type="button" class="btn btn-secondary" data-close>${esc(t('common.cancel'))}</button><button type="button" class="btn btn-primary" data-role="book">${esc(t('detail.book'))}</button>`,
-    });
-    dlg.querySelector('[data-role="book"]').addEventListener('click', () => { closeSheet(); toast(t('detail.buyMock')); });
-  };
-  root.querySelectorAll('[data-role="buy"]').forEach((b) => b.addEventListener('click', openConfirm));
+  // booking: people and nickname, then the virtual payment (views/book.js)
+  root.querySelectorAll('[data-role="buy"]').forEach((b) => b.addEventListener('click', () => { location.hash = `#/book/${encodeURIComponent(pkg.id)}`; }));
 
   // inline gender choice: re-plan, then reopen the package with the same theme
   root.querySelectorAll('[data-gender]').forEach((b) => b.addEventListener('click', async () => {

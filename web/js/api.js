@@ -7,9 +7,10 @@ const params = new URLSearchParams(location.search);
 export const MOCK = params.get('mock') === '1';
 
 export class ApiError extends Error {
-  constructor(message, { status = 0, detail = null, kind = 'http' } = {}) {
+  constructor(message, { status = 0, detail = null, kind = 'http', code = null } = {}) {
     super(message);
     this.status = status;
+    this.code = code; // contracts/api.md error code (no_session, not_found, plan_expired, ...)
     this.detail = detail;
     this.kind = kind; // http | network | timeout | parse | missing
   }
@@ -41,8 +42,10 @@ async function http(method, path, { body, form, timeout = 30000 } = {}) {
     }
   }
   if (!res.ok) {
-    const msg = (data && (data.error || (typeof data.detail === 'string' && data.detail))) || `${t('common.error')} (HTTP ${res.status})`;
-    throw new ApiError(msg, { status: res.status, detail: data && data.detail, kind: 'http' });
+    // new API: {"error": {"code", "message"}}; older routes: {"error": "..."} or {"detail": "..."}
+    const e = data && data.error;
+    const msg = (e && typeof e === 'object' ? e.message : e) || (data && typeof data.detail === 'string' && data.detail) || `${t('common.error')} (HTTP ${res.status})`;
+    throw new ApiError(msg, { status: res.status, detail: data && data.detail, kind: 'http', code: e && typeof e === 'object' ? e.code : null });
   }
   return data;
 }
@@ -92,7 +95,20 @@ const MOCK_FILES = [
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 const getMock = (file) => http('GET', `mock/${file}`);
 
+/** Booking API answered in the browser (fake-server.js). Resolves to undefined for paths it does not own. */
+async function fakeCall(method, fullPath, body) {
+  const { fakeServer } = await import('./fake-server.js');
+  try {
+    return await fakeServer(method, fullPath, body);
+  } catch (e) {
+    if (e instanceof Error) throw e;
+    throw new ApiError(e.message, { status: e.status, code: e.code });
+  }
+}
+
 async function mockCall(method, fullPath, body) {
+  const faked = await fakeCall(method, fullPath, body);
+  if (faked !== undefined) return faked;
   const url = new URL(fullPath, location.origin);
   const path = url.pathname;
   const hit = MOCK_FILES.find(([m, re]) => m === method && re.test(path));
@@ -167,7 +183,7 @@ async function mockPlan(body) {
   const hasGender = mode === 'event' || mode === 'running';
   let data;
   try { data = await getMock(`plan-${mode}${hasGender ? g : ''}.json`); } catch (_) { data = await getMock(`plan-${mode}.json`); }
-  return { request: { ...data.request, ...req }, packages: data.packages };
+  return { plan_id: 'p_mock', request: { ...data.request, ...req }, packages: data.packages };
 }
 
 async function mockConcierge(body, data) {
@@ -210,7 +226,9 @@ async function call(method, path, opts = {}) {
   const key = path.split('?')[0];
   const cacheKey = `${MOCK ? 'm' : 'r'}:${path}`;
   if (method === 'GET' && CACHEABLE.has(key) && cache.has(cacheKey)) return cache.get(cacheKey);
-  const p = MOCK ? mockCall(method, path, opts.body) : http(method, path, opts);
+  let p = MOCK ? mockCall(method, path, opts.body) : http(method, path, opts);
+  // a booking needs the plan a package came from, so each package carries its plan_id wherever it is kept
+  if (method === 'POST' && key === '/api/plan') p = p.then((res) => { if (res && res.plan_id) (res.packages || []).forEach((x) => { x.plan_id = res.plan_id; }); return res; });
   if (method === 'GET' && CACHEABLE.has(key)) {
     cache.set(cacheKey, p);
     p.catch(() => cache.delete(cacheKey));
@@ -246,6 +264,12 @@ export const api = {
   upload: (path, form) => (MOCK ? mockCall('POST', path, null) : http('POST', path, { form, timeout: 45000 })),
   optional,
   route,
+  /** The in-browser booking API, for a live server that has no booking routes yet. */
+  fake: async (method, path, body) => {
+    const r = await fakeCall(method, path, body);
+    if (r === undefined) throw new ApiError(`${t('common.error')} (${method} ${path})`, { status: 404, kind: 'missing' });
+    return r;
+  },
 };
 
 /** URL of this page with mock mode switched on or off, keeping the current hash. */
