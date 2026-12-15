@@ -6,7 +6,7 @@ import { api, MOCK } from '../api.js';
 import { getState, setState, findPackage } from '../state.js';
 import { esc, won, wonHTML, hm, dateLabel, mins, km, pct, people } from '../format.js';
 import { levelFromIndex, levelLabel, tag, emptyBlock, errorBlock, skeleton, toast, ICON, MODE_ICON, legLabel, tipHTML, homePlan, homePlanHTML, spanText, soldOutHTML, seatsLeftText, closeSheet } from '../ui.js';
-import { receiptHTML, fundBarHTML, offPeak, OFFPEAK_TIP, offPeakNone, OFFPEAK_NONE } from '../price.js';
+import { receiptHTML, fundBarHTML, offPeak, OFFPEAK_TIP, offPeakNone, OFFPEAK_NONE, funderText } from '../price.js';
 import { stageMap } from '../stage.js';
 import { lanesHTML } from '../lanes.js';
 import { genderAskHTML, replanWithGender, shortTitle, timeBarHTML, drawOnMap } from './packages.js';
@@ -48,7 +48,7 @@ export function timelineHTML(pkg, alleyByCode) {
       <div class="tl-body">
         <p class="tl-name"><span class="tl-ord">${esc(step)}</span> ${esc(s.name)}</p>
         ${meta.length ? `<p class="tl-meta num">${esc(meta.join(' · '))}</p>` : ''}
-        ${item ? `<p class="tl-item"><span>${esc(item.name)}</span>${item.list ? `<s class="num">${esc(won(item.list))}</s>` : ''}<b class="num">${item.package ? esc(won(item.package)) : (en ? 'included' : '포함')}</b>${item.funded_by ? `<span class="who">${esc(item.funded_by)}</span>` : ''}</p>` : ''}
+        ${item ? `<p class="tl-item"><span>${esc(item.name)}</span>${item.list ? `<s class="num">${esc(won(item.list))}</s>` : ''}<b class="num">${item.package ? esc(won(item.package)) : (en ? 'included' : '포함')}</b>${item.funded_by ? `<span class="who">${esc(funderText(item))}</span>` : ''}</p>` : ''}
       </div></li>`;
     const bikeNote = leg && leg.mode === 'bike' && leg.bike_from ? tt(`${leg.bike_from} 대여소 → ${leg.bike_to}`, `dock ${leg.bike_from} → ${leg.bike_to}`) : '';
     const legRow = leg ? `<li class="tl-leg m-${esc(leg.mode)}"><span class="tl-time"></span><span class="tl-bar" aria-hidden="true"></span>

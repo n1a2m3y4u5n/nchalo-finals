@@ -346,7 +346,7 @@ const DICT = {
     'pkg.loadSample': 'Show sample packages',
     'pkg.priceNote': 'Prices are examples; crowding is a forecast.',
     'pkg.funding': 'Who funds the discount',
-    'pkg.change': 'Change request',
+    'pkg.change': 'Change',
     'detail.map': 'Route map',
     'detail.showAll': 'Include ride home',
     'detail.showLocal': 'Alleys only',
