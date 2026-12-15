@@ -115,7 +115,7 @@ const refLines = {
       if (r.label) {
         ctx.setLineDash([]);
         ctx.fillStyle = r.textColor || r.color;
-        ctx.font = `600 12px ${opts.font || 'system-ui'}`;
+        ctx.font = `600 13px ${opts.font || 'system-ui'}`;
         ctx.textAlign = 'right';
         ctx.textBaseline = 'bottom';
         ctx.fillText(r.label, right - 2, py - 3);
@@ -138,7 +138,7 @@ function base(T, { yFmt, tipFmt } = {}) {
       tooltip: {
         backgroundColor: T.text, titleColor: T.surface, bodyColor: T.surface, borderWidth: 0,
         padding: 12, cornerRadius: 10, boxWidth: 12, boxHeight: 3, boxPadding: 4, usePointStyle: false, caretSize: 0,
-        titleFont: { family: T.font, size: 12, weight: '500' }, bodyFont: { family: T.font, size: 13, weight: '600' },
+        titleFont: { family: T.font, size: 13, weight: '500' }, bodyFont: { family: T.font, size: 13, weight: '600' },
         filter: (item) => !item.dataset.cxHideTip,
         callbacks: { label: (c) => ` ${(tipFmt || f)(c.raw, c)}  ${c.dataset.label}` },
       },
@@ -148,10 +148,10 @@ function base(T, { yFmt, tipFmt } = {}) {
 
 function axes(T, { yFmt, yMin, yMax, xTicks = 8, beginAtZero = true } = {}) {
   return {
-    x: { grid: { display: false }, border: { color: T.grid }, ticks: { color: T.muted, maxRotation: 0, autoSkip: true, maxTicksLimit: xTicks, padding: 6, font: { family: T.font, size: 12 } } },
+    x: { grid: { display: false }, border: { color: T.grid }, ticks: { color: T.sub || T.muted, maxRotation: 0, autoSkip: true, maxTicksLimit: xTicks, padding: 6, font: { family: T.font, size: 12 } } },
     y: {
       beginAtZero, min: yMin, max: yMax, grace: '6%', grid: { color: T.grid, lineWidth: 1, drawTicks: false }, border: { display: false },
-      ticks: { color: T.muted, maxTicksLimit: 5, padding: 8, font: { family: T.font, size: 12 }, callback: yFmt ? (x) => yFmt(x) : undefined },
+      ticks: { color: T.sub || T.muted, maxTicksLimit: 5, padding: 8, font: { family: T.font, size: 12 }, callback: yFmt ? (x) => yFmt(x) : undefined },
     },
   };
 }
