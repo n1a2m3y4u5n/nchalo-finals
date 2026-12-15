@@ -19,6 +19,17 @@ const SAMPLE_PRICE = {
     { name: '서비스 이용료', list: 0, package: 1500, funded_by: '' },
   ],
 };
+// The same lines in English (#75: the English page showed the Korean receipt).
+const SAMPLE_PRICE_EN = {
+  ...SAMPLE_PRICE,
+  breakdown: [
+    { name: 'Samjeon alley pub set (1 pax)', list: 22000, package: 17600, funded_by: 'Shop 20%' },
+    { name: 'Alley dessert café', list: 7000, package: 5600, funded_by: 'Shop 20%' },
+    { name: 'Seoul Bike (Ttareungyi), 1 hour', list: 1000, package: 0, funded_by: 'Partners & policy' },
+    { name: 'Shared taxi home, Jamsil → Magok (3 people)', list: 39000, package: 17000, funded_by: 'Shared fare' },
+    { name: 'Service fee', list: 0, package: 1500, funded_by: '' },
+  ],
+};
 console.assert(SAMPLE_PRICE.breakdown.reduce((s, r) => s + r.list, 0) === SAMPLE_PRICE.list_total, 'sample list total');
 console.assert(SAMPLE_PRICE.breakdown.reduce((s, r) => s + r.package, 0) === SAMPLE_PRICE.package_total, 'sample package total');
 console.assert(SAMPLE_PRICE.list_total - SAMPLE_PRICE.package_total === SAMPLE_PRICE.saving, 'sample saving');
@@ -57,7 +68,7 @@ const CALLOUTS = [
 
 export async function render(root) {
   const en = getLang() === 'en';
-  const p = SAMPLE_PRICE;
+  const p = en ? SAMPLE_PRICE_EN : SAMPLE_PRICE;
   const legs = en
     ? [['1st', 'Jamsil Sports Complex', 'show ends'], ['2nd', 'Samjeon alley pub, café', 'bike 10 min'], ['Home', 'Magok', '3 share a taxi']]
     : [['1차', '잠실종합운동장', '공연 끝'], ['2차', '삼전동 골목 주점·카페', '따릉이 10분'], ['귀가', '마곡', '3인 동승 택시']];
