@@ -6,5 +6,6 @@
     {"t": "2026-12-12T21:10:00+09:00", "queue_people": 3100, "p10": 2300, "p90": 3900},
     {"t": "2026-12-12T21:15:00+09:00", "queue_people": 5200, "p10": 3900, "p90": 6500}
   ]},
+  "request_inline_event": {"station_id": "올림픽공원", "event_id": "demo-1215", "event": {"end": "2026-12-15T14:51:00+09:00", "expected_attendance": 15000}, "start": "2026-12-15T14:51:00+09:00", "horizon_min": 60, "step_min": 5},
   "error": {"error": {"code": "unknown_station", "message": "모르는 역 이름: 잠실종합운동장역"}}
 }
