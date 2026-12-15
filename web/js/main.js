@@ -23,6 +23,14 @@ const ROUTES = [
 ];
 
 const view = document.getElementById('view');
+
+// 문서 제목은 화면의 h1을 따른다. 화면 안에서 h1만 바뀌어도(거점 로그인 → 오늘 화면 등) 맞춘다(#74, WCAG 2.4.2).
+function syncTitle() {
+  const h1 = view.querySelector('h1');
+  const want = h1 ? `${h1.textContent.trim()} · N차로` : 'N차로';
+  if (document.title !== want) document.title = want;
+}
+new MutationObserver(syncTitle).observe(view, { childList: true, subtree: true, characterData: true });
 let cleanup = null;
 let token = 0;
 let firstRender = true;
@@ -68,8 +76,7 @@ async function route({ keepFocus = false } = {}) {
   }
   if (my === token) {
     view.removeAttribute('aria-busy');
-    const h1 = view.querySelector('h1');
-    document.title = h1 ? `${h1.textContent.trim()} · N차로` : 'N차로';
+    syncTitle();
     // move focus to the new screen for keyboard and screen-reader users (not on the first load)
     // (a theme or language switch redraws the screen but leaves focus on the control the reader just used)
     if (!firstRender && !keepFocus && !view.contains(document.activeElement)) view.focus({ preventScroll: true });
