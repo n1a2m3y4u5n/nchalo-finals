@@ -183,3 +183,10 @@ def test_plan_uses_virtual_shop_names(app):
         for s in p["stops"]:
             if s["kind"] == "alley":
                 assert s["name"].endswith("(가상)") and s.get("virtual"), s["name"]
+
+
+def test_live_forecast_before_departures(app):
+    """#52: 퇴장 배정 전에도 역 앞 대기 예측이 있어야 한다."""
+    o, d = demo(app)
+    sf = o.get(f"/api/organizer/live?event_id={d['event_id']}").json()["station_forecast"]
+    assert sf and sf["points"], sf
