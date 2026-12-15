@@ -504,7 +504,28 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
     # ---------------------------------------------------------------- POST
     @app.post("/api/parse")
     def parse(body: ParseRequest):
-        return ok(st.engine.call("nlp", "parse_request", body.text, body.defaults))
+        out = st.engine.call("nlp", "parse_request", body.text, body.defaults)
+        return ok(prefer_demo_event(out, body.text))
+
+    def prefer_demo_event(out, text: str):
+        """시연 행사가 있으면, 문장이 다른 행사 이름을 콕 집지 않은 한 시연 행사를 고른다(#62).
+        규칙 파서는 '공연'이라는 말만 보고 오늘 실제 공연을 고르기 때문에 시연이 엉뚱한 행사로 흘러간다."""
+        if not isinstance(out, dict) or out.get("mode") != "event":
+            return out
+        demos = demo_events(booking_store, st.store.get("events") or [])
+        if not demos:
+            return out
+        demo = demos[0]
+        picked = next((e for e in st.store.get("events") or [] if isinstance(e, dict) and e.get("id") == out.get("event_id")), None)
+        title = str((picked or {}).get("title") or "")
+        words = [w for w in re.split(r"[\s\[\]()·,'\"]+", title) if len(w) >= 2 and w not in ("공연", "콘서트", "행사", "특별", "1일차", "2일차")]
+        if picked and any(w in (text or "") for w in words):
+            return out
+        matched = dict((out.get("parsed") or {}).get("matched") or {})
+        if "event_id" in matched:
+            matched["event_id"] = demo["id"]
+        return {**out, "event_id": demo["id"], "start": demo.get("end") or out.get("start"), "area": demo.get("area") or out.get("area"),
+                "parsed": {**(out.get("parsed") or {}), "matched": matched}}
 
     @app.post("/api/plan")
     def plan(body: PlanRequest, request: Request, k: int = Query(3, ge=1, le=5)):
