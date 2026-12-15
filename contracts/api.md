@@ -24,6 +24,9 @@
 - 응답에 `plan_id`가 추가되고, 각 패키지의 `id`가 `package_id`로 쓰인다. 서버는 이 결과를 2시간 보관한다.
 - 응답: `{"plan_id": "p_…", "request": {…}, "packages": [{"id": "pkg-…", …기존 필드}]}`
 
+### `POST /api/concierge` (기존, 응답에 필드 추가)
+패키지를 돌려줄 때 `plan_id`가 함께 온다. 예약은 `/api/plan`과 같은 방식으로 한다.
+
 ### `GET /api/plans/{plan_id}`
 보관한 plan 다시 받기(패키지 상세 주소 공유, 새로고침 대비).
 - 응답: `{"plan_id", "request", "packages", "expires_at"}`
@@ -128,7 +131,9 @@ QR 주소 전체, `<ticket>.<sig>` 부분, 예약 번호 중 하나를 받는다
     "package_id": "pkg-…",
     "title": "공연 끝, 송리단길 2차",
     "stops": [{"index": 0, "shop_id": "sh_…", "name": "…", "alley_name": "…", "eta": "…", "lat": …, "lng": …}],
-    "ride_home": {…기존 plan의 ride_home}
+    "ride_home": {…기존 plan의 ride_home},
+    "home_plan": {…기존 plan의 home_plan(막차 역산 귀가 계획)} | null,
+    "after_last_train": false
   },
   "price": {"list_total": 64000, "package_total": 51000, "saving": 13000, "per_person": 25500},
   "paid_at": "…" | null,
