@@ -134,7 +134,7 @@ body.wide .canvas { max-width: none; padding: 0 0 calc(var(--nc-tabbar-h) + env(
   .topbar-in { gap: 8px; padding: 0 var(--gutter); }
   .brand-name { font-size: 20px; }
   .topnav { display: flex; align-items: center; gap: 2px; margin-left: 20px; }
-  .topnav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: var(--nc-radius-m); color: var(--nc-text-muted); font-size: var(--nc-fs-m); font-weight: 600; text-decoration: none; transition: color 0.15s, background-color 0.15s; }
+  .topnav a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 14px; border-radius: var(--nc-radius-m); color: var(--nc-text-muted); font-size: var(--nc-fs-m); font-weight: 600; text-decoration: none; transition: color 0.15s, background-color 0.15s; }
   .topnav a:hover { color: var(--nc-text); background: var(--nc-pressed); }
   .topnav a[aria-current="page"] { color: var(--nc-text); box-shadow: inset 0 -2px 0 var(--nc-accent); border-radius: 0; }
   .scope { order: 0; }
@@ -533,6 +533,7 @@ body.has-buybar .toast { bottom: calc(96px + env(safe-area-inset-bottom)); }
 .facts-note { margin-top: 12px; font-size: var(--nc-fs-cap); color: var(--nc-text-muted); }
 .ds-id { display: inline-flex; align-items: center; min-height: 24px; padding: 0; color: var(--nc-text-muted); font-size: var(--nc-fs-cap); font-weight: 500; font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap; }
 a.ds-id { color: var(--nc-accent-ink); }
+.ds-list a.ds-id { min-height: 44px; } /* 목록의 데이터셋 링크는 44px 줄(#74). 문장 속 링크는 24px(WCAG 2.5.8 AA) */
 a.ds-id:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ------------------------------------------------------------------ lanes (signature diagram) */

@@ -191,12 +191,12 @@ export async function render(root) {
   root.innerHTML = `
     <div class="scr scr-pk">
       <div class="stage stage-pk">
-        <div class="stage-el" data-role="map" aria-label="${esc(tt('고른 동선 지도', 'Map of the selected route'))}"></div>
         <div class="float-bar">
           <a class="fb-back" href="#/start" aria-label="${esc(tt('홈으로', 'Back'))}">${ICON.chevL}</a>
           <span class="fb-t num" data-role="sum">${esc(barSummary(st.request))}</span>
           <a class="fb-act" href="#/start">${esc(t('pkg.change'))}</a>
         </div>
+        <div class="stage-el" data-role="map" aria-label="${esc(tt('고른 동선 지도', 'Map of the selected route'))}"></div>
       </div>
       <div class="panel">
         <span class="grab" aria-hidden="true"></span>

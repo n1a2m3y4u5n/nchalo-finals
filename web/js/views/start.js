@@ -49,13 +49,13 @@ export async function render(root) {
   root.innerHTML = `
   <div class="scr scr-home">
     <div class="stage">
-      <div class="stage-el" data-role="map" aria-label="${esc(tt('공연장 주변 지도: 공연 끝 시각, 가까운 역 막차, 2차 골목', 'Map around the venue'))}"></div>
       <div class="float-bar">
         <span class="fb-pin" aria-hidden="true">${PIN}</span>
         <span class="fb-t" data-role="fb-venue">${esc(tt('잠실·송파', 'Jamsil'))}</span>
         <span class="fb-s num" data-role="fb-date"></span>
         <button type="button" class="fb-menu" data-role="open-menu" aria-label="${esc(tt('메뉴', 'Menu'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></svg></button>
       </div>
+      <div class="stage-el" data-role="map" aria-label="${esc(tt('공연장 주변 지도: 공연 끝 시각, 가까운 역 막차, 2차 골목', 'Map around the venue'))}"></div>
     </div>
     <div class="panel">
       <span class="grab" aria-hidden="true"></span>
