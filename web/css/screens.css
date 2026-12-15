@@ -1,0 +1,75 @@
+/* A안 for the rest of the audience screens (#69): package detail, booking, payment.
+ * Same language as stage.css: big numbers, 56px primary button, selection tiles (2px blue border + soft blue),
+ * radii 16/18/26, no pills or badges, no box inside a box, no grey line under a bold title. */
+
+/* ------------------------------------------------------------------ package detail (#/package/:id) */
+@media (max-width: 1023px) { .stage-dt { height: 42dvh; min-height: 300px; } }
+@media (max-width: 359px) { .scr-dt .float-bar .fb-t { font-size: 16px; } }
+.scr-dt .panel-h { margin-bottom: 14px; }
+.dt-price { display: grid; gap: 4px; }
+.dt-now { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; font-size: var(--nc-fs-3xl); line-height: 1.05; font-weight: 800; letter-spacing: -0.035em; }
+.dt-unit { font-size: var(--nc-fs-cap); font-weight: 500; letter-spacing: 0; color: var(--nc-text-muted); }
+.dt-save { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; font-size: 19px; font-weight: 800; letter-spacing: -0.02em; color: var(--nc-accent-ink); }
+.dt-save s { font-size: var(--nc-fs-s); font-weight: 500; letter-spacing: 0; color: var(--nc-text-muted); }
+.scr-dt .timebar { margin-top: 22px; }
+.dt-buy { display: none; margin-top: 20px; }
+
+.dt-sec { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--nc-border); }
+.dt-sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.dt-sec-h h2 { font-size: var(--nc-fs-l); font-weight: 800; letter-spacing: -0.02em; }
+.dt-sec-h .tag { flex: none; padding: 0; background: none; color: var(--nc-text-muted); font-weight: 500; }
+
+/* the route list: numbered nodes in the map's blue, one plain meta line, the item as a plain row */
+.scr-dt .tl-node { width: 30px; height: 30px; font-size: 15px; font-weight: 800; background: var(--nc-accent); color: #fff; }
+.scr-dt .tl-stop:first-child .tl-node { background: var(--nc-surface); color: var(--nc-text); box-shadow: inset 0 0 0 5px var(--nc-text); font-size: 0; }
+.scr-dt .tl-stop.k-home .tl-node { background: var(--nc-surface); box-shadow: inset 0 0 0 3px var(--nc-text); border-radius: 8px; }
+.scr-dt .tl-meta { display: block; margin-top: 4px; font-size: var(--nc-fs-s); color: var(--nc-text-sub); }
+.scr-dt .tl-item { margin-top: 8px; padding: 0; border-left: 0; font-size: var(--nc-fs-s); }
+.scr-dt .tl-item b { color: var(--nc-accent-ink); font-weight: 800; }
+.scr-dt .tl-item .who { color: var(--nc-text-sub); }
+
+/* shared-ride gender choice: no grey well around it, the two answers are selection tiles */
+.ask-gender { padding: 0; background: none; border-radius: 0; }
+.ask-gender .ag-sub { padding-left: 0; }
+.ask-gender .ag-h .ico { display: none; }
+.ask-gender .ag-btns .btn,
+.ride-card .ask-gender .btn-secondary, .sheet-body .ask-gender .btn-secondary {
+  min-height: 64px; border: 2px solid var(--nc-border); border-radius: var(--nc-radius-l); background: var(--nc-surface);
+  font-size: var(--nc-fs-m); font-weight: 700; color: var(--nc-text);
+}
+.ask-gender .ag-btns .btn:hover { border-color: #c9ced6; }
+.ask-gender .ag-btns .btn.is-busy { border-color: var(--nc-accent); background: var(--nc-accent-soft); }
+
+.dt-folds { margin-top: 32px; border-top: 1px solid var(--nc-border); }
+.dt-folds .fold > summary, .dt-folds .fold-body { padding-left: 0; padding-right: 0; }
+
+.buybar { border-top: 0; box-shadow: 0 -6px 20px rgba(25, 31, 40, 0.06); }
+.buybar .btn-cta { min-height: var(--nc-btn-h); border-radius: var(--nc-radius-m); font-size: 18px; font-weight: 800; }
+
+@media (min-width: 1024px) {
+  .dt-buy { display: flex; }
+}
+
+/* ------------------------------------------------------------------ booking and payment (#/book/...) */
+.scr-h { margin: 12px 0 20px; font-size: var(--nc-fs-xl); line-height: 1.3; font-weight: 800; letter-spacing: -0.025em; }
+.bk-sum div { padding: 14px 0; }
+.bk-sum dt { color: var(--nc-text-sub); }
+.bk-sum dd { font-weight: 700; }
+.bk-form { margin-top: 24px; gap: 24px; }
+.bk-form .field > label, .bk-form .field > .label { font-size: var(--nc-fs-m); font-weight: 700; }
+.bk-form .input { min-height: var(--nc-btn-h); border-radius: var(--nc-radius-m); font-size: 18px; }
+.bk-hint { margin-top: 8px; font-size: var(--nc-fs-s); color: var(--nc-text); }
+.bk-form .stepper { grid-template-columns: 56px 1fr 56px; min-height: 60px; border: 2px solid var(--nc-border); border-radius: var(--nc-radius-l); }
+.bk-form .stepper button { height: 56px; border-radius: var(--nc-radius-m); font-size: 26px; font-weight: 600; }
+.bk-form .stepper output { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+.bk-total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 20px 0 4px; border-top: 1px solid var(--nc-border); }
+.bk-total-k { font-size: var(--nc-fs-m); font-weight: 700; }
+.bk-total-k .num { margin-left: 6px; font-weight: 500; color: var(--nc-text-sub); }
+.bk-total-v { font-size: var(--nc-fs-3xl); line-height: 1.05; font-weight: 800; letter-spacing: -0.035em; }
+.bk-pay { gap: 20px; }
+.bk-pay .bk-total { border-top: 0; padding-top: 0; }
+.bk-virtual { padding: 16px 18px; border-radius: var(--nc-radius-l); background: var(--nc-surface-2); font-size: var(--nc-fs-s); line-height: 1.55; }
+.bk-form .btn-cta, .bk-pay .btn-cta { min-height: var(--nc-btn-h); border-radius: var(--nc-radius-m); font-size: 18px; font-weight: 800; }
+.scr-dt .tl-name { padding-top: 2px; }
+.scr-dt .tl-ord { margin-right: 4px; color: var(--nc-accent-ink); font-weight: 800; }
+.scr-dt .tl-stop:first-child .tl-ord, .scr-dt .tl-stop.k-home .tl-ord { color: var(--nc-text); }

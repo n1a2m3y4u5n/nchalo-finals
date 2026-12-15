@@ -1,15 +1,15 @@
-// 패키지 상세: summary header (title, time, price) -> route map -> steps (1차 · 2차 · 귀가) -> the way home
+// 패키지 상세 (A안): the route on a real map up top; the sheet: title, big price, time bar -> steps (1차 · 2차 · 귀가) -> the way home
 // (last-train plan, shared ride, inline gender choice) -> folded details (price breakdown with who funds it
-// and the off-peak reward, crowd spreading, reasons, data) -> sticky "이 패키지로 예약하기" -> confirm sheet.
+// and the off-peak reward, crowd spreading, reasons, data) -> sticky "N명 X원 예약하기" -> booking (views/book.js).
 import { t, tt, getLang } from '../i18n.js';
 import { api, MOCK } from '../api.js';
 import { getState, setState, findPackage } from '../state.js';
-import { esc, won, wonHTML, hm, dateLabel, mins, km, pct } from '../format.js';
-import { congestionPill, tag, emptyBlock, errorBlock, skeleton, toast, ICON, MODE_ICON, modeLabel, legLabel, kindLabel, tipHTML, homePlan, homePlanHTML, spanText, homeArrivalText, soldOutHTML, seatsLeftText, closeSheet } from '../ui.js';
+import { esc, won, wonHTML, hm, dateLabel, mins, km, pct, people } from '../format.js';
+import { levelFromIndex, levelLabel, tag, emptyBlock, errorBlock, skeleton, toast, ICON, MODE_ICON, legLabel, tipHTML, homePlan, homePlanHTML, spanText, soldOutHTML, seatsLeftText, closeSheet } from '../ui.js';
 import { receiptHTML, fundBarHTML, offPeak, OFFPEAK_TIP, offPeakNone, OFFPEAK_NONE } from '../price.js';
-import { createMap, drawPackage, modeLegend, fit } from '../map.js';
+import { stageMap } from '../stage.js';
 import { lanesHTML } from '../lanes.js';
-import { genderAskHTML, replanWithGender, shortTitle, timeBarHTML } from './packages.js';
+import { genderAskHTML, replanWithGender, shortTitle, timeBarHTML, drawOnMap } from './packages.js';
 
 const SAMPLE_TEXT = '12월 12일 잠실 콘서트 끝나고 둘이서 3시간, 1인 5만원, 마곡 귀가';
 
@@ -37,13 +37,17 @@ export function timelineHTML(pkg, alleyByCode) {
     const time = s.kind === 'home' ? hm(s.arrive) : (s.order === 1 ? hm(s.depart) : hm(s.arrive));
     const step = s.kind === 'home' ? tt('귀가', 'Home') : ordinal(++round);
     const seats = s.kind === 'alley' ? seatsLeftText(pkg, s) : '';
+    // A안: no eyebrow label, pill or badge. "2차 가게 이름" then one plain line (alley · crowding · potential · seats).
+    const level = s.congestion ? (s.congestion.level || levelFromIndex(s.congestion.index)) : null;
+    const meta = [s.alley_name ? `${s.alley_name}${s.alley_type ? ` ${s.alley_type}` : ''}` : null,
+      level ? tt(`혼잡 ${levelLabel(level)}`, `Crowd: ${levelLabel(level)}`) : null,
+      potential != null ? tt(`야간 잠재력 ${Math.round(potential)}`, `Night potential ${Math.round(potential)}`) : null, seats || null].filter(Boolean);
     const stopRow = `<li class="tl-stop k-${esc(s.kind)}">
       <span class="tl-time num">${esc(time)}${s.kind !== 'home' && s.order !== 1 ? `<small>~${esc(hm(s.depart))}</small>` : ''}</span>
       <span class="tl-node" aria-hidden="true">${s.kind === 'home' ? '' : esc(s.order)}</span>
       <div class="tl-body">
-        <p class="tl-step">${esc(step)} · ${esc(kindLabel(s.kind))}${s.alley_name ? ` · ${esc(s.alley_name)}${s.alley_type ? ` ${esc(s.alley_type)}` : ''}` : ''}</p>
-        <p class="tl-name">${esc(s.name)}</p>
-        ${s.congestion || potential != null || seats ? `<p class="tl-meta">${congestionPill(s.congestion)}${potential != null ? `<span class="pill pill-pot">${esc(tt('야간 잠재력', 'Night potential'))} <b class="num">${Math.round(potential)}</b></span>` : ''}${seats ? `<span class="seats num">${esc(seats)}</span>` : ''}</p>` : ''}
+        <p class="tl-name"><span class="tl-ord">${esc(step)}</span> ${esc(s.name)}</p>
+        ${meta.length ? `<p class="tl-meta num">${esc(meta.join(' · '))}</p>` : ''}
         ${item ? `<p class="tl-item"><span>${esc(item.name)}</span>${item.list ? `<s class="num">${esc(won(item.list))}</s>` : ''}<b class="num">${item.package ? esc(won(item.package)) : (en ? 'included' : '포함')}</b>${item.funded_by ? `<span class="who">${esc(item.funded_by)}</span>` : ''}</p>` : ''}
       </div></li>`;
     const bikeNote = leg && leg.mode === 'bike' && leg.bike_from ? tt(`${leg.bike_from} 대여소 → ${leg.bike_to}`, `dock ${leg.bike_from} → ${leg.bike_to}`) : '';
@@ -143,47 +147,40 @@ export async function render(root, { params }) {
   const r = pkg.ride_home;
   const rideTitle = homePlan(pkg) && !(r && r.matched && r.group_size > 1) ? tt('귀가', 'Getting home') : t('detail.ride');
   const disc = ((price.breakdown || []).reduce((s, x) => s + Math.max(0, (Number(x.list) || 0) - (Number(x.package) || 0)), 0));
-  const priceHTML = (cls) => `<div class="price ${cls}">
-        <p class="price-row"><span class="price-now num">${wonHTML(price.package_total)}</span><span class="price-list num"><span class="sr-only">${esc(t('pkg.list'))} </span><s>${esc(won(price.list_total))}</s></span></p>
-        ${saving > 0 ? `<p class="price-save num">${esc(tt(`${won(saving)} 아껴요`, `${won(saving)} less`))}<span class="rate">${esc(pct(price.saving_rate))}</span></p>` : ''}
-        <p class="price-per">${esc(tt('1인 · 예시 가격', 'Per person · example price'))}</p>
-      </div>`;
+  const party = Math.max(1, Math.min(8, Number((getState().request || {}).party_size) || 1));
+  const total = (Number(price.package_total) || 0) * (price.per_person === false ? 1 : party);
+  const buyLabel = tt(`${people(party)} ${won(total)} 예약하기`, `Book for ${party} · ${won(total)}`);
 
+  // A안: the route on a real map up top, the sheet below; one primary action ("N명 X원 예약하기").
   root.innerHTML = `
-    ${back}
-    <header class="d-head">
-      <div class="d-head-l">
-        <h1>${esc(shortTitle(pkg))}</h1>
-        <p class="d-when num">${first ? `${esc(dateLabel(first.depart || first.arrive))} ${esc(spanText(pkg))}${homeArrivalText(pkg) ? ` · ${esc(homeArrivalText(pkg))}` : ''}` : ''}</p>
+    <div class="scr scr-dt">
+      <div class="stage stage-dt">
+        <div class="stage-el" data-role="map" aria-label="${esc(tt('이 패키지 동선 지도', 'Map of this route'))}" aria-describedby="map-alt"></div>
+        <div class="float-bar">
+          <a class="fb-back" href="#/packages" aria-label="${esc(tt('패키지 목록으로', 'Back to packages'))}">${ICON.chevL}</a>
+          <span class="fb-t num">${first ? esc(`${dateLabel(first.depart || first.arrive)} ${spanText(pkg)}`) : ''}</span>
+        </div>
       </div>
-      ${priceHTML('d-price d-price-m')}
-      ${timeBarHTML(pkg)}
-    </header>
-    ${soldOutHTML(pkg)}
-    <div class="detail-grid">
-      <div class="d-main">
-        <section class="card map-card" aria-labelledby="map-h">
-          <div class="card-head"><h2 id="map-h" class="h-s">${esc(t('detail.map'))}</h2>
-            ${hasFarHome ? `<button type="button" class="btn btn-sm btn-secondary" data-role="zoom" aria-pressed="false">${esc(t('detail.showAll'))}</button>` : ''}</div>
-          <div class="map" data-role="map" aria-describedby="map-alt"></div>
-          <p class="sr-only" id="map-alt">${esc(tt('지도에 그린 동선은 아래 동선 목록에 같은 순서와 번호로 적혀 있어요. 지도는 방향키로 움직이고 +, - 키로 확대해요.', 'The route on the map is listed below with the same numbers. Use arrow keys to pan and + / - to zoom.'))}</p>
-          <div class="map-foot"><div data-role="legend">${modeLegend(modes)}</div><span data-role="route-status"></span></div>
-        </section>
-      </div>
-      <div class="d-side">
-        <section class="card d-price-card" aria-label="${esc(tt('1인 가격', 'Price per person'))}">
-          ${priceHTML('d-price')}
-          <button type="button" class="btn btn-primary btn-cta btn-block d-buy" data-role="buy" aria-haspopup="dialog">${esc(t('detail.buy'))}</button>
-        </section>
-        <section class="card" aria-labelledby="tl-h">
-          <div class="card-head"><h2 id="tl-h">${esc(tt('동선', 'Route'))}</h2>${tag('forecast')}</div>
+      <div class="panel">
+        <span class="grab" aria-hidden="true"></span>
+        <h1 class="panel-h" tabindex="-1">${esc(shortTitle(pkg))}</h1>
+        <p class="sr-only" id="map-alt">${esc(tt('지도에 그린 동선은 아래 동선 목록에 같은 순서와 번호로 적혀 있어요.', 'The route on the map is listed below with the same numbers.'))}</p>
+        <div class="dt-price">
+          <p class="dt-now num"><span>${wonHTML(price.package_total)}</span><span class="dt-unit">${esc(tt('1인 · 예시 가격', 'each · example'))}</span></p>
+          ${saving > 0 ? `<p class="dt-save num">${esc(tt(`${won(saving)} 아껴요 (${pct(price.saving_rate)})`, `${won(saving)} less (${pct(price.saving_rate)})`))}<s><span class="sr-only">${esc(t('pkg.list'))} </span>${esc(won(price.list_total))}</s></p>` : ''}
+        </div>
+        ${soldOutHTML(pkg)}
+        ${timeBarHTML(pkg)}
+        <button type="button" class="btn btn-primary btn-cta btn-block dt-buy" data-role="buy">${esc(buyLabel)}</button>
+        <section class="dt-sec" aria-labelledby="tl-h">
+          <div class="dt-sec-h"><h2 id="tl-h">${esc(tt('동선', 'Route'))}</h2>${tag('forecast')}</div>
           <ol class="timeline" data-role="tl">${timelineHTML(pkg, null)}</ol>
         </section>
-        <section class="card ride-card" aria-labelledby="ride-h">
-          <div class="card-head"><h2 id="ride-h">${esc(rideTitle)}</h2>${r ? tag('assumed') : ''}</div>
+        <section class="dt-sec ride-card" aria-labelledby="ride-h">
+          <div class="dt-sec-h"><h2 id="ride-h">${esc(rideTitle)}</h2>${r ? tag('assumed') : ''}</div>
           <div data-role="ride">${rideHTML(pkg)}</div>
         </section>
-        <div class="card folds-card">
+        <div class="dt-folds">
           ${foldHTML('price', t('detail.price'), esc(tt(`따로 사면 ${won(price.list_total)} · 할인 ${won(disc)}`, `Separately ${won(price.list_total)} · ${won(disc)} off`)),
             `${receiptHTML(price)}${fundBarHTML(price)}${offPeakHTML(pkg)}<p class="caption">${esc(tt('가격·할인율은 설명용 예시예요.', 'Prices and discount rates are examples.'))}</p>`)}
           ${pkg.dispersion ? foldHTML('lanes', t('detail.dispersion'), esc(tt('구매자끼리 시간 나누기', 'Buyers split the times')),
@@ -196,7 +193,7 @@ export async function render(root, { params }) {
       </div>
     </div>
     <div class="buybar" data-role="buybar">
-      <button type="button" class="btn btn-primary btn-cta" data-role="buy" aria-haspopup="dialog">${esc(t('detail.buy'))}</button>
+      <button type="button" class="btn btn-primary btn-cta" data-role="buy">${esc(buyLabel)}</button>
     </div>`;
   document.body.classList.add('has-buybar');
 
@@ -239,29 +236,10 @@ export async function render(root, { params }) {
     }
   }));
 
-  // map
-  const mapEl = root.querySelector('[data-role="map"]');
-  const status = root.querySelector('[data-role="route-status"]');
-  const map = createMap(mapEl, { center: first ? [first.lat, first.lng] : undefined, zoom: 14 });
-  if (map) {
-    const { localBounds, allBounds, routed } = drawPackage(map, pkg);
-    fit(map, localBounds);
-    routed.then(({ real, straight }) => {
-      if (!status.isConnected) return;
-      status.innerHTML = real > 0 && !straight ? `<span class="tag tag-live">${esc(tt('실제 길 경로', 'Real street paths'))}</span>` : tag('approx');
-      if (straight) root.querySelector('[data-role="legend"]').innerHTML = modeLegend(modes, { approx: true });
-    });
-    const zb = root.querySelector('[data-role="zoom"]');
-    if (zb) {
-      zb.addEventListener('click', () => {
-        const on = zb.getAttribute('aria-pressed') !== 'true';
-        zb.setAttribute('aria-pressed', String(on));
-        zb.textContent = on ? t('detail.showLocal') : t('detail.showAll');
-        fit(map, on ? allBounds : localBounds);
-      });
-    }
-  }
-
+  // map: the same drawing as the package list (real walking lines, numbered stops, time labels)
+  const map = stageMap(root.querySelector('[data-role="map"]'), { zoom: 15 });
+  const layer = map ? window.L.layerGroup().addTo(map) : null;
+  if (map) drawOnMap(map, layer, pkg);
   // enrich: dataset names next to the IDs (non-blocking, cached)
   api.get('/api/sources').then((src) => {
     const names = datasetNames(src);

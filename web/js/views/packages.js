@@ -159,7 +159,7 @@ function tile(p, i, sel) {
 }
 
 /** The selected package on the map: real walking lines, numbered stops, and the times as labels. */
-function drawOnMap(map, layer, p) {
+export function drawOnMap(map, layer, p) {
   if (!map) return;
   layer.clearLayers();
   const L = window.L;
