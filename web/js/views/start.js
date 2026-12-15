@@ -199,17 +199,17 @@ export async function render(root) {
     near.forEach((s, i) => {
       mark(map, [s.lat, s.lng], 'station');
       pts.push([s.lat, s.lng]);
-      const c = chip(map, [s.lat, s.lng], s.name, { side: i ? 'r' : 'l' });
+      const c = chip(map, [s.lat, s.lng], tt(s.name, s.en || s.name), { side: i ? 'r' : 'l' });
       api.optional('GET', `/api/external/subway?station=${encodeURIComponent(s.name.replace(/역$/, ''))}`).then((r) => {
         const tt0 = (r && r.timetable) || {};
         const weekend = [0, 6].includes(new Date().getDay());
         const last = weekend && tt0.last_train_weekend ? tt0.last_train_weekend : tt0.last_train;
         const b = c && c.getElement() && c.getElement().querySelector('b');
-        if (last && b) b.textContent = tt(`${s.name} 막차 ${last}`, `${s.name} last ${last}`);
+        if (last && b) b.textContent = tt(`${s.name} 막차 ${last}`, `${s.en || s.name} last ${last}`);
       }).catch(() => {});
     });
     // alleys after the stations: a last-train label outranks an alley name when space runs out
-    picks.forEach((a, i) => { mark(map, [a.lat, a.lng], 'pin'); chip(map, [a.lat, a.lng], tt(`${a.name} 골목`, `${a.name} alley`), { side: i % 2 ? 'l' : 'r', tone: 'blue' }); pts.push([a.lat, a.lng]); });
+    picks.forEach((a, i) => { mark(map, [a.lat, a.lng], 'pin'); chip(map, [a.lat, a.lng], tt(`${a.name} 골목`, `${a.name_en || a.name} alley`), { side: i % 2 ? 'l' : 'r', tone: 'blue' }); pts.push([a.lat, a.lng]); });
     frame(map, pts, { top: 110, under: 60, side: 36 });
   }
 

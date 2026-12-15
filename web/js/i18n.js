@@ -31,6 +31,7 @@ const DICT = {
     'common.chartUnavailable': '차트 라이브러리를 불러오지 못했어요.',
     'brand.sub': '서울 밤 동선 패키지',
     'brand.tagline': '1차는 핫플에서, 2차는 골목에서, 집에는 같이',
+    'brand.name': 'N차로',
     'nav.main': '주 메뉴',
     'nav.groupUser': '이용자',
     'nav.groupCity': '서울시·상권',
@@ -248,6 +249,7 @@ const DICT = {
     'common.chartUnavailable': 'The chart library could not load.',
     'brand.sub': 'Seoul night route packages',
     'brand.tagline': 'Hotspot first, alley next, home together',
+    'brand.name': 'N-charo', // 콘솔 범례(dash.nch)와 같은 영문 표기
     'nav.main': 'Main menu',
     'nav.groupUser': 'For visitors',
     'nav.groupCity': 'For the city',
