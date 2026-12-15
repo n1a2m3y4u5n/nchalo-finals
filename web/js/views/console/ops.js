@@ -128,7 +128,7 @@ export async function mount(el) {
     dropMap();
     body.innerHTML = `
       <div class="ops-a">
-        <div class="ops-map" data-role="map"></div>
+        <div class="ops-map" data-role="map" aria-label="${esc(L('오늘 운영 지도: 공연장, 구역 출구, 역 앞 대기, 거점 체크인. 같은 숫자가 옆과 아래 목록에 있어요.', 'Tonight map: venue, section exits, station queue, check-ins. The same numbers are in the lists beside and below.'))}"></div>
         <div class="ops-side">
           <section class="ops-hero" aria-labelledby="op-peak-h">
             <h3 class="ops-k" id="op-peak-h">${esc(L('역 앞 최대 대기 예측', 'Peak queue outside the station'))}</h3>
