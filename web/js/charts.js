@@ -81,7 +81,7 @@ const endLabels = {
     // Converging line ends: don't stack labels away from their lines — leave it to the legend (dataviz rule).
     for (let i = 1; i < items.length; i++) if (items[i].y - items[i - 1].y < 15) return;
     ctx.save();
-    ctx.font = `600 13px ${opts.font || 'system-ui'}`;
+    ctx.font = `600 14px ${opts.font || 'system-ui'}`;
     ctx.textBaseline = 'middle';
     for (const it of items) {
       const x = chart.chartArea.right + 8;
@@ -115,7 +115,7 @@ const refLines = {
       if (r.label) {
         ctx.setLineDash([]);
         ctx.fillStyle = r.textColor || r.color;
-        ctx.font = `600 12px ${opts.font || 'system-ui'}`;
+        ctx.font = `600 14px ${opts.font || 'system-ui'}`;
         ctx.textAlign = 'right';
         ctx.textBaseline = 'bottom';
         ctx.fillText(r.label, right - 2, py - 3);
@@ -138,7 +138,7 @@ function base(T, { yFmt, tipFmt } = {}) {
       tooltip: {
         backgroundColor: T.text, titleColor: T.surface, bodyColor: T.surface, borderWidth: 0,
         padding: 12, cornerRadius: 10, boxWidth: 12, boxHeight: 3, boxPadding: 4, usePointStyle: false, caretSize: 0,
-        titleFont: { family: T.font, size: 12, weight: '500' }, bodyFont: { family: T.font, size: 13, weight: '600' },
+        titleFont: { family: T.font, size: 14, weight: '500' }, bodyFont: { family: T.font, size: 14, weight: '600' },
         filter: (item) => !item.dataset.cxHideTip,
         callbacks: { label: (c) => ` ${(tipFmt || f)(c.raw, c)}  ${c.dataset.label}` },
       },
@@ -148,10 +148,10 @@ function base(T, { yFmt, tipFmt } = {}) {
 
 function axes(T, { yFmt, yMin, yMax, xTicks = 8, beginAtZero = true } = {}) {
   return {
-    x: { grid: { display: false }, border: { color: T.grid }, ticks: { color: T.muted, maxRotation: 0, autoSkip: true, maxTicksLimit: xTicks, padding: 6, font: { family: T.font, size: 12 } } },
+    x: { grid: { display: false }, border: { color: T.grid }, ticks: { color: T.sub || T.muted, maxRotation: 0, autoSkip: true, maxTicksLimit: xTicks, padding: 6, font: { family: T.font, size: 14 } } },
     y: {
       beginAtZero, min: yMin, max: yMax, grace: '6%', grid: { color: T.grid, lineWidth: 1, drawTicks: false }, border: { display: false },
-      ticks: { color: T.muted, maxTicksLimit: 5, padding: 8, font: { family: T.font, size: 12 }, callback: yFmt ? (x) => yFmt(x) : undefined },
+      ticks: { color: T.sub || T.muted, maxTicksLimit: 5, padding: 8, font: { family: T.font, size: 14 }, callback: yFmt ? (x) => yFmt(x) : undefined },
     },
   };
 }
@@ -166,8 +166,8 @@ export function lineChart(canvas, { labels, series, band = null, refs = [], yFmt
   const C = window.Chart;
   const ds = [];
   if (band) {
-    ds.push({ label: `${band.label || '구간'} 하한`, data: band.lo, borderWidth: 0, pointRadius: 0, pointHoverRadius: 0, fill: false, cxHideTip: !band.showTip, borderColor: 'transparent' });
-    ds.push({ label: `${band.label || '구간'} 상한`, data: band.hi, borderWidth: 0, pointRadius: 0, pointHoverRadius: 0, fill: '-1', backgroundColor: rgba(band.color || T.accent, 0.16), cxHideTip: !band.showTip, borderColor: 'transparent' });
+    ds.push({ label: `${band.label || '구간'} 하한`, data: band.lo, borderWidth: 1, pointRadius: 0, pointHoverRadius: 0, fill: false, cxHideTip: !band.showTip, borderColor: rgba(band.color || T.accent, 0.45) });
+    ds.push({ label: `${band.label || '구간'} 상한`, data: band.hi, borderWidth: 0, pointRadius: 0, pointHoverRadius: 0, fill: '-1', backgroundColor: rgba(band.color || T.accent, 0.12), cxHideTip: !band.showTip, borderColor: rgba(band.color || T.accent, 0.45), borderWidth: 1 });
   }
   for (const s of series) {
     ds.push({
@@ -203,7 +203,7 @@ export function barChart(canvas, { labels, series, horizontal = false, yFmt, tip
     opts.indexAxis = 'y';
     opts.interaction = { mode: 'index', intersect: false, axis: 'y' };
     const x = { ...sc.y, ticks: { ...sc.y.ticks } };
-    const y = { grid: { display: false }, border: { color: T.grid }, ticks: { color: T.sub || T.text, font: { family: T.font, size: 12 }, autoSkip: false } };
+    const y = { grid: { display: false }, border: { color: T.grid }, ticks: { color: T.sub || T.text, font: { family: T.font, size: 14 }, autoSkip: false } };
     opts.scales = { x: { ...x, stacked }, y: { ...y, stacked } };
   } else {
     opts.scales = { x: { ...sc.x, stacked }, y: { ...sc.y, stacked } };

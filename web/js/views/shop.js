@@ -62,14 +62,18 @@ async function renderToday(root) {
     const { shop, items, counts } = d;
     const rows = [...items].sort((a, b) => (!!a.checked_in_at - !!b.checked_in_at) || String(a.eta).localeCompare(String(b.eta)));
     root.innerHTML = `
-      <header class="page-head"><div><h1>${esc(shop.name)}</h1>
-        <p class="sub num">${esc([shop.alley_name, tt(`오늘 예약 ${counts.expected}건`, `${counts.expected} bookings today`), tt(`체크인 ${counts.checked_in}건`, `${counts.checked_in} checked in`)].filter(Boolean).join(' · '))}</p></div></header>
+      <header class="page-head"><div><h1>${esc(String(shop.name || '').replace(/\s*\(가상\)\s*$/, ''))}</h1>${(() => { const sub = [shop.alley_name, /\(가상\)\s*$/.test(shop.name || '') ? tt('가상 거점', 'Sample shop') : ''].filter(Boolean).join(' · '); return sub ? `<p class="sub">${esc(sub)}</p>` : ''; })()}</div></header>
+      <section class="shop-counts" aria-label="${esc(tt('오늘 체크인', 'Check-ins today'))}">
+        <p class="sc-k">${esc(tt('오늘 체크인', 'Checked in today'))}</p>
+        <p class="sc-v num"><b>${esc(String(counts.checked_in))}</b><span> / ${esc(String(counts.expected))}${esc(tt('건', ''))}</span></p>
+        <span class="sc-bar" aria-hidden="true"><span style="width:${counts.expected ? Math.round((counts.checked_in / counts.expected) * 100) : 0}%"></span></span>
+      </section>
       ${shop.closed_at ? `<div class="notice"><p>${esc(tt(`${hm(shop.closed_at)}에 마감했어요. 새 체크인을 받지 않아요.`, `Closed at ${hm(shop.closed_at)}. No more check-ins.`))}</p></div>`
         : `<a class="btn btn-primary btn-cta btn-block" href="#/shop/scan">${ICON.photo}<span>${esc(tt('QR 스캔 · 번호 입력', 'Scan QR or enter number'))}</span></a>`}
       <section class="card shop-card" aria-label="${esc(tt('오늘 예약', 'Bookings today'))}">
         ${rows.length ? `<ul class="shop-list">${rows.map((i) => `<li class="${i.checked_in_at ? 'done' : ''}">
             <b class="num shop-code">${esc(i.code)}</b>
-            <span class="row-text"><span class="row-title">${esc(i.nickname)} · ${esc(people(i.party_size))}</span><span class="row-sub num">${esc(tt(`${i.stop_index + 1}차 · ${hm(i.eta)} 예정`, `Stop ${i.stop_index + 1} · around ${hm(i.eta)}`))}</span></span>
+            <span class="row-text"><span class="row-title">${esc(i.nickname)} · ${esc(people(i.party_size))}</span><span class="row-sub num">${esc(tt(`${i.stop_index + 2}차 · ${hm(i.eta)} 예정`, `Stop ${i.stop_index + 2} · around ${hm(i.eta)}`))}</span></span>
             <span class="shop-state num">${i.checked_in_at ? `${ICON.check}${esc(hm(i.checked_in_at))}` : esc(tt('오기 전', 'Not yet'))}</span></li>`).join('')}</ul>`
           : `<p class="caption">${esc(tt('아직 이 가게로 오는 예약이 없어요.', 'No bookings for this shop yet.'))}</p>`}
       </section>
@@ -110,7 +114,7 @@ function resultHTML(res, err) {
     const b = res.booking;
     return `<div class="card scan-result ok" role="status"><p class="sr-h">${ICON.check}<span>${esc(tt('체크인 완료', 'Checked in'))}</span></p>
       <p class="sr-who">${esc(b.nickname)} · ${esc(people(b.party_size))} · <span class="num">${esc(b.code)}</span></p>
-      <p class="sub">${esc(tt(`${res.stop_index + 1}차 거점`, `Stop ${res.stop_index + 1}`))}${res.discount_won ? ` · ${esc(tt('할인', 'Discount'))} ${wonHTML(res.discount_won)}` : ''}${b.status === 'completed' ? ` · ${esc(tt('마지막 거점', 'Last stop'))}` : ''}</p></div>`;
+      <p class="sub">${esc(tt(`${res.stop_index + 2}차 거점`, `Stop ${res.stop_index + 2}`))}${res.discount_won ? ` · ${esc(tt('할인', 'Discount'))} ${wonHTML(res.discount_won)}` : ''}${b.status === 'completed' ? ` · ${esc(tt('마지막 거점', 'Last stop'))}` : ''}</p></div>`;
   }
   const at = err.detail && err.detail.at;
   const head = err.code === 'already_checked_in' ? tt('이미 체크인됨', 'Already checked in') : tt('체크인하지 못했어요', 'Not checked in');

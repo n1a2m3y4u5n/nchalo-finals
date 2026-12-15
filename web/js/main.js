@@ -1,19 +1,19 @@
 // Hash router and shell wiring. Views are ES modules loaded on first visit; Leaflet and Chart.js are
 // loaded only for the routes that draw maps or charts. #/dashboard stays the policy console (W2).
 // v3 shell: one top bar (phone 56px, desktop 64px with the four sections inline), a 4-tab bar on phones,
-// and a menu sheet for data sources, theme, language and mock mode.
+// and a menu sheet for data sources, language and mock mode.
 import { t, getLang, setLang, onLang, applyI18n } from './i18n.js';
 import { MOCK, mockHref, api } from './api.js';
 import { errorBlock, ensureLibs, loadStyle, openSheet, ICON } from './ui.js';
 import { esc } from './format.js';
 
 const ROUTES = [
-  { re: /^\/?(?:start)?$/, load: () => import('./views/start.js'), nav: 'start' },
+  { re: /^\/?(?:start)?$/, load: () => import('./views/start.js'), nav: 'start', libs: ['leaflet'], stage: true },
   { re: /^\/how$/, load: () => import('./views/how.js'), nav: 'start' },
-  { re: /^\/packages$/, load: () => import('./views/packages.js'), nav: 'packages' },
+  { re: /^\/packages$/, load: () => import('./views/packages.js'), nav: 'packages', libs: ['leaflet'], stage: true },
   { re: /^\/package\/(.+)$/, load: () => import('./views/detail.js'), nav: 'packages', libs: ['leaflet'] },
   { re: /^\/book\/([^/]+)(?:\/pay\/([^/]+))?$/, load: () => import('./views/book.js'), nav: 'packages' },
-  { re: /^\/my(?:\/(find))?$/, load: () => import('./views/my.js'), nav: 'my' },
+  { re: /^\/my(?:\/(find))?$/, load: () => import('./views/my.js'), nav: 'my', libs: ['leaflet'], stage: true },
   { re: /^\/shop(?:\/(scan))?$/, load: () => import('./views/shop.js'), nav: 'shop' },
   { re: /^\/checkin\/(.+)$/, load: () => import('./views/shop.js').then((m) => ({ render: m.renderCheckin })), nav: 'shop' },
   { re: /^\/concierge$/, load: () => import('./views/concierge.js'), nav: 'concierge' },
@@ -50,6 +50,7 @@ async function route({ keepFocus = false } = {}) {
   const r = match(location.hash);
   markNav(r.nav);
   document.body.classList.toggle('wide', !!r.wide);
+  document.body.classList.toggle('staged', !!r.stage);
   if (!keepFocus) window.scrollTo(0, 0);
   view.setAttribute('aria-busy', 'true');
   try {
@@ -85,37 +86,15 @@ function shell() {
   });
 }
 
-// ------------------------------------------------------------------ theme: system / light / dark
-// Follows the OS until the reader picks one; the choice is remembered (index.html applies it before first paint).
-// Maps and charts read the theme when they draw, so the screen is drawn again.
-const darkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-const themeChoice = () => document.documentElement.dataset.theme || 'system';
-const isDarkNow = () => (document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : !!(darkMq && darkMq.matches));
-function syncTheme() {
-  const dark = isDarkNow();
-  // the phone status bar matches the white / dark top bar
-  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
-    if (!m.dataset.base) m.dataset.base = m.content;
-    const forced = document.documentElement.dataset.theme;
-    m.content = forced ? (dark ? '#1a1f27' : '#ffffff') : m.dataset.base;
-  });
-}
-function setTheme(choice) {
-  if (choice === 'light' || choice === 'dark') document.documentElement.dataset.theme = choice;
-  else delete document.documentElement.dataset.theme;
-  try {
-    if (choice === 'light' || choice === 'dark') localStorage.setItem('nchalo.theme', choice); else localStorage.removeItem('nchalo.theme');
-  } catch (_) { /* private mode */ }
-  syncTheme();
-  route({ keepFocus: true });
-}
-if (darkMq && darkMq.addEventListener) darkMq.addEventListener('change', () => { if (!document.documentElement.dataset.theme) { syncTheme(); route({ keepFocus: true }); } });
+// ------------------------------------------------------------------ theme: light only (no dark mode)
+try { localStorage.removeItem('nchalo.theme'); } catch (_) { /* private mode */ }
+delete document.documentElement.dataset.theme;
+function syncTheme() {}
 
 // ------------------------------------------------------------------ menu sheet
 function menuBody() {
   const en = getLang() === 'en';
   const radio = (name, value, label, checked, lang) => `<label><input type="radio" name="${name}" value="${value}" ${checked ? 'checked' : ''}><span${lang ? ` lang="${lang}"` : ''}>${esc(label)}</span></label>`;
-  const theme = themeChoice();
   return `
     <ul class="rows rows-flush">
       <li><a class="row" href="#/run" data-go><span class="row-ico">${ICON.run}</span><span class="row-text"><span class="row-title">${esc(t('nav.run'))}</span><span class="row-sub">${esc(en ? 'Night running courses and plogging' : '밤 러닝 코스와 플로깅 인증')}</span></span>${ICON.chevR}</a></li>
@@ -124,17 +103,12 @@ function menuBody() {
       <li><a class="row" href="${esc(mockHref(!MOCK))}"><span class="row-ico">${ICON.refresh}</span><span class="row-text"><span class="row-title">${esc(MOCK ? t('common.useReal') : t('common.useMock'))}</span><span class="row-sub">${esc(MOCK ? t('menu.realSub') : t('menu.mockSub'))}</span></span>${ICON.chevR}</a></li>
     </ul>
     <fieldset class="menu-field">
-      <legend>${esc(t('menu.theme'))}</legend>
-      <div class="seg">${radio('m-theme', 'system', t('menu.themeSystem'), theme === 'system')}${radio('m-theme', 'light', t('menu.themeLight'), theme === 'light')}${radio('m-theme', 'dark', t('menu.themeDark'), theme === 'dark')}</div>
-    </fieldset>
-    <fieldset class="menu-field">
       <legend>${esc(t('menu.lang'))}</legend>
       <div class="seg">${radio('m-lang', 'ko', '한국어', !en, 'ko')}${radio('m-lang', 'en', 'English', en, 'en')}</div>
     </fieldset>
     <p class="caption">${esc(t('common.mapCredit'))}</p>`;
 }
 function wireMenu(dlg) {
-  dlg.querySelectorAll('input[name="m-theme"]').forEach((r) => r.addEventListener('change', () => setTheme(r.value)));
   dlg.querySelectorAll('input[name="m-lang"]').forEach((r) => r.addEventListener('change', () => setLang(r.value)));
   dlg.querySelectorAll('[data-go]').forEach((a) => a.addEventListener('click', () => { dlg._noReturn = true; dlg.close(); }));
 }

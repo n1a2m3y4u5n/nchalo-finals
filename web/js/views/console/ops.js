@@ -1,7 +1,7 @@
 // 오늘 운영 (주최사, contracts/api.md 3절). GET /api/organizer/live 를 15초마다 부른다.
-// 숫자 네 개(예약, 체크인, 출발 배정, 역 앞 최대 대기) -> 역 앞 대기 그래프 -> 구역별 출발 배정과 "퇴장 배정 실행"
+// 역 앞 대기 그래프(최대 대기 숫자가 주인공) + 옆 숫자 세 줄(예약, 체크인, 출발 배정) -> 구역별 출발 배정과 "퇴장 배정 실행"
 // -> 거점별 체크인 -> 시연 도구(시간 당기기, 시연 초기화). 운영자 코드로 로그인해야 보인다.
-import { esc, num, people, L, hm, kpi, kpis, skelKpis, table, card, skel, emptyHTML, errorHTML, ensureLib, viewHead } from './shared.js';
+import { esc, num, L, hm, skelKpis, table, card, skel, emptyHTML, errorHTML, ensureLib, viewHead } from './shared.js';
 import { lineChart, destroyAll } from '../../charts.js';
 import { isLocal, orgLogin, orgLive, orgDepartures, demoReset, demoAdvance } from '../../booking.js';
 import { openSheet, closeSheet, toast } from '../../ui.js';
@@ -78,8 +78,14 @@ export async function mount(el) {
   // ---------------------------------------------------------------- 그리기
   function frame() {
     body.innerHTML = `
-      <div data-role="kpis">${skelKpis(4)}</div>
-      ${card({ id: 'op-q', title: L('역 앞 대기 예측', 'Forecast queue outside the station'), takeRole: 'q-take', body: `<div data-role="q">${skel(260)}</div>` })}
+      <div class="ops-top">
+        <section class="ops-q" aria-labelledby="op-q-h">
+          <div class="ops-q-head"><h3 id="op-q-h">${esc(L('역 앞 대기 예측', 'Forecast queue outside the station'))}</h3><p class="cx-take" data-role="q-take"></p></div>
+          <p class="ops-peak num" data-role="peak"></p>
+          <div data-role="q">${skel(300)}</div>
+        </section>
+        <dl class="ops-nums" data-role="kpis" aria-label="${esc(L('오늘 숫자', 'Tonight in numbers'))}">${skel(260)}</dl>
+      </div>
       ${card({ id: 'op-dep', title: L('구역별 출발 배정', 'Departure slots by section'), takeRole: 'dep-take', tools: `<button type="button" class="cx-btn" data-act="depart">${esc(L('퇴장 배정 실행', 'Assign departures'))}</button>`, body: '<div data-role="dep"></div>' })}
       ${card({ id: 'op-shop', title: L('거점별 체크인', 'Check-ins by shop'), takeRole: 'shop-take', body: '<div data-role="shops"></div>' })}
       <div data-role="demo"></div>`;
@@ -102,6 +108,7 @@ export async function mount(el) {
     if (!(await ensureLib('Chart')) || !alive || key !== chartKey || !box.isConnected) return;
     const band = pts.every((p) => typeof p.p10 === 'number' && typeof p.p90 === 'number');
     const color = getComputedStyle(el).getPropertyValue('--cx-c1').trim();
+    box.classList.add('ops-chart');
     charts.push(lineChart(box.querySelector('canvas'), {
       labels: pts.map((p) => hm(p.t)),
       series: [{ label: L('대기 인원', 'People waiting'), data: pts.map((p) => p.queue_people), color, width: 2.5 }],
@@ -117,12 +124,15 @@ export async function mount(el) {
     const pts = (fc && fc.points) || [];
     const peak = pts.reduce((a, p) => (!a || p.queue_people > a.queue_people ? p : a), null);
     const active = (bk.confirmed || 0) + (bk.checked_in_any || 0);
-    $('[data-role="kpis"]').innerHTML = kpis([
-      kpi({ label: L('예약', 'Bookings'), value: num(active), unit: L('건', ''), base: esc(L(`결제 대기 ${num(bk.pending_payment || 0)} · 취소 ${num(bk.cancelled || 0)}`, `${num(bk.pending_payment || 0)} unpaid · ${num(bk.cancelled || 0)} cancelled`)), key: true }),
-      kpi({ label: L('체크인한 예약', 'Checked in'), value: num(bk.checked_in_any || 0), unit: L('건', ''), base: esc(L(`마지막 거점까지 ${num(bk.completed || 0)}건`, `${num(bk.completed || 0)} finished`)) }),
-      kpi({ label: L('출발 배정', 'Departures set'), value: num(dep.assigned), unit: L('건', ''), base: esc(dep.unassigned ? L(`아직 ${num(dep.unassigned)}건 미배정`, `${num(dep.unassigned)} not assigned yet`) : L('모두 배정됨', 'All assigned')) }),
-      kpi({ label: L('역 앞 최대 대기', 'Peak queue'), value: peak ? num(Math.round(peak.queue_people)) : '—', unit: peak ? L('명', '') : '', base: esc(peak ? `${fc.station} · ${hm(peak.t)}` : L('예측 없음', 'No forecast')) }),
-    ]);
+    const row = (k, v, unit, note, cls = '') => `<div class="${cls}"><dt>${esc(k)}</dt><dd><b class="num">${v}</b><small>${esc(unit)}</small>${note ? `<span class="note">${note}</span>` : ''}</dd></div>`;
+    $('[data-role="kpis"]').innerHTML = [
+      row(L('예약', 'Bookings'), esc(num(active)), L('건', ''), esc(L(`결제 대기 ${num(bk.pending_payment || 0)} · 취소 ${num(bk.cancelled || 0)}`, `${num(bk.pending_payment || 0)} unpaid · ${num(bk.cancelled || 0)} cancelled`))),
+      row(L('체크인한 예약', 'Checked in'), esc(num(bk.checked_in_any || 0)), L('건', ''), esc(L(`마지막 거점까지 ${num(bk.completed || 0)}건`, `${num(bk.completed || 0)} finished`))),
+      row(L('출발 배정', 'Departures set'), esc(num(dep.assigned)), L('건', ''), esc(dep.unassigned ? L(`아직 ${num(dep.unassigned)}건 미배정`, `${num(dep.unassigned)} not assigned yet`) : L('모두 배정됨', 'All assigned')), dep.unassigned ? 'todo' : ''),
+    ].join('');
+    $('[data-role="peak"]').innerHTML = peak
+      ? `<b>${esc(num(Math.round(peak.queue_people)))}</b><small>${esc(L('명', ''))}</small><span>${esc(L(`최대 대기 · ${hm(peak.t)} · ${fc.station}역`, `peak · ${hm(peak.t)} · ${fc.station}`))}</span>`
+      : `<span>${esc(L('아직 예측이 없어요', 'No forecast yet'))}</span>`;
     $('[data-role="q-take"]').textContent = fc ? `${fc.station}${L('역', ' Stn')} · ${fc.source === 'ml' ? L('예측 모델(베이스라인) 값', 'baseline model') : L('규칙 기반 계산 값', 'rule-based estimate')}${L('. 실측이 아니에요.', '. Not a measurement.')}` : '';
     drawChart(fc);
     $('[data-role="dep-take"]').textContent = dep.assigned ? L('다시 실행하면 지금 예약 기준으로 덮어써요.', 'Running it again overwrites with the current bookings.') : L('아직 실행하지 않았어요. 실행하면 관객 화면에 출발 알림이 가요.', 'Not run yet. Running it notifies visitors of their departure time.');
