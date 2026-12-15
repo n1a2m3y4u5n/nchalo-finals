@@ -5,7 +5,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "git config core.hooksPath .githooks; python tools/agent.py status 2>/dev/null || python3 tools/agent.py status"
+            "command": "git config core.hooksPath .githooks; (python tools/agent.py status && python tools/agent.py inbox) 2>/dev/null || (python3 tools/agent.py status && python3 tools/agent.py inbox)"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python tools/agent.py inbox --hook 2>/dev/null || python3 tools/agent.py inbox --hook"
           }
         ]
       }
