@@ -22,6 +22,26 @@ function sectionsOf(d) {
   const xs = (Array.isArray(d.sections) && d.sections) || (d.exit_plan && Array.isArray(d.exit_plan.sections) && d.exit_plan.sections) || [];
   return xs.map((s, i) => ({ id: s.section_id || s.label || 'ABCDEFGH'[i] || String(i + 1), lat: s.gate && s.gate[0], lng: s.gate && s.gate[1], at: s.release_time })).filter(isLL);
 }
+/**
+ * 출발 파동: 배정 뒤에는 구역 전부(예약 없는 구역도 관객은 나간다)를 시각순으로, 예약 수를 붙여서.
+ * 시간 당기기는 배정 시각(by_section)만 옮기고 계획의 release_time은 그대로라, 배정된 구역에서 잰 시차(가운데값)를
+ * 예약 없는 구역에도 더한다. 출구 좌표가 없는 서버면 by_section만.
+ */
+function wavesOf(d) {
+  const by = Object.fromEntries((d.departures.by_section || []).map((x) => [x.section_id, x]));
+  const gates = sectionsOf(d);
+  const assigned = d.sections_assigned !== false && Object.keys(by).length > 0;
+  const shifts = gates.filter((g) => by[g.id] && g.at).map((g) => Date.parse(by[g.id].depart_at) - Date.parse(g.at)).filter(Number.isFinite).sort((a, b) => a - b);
+  const shift = shifts.length ? shifts[Math.floor(shifts.length / 2)] : 0;
+  const atOf = (g) => (by[g.id] && by[g.id].depart_at) || (g.at ? new Date(Date.parse(g.at) + shift).toISOString() : null);
+  const list = assigned && gates.length
+    ? gates.map((g) => ({ ...g, at: atOf(g), count: by[g.id] ? by[g.id].count : 0 }))
+    : (d.departures.by_section || []).map((x) => ({ id: x.section_id, at: x.depart_at, count: x.count }));
+  list.sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0));
+  const now = Date.parse(d.server_time || '') || Date.now();
+  const next = assigned ? list.find((w) => Date.parse(w.at) > now) || null : null;
+  return { gates, assigned, list, next, now, atOf };
+}
 function stationOf(d) {
   const st = d.exit_plan && d.exit_plan.station;
   if (isLL(st)) return { name: st.name, lat: st.lat, lng: st.lng };
@@ -153,12 +173,11 @@ export async function mount(el) {
   function drawMap(d) {
     const box = $('[data-role="map"]');
     if (!box) return;
-    const gates = sectionsOf(d);
+    const { gates, assigned, next: nextWave, now, atOf } = wavesOf(d);
     const st = stationOf(d);
     const venue = venueOf(d, gates);
     const pts = (d.station_forecast && d.station_forecast.points) || [];
     const peak = pts.reduce((a, p) => (!a || p.queue_people > a.queue_people ? p : a), null);
-    const by = Object.fromEntries((d.departures.by_section || []).map((x) => [x.section_id, x]));
     const shops = d.shops.map((s) => ({ ...s, ...(geo.get(s.shop_id) || {}) }));
     const inAll = d.shops.reduce((a, s) => a + s.checked_in, 0);
     box.setAttribute('aria-label', L(
@@ -167,7 +186,7 @@ export async function mount(el) {
     needGeo(d.shops);
     if (!map || !layer) return;
     const wide = box.clientWidth >= 520;
-    const key0 = JSON.stringify([wide, d.server_time && d.server_time.slice(0, 16), gates, st, venue, peak && Math.round(peak.queue_people), by, shops.map((s) => [s.lat, s.lng, s.checked_in, s.expected])]);
+    const key0 = JSON.stringify([wide, d.server_time && d.server_time.slice(0, 16), gates, st, venue, peak && Math.round(peak.queue_people), d.departures.by_section, shops.map((s) => [s.lat, s.lng, s.checked_in, s.expected])]);
     if (key0 === drawKey) return; // 15초마다 같은 값이면 지도를 다시 그리지 않는다
     drawKey = key0;
     const put = (m) => { if (m) { map.removeLayer(m); layer.addLayer(m); } return m; };
@@ -180,11 +199,8 @@ export async function mount(el) {
     }
     if (venue) put(mark(map, [venue.lat, venue.lng], 'venue')); // 출구 점이 공연장 표시 위에 오도록 먼저
     // 출구는 공연장 둘레에 몰려 있어 점으로만 찍고, 다음에 나갈 구역 하나만 크게 + 시각 라벨. 나머지 시각은 옆 목록에.
-    const now = Date.parse(d.server_time || '') || Date.now();
-    const atOf = (g) => (by[g.id] && by[g.id].depart_at) || g.at;
     // 배정 전(sections_assigned: false)에는 미리보기 계획의 출구라 흰 점으로만 찍고 "다음" 라벨을 달지 않는다(#88).
-    const assigned = d.sections_assigned !== false && (d.departures.by_section || []).length > 0;
-    const nextGate = assigned ? gates.filter((g) => Date.parse(atOf(g)) > now).sort((a, b) => Date.parse(atOf(a)) - Date.parse(atOf(b)))[0] : null;
+    const nextGate = nextWave && gates.find((g) => g.id === nextWave.id);
     gates.forEach((g) => {
       if (g === nextGate) return;
       put(mark(map, [g.lat, g.lng], !assigned ? 'gate-plan' : Date.parse(atOf(g)) <= now ? 'gate-past' : 'gate', g.id));
@@ -299,14 +315,12 @@ export async function mount(el) {
     $('[data-role="dep-take"]').textContent = dep.assigned
       ? (dep.unassigned ? L(`새 예약 ${num(dep.unassigned)}건이 아직 배정 전이에요. 다시 배정하면 지금 예약 기준으로 덮어써요.`, `${num(dep.unassigned)} new bookings are not assigned. Assigning again overwrites with the current bookings.`) : L('다시 배정하면 지금 예약 기준으로 덮어써요.', 'Assigning again overwrites with the current bookings.'))
       : L('실행하면 관객 화면에 출발 시각과 출구가 떠요.', 'Visitors see their departure time and exit once you run it.');
-    const now = Date.parse(d.server_time || '') || Date.now();
-    const waves = [...(dep.by_section || [])].sort((a, b) => String(a.depart_at).localeCompare(String(b.depart_at)));
-    const next = waves.find((w) => Date.parse(w.depart_at) > now);
-    $('[data-role="dep"]').innerHTML = waves.length
+    const { list: waves, next, now } = wavesOf(d);
+    $('[data-role="dep"]').innerHTML = dep.assigned && waves.length
       ? `<ol class="ops-waves">${waves.map((w) => {
-        const past = Date.parse(w.depart_at) <= now;
+        const past = Date.parse(w.at) <= now;
         const st = past ? L('출발함', 'Left') : w === next ? L('다음', 'Next') : '';
-        return `<li class="${past ? 'past' : w === next ? 'next' : ''}"><b class="num ow-t">${esc(hm(w.depart_at))}</b><span class="row-text"><span class="row-title">${esc(L(`${w.section_id}구역 출구`, `Exit ${w.section_id}`))}</span><span class="row-sub num">${esc(L(`예약 ${num(w.count)}건`, `${num(w.count)} bookings`))}</span></span>${st ? `<span class="ow-st">${esc(st)}</span>` : ''}</li>`;
+        return `<li class="${past ? 'past' : w === next ? 'next' : ''}"><b class="num ow-t">${esc(hm(w.at))}</b><span class="row-text"><span class="row-title">${esc(L(`${w.id}구역 출구`, `Exit ${w.id}`))}</span><span class="row-sub num">${esc(w.count ? L(`예약 ${num(w.count)}건`, `${num(w.count)} bookings`) : L('예약 없음', 'No bookings'))}</span></span>${st ? `<span class="ow-st">${esc(st)}</span>` : ''}</li>`;
       }).join('')}</ol>`
       : `<p class="ops-empty">${esc(L('아직 배정한 출발이 없어요.', 'No departures assigned yet.'))}</p>`;
     $('[data-role="q-take"]').textContent = fc ? `${fc.station}${L('역', ' Stn')} · ${fc.source === 'ml' ? L('예측 모델(베이스라인) 값', 'baseline model') : L('규칙 기반 계산 값', 'rule-based estimate')}${L('이에요. 실측이 아니에요.', '. Not a measurement.')}` : '';
