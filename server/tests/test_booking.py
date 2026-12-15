@@ -190,3 +190,15 @@ def test_live_forecast_before_departures(app):
     o, d = demo(app)
     sf = o.get(f"/api/organizer/live?event_id={d['event_id']}").json()["station_forecast"]
     assert sf and sf["points"], sf
+
+
+def test_parse_prefers_demo_event(app):
+    """#62: 시연 행사가 있으면 '공연'만 쓴 문장은 시연 행사로 간다."""
+    o, d = demo(app)
+    r = client(app).post("/api/parse", json={"text": "공연 끝나고 둘이서 조용한 데서 한잔"}).json()
+    assert r["event_id"] == d["event_id"], r
+
+
+def test_departure_message_josa(app):
+    from server.booking import euro
+    assert euro("한성백제역 3번") == "으로" and euro("방이시장") == "으로" and euro("송리단길") == "로" and euro("석촌호수") == "로"
