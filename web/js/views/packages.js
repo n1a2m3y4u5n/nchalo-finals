@@ -167,8 +167,8 @@ export async function render(root) {
     body.innerHTML = `
       <div class="stack">
         ${offerEn ? `<div class="notice"><p>${esc('외국인 패키지는 영문으로 만들었어요.')}</p><button type="button" class="btn btn-sm btn-secondary" data-role="to-en" lang="en">English</button></div>` : ''}
-        ${needsGender(packages) ? genderAskHTML('pk-g') : ''}
         <ul class="pkg-list" aria-label="${esc(tt('패키지 목록', 'Packages'))}">${packages.map((p, i) => card(p, i, packages)).join('')}</ul>
+        ${needsGender(packages) ? genderAskHTML('pk-g') : ''}
       </div>
       <p class="foot-note">${esc(t('pkg.priceNote'))}${req.event_id && !/^sc-|^kopis/.test(String(req.event_id)) ? ` ${esc(tt('행사 일정은 샘플이에요.', 'Event dates are samples.'))}` : ''}</p>`;
     body.querySelectorAll('[data-gender]').forEach((b) => b.addEventListener('click', () => pickGender(b.dataset.gender, b)));

@@ -542,11 +542,11 @@ svg.lanes { display: block; overflow: visible; font-family: var(--nc-font-sans);
 .lanes .ln.me { stroke: var(--nc-accent); }
 .lanes .nd { fill: var(--nc-surface); stroke: var(--nc-chart-6); stroke-width: 1.5; }
 .lanes .nd.me { fill: var(--nc-accent-fill); stroke: none; }
-.lanes .nd-t { font-size: 13px; font-weight: 700; fill: var(--nc-text-sub); text-anchor: middle; dominant-baseline: central; }
+.lanes .nd-t { font-size: 14px; font-weight: 700; fill: var(--nc-text-sub); text-anchor: middle; dominant-baseline: central; }
 .lanes .nd-t.me { fill: var(--nc-on-accent); }
-.lanes .ln-lab { font-size: 13px; font-weight: 600; fill: var(--nc-text-sub); font-variant-numeric: tabular-nums; }
+.lanes .ln-lab { font-size: 14px; font-weight: 600; fill: var(--nc-text-sub); font-variant-numeric: tabular-nums; }
 .lanes .ln-lab.me { fill: var(--nc-accent-ink); font-weight: 700; }
-.lanes .ln-sub { font-size: 13px; fill: var(--nc-text-muted); font-variant-numeric: tabular-nums; }
+.lanes .ln-sub { font-size: 14px; fill: var(--nc-text-muted); font-variant-numeric: tabular-nums; }
 .lanes .ln-sub.me { fill: var(--nc-accent-ink); font-weight: 700; }
 .lanes .trunk-in { stroke: var(--nc-text); stroke-width: 3; stroke-linecap: round; fill: none; }
 .lanes .trunk { stroke: var(--nc-accent); stroke-width: 6; stroke-linecap: round; fill: none; }
@@ -554,13 +554,13 @@ svg.lanes { display: block; overflow: visible; font-family: var(--nc-font-sans);
 .lanes .hub { fill: var(--nc-text); }
 .lanes .meet { fill: var(--nc-amber); stroke: var(--nc-surface); stroke-width: 3; }
 .lanes .home { fill: var(--nc-surface); stroke: var(--nc-text); stroke-width: 2; }
-.lanes .tk-lab { font-size: 13px; fill: var(--nc-text); dominant-baseline: central; }
+.lanes .tk-lab { font-size: 14px; fill: var(--nc-text); dominant-baseline: central; }
 .lanes .tk-lab .b { font-weight: 700; }
 .lanes .tk-lab .num { fill: var(--nc-text-muted); font-variant-numeric: tabular-nums; }
 .how-lanes .lanes .meet { stroke: var(--nc-surface-2); }
 .lanes .co-l { stroke: var(--nc-text-muted); stroke-width: 1; stroke-dasharray: 2 3; fill: none; }
 .lanes .co-c { fill: var(--nc-accent-soft); }
-.lanes .co-t { fill: var(--nc-accent-ink); font-size: 13px; font-weight: 700; text-anchor: middle; dominant-baseline: central; font-variant-numeric: tabular-nums; }
+.lanes .co-t { fill: var(--nc-accent-ink); font-size: 14px; font-weight: 700; text-anchor: middle; dominant-baseline: central; font-variant-numeric: tabular-nums; }
 .lanes.animate .ln.draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 0.9s cubic-bezier(0.3, 0, 0.2, 1) forwards; animation-delay: calc(0.2s + var(--i) * 0.12s); }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 .lane-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: var(--nc-fs-cap); color: var(--nc-text-sub); }
@@ -575,6 +575,8 @@ svg.lanes { display: block; overflow: visible; font-family: var(--nc-font-sans);
 
 /* ------------------------------------------------------------------ packages */
 .ask-gender { display: grid; gap: 14px; padding: 16px; border-radius: var(--nc-radius-m); background: var(--nc-surface-2); }
+/* 패키지 목록 아래: 면 없이 선 하나로 나눈다 */
+.stack > .ask-gender { padding: 24px 0 0; border-radius: 0; background: none; border-top: 1px solid var(--nc-border); }
 .ag-h { display: flex; align-items: flex-start; gap: 10px; font-size: var(--nc-fs-m); font-weight: 700; line-height: 1.45; }
 .ag-h .ico { color: var(--nc-text); margin-top: 1px; }
 .ag-sub { font-size: var(--nc-fs-s); line-height: 1.55; margin-top: 4px; padding-left: 34px; color: var(--nc-text); }
@@ -588,7 +590,6 @@ svg.lanes { display: block; overflow: visible; font-family: var(--nc-font-sans);
   border-radius: var(--nc-radius-m); background: var(--nc-surface); box-shadow: inset 0 0 0 1px var(--nc-border);
   transition: transform 0.12s var(--nc-ease), box-shadow 0.15s;
 }
-.pkg-card:first-child { box-shadow: inset 0 0 0 1.5px var(--nc-text); }
 .pkg-card:active { transform: scale(0.985); }
 .pkg-card:hover { box-shadow: inset 0 0 0 1.5px var(--nc-accent); }
 .pkg-card:has(.pc-link:focus-visible) { outline: 2px solid var(--nc-focus); outline-offset: 2px; }
@@ -1006,8 +1007,8 @@ dialog.sheet::backdrop { background: var(--nc-scrim); animation: fade-in 0.2s; }
 .bk-top .caption { color: var(--nc-text-sub); }
 .bk h2 { font-size: var(--nc-fs-xl); line-height: 1.35; }
 .bk .sub { color: var(--nc-text); }
-.bk-depart { padding: 20px; border-radius: var(--nc-radius-m); background: var(--nc-accent-soft); color: var(--nc-text); animation: bk-in 0.25s var(--nc-ease) both; }
-.bk-depart.wait { background: var(--nc-surface-2); color: var(--nc-text); font-size: var(--nc-fs-s); animation: none; }
+.bk-depart { padding: 4px 0 4px 20px; border-left: 4px solid var(--nc-accent); color: var(--nc-text); animation: bk-in 0.25s var(--nc-ease) both; }
+.bk-depart.wait { padding: 16px 20px; border-left: 0; border-radius: var(--nc-radius-m); background: var(--nc-surface-2); color: var(--nc-text); font-size: var(--nc-fs-s); animation: none; }
 .bk-depart-k { font-size: var(--nc-fs-s); font-weight: 700; color: var(--nc-accent-ink); }
 .bk-time { margin-top: 2px; font-size: var(--nc-fs-hero); font-weight: 700; line-height: 1.05; letter-spacing: -0.03em; color: var(--nc-accent-ink); }
 .bk-msg { margin-top: 8px; font-size: var(--nc-fs-m); font-weight: 600; line-height: 1.5; }
@@ -1053,9 +1054,9 @@ body[data-route="shop"] .tabbar { display: none; }
 .shop-list .done .row-title, .shop-list .done .shop-code { color: var(--nc-text-sub); }
 .shop-list .row-sub { font-size: var(--nc-fs-cap); color: var(--nc-text-sub); }
 .shop-state .ico { width: 18px; height: 18px; }
-[data-role="close"] { display: flex; align-items: center; min-height: 44px; margin-top: 12px; padding: 0; font-weight: 500; color: var(--nc-text-sub); text-decoration: underline; text-underline-offset: 4px; }
+[data-role="close"] { display: flex; align-items: center; min-height: 44px; margin: 12px 0 0; padding: 0; font-weight: 500; color: var(--nc-text-sub); text-decoration: underline; text-underline-offset: 4px; }
 /* 출발 시각 블록이 같은 문장을 크게 보여 주므로 위 알림 줄은 숨긴다(토스트는 남음). */
-main:has(.bk-depart:not(.wait)) .bk-alert { display: none; }
+main:has(.bk-depart:not(.wait)) .bk-alert { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .scan-box { border-radius: var(--nc-radius-m); overflow: hidden; background: var(--nc-text); aspect-ratio: 1 / 1; max-height: 56vh; }
 .scan-box video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .scan-result.card { margin-bottom: 16px; padding: 20px; border: 0; border-radius: var(--nc-radius-m); background: var(--nc-surface-2); animation: bk-in 0.22s var(--nc-ease) both; }

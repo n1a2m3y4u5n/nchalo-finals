@@ -54,7 +54,7 @@ export async function render(root) {
       <form class="ask" novalidate>
         <label class="ask-label" for="q">${esc(t('start.inputLabel'))}</label>
         <div class="ask-box">
-          <textarea id="q" rows="3" maxlength="300" placeholder="${esc(en ? EXAMPLES[0].en : EXAMPLES[0].text)}" aria-describedby="q-parsed" enterkeyhint="go">${esc(st.text || '')}</textarea>
+          <textarea id="q" rows="3" maxlength="300" placeholder="${esc(en ? 'Two of us after the show, a quiet drink somewhere, home by 11:30' : '공연 끝나고 둘이서 조용한 데서 한잔, 11시 반엔 집 가야 해')}" aria-describedby="q-parsed" enterkeyhint="go">${esc(st.text || '')}</textarea>
         </div>
         <p class="parsed" id="q-parsed" data-role="parsed" aria-live="polite"></p>
         <div class="ask-acts">

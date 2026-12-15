@@ -62,7 +62,7 @@ async function renderToday(root) {
     const { shop, items, counts } = d;
     const rows = [...items].sort((a, b) => (!!a.checked_in_at - !!b.checked_in_at) || String(a.eta).localeCompare(String(b.eta)));
     root.innerHTML = `
-      <header class="page-head"><div><h1>${esc(shop.name)}</h1>${shop.alley_name ? `<p class="sub">${esc(shop.alley_name)}</p>` : ''}</div></header>
+      <header class="page-head"><div><h1>${esc(String(shop.name || '').replace(/\s*\(가상\)\s*$/, ''))}</h1>${(() => { const sub = [shop.alley_name, /\(가상\)\s*$/.test(shop.name || '') ? tt('가상 거점', 'Sample shop') : ''].filter(Boolean).join(' · '); return sub ? `<p class="sub">${esc(sub)}</p>` : ''; })()}</div></header>
       <section class="shop-counts" aria-label="${esc(tt('오늘 체크인', 'Check-ins today'))}">
         <p class="sc-k">${esc(tt('오늘 체크인', 'Checked in today'))}</p>
         <p class="sc-v num"><b>${esc(String(counts.checked_in))}</b><span> / ${esc(String(counts.expected))}${esc(tt('건', ''))}</span></p>
