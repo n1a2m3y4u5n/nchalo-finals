@@ -111,8 +111,8 @@
   }
  ],
  "anchor_rule": "유형 내 야간 비중 백분위 ≥ 75 또는 121곳 장소 자체 → 앵커 후보",
- "data_fingerprint": "data:alley_features_all.json:1797307108",
- "trained_at": "2026-12-15T12:59:11+09:00",
+ "data_fingerprint": "data:alley_features_all.json:1797307383",
+ "trained_at": "2026-12-15T13:33:34+09:00",
  "inputs": [
   "OA-15572",
   "OA-15568",

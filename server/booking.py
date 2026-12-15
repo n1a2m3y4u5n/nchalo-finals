@@ -1,0 +1,729 @@
+"""본선 예약 흐름: 세션 · plan 보관 · 예약 · 가상 결제 · QR · 거점 체크인 · 주최사 배정 · 시연 모드.
+
+규격: contracts/api.md (v1). 저장소는 SQLite 파일 하나(NCHALO_DB_PATH, Fly 볼륨 /data/nchalo.db).
+가게와 결제는 가상이다. 가게는 패키지의 골목 정거장마다 '(가상)' 거점으로 만들고 실제 상호를 쓰지 않는다.
+"""
+from __future__ import annotations
+
+import base64
+import datetime as dt
+import hashlib
+import hmac
+import json
+import logging
+import os
+import secrets
+import sqlite3
+import threading
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, Request
+from pydantic import BaseModel, Field
+
+from .errors import ApiError
+from .jsonutil import ok
+
+log = logging.getLogger("nchalo.booking")
+KST = dt.timezone(dt.timedelta(hours=9))
+
+SID_COOKIE, SHOP_COOKIE, ORG_COOKIE = "nc_sid", "nc_shop", "nc_org"
+COOKIE_MAX_AGE = 7 * 86400
+PLAN_TTL_MIN = 120
+CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"   # 0·O·1·I 없음
+SECTION_LABELS = "ABCDEFGH"
+DEMO_EVENT_BASE = "ev-001"   # KSPO DOME 샘플 콘서트(가상 행사)를 시연 행사로 쓴다
+DEMO_ALLEY_ITEMS = ["디저트 세트", "음료 1잔", "안주 세트", "식사 1인분"]
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, nickname TEXT, created_at TEXT, last_seen TEXT);
+CREATE TABLE IF NOT EXISTS auth(token TEXT PRIMARY KEY, kind TEXT, ref TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS plans(id TEXT PRIMARY KEY, session_id TEXT, request_json TEXT, packages_json TEXT,
+  created_at TEXT, expires_at TEXT);
+CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, title TEXT, venue_code TEXT, venue_name TEXT, area TEXT,
+  end_time TEXT, attendance INTEGER, is_demo INTEGER, json TEXT);
+CREATE TABLE IF NOT EXISTS shops(id TEXT PRIMARY KEY, event_id TEXT, ref TEXT, name TEXT, alley_code TEXT,
+  alley_name TEXT, lat REAL, lng REAL, pin TEXT, closed_at TEXT, UNIQUE(event_id, ref));
+CREATE TABLE IF NOT EXISTS bookings(id TEXT PRIMARY KEY, code TEXT UNIQUE, session_id TEXT, event_id TEXT,
+  plan_id TEXT, package_id TEXT, package_json TEXT, party_size INTEGER, nickname TEXT, price_json TEXT,
+  status TEXT, paid_at TEXT, created_at TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS booking_sessions(booking_id TEXT, session_id TEXT, PRIMARY KEY(booking_id, session_id));
+CREATE TABLE IF NOT EXISTS tickets(id TEXT PRIMARY KEY, booking_id TEXT UNIQUE, sig TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS departures(booking_id TEXT PRIMARY KEY, section_id TEXT, depart_at TEXT, gate TEXT,
+  message TEXT, assigned_at TEXT);
+CREATE TABLE IF NOT EXISTS checkins(id INTEGER PRIMARY KEY AUTOINCREMENT, booking_id TEXT, shop_id TEXT,
+  stop_index INTEGER, at TEXT, discount_won INTEGER, UNIQUE(booking_id, stop_index));
+CREATE TABLE IF NOT EXISTS exit_plans(event_id TEXT PRIMARY KEY, json TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, actor TEXT, action TEXT, detail TEXT);
+"""
+
+
+def now() -> dt.datetime:
+    return dt.datetime.now(KST).replace(microsecond=0)
+
+
+def iso(t: dt.datetime | None) -> str | None:
+    return t.isoformat() if t else None
+
+
+def parse_t(s: str | None) -> dt.datetime | None:
+    if not s:
+        return None
+    t = dt.datetime.fromisoformat(s)
+    return t if t.tzinfo else t.replace(tzinfo=KST)
+
+
+def err(status: int, code: str, message: str, **extra: Any) -> ApiError:
+    return ApiError(status, message, {"code": code, **extra})
+
+
+# ---------------------------------------------------------------- 저장소
+class Store:
+    def __init__(self, path: str | None = None):
+        self.path = path or os.environ.get("NCHALO_DB_PATH") or str(Path(__file__).resolve().parent.parent / "data" / "nchalo.db")
+        if self.path != ":memory:":
+            Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
+        self.db.row_factory = sqlite3.Row
+        self.lock = threading.RLock()
+        with self.lock:
+            if self.path != ":memory:":
+                self.db.execute("PRAGMA journal_mode=WAL")
+            self.db.executescript(SCHEMA)
+        self.qr_secret = (os.environ.get("NCHALO_QR_SECRET") or self._meta("qr_secret", secrets.token_hex(32))).encode()
+
+    def _meta(self, k: str, default: str) -> str:
+        with self.lock:
+            r = self.db.execute("SELECT v FROM meta WHERE k=?", (k,)).fetchone()
+            if r:
+                return r["v"]
+            self.db.execute("INSERT INTO meta(k, v) VALUES(?, ?)", (k, default))
+            return default
+
+    def q(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
+        with self.lock:
+            return self.db.execute(sql, args).fetchall()
+
+    def one(self, sql: str, args: tuple = ()) -> sqlite3.Row | None:
+        rows = self.q(sql, args)
+        return rows[0] if rows else None
+
+    def x(self, sql: str, args: tuple = ()) -> int:
+        with self.lock:
+            return self.db.execute(sql, args).rowcount
+
+    def tx(self, stmts: list[tuple[str, tuple]]) -> None:
+        with self.lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                for sql, args in stmts:
+                    self.db.execute(sql, args)
+                self.db.execute("COMMIT")
+            except Exception:
+                self.db.execute("ROLLBACK")
+                raise
+
+    def audit(self, actor: str, action: str, detail: Any = None) -> None:
+        self.x("INSERT INTO audit(at, actor, action, detail) VALUES(?,?,?,?)",
+               (iso(now()), actor, action, json.dumps(detail, ensure_ascii=False) if detail is not None else None))
+
+
+# ---------------------------------------------------------------- 요청 본문
+class SessionBody(BaseModel):
+    nickname: str | None = Field(None, max_length=20)
+
+
+class BookingBody(BaseModel):
+    plan_id: str
+    package_id: str
+    party_size: int = Field(ge=1, le=8)
+    nickname: str = Field(min_length=1, max_length=20)
+
+
+class PayBody(BaseModel):
+    method: str = "virtual"
+
+
+class ShopLoginBody(BaseModel):
+    shop_id: str
+    pin: str = Field(min_length=4, max_length=8)
+
+
+class CheckinBody(BaseModel):
+    qr: str | None = None
+    code: str | None = None
+
+
+class OrgLoginBody(BaseModel):
+    code: str
+
+
+class DeparturesBody(BaseModel):
+    event_id: str
+    sections: int = Field(6, ge=2, le=8)
+
+
+class DemoResetBody(BaseModel):
+    end_in_min: int = Field(20, ge=0, le=240)
+
+
+class DemoAdvanceBody(BaseModel):
+    to: str = Field("end", pattern="^(end|depart)$")
+
+
+# ---------------------------------------------------------------- 도우미
+def new_code(store: Store) -> str:
+    while True:
+        c = "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))
+        if not store.one("SELECT 1 FROM bookings WHERE code=?", (c,)):
+            return c
+
+
+def qr_sig(store: Store, ticket_id: str) -> str:
+    d = hmac.new(store.qr_secret, ticket_id.encode(), hashlib.sha256).digest()
+    return base64.b32encode(d).decode().rstrip("=").lower()[:12]
+
+
+def public_base(request: Request) -> str:
+    env = os.environ.get("NCHALO_PUBLIC_URL", "").rstrip("/")
+    return env or str(request.base_url).rstrip("/")
+
+
+def set_cookie(resp, name: str, value: str, request: Request) -> None:
+    resp.set_cookie(name, value, max_age=COOKIE_MAX_AGE, httponly=True, samesite="lax",
+                    secure=request.url.scheme == "https", path="/")
+
+
+def auth_ref(store: Store, request: Request, kind: str, cookie: str) -> str | None:
+    tok = request.cookies.get(cookie)
+    if not tok:
+        return None
+    r = store.one("SELECT ref FROM auth WHERE token=? AND kind=?", (tok, kind))
+    return r["ref"] if r else None
+
+
+def session_id(store: Store, request: Request) -> str | None:
+    sid = request.cookies.get(SID_COOKIE)
+    if sid and store.one("SELECT 1 FROM sessions WHERE id=?", (sid,)):
+        return sid
+    return None
+
+
+def require_session(store: Store, request: Request) -> str:
+    sid = session_id(store, request)
+    if not sid:
+        raise err(401, "no_session", "세션이 없습니다. 처음 화면을 다시 열어 주세요.")
+    return sid
+
+
+def require_shop(store: Store, request: Request) -> sqlite3.Row:
+    ref = auth_ref(store, request, "shop", SHOP_COOKIE)
+    shop = store.one("SELECT * FROM shops WHERE id=?", (ref,)) if ref else None
+    if not shop:
+        raise err(403, "forbidden", "거점 로그인이 필요합니다.")
+    return shop
+
+
+def require_org(store: Store, request: Request) -> None:
+    if not auth_ref(store, request, "org", ORG_COOKIE):
+        raise err(403, "forbidden", "주최사 로그인이 필요합니다.")
+
+
+def check_stops(package: dict) -> list[dict]:
+    """체크인 대상 정거장: 골목 정거장만(행사장 앵커 제외)."""
+    return [s for s in (package.get("stops") or []) if isinstance(s, dict) and s.get("kind") == "alley"]
+
+
+def shop_name(stop: dict) -> str:
+    alley = (stop.get("alley_name") or "골목").split("(")[0].strip()
+    item = (stop.get("item") or {}).get("name") or "거점"
+    return f"{alley} {item} 거점(가상)"
+
+
+def ensure_shop(store: Store, event_id: str, stop: dict) -> sqlite3.Row:
+    ref = str(stop.get("ref") or f"{stop.get('lat')},{stop.get('lng')}")
+    row = store.one("SELECT * FROM shops WHERE event_id=? AND ref=?", (event_id, ref))
+    if row:
+        return row
+    sid = "sh_" + secrets.token_hex(5)
+    pin = f"{secrets.randbelow(10**6):06d}"
+    store.x("INSERT OR IGNORE INTO shops(id, event_id, ref, name, alley_code, alley_name, lat, lng, pin) "
+            "VALUES(?,?,?,?,?,?,?,?,?)",
+            (sid, event_id, ref, shop_name(stop), stop.get("alley_code"), stop.get("alley_name"),
+             stop.get("lat"), stop.get("lng"), pin))
+    return store.one("SELECT * FROM shops WHERE event_id=? AND ref=?", (event_id, ref))
+
+
+def booking_doc(store: Store, b: sqlite3.Row, base: str) -> dict:
+    pkg = json.loads(b["package_json"])
+    t = store.one("SELECT * FROM tickets WHERE booking_id=?", (b["id"],))
+    d = store.one("SELECT * FROM departures WHERE booking_id=?", (b["id"],))
+    cks = store.q("SELECT * FROM checkins WHERE booking_id=? ORDER BY stop_index", (b["id"],))
+    return {
+        "booking_id": b["id"], "code": b["code"], "status": b["status"], "nickname": b["nickname"],
+        "party_size": b["party_size"], "event_id": b["event_id"],
+        "package": pkg, "price": json.loads(b["price_json"]), "paid_at": b["paid_at"],
+        "qr": ({"url": f"{base}/#/checkin/{t['id']}.{t['sig']}", "ticket_id": t["id"]} if t else None),
+        "departure": ({"section_id": d["section_id"], "depart_at": d["depart_at"], "gate": d["gate"],
+                       "first_stop": (pkg["stops"][0]["name"] if pkg.get("stops") else None), "message": d["message"]}
+                      if d else None),
+        "checkins": [{"stop_index": c["stop_index"], "shop_id": c["shop_id"], "at": c["at"],
+                      "discount_won": c["discount_won"]} for c in cks],
+        "created_at": b["created_at"], "updated_at": b["updated_at"],
+    }
+
+
+def touch(store: Store, booking_id: str, status: str | None = None) -> None:
+    if status:
+        store.x("UPDATE bookings SET status=?, updated_at=? WHERE id=?", (status, iso(now()), booking_id))
+    else:
+        store.x("UPDATE bookings SET updated_at=? WHERE id=?", (iso(now()), booking_id))
+
+
+def snapshot_package(store: Store, event_id: str, pkg: dict, party: int) -> tuple[dict, dict]:
+    """예약에 남길 패키지 요약과 가격. 가격은 서버가 plan 결과로 다시 계산한다(1인 가격 × 인원)."""
+    stops = []
+    for i, s in enumerate(check_stops(pkg)):
+        shop = ensure_shop(store, event_id, s)
+        item = s.get("item") or {}
+        stops.append({"index": i, "shop_id": shop["id"], "name": shop["name"], "alley_name": s.get("alley_name"),
+                      "item": item.get("name"), "eta": s.get("arrive"), "lat": s.get("lat"), "lng": s.get("lng"),
+                      "discount_won": max(0, int(item.get("list", 0)) - int(item.get("package", 0))) * party})
+    p = pkg.get("price") or {}
+    per = bool(p.get("per_person", True))
+    mul = party if per else 1
+    price = {"list_total": int(p.get("list_total", 0)) * mul, "package_total": int(p.get("package_total", 0)) * mul,
+             "saving": int(p.get("saving", 0)) * mul,
+             "per_person": int(p.get("package_total", 0)) if per else round(int(p.get("package_total", 0)) / party)}
+    snap = {"package_id": pkg.get("id"), "title": pkg.get("title_ko") or pkg.get("title"), "area": pkg.get("area"),
+            "stops": stops, "ride_home": pkg.get("ride_home")}
+    return snap, price
+
+
+def parse_qr(raw: str) -> tuple[str, str] | None:
+    s = raw.strip()
+    if "#/checkin/" in s:
+        s = s.split("#/checkin/", 1)[1]
+    s = s.split("?")[0].strip("/")
+    if "." not in s:
+        return None
+    tid, sig = s.split(".", 1)
+    return (tid, sig) if tid.startswith("t_") else None
+
+
+# ---------------------------------------------------------------- 라우트
+def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None) -> Store:
+    st = deps.st
+    store = store or Store()
+    app.state.booking_store = store
+
+    def find_event(event_id: str) -> dict | None:
+        r = store.one("SELECT * FROM events WHERE id=?", (event_id,))
+        if r:
+            return {"id": r["id"], "title": r["title"], "venue_code": r["venue_code"], "venue_name": r["venue_name"],
+                    "area": r["area"], "end": r["end_time"], "expected_attendance": r["attendance"],
+                    "is_demo": bool(r["is_demo"])}
+        for e in st.store.get("events", []) or []:
+            if isinstance(e, dict) and e.get("id") == event_id:
+                return e
+        return None
+
+    # ------------------------------------------------ 관객
+    @app.post("/api/session")
+    def create_session(request: Request, body: SessionBody | None = None):
+        sid = session_id(store, request)
+        nick = (body.nickname.strip() if body and body.nickname else None) or None
+        if sid:
+            store.x("UPDATE sessions SET last_seen=?, nickname=COALESCE(?, nickname) WHERE id=?", (iso(now()), nick, sid))
+        else:
+            sid = "s_" + secrets.token_urlsafe(18)
+            store.x("INSERT INTO sessions(id, nickname, created_at, last_seen) VALUES(?,?,?,?)",
+                    (sid, nick, iso(now()), iso(now())))
+        r = store.one("SELECT * FROM sessions WHERE id=?", (sid,))
+        resp = ok({"session_id": sid, "nickname": r["nickname"], "created_at": r["created_at"]})
+        set_cookie(resp, SID_COOKIE, sid, request)
+        return resp
+
+    @app.get("/api/plans/{plan_id}")
+    def get_plan(plan_id: str):
+        p = store.one("SELECT * FROM plans WHERE id=?", (plan_id,))
+        if not p:
+            raise err(404, "not_found", "패키지 목록을 찾을 수 없습니다.")
+        if parse_t(p["expires_at"]) < now():
+            raise err(410, "plan_expired", "패키지 목록이 만료되었습니다. 다시 검색해 주세요.")
+        return ok({"plan_id": p["id"], "request": json.loads(p["request_json"]),
+                   "packages": json.loads(p["packages_json"]), "expires_at": p["expires_at"]})
+
+    @app.post("/api/bookings", status_code=201)
+    def create_booking(body: BookingBody, request: Request):
+        sid = require_session(store, request)
+        p = store.one("SELECT * FROM plans WHERE id=?", (body.plan_id,))
+        if not p:
+            raise err(404, "not_found", "패키지 목록을 찾을 수 없습니다. 다시 검색해 주세요.")
+        if parse_t(p["expires_at"]) < now():
+            raise err(410, "plan_expired", "패키지 목록이 만료되었습니다. 다시 검색해 주세요.")
+        pkg = next((x for x in json.loads(p["packages_json"]) if x.get("id") == body.package_id), None)
+        if not pkg:
+            raise err(404, "not_found", "그 패키지를 찾을 수 없습니다.")
+        req = json.loads(p["request_json"])
+        event_id = req.get("event_id") or f"free-{req.get('area')}-{(req.get('start') or '')[:10]}"
+        snap, price = snapshot_package(store, event_id, pkg, body.party_size)
+        bid, code, t = "b_" + secrets.token_hex(8), new_code(store), iso(now())
+        store.tx([
+            ("INSERT INTO bookings(id, code, session_id, event_id, plan_id, package_id, package_json, party_size, "
+             "nickname, price_json, status, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+             (bid, code, sid, event_id, body.plan_id, body.package_id, json.dumps(snap, ensure_ascii=False),
+              body.party_size, body.nickname.strip(), json.dumps(price), "pending_payment", t, t)),
+            ("INSERT INTO booking_sessions(booking_id, session_id) VALUES(?,?)", (bid, sid)),
+        ])
+        store.audit(sid, "booking.create", {"booking_id": bid, "code": code})
+        b = store.one("SELECT * FROM bookings WHERE id=?", (bid,))
+        return ok(booking_doc(store, b, public_base(request)), status_code=201)
+
+    def my_booking(request: Request, booking_id: str) -> sqlite3.Row:
+        sid = require_session(store, request)
+        b = store.one("SELECT b.* FROM bookings b JOIN booking_sessions s ON s.booking_id=b.id "
+                      "WHERE b.id=? AND s.session_id=?", (booking_id, sid))
+        if not b:
+            raise err(404, "not_found", "예약을 찾을 수 없습니다.")
+        return b
+
+    @app.post("/api/bookings/{booking_id}/pay")
+    def pay(booking_id: str, request: Request, body: PayBody | None = None):
+        b = my_booking(request, booking_id)
+        if b["status"] == "pending_payment":
+            tid = "t_" + secrets.token_urlsafe(12)
+            t = iso(now())
+            store.tx([
+                ("UPDATE bookings SET status='confirmed', paid_at=?, updated_at=? WHERE id=?", (t, t, booking_id)),
+                ("INSERT OR IGNORE INTO tickets(id, booking_id, sig, created_at) VALUES(?,?,?,?)",
+                 (tid, booking_id, qr_sig(store, tid), t)),
+            ])
+            store.audit(b["session_id"], "booking.pay", {"booking_id": booking_id, "method": (body.method if body else "virtual")})
+        elif b["status"] == "cancelled":
+            raise err(409, "cancelled", "취소된 예약입니다.")
+        return ok(booking_doc(store, store.one("SELECT * FROM bookings WHERE id=?", (booking_id,)), public_base(request)))
+
+    @app.get("/api/bookings/me")
+    def my_bookings(request: Request):
+        sid = require_session(store, request)
+        rows = store.q("SELECT b.* FROM bookings b JOIN booking_sessions s ON s.booking_id=b.id "
+                       "WHERE s.session_id=? ORDER BY b.created_at DESC", (sid,))
+        base = public_base(request)
+        return ok({"bookings": [booking_doc(store, b, base) for b in rows], "server_time": iso(now())})
+
+    @app.get("/api/bookings/lookup")
+    def lookup(code: str, request: Request):
+        b = store.one("SELECT * FROM bookings WHERE code=?", (code.strip().upper(),))
+        if not b:
+            raise err(404, "not_found", "그 예약 번호가 없습니다.")
+        sid = session_id(store, request)
+        if sid:
+            store.x("INSERT OR IGNORE INTO booking_sessions(booking_id, session_id) VALUES(?,?)", (b["id"], sid))
+        return ok(booking_doc(store, b, public_base(request)))
+
+    @app.post("/api/bookings/{booking_id}/cancel")
+    def cancel(booking_id: str, request: Request):
+        b = my_booking(request, booking_id)
+        if b["status"] not in ("confirmed", "pending_payment"):
+            raise err(409, "not_cancellable", "체크인을 시작했거나 끝난 예약은 취소할 수 없습니다.")
+        touch(store, booking_id, "cancelled")
+        store.audit(b["session_id"], "booking.cancel", {"booking_id": booking_id})
+        return ok(booking_doc(store, store.one("SELECT * FROM bookings WHERE id=?", (booking_id,)), public_base(request)))
+
+    # ------------------------------------------------ 거점
+    @app.get("/api/shops")
+    def shops(event_id: str | None = None):
+        rows = store.q("SELECT * FROM shops WHERE (? IS NULL OR event_id=?) ORDER BY name", (event_id, event_id))
+        return ok({"shops": [{"shop_id": r["id"], "event_id": r["event_id"], "name": r["name"],
+                              "alley_code": r["alley_code"], "alley_name": r["alley_name"], "lat": r["lat"],
+                              "lng": r["lng"], "closed_at": r["closed_at"]} for r in rows]})
+
+    @app.post("/api/shop/login")
+    def shop_login(body: ShopLoginBody, request: Request):
+        shop = store.one("SELECT * FROM shops WHERE id=?", (body.shop_id,))
+        if not shop or not hmac.compare_digest(shop["pin"], body.pin.strip()):
+            raise err(403, "forbidden", "가게 또는 PIN이 맞지 않습니다.")
+        tok = secrets.token_urlsafe(24)
+        store.x("INSERT INTO auth(token, kind, ref, created_at) VALUES(?,?,?,?)", (tok, "shop", shop["id"], iso(now())))
+        resp = ok({"shop_id": shop["id"], "name": shop["name"], "event_id": shop["event_id"]})
+        set_cookie(resp, SHOP_COOKIE, tok, request)
+        return resp
+
+    def shop_items(shop: sqlite3.Row) -> list[dict]:
+        out = []
+        for b in store.q("SELECT * FROM bookings WHERE event_id=? AND status IN ('confirmed','in_progress','completed')",
+                         (shop["event_id"],)):
+            for s in json.loads(b["package_json"]).get("stops", []):
+                if s.get("shop_id") == shop["id"]:
+                    c = store.one("SELECT at FROM checkins WHERE booking_id=? AND stop_index=?", (b["id"], s["index"]))
+                    out.append({"booking_id": b["id"], "code": b["code"], "nickname": b["nickname"],
+                                "party_size": b["party_size"], "stop_index": s["index"], "eta": s.get("eta"),
+                                "checked_in_at": c["at"] if c else None})
+        return sorted(out, key=lambda x: (x["checked_in_at"] is not None, x["eta"] or ""))
+
+    @app.get("/api/shop/today")
+    def shop_today(request: Request):
+        shop = require_shop(store, request)
+        items = shop_items(shop)
+        return ok({"shop": {"shop_id": shop["id"], "name": shop["name"], "event_id": shop["event_id"],
+                            "alley_name": shop["alley_name"], "closed_at": shop["closed_at"]},
+                   "items": items,
+                   "counts": {"expected": len(items), "checked_in": sum(1 for i in items if i["checked_in_at"])}})
+
+    @app.post("/api/checkins")
+    def checkin(body: CheckinBody, request: Request):
+        shop = require_shop(store, request)
+        if shop["closed_at"]:
+            raise err(409, "closed", "오늘 마감한 거점입니다.")
+        b = None
+        if body.qr:
+            parsed = parse_qr(body.qr)
+            if not parsed:
+                raise err(400, "invalid_qr", "N차로 QR이 아닙니다.")
+            tid, sig = parsed
+            t = store.one("SELECT * FROM tickets WHERE id=?", (tid,))
+            if not t or not hmac.compare_digest(t["sig"], sig) or not hmac.compare_digest(qr_sig(store, tid), sig):
+                raise err(400, "invalid_qr", "QR이 올바르지 않습니다.")
+            b = store.one("SELECT * FROM bookings WHERE id=?", (t["booking_id"],))
+        elif body.code:
+            b = store.one("SELECT * FROM bookings WHERE code=?", (body.code.strip().upper(),))
+        if not b:
+            raise err(404, "not_found", "예약을 찾을 수 없습니다.")
+        stops = json.loads(b["package_json"]).get("stops", [])
+        mine = [s for s in stops if s.get("shop_id") == shop["id"]]
+        if not mine:
+            raise err(409, "wrong_shop", "이 거점이 들어 있지 않은 예약입니다.", stops=[s.get("name") for s in stops])
+        stop = mine[0]
+        prev = store.one("SELECT at FROM checkins WHERE booking_id=? AND stop_index=?", (b["id"], stop["index"]))
+        if prev:
+            raise err(409, "already_checked_in", "이미 체크인한 예약입니다.", at=prev["at"])
+        if b["status"] not in ("confirmed", "in_progress"):
+            msg = {"pending_payment": "결제 전 예약입니다.", "cancelled": "취소된 예약입니다.",
+                   "completed": "이미 모든 거점을 거친 예약입니다."}.get(b["status"], "체크인할 수 없는 예약입니다.")
+            raise err(409, b["status"], msg)
+        t = iso(now())
+        disc = int(stop.get("discount_won") or 0)
+        try:
+            store.x("INSERT INTO checkins(booking_id, shop_id, stop_index, at, discount_won) VALUES(?,?,?,?,?)",
+                    (b["id"], shop["id"], stop["index"], t, disc))
+        except sqlite3.IntegrityError:
+            raise err(409, "already_checked_in", "이미 체크인한 예약입니다.")
+        done = store.one("SELECT COUNT(*) n FROM checkins WHERE booking_id=?", (b["id"],))["n"]
+        touch(store, b["id"], "completed" if done >= len(stops) else "in_progress")
+        store.audit(f"shop:{shop['id']}", "checkin", {"booking_id": b["id"], "stop_index": stop["index"]})
+        doc = booking_doc(store, store.one("SELECT * FROM bookings WHERE id=?", (b["id"],)), public_base(request))
+        return ok({"ok": True, "booking": doc, "stop_index": stop["index"], "discount_won": disc})
+
+    @app.post("/api/shop/close")
+    def shop_close(request: Request):
+        shop = require_shop(store, request)
+        t = shop["closed_at"] or iso(now())
+        store.x("UPDATE shops SET closed_at=? WHERE id=?", (t, shop["id"]))
+        return ok({"closed_at": t})
+
+    # ------------------------------------------------ 주최사
+    @app.post("/api/organizer/login")
+    def org_login(body: OrgLoginBody, request: Request):
+        want = os.environ.get("NCHALO_ORG_CODE", "")
+        if not want:
+            want = "nchalo-demo"
+            log.warning("NCHALO_ORG_CODE 없음: 로컬 기본 운영자 코드 사용")
+        if not hmac.compare_digest(body.code.strip(), want):
+            raise err(403, "forbidden", "운영자 코드가 맞지 않습니다.")
+        tok = secrets.token_urlsafe(24)
+        store.x("INSERT INTO auth(token, kind, ref, created_at) VALUES(?,?,?,?)", (tok, "org", "org", iso(now())))
+        resp = ok({"ok": True})
+        set_cookie(resp, ORG_COOKIE, tok, request)
+        return resp
+
+    def exit_plan(event: dict, sections: int) -> dict:
+        from .v2 import call_v2
+        end = event.get("end")
+        return call_v2(st, "exitwave", "plan_exit_waves", event.get("venue_code"),
+                       int(event.get("expected_attendance") or 10000), end, sections, event_id=event.get("id"))
+
+    @app.post("/api/organizer/departures")
+    def departures(body: DeparturesBody, request: Request):
+        require_org(store, request)
+        ev = find_event(body.event_id)
+        if not ev:
+            raise err(404, "not_found", "행사를 찾을 수 없습니다.")
+        plan = exit_plan(ev if not ev.get("is_demo") else {**ev, "id": DEMO_EVENT_BASE}, body.sections)
+        secs = [s for s in (plan.get("sections") or []) if isinstance(s, dict)]
+        if not secs:
+            raise err(503, "exit_plan_failed", "퇴장 배정을 계산하지 못했습니다.")
+        books = store.q("SELECT * FROM bookings WHERE event_id=? AND status IN ('confirmed','in_progress') "
+                        "ORDER BY created_at", (body.event_id,))
+        # 구역 인원 비율대로 예약을 나눈다(늦게 나가는 구역부터 채우면 골목 손님이 늦은 파동을 맡는다).
+        order = sorted(secs, key=lambda s: s.get("release_offset_min", 0), reverse=True)
+        total = sum(max(1, int(s.get("size", 1))) for s in order)
+        quota, acc = [], 0.0
+        for s in order:
+            acc += max(1, int(s.get("size", 1))) / total * len(books)
+            quota.append(round(acc))
+        t, stmts, by = iso(now()), [], {}
+        for i, b in enumerate(books):
+            k = next(j for j, q in enumerate(quota) if i < q) if quota and i < quota[-1] else len(order) - 1
+            s = order[k]
+            label = SECTION_LABELS[secs.index(s) % len(SECTION_LABELS)]
+            dep = parse_t(s.get("release_time"))
+            first = (json.loads(b["package_json"]).get("stops") or [{}])[0]
+            alley = (first.get("alley_name") or "골목").split("(")[0].strip()
+            msg = f"{dep.strftime('%H:%M')}에 {label}구역 출구로 나와 {alley}(으)로 가세요"
+            stmts.append(("INSERT OR REPLACE INTO departures(booking_id, section_id, depart_at, gate, message, assigned_at) "
+                          "VALUES(?,?,?,?,?,?)", (b["id"], label, iso(dep), f"{label}구역 출구", msg, t)))
+            stmts.append(("UPDATE bookings SET updated_at=? WHERE id=?", (t, b["id"])))
+            by.setdefault(label, {"section_id": label, "depart_at": iso(dep), "count": 0})["count"] += 1
+        stmts.append(("INSERT OR REPLACE INTO exit_plans(event_id, json, created_at) VALUES(?,?,?)",
+                      (body.event_id, json.dumps(plan, ensure_ascii=False, default=str), t)))
+        store.tx(stmts)
+        store.audit("org", "departures", {"event_id": body.event_id, "assigned": len(books)})
+        return ok({"assigned": len(books), "by_section": sorted(by.values(), key=lambda x: x["depart_at"]),
+                   "exit_plan": summarize_plan(plan)})
+
+    def summarize_plan(plan: dict | None) -> dict | None:
+        if not plan:
+            return None
+        return {k: plan.get(k) for k in ("station", "n_sections", "reduction", "all_at_once", "waves", "timeline")
+                if k in plan}
+
+    def station_forecast(ev: dict, plan: dict | None) -> dict | None:
+        try:
+            import ml  # noqa: F401  (#4: ml.predict, 함수 호출 규격은 contracts/predict.schema.json)
+            from ml import predict as _ml_predict  # type: ignore
+            st_name = ((plan or {}).get("station") or {}).get("name")
+            if st_name and callable(_ml_predict):
+                end = parse_t(ev.get("end")) or now()
+                res = _ml_predict({"station_id": st_name, "event_id": ev.get("id"), "start": iso(end),
+                                   "horizon_min": 60, "step_min": 5})
+                if isinstance(res, dict) and res.get("points"):
+                    return {"station": st_name, "points": res["points"], "source": "ml"}
+        except Exception as e:  # ML이 없거나 실패하면 퇴장 계획의 대기열로 대신한다
+            log.info("ml.predict 사용 안 함: %s", e)
+        if not plan:
+            return None
+        tl = plan.get("timeline") or {}
+        pts = []
+        if isinstance(tl, dict):
+            ts = tl.get("t") or tl.get("time") or []
+            qs = tl.get("queue_waves") or tl.get("queue") or []
+            pts = [{"t": a, "queue_people": b} for a, b in zip(ts, qs)]
+        return {"station": (plan.get("station") or {}).get("name"), "points": pts, "source": "rule"}
+
+    @app.get("/api/organizer/live")
+    def live(event_id: str, request: Request):
+        require_org(store, request)
+        ev = find_event(event_id)
+        if not ev:
+            raise err(404, "not_found", "행사를 찾을 수 없습니다.")
+        cnt = {r["status"]: r["n"] for r in store.q(
+            "SELECT status, COUNT(*) n FROM bookings WHERE event_id=? GROUP BY status", (event_id,))}
+        shops_out = []
+        for s in store.q("SELECT * FROM shops WHERE event_id=? ORDER BY name", (event_id,)):
+            items = shop_items(s)
+            shops_out.append({"shop_id": s["id"], "name": s["name"], "pin": s["pin"], "expected": len(items),
+                              "checked_in": sum(1 for i in items if i["checked_in_at"]), "closed_at": s["closed_at"]})
+        deps_rows = store.q("SELECT d.* FROM departures d JOIN bookings b ON b.id=d.booking_id "
+                            "WHERE b.event_id=? AND b.status!='cancelled'", (event_id,))
+        by: dict[str, dict] = {}
+        for d in deps_rows:
+            by.setdefault(d["section_id"], {"section_id": d["section_id"], "depart_at": d["depart_at"], "count": 0})["count"] += 1
+        active = sum(cnt.get(k, 0) for k in ("confirmed", "in_progress", "completed"))
+        p = store.one("SELECT json FROM exit_plans WHERE event_id=?", (event_id,))
+        plan = json.loads(p["json"]) if p else None
+        return ok({
+            "event": {"event_id": event_id, "title": ev.get("title"), "venue_name": ev.get("venue_name"),
+                      "end_time": ev.get("end"), "attendance": ev.get("expected_attendance"),
+                      "is_demo": bool(ev.get("is_demo"))},
+            "bookings": {"total": sum(cnt.values()), "pending_payment": cnt.get("pending_payment", 0),
+                         "confirmed": cnt.get("confirmed", 0), "checked_in_any": cnt.get("in_progress", 0) + cnt.get("completed", 0),
+                         "completed": cnt.get("completed", 0), "cancelled": cnt.get("cancelled", 0)},
+            "shops": shops_out,
+            "departures": {"assigned": len(deps_rows), "unassigned": max(0, active - len(deps_rows)),
+                           "by_section": sorted(by.values(), key=lambda x: x["depart_at"] or "")},
+            "station_forecast": station_forecast(ev, plan),
+            "exit_plan": summarize_plan(plan),
+            "server_time": iso(now()),
+        })
+
+    # ------------------------------------------------ 시연 모드
+    def base_event() -> dict:
+        for e in st.store.get("events", []) or []:
+            if isinstance(e, dict) and e.get("id") == DEMO_EVENT_BASE:
+                return e
+        raise err(503, "no_demo_base", "시연용 기준 행사가 없습니다.")
+
+    @app.post("/api/organizer/demo/reset")
+    def demo_reset(request: Request, body: DemoResetBody | None = None):
+        require_org(store, request)
+        base = base_event()
+        end = now() + dt.timedelta(minutes=(body.end_in_min if body else 20))
+        eid = "demo-" + end.strftime("%m%d")
+        old = [r["id"] for r in store.q("SELECT id FROM bookings WHERE event_id=?", (eid,))]
+        stmts: list[tuple[str, tuple]] = []
+        for bid in old:
+            for tbl, col in (("tickets", "booking_id"), ("departures", "booking_id"), ("checkins", "booking_id"),
+                             ("booking_sessions", "booking_id")):
+                stmts.append((f"DELETE FROM {tbl} WHERE {col}=?", (bid,)))
+        stmts += [("DELETE FROM bookings WHERE event_id=?", (eid,)), ("DELETE FROM shops WHERE event_id=?", (eid,)),
+                  ("DELETE FROM exit_plans WHERE event_id=?", (eid,)),
+                  ("INSERT OR REPLACE INTO events(id, title, venue_code, venue_name, area, end_time, attendance, is_demo, json) "
+                   "VALUES(?,?,?,?,?,?,?,1,?)",
+                   (eid, "[시연] KSPO DOME 콘서트", base.get("venue_code"), base.get("hall") or base.get("venue_name"),
+                    base.get("area"), iso(end), int(base.get("expected_attendance") or 15000),
+                    json.dumps({"base": DEMO_EVENT_BASE}))) ]
+        store.tx(stmts)
+        # 시연 거점: 시연 행사 기준 plan을 한 번 돌려 나오는 골목 정거장마다 가상 가게를 깐다.
+        shops_out = []
+        try:
+            req = {"area": base.get("area"), "mode": "event", "event_id": DEMO_EVENT_BASE, "start": iso(end),
+                   "duration_min": 180, "party_size": 2, "prefs": [], "lang": "ko"}
+            for pkg in st.engine.call("router", "plan_packages", req, k=3) or []:
+                for s in check_stops(pkg):
+                    ensure_shop(store, eid, s)
+        except Exception as e:
+            log.warning("시연 거점 생성 일부 실패: %s", e)
+        for r in store.q("SELECT * FROM shops WHERE event_id=? ORDER BY name", (eid,)):
+            shops_out.append({"shop_id": r["id"], "name": r["name"], "pin": r["pin"]})
+        store.audit("org", "demo.reset", {"event_id": eid, "end_time": iso(end)})
+        return ok({"event_id": eid, "end_time": iso(end), "base_event_id": DEMO_EVENT_BASE, "shops": shops_out})
+
+    @app.post("/api/organizer/demo/advance")
+    def demo_advance(request: Request, body: DemoAdvanceBody | None = None):
+        require_org(store, request)
+        ev = store.one("SELECT * FROM events WHERE is_demo=1 ORDER BY end_time DESC")
+        if not ev:
+            raise err(404, "not_found", "시연 행사가 없습니다. 먼저 초기화해 주세요.")
+        to = body.to if body else "end"
+        t0 = now()
+        deps_rows = store.q("SELECT d.* FROM departures d JOIN bookings b ON b.id=d.booking_id WHERE b.event_id=?",
+                            (ev["id"],))
+        first = min((parse_t(d["depart_at"]) for d in deps_rows), default=None)
+        end = parse_t(ev["end_time"])
+        shift = (t0 - end) if to == "end" else ((t0 - first) if first else (t0 - end))
+        stmts = [("UPDATE events SET end_time=? WHERE id=?", (iso(end + shift), ev["id"]))]
+        t = iso(t0)
+        for d in deps_rows:
+            nd = parse_t(d["depart_at"]) + shift
+            msg = d["message"]
+            old_hm = parse_t(d["depart_at"]).strftime("%H:%M")
+            stmts.append(("UPDATE departures SET depart_at=?, message=? WHERE booking_id=?",
+                          (iso(nd), msg.replace(old_hm, nd.strftime("%H:%M"), 1), d["booking_id"])))
+            stmts.append(("UPDATE bookings SET updated_at=? WHERE id=?", (t, d["booking_id"])))
+        store.tx(stmts)
+        new_first = (first + shift) if first else None
+        return ok({"event_id": ev["id"], "end_time": iso(end + shift), "first_depart_at": iso(new_first)})
+
+    return store
+
+
+def remember_plan(store: Store, request: Request, req: dict, packages: list) -> str:
+    """/api/plan 결과 보관. 예약은 이 plan_id와 package_id만 받고 가격은 여기서 다시 읽는다."""
+    pid = "p_" + secrets.token_urlsafe(12)
+    t = now()
+    store.x("INSERT INTO plans(id, session_id, request_json, packages_json, created_at, expires_at) VALUES(?,?,?,?,?,?)",
+            (pid, session_id(store, request), json.dumps(req, ensure_ascii=False, default=str),
+             json.dumps(packages, ensure_ascii=False, default=str), iso(t), iso(t + dt.timedelta(minutes=PLAN_TTL_MIN))))
+    return pid
