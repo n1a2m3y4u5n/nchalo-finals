@@ -60,7 +60,7 @@ def cmd_status(_):
         busy = gh_json("issue", "list", "--label", "in-progress", "--state", "open",
                        "--json", "number,title,assignees")
         prs = gh_json("pr", "list", "--state", "open", "--json", "number,title,author,headRefName,isDraft")
-        todo = gh_json("issue", "list", "--state", "open", "--search", "no:assignee",
+        todo = gh_json("issue", "list", "--state", "open", "--search", "no:assignee -label:agent-channel",
                        "--json", "number,title,labels", "--limit", "20")
     except SystemExit as e:  # 오프라인 등: 세션 시작을 막지 않는다
         print(f"[agent status] GitHub 조회 실패, 건너뜀: {e}")
