@@ -1231,7 +1231,8 @@ def register_ai_routes(app: FastAPI, deps: ServerDeps, service: AiService | None
         out = app.state.ai.concierge(deps, app.state.external, body, request_client(request.scope))
         store = getattr(app.state, "booking_store", None)  # 본선: 컨시어지 패키지도 바로 예약할 수 있게 plan_id
         if store is not None and isinstance(out, dict) and out.get("packages"):
-            from .booking import remember_plan
+            from .booking import remember_plan, virtualize_names
+            out = {**out, "packages": virtualize_names(out["packages"])}
             out = {**out, "plan_id": remember_plan(store, request, out.get("request") or {}, out["packages"])}
         return ok(out)
 
