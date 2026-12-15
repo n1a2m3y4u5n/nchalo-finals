@@ -597,8 +597,12 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
             st_name = ((plan or {}).get("station") or {}).get("name")
             if st_name and callable(_ml_predict):
                 end = parse_t(ev.get("end")) or now()
-                res = _ml_predict({"station_id": st_name, "event_id": ev.get("id"), "start": iso(end),
-                                   "horizon_min": 60, "step_min": 5})
+                req = {"station_id": st_name, "event_id": ev.get("id"), "start": iso(end),
+                       "horizon_min": 60, "step_min": 5}
+                att = ev.get("attendance") or ev.get("expected_attendance")
+                if att and ev.get("is_demo"):  # contracts/predict.schema.json v1.1: 시연 행사처럼 data/events.json에 없는 행사
+                    req["event"] = {"end": iso(end), "expected_attendance": float(att)}
+                res = _ml_predict(req)
                 if isinstance(res, dict) and res.get("points"):
                     return {"station": st_name, "points": res["points"], "source": "ml"}
         except Exception as e:  # ML이 없거나 실패하면 퇴장 계획의 대기열로 대신한다
@@ -607,7 +611,10 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
             return None
         tl = plan.get("timeline") or {}
         pts = []
-        if isinstance(tl, dict):
+        if isinstance(tl, list):  # exit_waves timeline: [{"t", "queue_waves", ...}, ...] (#44)
+            pts = [{"t": x.get("t"), "queue_people": x.get("queue_waves", x.get("queue"))}
+                   for x in tl if isinstance(x, dict) and x.get("t") is not None]
+        elif isinstance(tl, dict):
             ts = tl.get("t") or tl.get("time") or []
             qs = tl.get("queue_waves") or tl.get("queue") or []
             pts = [{"t": a, "queue_people": b} for a, b in zip(ts, qs)]
