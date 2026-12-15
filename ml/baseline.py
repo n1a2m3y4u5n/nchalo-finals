@@ -5,9 +5,9 @@
 모델: 1분 단위 유체 대기열.
   대기(t+1) = max(0, 대기(t) + 도착(t) - 처리용량)
   도착 = 평소 시간대별 이용객 + 행사 종료 후 귀가 인파
-  처리용량 = 그 역의 평소 최대 시간대 이용객 (평소에는 줄이 안 생긴다고 가정)
+  처리용량 = 그 역의 평소 최대 시간대 이용객의 배수 (평소에는 줄이 안 생긴다고 가정)
 
-Params의 값은 전부 가정치다. 정답 데이터가 생기면 evaluate.py로 맞춘다.
+대기 인원 실측은 없다. Params는 engine 퇴장 시뮬레이션 결과에 맞춘 값이다(compare.py).
 """
 from __future__ import annotations
 
@@ -24,11 +24,12 @@ _FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 @dataclass(frozen=True)
 class Params:
-    transit_share: float = 0.5   # 관객 중 이 역으로 오는 비율
-    share_spread: float = 0.3    # p10/p90용: transit_share를 ±30% 흔든다
-    egress_min: int = 45         # 행사 종료 후 귀가 인파가 이어지는 시간(분)
+    # 앞의 네 값은 ml/compare.py로 engine 퇴장 시뮬레이션에 가장 가깝게 고른 값이다.
+    transit_share: float = 1.0   # 관객 중 이 역으로 오는 비율 (기준 시뮬레이션도 전원으로 본다)
+    egress_min: int = 20         # 행사 종료 후 귀가 인파가 이어지는 시간(분)
     egress_peak_min: int = 10    # 종료 후 인파가 가장 몰리는 시점(분)
-    capacity_factor: float = 1.0  # 처리용량 = 평소 최대 시간대 이용객 x 이 값
+    capacity_factor: float = 3.0  # 처리용량 = 평소 최대 시간대 이용객 x 이 값
+    share_spread: float = 0.3    # p10/p90용: 역으로 오는 인원을 ±30% 흔든다
     warmup_min: int = 180        # start 이전부터 미리 돌려 쌓인 줄을 반영
 
 
@@ -51,10 +52,11 @@ def _pick(name: str) -> Path:
 
 @lru_cache(maxsize=None)
 def load_stations(path: str | None = None) -> dict:
-    """transit.json 형식({"subway": [...]})을 읽어 역 코드 -> 역 정보로 만든다."""
+    """transit.json 형식({"subway": [...]})을 읽어 역 이름·역 코드 -> 역 정보로 만든다."""
     raw = json.loads(Path(path or _pick("transit.json")).read_text(encoding="utf-8"))
     out = {}
     for s in raw["subway"]:
+        out[s["name"]] = s
         for sid in s.get("station_ids", []):
             out[_norm_id(sid)] = s
     return out
@@ -67,36 +69,30 @@ def load_events(path: str | None = None) -> dict:
     return {e["id"]: e for e in raw}
 
 
-def _event_ends(event: dict) -> list[datetime]:
-    end = datetime.fromisoformat(event["end"])
-    days = event.get("occurrences") or [end.date().isoformat()]
-    return [datetime.combine(datetime.fromisoformat(d).date(), end.timetz()) for d in days]
-
-
-def _wave(minute: datetime, ends: list[datetime], people: float, p: Params) -> float:
+def _wave(minute: datetime, end: datetime | None, people: float, p: Params) -> float:
     """행사 종료 후 귀가 인파의 분당 도착 인원. 종료 직후 늘다가 줄어드는 삼각형."""
-    total = 0.0
-    for end in ends:
-        x = (minute - end).total_seconds() / 60
-        if 0 <= x < p.egress_min:
-            if x < p.egress_peak_min:
-                h = x / p.egress_peak_min
-            else:
-                h = (p.egress_min - x) / (p.egress_min - p.egress_peak_min)
-            total += people * h * 2 / p.egress_min  # 삼각형 넓이가 people이 되게
-    return total
+    if end is None:
+        return 0.0
+    x = (minute - end).total_seconds() / 60
+    if not 0 <= x < p.egress_min:
+        return 0.0
+    if x < p.egress_peak_min:
+        h = x / p.egress_peak_min
+    else:
+        h = (p.egress_min - x) / (p.egress_min - p.egress_peak_min)
+    return people * h * 2 / p.egress_min  # 삼각형 넓이가 people이 되게
 
 
 def _simulate(station: dict, event: dict | None, start: datetime, n: int, step: int, p: Params) -> list[float]:
     hourly = station["hourly"]
     capacity = p.capacity_factor * max(max(hourly["weekday"]), max(hourly["weekend"])) / 60
-    ends = _event_ends(event) if event else []
+    end = datetime.fromisoformat(event["end"]) if event else None  # 행사 ID는 회차마다 따로다
     people = (event or {}).get("expected_attendance", 0) * p.transit_share
     queue, sums = 0.0, [0.0] * n
     for m in range(-p.warmup_min, n * step):
         t = start + timedelta(minutes=m)
         base = hourly["weekend" if t.weekday() >= 5 else "weekday"][t.hour] / 60
-        queue = max(0.0, queue + base + _wave(t, ends, people, p) - capacity)
+        queue = max(0.0, queue + base + _wave(t, end, people, p) - capacity)
         if m >= 0:
             sums[m // step] += queue
     return [round(s / step, 1) for s in sums]  # 구간 [t, t+step) 평균
@@ -117,7 +113,8 @@ def predict(request: dict, *, params: Params = Params(), stations: dict | None =
     if not 5 <= horizon <= 240 or step not in (5, 10, 15):
         raise PredictError("bad_request", "horizon_min은 5~240, step_min은 5/10/15")
 
-    station = (load_stations() if stations is None else stations).get(_norm_id(station_id))
+    table = load_stations() if stations is None else stations
+    station = table.get(station_id) or table.get(_norm_id(station_id))  # 역 이름 또는 역 코드
     if station is None:
         raise PredictError("unknown_station", f"모르는 역 코드: {station_id}")
     event = None
