@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .baseline import Params, PredictError, predict
+from .baseline import Params, predict
 from .evaluate import evaluate
 
 EXIT_WAVES = Path(__file__).resolve().parent.parent / "data" / "scores" / "exit_waves.json"
@@ -25,10 +25,9 @@ def compare(params: Params = Params(), path: Path = EXIT_WAVES, horizon_min: int
         observed = {pt["t"]: pt["queue_all_at_once"] for pt in plan["timeline"]}
         request = {"station_id": plan["station"]["name"], "event_id": event_id,
                    "start": plan["end_time"], "horizon_min": horizon_min, "step_min": 5}
-        try:
-            response = predict(request, params=params)
-        except PredictError as e:
-            rows.append({"event_id": event_id, "station": plan["station"]["name"], "error": e.code})
+        response = predict(request, params=params)
+        if "error" in response:
+            rows.append({"event_id": event_id, "station": plan["station"]["name"], "error": response["error"]["code"]})
             continue
         result = evaluate(response, observed)
         rows.append({"event_id": event_id, "station": plan["station"]["name"],
