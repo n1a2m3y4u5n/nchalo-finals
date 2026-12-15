@@ -728,3 +728,51 @@ def remember_plan(store: Store, request: Request, req: dict, packages: list) -> 
             (pid, session_id(store, request), json.dumps(req, ensure_ascii=False, default=str),
              json.dumps(packages, ensure_ascii=False, default=str), iso(t), iso(t + dt.timedelta(minutes=PLAN_TTL_MIN))))
     return pid
+
+
+# ---------------------------------------------------------------- 시연 행사 도우미 (#40)
+import re as _re
+
+_ISO = _re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?([+-]\d{2}:\d{2})$")
+
+
+def _base_event(events: list) -> dict | None:
+    return next((e for e in events if isinstance(e, dict) and e.get("id") == DEMO_EVENT_BASE), None)
+
+
+def demo_events(store: Store, events: list) -> list[dict]:
+    """DB의 시연 행사를 /api/events 행 모양으로. 기준 행사의 필드를 물려받고 시각만 시연 값으로 바꾼다."""
+    base = _base_event(events) or {}
+    out = []
+    for r in store.q("SELECT * FROM events WHERE is_demo=1 ORDER BY end_time DESC"):
+        end = parse_t(r["end_time"])
+        b_start, b_end = parse_t(base.get("start")), parse_t(base.get("end"))
+        start = end - (b_end - b_start) if (b_start and b_end) else end - dt.timedelta(hours=3)
+        out.append({**base, "id": r["id"], "title": r["title"], "start": iso(start), "end": iso(end),
+                    "expected_attendance": r["attendance"], "source": "demo", "is_demo": True,
+                    "note": "시연용 가상 행사. 종료 시각은 주최사 화면의 시연 초기화·시간 당기기로 바뀐다.",
+                    "occurrences": [end.date().isoformat()]})
+    return out
+
+
+def shift_demo_times(obj: Any, events: list, demo_end: str) -> Any:
+    """기준 행사(ev-001) 날짜로 계산된 패키지의 모든 시각을 (시연 종료 - 기준 종료)만큼 옮긴다."""
+    base = _base_event(events)
+    b_end, d_end = parse_t((base or {}).get("end")), parse_t(demo_end)
+    if not b_end or not d_end:
+        return obj
+    delta = d_end - b_end
+
+    def walk(x: Any) -> Any:
+        if isinstance(x, dict):
+            return {k: walk(v) for k, v in x.items()}
+        if isinstance(x, list):
+            return [walk(v) for v in x]
+        if isinstance(x, str) and _ISO.match(x):
+            try:
+                return (dt.datetime.fromisoformat(x) + delta).isoformat()
+            except ValueError:
+                return x
+        return x
+
+    return walk(obj)
