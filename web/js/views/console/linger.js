@@ -81,7 +81,7 @@ export async function mount(el, ctx) {
       h && isNum(h.eli) ? kpi({
         label: L(`체류 전환 지수 · ${name}`, `Linger rate · ${name}`), value: num(h.eli * 100, 1), unit: '%', key: true,
         goal: goalBar({ value: h.eli, goal: GOAL, max: 0.08, lo: h.ci && h.ci[0], hi: h.ci && h.ci[1], label: L(`현재 ${pct(h.eli)}, 95% 구간 ${pct(h.ci && h.ci[0])}~${pct(h.ci && h.ci[1])}, 목표 6%`, `Now ${pct(h.eli)}, 95% CI ${pct(h.ci && h.ci[0])}–${pct(h.ci && h.ci[1])}, goal 6%`) }),
-        base: L(`관객 100명 중 ${num(h.eli * 100, 1)}명 · 행사 밤 ${num(h.n_nights)}일`, `${num(h.eli * 100, 1)} in 100 fans · ${num(h.n_nights)} event nights`),
+        base: L(`늘어난 승차 100건당 ${num(h.eli * 100, 1)}건 · 행사 밤 ${num(h.n_nights)}일`, `${num(h.eli * 100, 1)} per 100 extra boardings · ${num(h.n_nights)} event nights`),
         ev: src('real', ['OA-12921', 'OA-12252'], L('행사장 역 21~23시 초과 승차 대비 인근 역 23~01시 초과 승차', 'Nearby 23–01h excess boardings over venue 21–23h excess')) + src('assumed', [], L('목표 6%는 N차로 목표', 'The 6% goal is N-charo’s target')) + viaChip(envAll),
       }) : kpi({ label: L(`체류 전환 지수 · ${name}`, `Linger rate · ${name}`), value: '—', base: L('값이 없어요', 'No value') }),
       kpi({
@@ -108,8 +108,8 @@ export async function mount(el, ctx) {
     const a = $('[data-role="answer"]');
     if (!h || !isNum(h.eli)) { a.textContent = L('행사장 ELI를 불러오지 못했어요.', 'Could not load the venue ELI.'); return; }
     a.innerHTML = L(
-      `${esc(name)} 관객 100명 중 <strong>${num(h.eli * 100, 1)}명</strong>이 끝난 뒤 근처에 남아요.${pl && isNum(pl.placebo_eli) ? ` 행사가 없는 밤에 같은 계산을 하면 ${num(pl.placebo_eli * 100, 1)}명이라 우연이 아니에요.` : ''} 목표는 6명(가정)이에요.`,
-      `<strong>${num(h.eli * 100, 1)} in 100</strong> fans stay near ${esc(name)} after the show.${pl && isNum(pl.placebo_eli) ? ` On no-event nights the same calculation gives ${num(pl.placebo_eli * 100, 1)}, so it is not chance.` : ''} The goal is 6 (assumed).`);
+      `${esc(name)} 역의 행사 밤 늘어난 승차 100건당 근처 역 늦은 밤 늘어난 승차는 <strong>${num(h.eli * 100, 1)}건</strong>이에요. 같은 사람을 따라간 값은 아니에요.${pl && isNum(pl.placebo_eli) ? ` 행사가 없는 밤에 같은 계산을 하면 ${num(pl.placebo_eli * 100, 1)}건이에요.` : ''} 목표는 6건(가정)이에요.`,
+      `For every 100 extra event-night boardings at ${esc(name)}, nearby stations see <strong>${num(h.eli * 100, 1)}</strong> extra late-night boardings. These are not the same people tracked.${pl && isNum(pl.placebo_eli) ? ` On no-event nights the same calculation gives ${num(pl.placebo_eli * 100, 1)}.` : ''} The goal is 6 (assumed).`);
   }
 
   // ------------------------------------------------------------ ranking (all venues)
@@ -144,8 +144,8 @@ export async function mount(el, ctx) {
       const lowRow = rows.find((x) => x.name === low.label || (SHORT[x.code] && SHORT[x.code][1] === low.label));
       const noise = lowRow && lowRow.pl && isNum(low.lo) && low.lo <= lowRow.pl.placebo_eli;
       $('[data-role="rank-take"]').textContent = L(
-        `${josa(top.label, '이', '가')} 가장 높고(100명 중 ${num(top.value * 100, 1)}명), ${josa(low.label, '은', '는')} ${num(low.value * 100, 1)}명${noise ? '으로 행사가 없는 밤과 구분되지 않아요' : '이에요'}. 네 곳 모두 목표 6%에 못 미쳐요.`,
-        `${top.label} is highest (${num(top.value * 100, 1)} in 100) and ${low.label} lowest (${num(low.value * 100, 1)})${noise ? ', no different from no-event nights' : ''}. All four fall short of the 6% goal.`);
+        `${josa(top.label, '이', '가')} 가장 높고(늘어난 승차 100건당 ${num(top.value * 100, 1)}건), ${josa(low.label, '은', '는')} ${num(low.value * 100, 1)}건${noise ? '으로 행사가 없는 밤과 구분되지 않아요' : '이에요'}. 네 곳 모두 목표 6%에 못 미쳐요.`,
+        `${top.label} is highest (${num(top.value * 100, 1)} per 100 extra boardings) and ${low.label} lowest (${num(low.value * 100, 1)})${noise ? ', no different from no-event nights' : ''}. All four fall short of the 6% goal.`);
     }
     const box = $('[data-role="rank"]');
     box.innerHTML = '<div class="cx-svgbox"></div>'

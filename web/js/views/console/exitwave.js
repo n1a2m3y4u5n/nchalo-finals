@@ -67,7 +67,7 @@ export async function mount(el, ctx) {
     const w = x.waves || {};
     const ex = x.expected || {};
     const ev = src('sim', ['engine.exitwave'], L('유체 대기행렬 + 선형계획(HiGHS)', 'Fluid queue + linear programme (HiGHS)')) + viaChip(env);
-    const uptake = src('assumed', [], L('보상 r에 수용률 1 − 0.96·exp(−r/4,559원), 고베 사례로 보정', 'Uptake 1 − 0.96·exp(−r/₩4,559) for reward r, fitted to Kobe'));
+    const uptake = src('assumed', [], L('보상 r에 수용률 1 − 0.96·exp(−r/4,559원), 고베 설문(500엔 이하 보상에 65% 이상 수긍)을 참고한 가정', 'Uptake 1 − 0.96·exp(−r/₩4,559) for reward r, an assumption based on a Kobe survey (65%+ accepted ≤¥500)'));
     const bud = wonParts(x.budget);
     $('[data-role="kpis"]').innerHTML = kpis([
       kpi({ label: L('역 최대 대기 줄 · 구역별 퇴장', 'Peak station queue · section waves'), key: true, value: num(w.queue_max), unit: P(),
@@ -78,7 +78,7 @@ export async function mount(el, ctx) {
         delta: delta(a.avg_wait_min, w.avg_wait_min, { lowerIsBetter: true }), base: L(`동시 퇴장 ${num(a.avg_wait_min, 1)}분 · 관리형`, `All at once ${num(a.avg_wait_min, 1)} min · managed`), ev }),
       kpi({ label: L('쿠폰 예상 지출', 'Expected coupon spend'), value: esc(bud.v), unit: bud.u,
         base: x.queueCost ? L(`줄 대기 비용 ${wonShort(x.queueCost.all_at_once)} → ${wonShort(x.queueCost.waves_expected)} · 수용률 가정`, `Queue cost ${wonShort(x.queueCost.all_at_once)} → ${wonShort(x.queueCost.waves_expected)} · uptake assumed`) : L('수용률 가정', 'Uptake assumed'),
-        ev: src('assumed', [], L(`대기 1분 = ${num(x.queueCost && x.queueCost.vot_wait_won_per_min)}원. 보상 r에 수용률 1 − 0.96·exp(−r/4,559원), 고베 사례로 보정`, `1 min of waiting = ₩${num(x.queueCost && x.queueCost.vot_wait_won_per_min)}. Uptake 1 − 0.96·exp(−r/₩4,559), fitted to Kobe`)) + viaChip(env) }),
+        ev: src('assumed', [], L(`대기 1분 = ${num(x.queueCost && x.queueCost.vot_wait_won_per_min)}원. 보상 r에 수용률 1 − 0.96·exp(−r/4,559원), 고베 설문(500엔 이하 보상에 65% 이상 수긍)을 참고한 가정`, `1 min of waiting = ₩${num(x.queueCost && x.queueCost.vot_wait_won_per_min)}. Uptake 1 − 0.96·exp(−r/₩4,559), an assumption based on a Kobe survey (65%+ accepted ≤¥500)`)) + viaChip(env) }),
     ]);
   }
 
@@ -132,7 +132,7 @@ export async function mount(el, ctx) {
       </div>
       ${lines.length ? table([{ key: 'l', label: L('호선', 'Line') }, { key: 'c', label: L('분당 처리', 'Per minute'), num: true, fmt: (v) => `${num(v, 1)}${esc(L('명', ''))}` }], lines.map(([l, c]) => ({ l: lineName(l), c })), { label: L('호선별 처리용량 표', 'Capacity by line') }) : ''}
       ${(s.last_trains || []).length ? `<p class="cx-note">${esc(L('막차', 'Last trains'))}: ${s.last_trains.map((t) => `${esc(t.to)} ${esc(t.time)}`).join(', ')}</p>` : ''}
-      ${x.lp ? `<div><p class="cx-note"><b>${esc(isEn() && x.lp.label_en ? x.lp.label_en : (x.lp.label || L('이론 하한(연속 완화)', 'Theoretical lower bound (continuous relaxation)')))}</b>: ${esc(L(`최대 줄 ${num(x.lp.queue_max)}명`, `peak queue ${num(x.lp.queue_max)}`))}${x.waves && isNum(x.waves.queue_max) ? esc(L(` (실제 운영안인 구역별 퇴장은 ${num(x.waves.queue_max)}명)`, ` (the operable section plan: ${num(x.waves.queue_max)})`)) : ''}</p>${x.lp.note ? `<p class="cx-note">${esc(x.lp.note)}</p>` : ''}</div>` : ''}
+      ${x.lp ? `<div><p class="cx-note"><b>${esc(L('연속 완화 비교값 (구역 인원을 분 단위로 나눌 수 있다고 본 계산, 최대 줄의 하한 아님)', 'Continuous-relaxation comparison (sections split by the minute; not a lower bound on the peak queue)'))}</b>: ${esc(L(`최대 줄 ${num(x.lp.queue_max)}명`, `peak queue ${num(x.lp.queue_max)}`))}${x.waves && isNum(x.waves.queue_max) ? esc(L(` (실제 운영안인 구역별 퇴장은 ${num(x.waves.queue_max)}명)`, ` (the operable section plan: ${num(x.waves.queue_max)})`)) : ''}</p>${x.lp.note ? `<p class="cx-note">${esc(x.lp.note)}</p>` : ''}</div>` : ''}
       ${srcs(src('real', ['OA-12921', 'transit.json']), src('assumed', [], L('열차 배차·편성·승차 가능 비율', 'Headways, cars, boarding share')))}`;
   }
 

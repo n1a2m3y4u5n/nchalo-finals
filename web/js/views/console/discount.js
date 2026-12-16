@@ -73,7 +73,7 @@ export async function mount(el, ctx) {
   if (!el.isConnected) return () => {};
 
   const wonKpi = (n) => { const p = wonParts(n); return { value: esc(p.v), unit: p.u }; };
-  const evSim = () => src('sim', ['engine.externality', 'engine.simulate']) + src('assumed', [], L('시간가치 12,000원/시간, 수용률(고베 보정), 좌석 수', 'Value of time ₩12,000/h, uptake (Kobe-fitted), seats')) + viaChip(envX);
+  const evSim = () => src('sim', ['engine.externality', 'engine.simulate']) + src('assumed', [], L('시간가치 12,000원/시간, 수용률(고베 설문 참고 가정), 좌석 수', 'Value of time ₩12,000/h, uptake (assumed from a Kobe survey), seats')) + viaChip(envX);
 
   // ------------------------------------------------------------ KPI row
   function drawKpis() {
