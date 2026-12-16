@@ -562,3 +562,25 @@ details.cx-twin[open] > summary { margin-bottom: var(--nc-space-2); }
   .ops-big b { font-size: 44px; }
   .ops-nums dd b { font-size: 28px; }
 }
+
+/* 행사 고르기와 같은 밤 함께 끝나는 행사 띠 (views/console/eventsel.js, Figma 96:897) */
+.ops-vh-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.ev-pick { display: block; min-width: 0; max-width: 100%; }
+.ev-select { appearance: none; -webkit-appearance: none; font: inherit; font-size: var(--nc-fs-s); font-weight: 700; color: var(--cx-text); min-height: 44px; max-width: 100%;
+  padding: 8px 40px 8px 14px; border: 1px solid var(--cx-border-strong); border-radius: 10px; cursor: pointer; text-overflow: ellipsis;
+  background: var(--cx-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23191f28' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6l4.5 4.5L12.5 6'/%3E%3C/svg%3E") no-repeat right 12px center; }
+.ev-select:hover { border-color: var(--cx-text); }
+.ev-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-bottom: 24px; padding: 14px 20px; background: var(--cx-surface); border: 1px solid var(--cx-border); border-radius: 14px; font-size: var(--nc-fs-s); }
+.ev-strip-h { font-size: var(--nc-fs-s); font-weight: 700; margin-right: auto; }
+.ev-strip-list { display: flex; flex-wrap: wrap; gap: 8px 24px; list-style: none; margin: 0; padding: 0; }
+.ev-strip-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; font-weight: 500; }
+.ev-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--cx-border-strong); }
+.ev-strip-list li.on .ev-dot { background: var(--cx-accent); }
+.ev-m { color: var(--cx-sub); }
+.ev-flag { font-weight: 500; color: var(--cx-accent-ink); }
+@media (max-width: 719px) {
+  .ev-select { width: 100%; }
+  .ev-pick { flex: 1 1 100%; }
+  .ev-strip { flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px 16px; }
+  .ev-strip-list { flex-direction: column; }
+}
