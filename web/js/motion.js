@@ -41,11 +41,11 @@ export function fadeIn(el, { delay = 0, ms } = {}) {
 }
 
 /** 숫자를 from에서 to로 센다. fmt(n)이 돌려주는 HTML을 el에 넣는다. 끝값은 항상 fmt(to). 돌려주는 함수는 바로 끝값으로 보낸다. */
-export function countUp(el, from, to, fmt = String) {
+export function countUp(el, from, to, fmt = String, { ms: total } = {}) {
   if (!el) return () => {};
   const final = () => { el.innerHTML = fmt(to); };
   if (reduced() || from === to || !Number.isFinite(from) || !Number.isFinite(to)) { final(); return () => {}; }
-  const ms = dur('--nc-dur-4', 640);
+  const ms = total || dur('--nc-dur-4', 640);
   const t0 = performance.now();
   let raf = 0;
   const f = (x) => 1 - (1 - x) ** 3; // ease-out cubic (토큰 곡선과 같은 느낌)
@@ -91,7 +91,7 @@ export function stagger(nodes) {
   [...nodes].slice(0, 6).forEach((n, i) => {
     n.style.setProperty('--m-delay', `${i * step}ms`);
     n.classList.add('m-rise');
-    n.addEventListener('animationend', () => { n.classList.remove('m-rise'); n.style.removeProperty('--m-delay'); }, { once: true });
+    n.addEventListener('animationend', (e) => { if (e.target !== n) return; n.classList.remove('m-rise'); n.style.removeProperty('--m-delay'); });
   });
 }
 
@@ -99,4 +99,16 @@ export function stagger(nodes) {
 export function enter(el) {
   if (!el || reduced() || !el.animate) return;
   el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: dur('--nc-dur-2', 200), easing: OUT });
+}
+
+/**
+ * 기다리는 동안 상태 문구를 단계별로 바꾼다(every ms마다 다음 문구, 마지막에서 멈춤). 처음 문구는 바로 보인다.
+ * 돌려주는 함수를 부르면 멈춘다(문구는 부르는 쪽이 비운다).
+ */
+export function stages(el, texts, { every = 900 } = {}) {
+  if (!el || !texts.length) return () => {};
+  let i = 0;
+  tick(el, texts[0]);
+  const id = setInterval(() => { if (i < texts.length - 1) { i += 1; tick(el, texts[i]); } else clearInterval(id); }, every);
+  return () => clearInterval(id);
 }

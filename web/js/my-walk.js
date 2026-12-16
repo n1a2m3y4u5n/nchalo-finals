@@ -7,6 +7,7 @@ import { ICON, toast } from './ui.js';
 import { api } from './api.js';
 import { stageMap, frame } from './stage.js';
 import { homePlanOf, lastTrainAt, destOf } from './my-ticket.js';
+import { drawPath, fadeIn, countUp, tickScan, reduced, dur } from './motion.js';
 
 const MIN = 60000;
 const ms = (iso) => (iso ? new Date(iso).getTime() : NaN);
@@ -161,6 +162,10 @@ export function mountWalk(el, b) {
   let walkCur = null;
   const legs = new Map();
   let alive = true;
+  const seen = new Map(); // 15초·20초 갱신에서 바뀐 값만 슬라이드하려고 지난 글자를 기억한다
+  let cu = null; // 첫 분 표시의 count-up: 계획한 걸음(분)에서 남은 분으로
+  let lineN = 0;
+  const anims = [];
 
   const map = stageMap(el.querySelector('[data-role="wk-map"]'), { zoom: 16 });
   const L = window.L;
@@ -185,11 +190,35 @@ export function mountWalk(el, b) {
     }
   }
   const fit = () => { if (map && pts.length) { const p = pad(); frame(map, pts, { top: p.top, under: p.under, side: 48, maxZoom: 17 }); } };
+  if (map) map.on('zoomstart', () => anims.splice(0).forEach((a) => a.skip())); // 확대가 시작되면 바로 끝 모습
   const draw = (line, cls, weight) => {
     if (!map || !line) return;
-    layer.addLayer(L.polyline(line, { className: 'rt-halo', weight: weight + 5, interactive: false }));
-    layer.addLayer(L.polyline(line, { className: cls, weight, interactive: false }));
+    const halo = L.polyline(line, { className: 'rt-halo', weight: weight + 5, interactive: false });
+    const ln = L.polyline(line, { className: cls, weight, interactive: false });
+    layer.addLayer(halo);
+    layer.addLayer(ln);
+    if (/rest|approx/.test(cls)) { fadeIn(halo._path); fadeIn(ln._path); return; } // 점선은 길이로 그을 수 없어 옅게 나타낸다
+    const delay = lineN * 120;
+    lineN += 1;
+    anims.push(drawPath(halo, { delay }), drawPath(ln, { delay }));
   };
+  const minHTML = (n) => `${Math.max(1, n)}<span>${esc(tt('분', ' min'))}</span>`;
+  /** 처음 남은 분이 나올 때만, 계획한 걸음에서 남은 분까지 센다. 다시 그려도 센 자리에서 이어 간다. */
+  function countMin(el) {
+    if (!el || walkCur == null) return;
+    const to = Math.max(1, Math.round(walkCur));
+    if (!cu && !reduced()) {
+      const dep = b.departure ? ms(b.departure.depart_at) : NaN;
+      const plan = Math.round((ms(next.eta) - dep) / MIN);
+      cu = Number.isFinite(plan) && plan > to && plan <= 90 ? { from: plan, to, t0: performance.now() } : { done: true };
+    }
+    if (!cu || cu.done) return;
+    const total = dur('--nc-dur-4', 640);
+    const k = (performance.now() - cu.t0) / total;
+    if (k >= 1) return;
+    const now = Math.round(cu.from + (cu.to - cu.from) * (1 - (1 - k) ** 3));
+    countUp(el, now, cu.to, minHTML, { ms: total * (1 - k) });
+  }
   const paint = () => {
     if (!alive) return;
     const now = Date.now();
@@ -206,13 +235,15 @@ export function mountWalk(el, b) {
     } else if (m.train && m.train.taxi) line1 = tt(`동승 택시 ${hm(new Date(m.train.at).toISOString())} 출발`, `Shared taxi leaves ${hm(new Date(m.train.at).toISOString())}`);
     if (dest && dest.kind === 'home' && dest.at) line2 = tt(`${dest.full} ${hm(dest.at)} 도착`, `Arrive ${dest.full} ${hm(dest.at)}`);
     body.innerHTML = `<div class="wk-hero">
-        ${walkCur != null ? `<p class="wk-min num">${Math.max(1, Math.round(walkCur))}<span>${esc(tt('분', ' min'))}</span></p>` : ''}
-        <div class="wk-where"><p>${esc(tt(`${next.name}까지`, `To ${next.name}`))}</p><p class="num">${esc(tt(`${hm(arr)} 도착 예정`, `Arrive ${hm(arr)}`))}</p></div>
+        ${walkCur != null ? `<p class="wk-min num" data-tick="min">${minHTML(Math.round(walkCur))}</p>` : ''}
+        <div class="wk-where"><p>${esc(tt(`${next.name}까지`, `To ${next.name}`))}</p><p class="num" data-tick="arr">${esc(tt(`${hm(arr)} 도착 예정`, `Arrive ${hm(arr)}`))}</p></div>
       </div>
       <hr class="wk-hr">
       <div class="wk-bar" data-role="wk-bar" aria-hidden="true">${barHTML(m, bar.W)}</div>
       <ol class="sr-only">${m.segs.filter((s) => s.kind === 'stay').map((s) => `<li>${esc(hm(new Date(s.a).toISOString()))} ${esc(s.s.name)}</li>`).join('')}</ol>
-      ${line1 || line2 ? `<div class="wk-line">${line1 ? `<p><b>${esc(line1)}</b></p>` : ''}${line2 ? `<p>${esc(line2)}</p>` : ''}</div>` : ''}`;
+      ${line1 || line2 ? `<div class="wk-line">${line1 ? `<p data-tick="l1"><b>${esc(line1)}</b></p>` : ''}${line2 ? `<p data-tick="l2">${esc(line2)}</p>` : ''}</div>` : ''}`;
+    tickScan(body, seen);
+    countMin(body.querySelector('.wk-min'));
     const barEl = body.querySelector('[data-role="wk-bar"]');
     if (barEl && barEl.clientWidth && Math.abs(barEl.clientWidth - bar.W) > 2) { bar.W = barEl.clientWidth; barEl.innerHTML = barHTML(m, bar.W); }
   };
@@ -224,10 +255,11 @@ export function mountWalk(el, b) {
     api.route(area, from, next, 'walk').then((r) => {
       if (!alive) return;
       if (r && Number.isFinite(r.minutes)) walkCur = r.minutes;
-      if (r) draw(r.line, 'rt', 5);
-      else if (map) draw([[from.lat, from.lng], [next.lat, next.lng]], 'rt rt-approx', 4);
       (r ? r.line : []).forEach((p) => pts.push(p));
       paint(); fit();
+      // 틀을 맞춘 뒤에 그어야 그리는 중 확대가 없다
+      if (r) draw(r.line, 'rt', 5);
+      else if (map) draw([[from.lat, from.lng], [next.lat, next.lng]], 'rt rt-approx', 4);
     }).catch(() => {});
   }
   const rem = (b.package.stops || []).filter((s) => !doneSet(b).has(s.index) && s.index >= next.index && typeof s.lat === 'number');

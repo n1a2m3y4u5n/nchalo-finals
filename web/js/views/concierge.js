@@ -8,6 +8,7 @@ import { getState, setState } from '../state.js';
 import { esc, won, wonHTML } from '../format.js';
 import { errorBlock, ICON, rideSummary, spanText } from '../ui.js';
 import { shortTitle } from './packages.js';
+import { stages, enter } from '../motion.js';
 
 const SUGGEST = [
   'KSPO DOME 콘서트 끝나고 둘이서, 1인 5만원, 마곡 귀가', // no date: lands on today's demo event (#59)
@@ -136,8 +137,12 @@ export async function render(root) {
     draw();
     const pending = document.createElement('li');
     pending.className = 'msg msg-ai pending';
-    pending.innerHTML = `<div class="bubble"><p class="typing"><span class="sr-only">${esc(t('chat.sending'))}</span><span class="sk sk-line" style="width:62%" aria-hidden="true"></span><span class="sk sk-line" style="width:40%" aria-hidden="true"></span></p></div>`;
+    pending.innerHTML = `<div class="bubble"><p class="typing"><span class="sr-only">${esc(t('chat.sending'))}</span><span class="sk sk-line" style="width:62%" aria-hidden="true"></span><span class="sk sk-line" style="width:40%" aria-hidden="true"></span></p>
+      <p class="pend-s" aria-hidden="true">${esc(tt('답을 만드는 중이에요', 'Writing your answer'))}<span data-role="stage"></span></p>
+      <a class="pend-link" href="#/start" hidden>${esc(tt('홈에서 바로 계산하기', 'Calculate on Home instead'))}</a></div>`;
     log.appendChild(pending);
+    const stopStages = stages(pending.querySelector('[data-role="stage"]'), [tt('조건 읽는 중', 'Reading your conditions'), tt('동선 계산 중', 'Calculating routes'), tt('가격 맞추는 중', 'Fitting prices')]);
+    const slowTimer = setTimeout(() => { const l = pending.querySelector('.pend-link'); if (l) { l.hidden = false; enter(l); } }, 8000); // 8초가 넘으면 홈에서 바로 계산하는 길을 보여 준다
     scrollEnd();
     const sendBtn = $('[data-role="send"]');
     sendBtn.disabled = true;
@@ -162,6 +167,8 @@ export async function render(root) {
       draw();
       errorBlock(errEl, err, () => send(content));
     } finally {
+      stopStages();
+      clearTimeout(slowTimer);
       busy = false;
       sendBtn.disabled = false;
     }
