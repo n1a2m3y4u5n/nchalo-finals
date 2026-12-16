@@ -72,6 +72,22 @@ class TestPlan(unittest.TestCase):
             else:
                 self.assertIsNone(s["coupon"])
 
+    def test_coupon_outlives_walk_to_alley(self):
+        """#104-2: 쿠폰은 안내대로 걸어 골목에 도착한 뒤에도 쓸 수 있어야 한다."""
+        n = 0
+        for s in self.r["sections"]:
+            c = s["coupon"]
+            if not c:
+                continue
+            n += 1
+            rel = geo.parse_iso(s["release_time"])
+            walk = c["walk_min_from_gate"] or exitwave.COUPON_DEFAULT_WALK_MIN
+            until = geo.parse_iso(c["valid_until"])
+            self.assertGreaterEqual(until, rel + timedelta(minutes=walk))
+            self.assertGreaterEqual(until, geo.parse_iso(c["arrive_by"]) + timedelta(minutes=exitwave.COUPON_USE_MARGIN_MIN))
+            self.assertGreaterEqual(geo.parse_iso(c["arrive_by"]), rel + timedelta(minutes=walk) - timedelta(seconds=1))
+        self.assertGreater(n, 0)
+
     def test_waves_beat_all_at_once(self):
         r = self.r
         self.assertLess(r["waves"]["queue_max"], r["all_at_once"]["queue_max"])
