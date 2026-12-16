@@ -39,7 +39,8 @@ from .guards import (UPLOAD_BODY_LIMIT, UPLOAD_MAX_BYTES, UPLOAD_PATH, GuardMidd
 from .ai import AI_UPLOAD_PATH, register_ai_routes  # noqa: E402  (O8, SPEC-v2)
 from .external import ServerDeps, register_external_routes  # noqa: E402  (O9, SPEC-v2)
 from .history import register_history_routes  # noqa: E402  (수집 이력·예측 성적, collector/)
-from .booking import DEMO_EVENT_BASE, demo_events, register_booking_routes, remember_plan, shift_demo_times, virtualize_names  # noqa: E402  (본선 예약 흐름)
+from .booking import DEMO_EVENT_BASE, demo_events, register_booking_routes, remember_plan, session_id, shift_demo_times, virtualize_names  # noqa: E402  (본선 예약 흐름)
+from .preference import register_preference_routes  # noqa: E402  (취향 모델 연결, #127)
 from .jsonutil import KoreanJSONResponse, ok  # noqa: E402
 from .realtime import CODE_RE, RealtimeService  # noqa: E402
 from .v2 import (add_people_scale, extra_models, install_walknet, merge_sources_v2,  # noqa: E402  (SPEC-v2 §3)
@@ -551,8 +552,12 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
         if demo is not None:  # 기준 행사 일정으로 계산된 시각을 시연 종료 시각 기준으로 옮긴다(#40)
             packages = shift_demo_times(packages, st.store.get("events") or [], demo["end_time"])
         packages = virtualize_names(packages)  # 실제 상호 대신 가상 거점 이름(#51)
+        # 취향 모델(ml.prefer)이 있으면 엔진이 만든 후보 안에서 순서만 바꾼다. 없으면 preference=null, 순서 그대로(#127)
+        ranked = preference.rank_packages(session_id(booking_store, request), req, packages, k)
+        packages = ranked.packages
         plan_id = remember_plan(booking_store, request, req, packages if isinstance(packages, list) else [])
-        return ok({"plan_id": plan_id, "request": req, "packages": packages})
+        preference.record_exposure(ranked, plan_id)
+        return ok({"plan_id": plan_id, "request": req, "packages": packages, "preference": ranked.info})
 
     @app.post("/api/simulate")
     def simulate(body: SimulateRequest):
@@ -631,6 +636,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
     register_v2_routes(app, deps)  # SPEC-v2 §3: linger·frontier·externality·exit-waves·bench·route
     register_history_routes(app)  # /api/history·forecast-score·collection → nchalo-collector.internal
     booking_store = register_booking_routes(app, deps)  # 본선: 예약·QR·체크인·주최사·시연 (contracts/api.md)
+    preference = register_preference_routes(app, deps, booking_store)  # 취향 모델 연결·가상 일행 시연 (#127)
 
     # ---------------------------------------------------------------- 그 밖
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
