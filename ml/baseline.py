@@ -32,7 +32,9 @@ _FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 @dataclass(frozen=True)
 class Params:
-    transit_share: float = 1.0   # 관객 중 이 역으로 오는 비율. 가정(전원)이고 실측 근거 없음
+    transit_share: float = 1.0   # 행사장 역이 아닐 때만: 관객 중 이 역으로 오는 비율. 가정(전원)이고 실측 근거 없음
+    observed_totals: bool = False  # True: 행사장 역이면 data/linger.json 의 실측 밤별 역 초과 승차 분포로 총량을 잡는다(#108)
+    min_window_share: float = 0.3  # 21~23시 창이 개찰 분포를 이보다 적게 덮으면 이 값으로 나눈다(늦게 끝난 행사 과대 환산 방지)
     arrival: str = "gamma"       # "gamma": 실측 개찰 분포(기본) | "triangle": 이전 손 모양(비교용)
     egress_min: int = 20         # triangle 전용: 귀가 인파가 이어지는 시간(분)
     egress_peak_min: int = 10    # triangle 전용: 인파가 가장 몰리는 시점(분)
@@ -157,6 +159,80 @@ def load_capacity(path: str | None = None) -> dict:
     return out
 
 
+def _station_name(label: str) -> str:
+    """'올림픽공원(9)' → '올림픽공원'."""
+    return label.split("(")[0].strip()
+
+
+@lru_cache(maxsize=None)
+def load_linger(path: str | None = None) -> dict:
+    """linger.json 을 읽어 역 이름 -> {venue, share, sports:[...], concert:[...]} (밤별 그 역의 21~23시 초과 승차).
+
+    share 는 행사장 권역 초과 승차 중 이 역(호선 합산) 몫. 종합운동장(POI109)은 4~9월 밤을 스포츠,
+    그 밖의 밤을 공연으로 나누고, 다른 행사장은 밤 종류를 모르므로 두 목록이 같다.
+    """
+    real = _ROOT / "data" / "linger.json"
+    src = Path(path) if path else (real if real.exists() else _FIXTURES / "linger.sample.json")
+    raw = json.loads(src.read_text(encoding="utf-8"))
+    out: dict = {}
+    for code, v in raw.get("venues", {}).items():
+        nights = v.get("nights") or []
+        per: dict[str, list] = {}
+        for nt in nights:
+            by = nt.get("venue_excess_by_station") or {_station_name(v["venue_stations"][0]): nt.get("venue_excess", 0)}
+            month = int(str(nt["date"])[5:7])
+            agg: dict[str, float] = {}
+            for label, x in by.items():
+                agg[_station_name(label)] = agg.get(_station_name(label), 0.0) + float(x)
+            for name, x in agg.items():
+                per.setdefault(name, []).append((month, x))
+        total = sum(x for rows in per.values() for _, x in rows) or 1.0
+        for name, rows in per.items():
+            share = sum(x for _, x in rows) / total
+            if name in out and out[name]["share"] >= share:
+                continue
+            all_x = [x for _, x in rows]
+            if code == "POI109":
+                sports = [x for m, x in rows if 4 <= m <= 9]
+                concert = [x for m, x in rows if not 4 <= m <= 9]
+            else:
+                sports = concert = all_x
+            out[name] = {"venue": code, "share": round(share, 4), "n_nights": len(rows),
+                         "sports": sorted(sports), "concert": sorted(concert)}
+    return out
+
+
+def _quantile(xs: list[float], q: float) -> float:
+    if not xs:
+        return 0.0
+    i = q * (len(xs) - 1)
+    lo, hi = int(i), min(int(i) + 1, len(xs) - 1)
+    return xs[lo] + (xs[hi] - xs[lo]) * (i - lo)
+
+
+def observed_totals(station_name: str, event: dict, linger: dict, p: "Params") -> tuple[float, float, float] | None:
+    """행사장 역이면 (p10, 중앙값, p90) 행사 관련 총 개찰 인원. 아니면 None.
+
+    linger 의 값은 21~23시에 늘어난 승차라서, 이 행사의 종료 시각 기준으로 21~23시 창이 덮는
+    개찰 분포 비율로 나눠 전체 인원으로 환산한다. 관객 수가 있으면 그것을 넘지 않게 자른다.
+    """
+    row = linger.get(station_name)
+    if not row or not event:
+        return None
+    kind = curve_kind(event)
+    xs = row[kind] if len(row[kind]) >= 10 else sorted(row["sports"] + row["concert"])
+    if not xs:
+        return None
+    end = datetime.fromisoformat(event["end"])
+    curve = EXIT_CURVES[kind]
+    day = end - timedelta(hours=5)  # 영업일(05시 기준)의 21~23시
+    w0 = datetime(day.year, day.month, day.day, 21, tzinfo=end.tzinfo)
+    cover = exit_cdf((w0 + timedelta(hours=2) - end).total_seconds() / 60, curve) - exit_cdf((w0 - end).total_seconds() / 60, curve)
+    cover = max(cover, p.min_window_share)
+    cap = float(event.get("expected_attendance") or 0) or float("inf")
+    return tuple(min(cap, max(0.0, _quantile(xs, q)) / cover) for q in (0.1, 0.5, 0.9))
+
+
 def _flow(station: dict, profile: list | None, t: datetime, p: Params) -> tuple[float, float]:
     """시각 t의 (평소 승차/분, 처리용량/분)."""
     m = _service_minute(t)
@@ -186,9 +262,10 @@ def _wave(minute: datetime, end: datetime | None, people: float, p: Params, curv
 
 
 def _simulate(station: dict, profile: list | None, event: dict | None, start: datetime, n: int, step: int,
-              p: Params) -> list[float]:
+              p: Params, people: float | None = None) -> list[float]:
     end = datetime.fromisoformat(event["end"]) if event else None  # 행사 ID는 회차마다 따로다
-    people = float((event or {}).get("expected_attendance") or 0) * p.transit_share
+    if people is None:
+        people = float((event or {}).get("expected_attendance") or 0) * p.transit_share
     curve = EXIT_CURVES[curve_kind(event)]
     queue, sums = 0.0, [0.0] * n
     for m in range(-p.warmup_min, n * step):
@@ -200,7 +277,8 @@ def _simulate(station: dict, profile: list | None, event: dict | None, start: da
     return [round(s / step, 1) for s in sums]  # 구간 [t, t+step) 평균
 
 
-def _predict(request: dict, params: Params, stations: dict | None, events: dict | None, capacity: dict | None) -> dict:
+def _predict(request: dict, params: Params, stations: dict | None, events: dict | None, capacity: dict | None,
+             linger: dict | None = None) -> dict:
     try:
         start = datetime.fromisoformat(request["start"])
         horizon = int(request["horizon_min"])
@@ -231,9 +309,15 @@ def _predict(request: dict, params: Params, stations: dict | None, events: dict 
 
     profile = (load_capacity() if capacity is None else capacity).get(station["name"])
     n = horizon // step
-    lo = replace(params, transit_share=params.transit_share * (1 - params.share_spread))
-    hi = replace(params, transit_share=params.transit_share * (1 + params.share_spread))
-    mid, p10, p90 = (_simulate(station, profile, event, start, n, step, q) for q in (params, lo, hi))
+    obs = None
+    if params.observed_totals and event:
+        obs = observed_totals(station["name"], event, load_linger() if linger is None else linger, params)
+    if obs:  # 실측 밤별 역 초과 승차의 p10·중앙값·p90 (#108)
+        p10, mid, p90 = (_simulate(station, profile, event, start, n, step, params, people=x) for x in obs)
+    else:    # 행사장 역이 아니면 관객 수 × 가정 비율, ±share_spread 민감도
+        lo = replace(params, transit_share=params.transit_share * (1 - params.share_spread))
+        hi = replace(params, transit_share=params.transit_share * (1 + params.share_spread))
+        mid, p10, p90 = (_simulate(station, profile, event, start, n, step, q) for q in (params, lo, hi))
     return {
         "station_id": station_id,
         "model_version": MODEL_VERSION,
@@ -246,10 +330,10 @@ def _predict(request: dict, params: Params, stations: dict | None, events: dict 
 
 
 def predict(request: dict, *, params: Params = Params(), stations: dict | None = None,
-            events: dict | None = None, capacity: dict | None = None) -> dict:
+            events: dict | None = None, capacity: dict | None = None, linger: dict | None = None) -> dict:
     """contracts/predict.schema.json의 request를 받아 response 또는 error를 돌려준다. 예외를 던지지 않는다."""
     try:
-        return _predict(request if isinstance(request, dict) else {}, params, stations, events, capacity)
+        return _predict(request if isinstance(request, dict) else {}, params, stations, events, capacity, linger)
     except PredictError as e:
         return {"error": {"code": e.code, "message": str(e)}}
     except Exception as e:  # 규격상 호출한 쪽은 error 키만 본다
