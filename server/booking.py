@@ -33,6 +33,12 @@ PLAN_TTL_MIN = 120
 CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"   # 0·O·1·I 없음
 SECTION_LABELS = "ABCDEFGH"
 DEMO_EVENT_BASE = "ev-001"   # KSPO DOME 샘플 콘서트(가상 행사)를 시연 행사로 쓴다
+# 정원(#98): 거점(shop) 하나가 한 행사에서 받을 수 있는 최대 인원(party_size 합). NULL 이면 제한 없음.
+# 가정: 가상 거점은 좌석 수를 모르므로 시연용 기본값을 둔다. NCHALO_SHOP_CAPACITY 로 바꾸고, 0 이하면 제한 없음.
+# 자리를 차지하는 예약은 결제 대기(HOLD 시간 안), 확정, 진행 중, 완료다. 취소와 HOLD 를 넘긴 결제 대기는 자리를 비운다.
+DEFAULT_SHOP_CAPACITY = 40
+PENDING_HOLD_MIN = 30
+IDEM_KEY_MAX = 80
 DEMO_ALLEY_ITEMS = ["디저트 세트", "음료 1잔", "안주 세트", "식사 1인분"]
 
 SCHEMA = """
@@ -44,10 +50,10 @@ CREATE TABLE IF NOT EXISTS plans(id TEXT PRIMARY KEY, session_id TEXT, request_j
 CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, title TEXT, venue_code TEXT, venue_name TEXT, area TEXT,
   end_time TEXT, attendance INTEGER, is_demo INTEGER, json TEXT);
 CREATE TABLE IF NOT EXISTS shops(id TEXT PRIMARY KEY, event_id TEXT, ref TEXT, name TEXT, alley_code TEXT,
-  alley_name TEXT, lat REAL, lng REAL, pin TEXT, closed_at TEXT, UNIQUE(event_id, ref));
+  alley_name TEXT, lat REAL, lng REAL, pin TEXT, closed_at TEXT, capacity INTEGER, UNIQUE(event_id, ref));
 CREATE TABLE IF NOT EXISTS bookings(id TEXT PRIMARY KEY, code TEXT UNIQUE, session_id TEXT, event_id TEXT,
   plan_id TEXT, package_id TEXT, package_json TEXT, party_size INTEGER, nickname TEXT, price_json TEXT,
-  status TEXT, paid_at TEXT, created_at TEXT, updated_at TEXT);
+  status TEXT, paid_at TEXT, created_at TEXT, updated_at TEXT, idem_key TEXT, idem_fp TEXT);
 CREATE TABLE IF NOT EXISTS booking_sessions(booking_id TEXT, session_id TEXT, PRIMARY KEY(booking_id, session_id));
 CREATE TABLE IF NOT EXISTS tickets(id TEXT PRIMARY KEY, booking_id TEXT UNIQUE, sig TEXT, created_at TEXT);
 CREATE TABLE IF NOT EXISTS departures(booking_id TEXT PRIMARY KEY, section_id TEXT, depart_at TEXT, gate TEXT,
@@ -91,7 +97,18 @@ class Store:
             if self.path != ":memory:":
                 self.db.execute("PRAGMA journal_mode=WAL")
             self.db.executescript(SCHEMA)
+            self._migrate()
         self.qr_secret = (os.environ.get("NCHALO_QR_SECRET") or self._meta("qr_secret", secrets.token_hex(32))).encode()
+
+    def _migrate(self) -> None:
+        """기존 DB 파일에 새 칸을 덧붙인다(#98). 새 DB 는 SCHEMA 에 이미 있다."""
+        for tbl, col, typ in (("shops", "capacity", "INTEGER"), ("bookings", "idem_key", "TEXT"),
+                              ("bookings", "idem_fp", "TEXT")):
+            if col not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({tbl})")}:
+                self.db.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {typ}")
+        # 같은 세션이 같은 키로 예약을 두 번 만들 수 없다(재전송 중복 방지의 마지막 방어선)
+        self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_bookings_idem ON bookings(session_id, idem_key) "
+                        "WHERE idem_key IS NOT NULL")
 
     def _meta(self, k: str, default: str) -> str:
         with self.lock:
@@ -121,6 +138,18 @@ class Store:
                     self.db.execute(sql, args)
                 self.db.execute("COMMIT")
             except Exception:
+                self.db.execute("ROLLBACK")
+                raise
+
+    def tx_run(self, fn):
+        """fn(db) 를 BEGIN IMMEDIATE 한 트랜잭션 안에서 실행한다. 읽기(남은 자리 확인)와 쓰기(INSERT)를 한 묶음으로 둘 때 쓴다."""
+        with self.lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                out = fn(self.db)
+                self.db.execute("COMMIT")
+                return out
+            except BaseException:
                 self.db.execute("ROLLBACK")
                 raise
 
@@ -293,6 +322,32 @@ def virtualize_names(packages):
     return out
 
 
+def default_capacity() -> int | None:
+    raw = os.environ.get("NCHALO_SHOP_CAPACITY")
+    try:
+        n = int(raw) if raw not in (None, "") else DEFAULT_SHOP_CAPACITY
+    except ValueError:
+        n = DEFAULT_SHOP_CAPACITY
+    return n if n > 0 else None
+
+
+def request_fingerprint(body: "BookingBody") -> str:
+    """멱등 키가 같을 때 요청 내용이 같은지 비교하는 지문."""
+    raw = json.dumps([body.plan_id, body.package_id, body.party_size, body.nickname.strip()], ensure_ascii=False)
+    return hashlib.sha256(raw.encode()).hexdigest()[:32]
+
+
+def reserved_seats(db: sqlite3.Connection, event_id: str, shop_id: str, now_t: dt.datetime) -> int:
+    """이 거점을 지나는 살아 있는 예약의 party_size 합. 호출하는 쪽이 같은 트랜잭션 안에 있어야 한다."""
+    hold_from = iso(now_t - dt.timedelta(minutes=PENDING_HOLD_MIN))
+    r = db.execute(
+        "SELECT COALESCE(SUM(b.party_size), 0) n FROM bookings b WHERE b.event_id=? "
+        "AND (b.status IN ('confirmed','in_progress','completed') OR (b.status='pending_payment' AND b.created_at>=?)) "
+        "AND EXISTS(SELECT 1 FROM json_each(b.package_json, '$.stops') j WHERE json_extract(j.value, '$.shop_id')=?)",
+        (event_id, hold_from, shop_id)).fetchone()
+    return int(r["n"])
+
+
 def ensure_shop(store: Store, event_id: str, stop: dict) -> sqlite3.Row:
     ref = str(stop.get("ref") or f"{stop.get('lat')},{stop.get('lng')}")
     row = store.one("SELECT * FROM shops WHERE event_id=? AND ref=?", (event_id, ref))
@@ -300,10 +355,10 @@ def ensure_shop(store: Store, event_id: str, stop: dict) -> sqlite3.Row:
         return row
     sid = "sh_" + secrets.token_hex(5)
     pin = f"{secrets.randbelow(10**6):06d}"
-    store.x("INSERT OR IGNORE INTO shops(id, event_id, ref, name, alley_code, alley_name, lat, lng, pin) "
-            "VALUES(?,?,?,?,?,?,?,?,?)",
+    store.x("INSERT OR IGNORE INTO shops(id, event_id, ref, name, alley_code, alley_name, lat, lng, pin, capacity) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?)",
             (sid, event_id, ref, shop_name(stop), stop.get("alley_code"), stop.get("alley_name"),
-             stop.get("lat"), stop.get("lng"), pin))
+             stop.get("lat"), stop.get("lng"), pin, default_capacity()))
     return store.one("SELECT * FROM shops WHERE event_id=? AND ref=?", (event_id, ref))
 
 
@@ -477,18 +532,58 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
             raise err(404, "not_found", "그 패키지를 찾을 수 없습니다.")
         req = json.loads(p["request_json"])
         event_id = req.get("event_id") or f"free-{req.get('area')}-{(req.get('start') or '')[:10]}"
+        key = request.headers.get("Idempotency-Key")
+        key = key.strip() if key is not None else None
+        if key is not None and not (1 <= len(key) <= IDEM_KEY_MAX):
+            raise err(422, "validation", f"Idempotency-Key 는 1~{IDEM_KEY_MAX}자여야 합니다.")
+        fp = request_fingerprint(body) if key else None
+
+        def replay(db) -> sqlite3.Row | None:
+            """같은 세션·같은 키의 예약이 있으면 돌려주고, 내용이 다르면 409."""
+            if not key:
+                return None
+            old = db.execute("SELECT * FROM bookings WHERE session_id=? AND idem_key=?", (sid, key)).fetchone()
+            if old and old["idem_fp"] != fp:
+                raise err(409, "idempotency_conflict", "같은 Idempotency-Key 로 다른 내용의 예약을 보낼 수 없습니다.")
+            return old
+
+        with store.lock:
+            found = replay(store.db)
+        if found:
+            return ok(booking_doc(store, found, public_base(request)), status_code=200)
         snap, price = snapshot_package(store, event_id, pkg, body.party_size)
-        bid, code, t = "b_" + secrets.token_hex(8), new_code(store), iso(now())
-        store.tx([
-            ("INSERT INTO bookings(id, code, session_id, event_id, plan_id, package_id, package_json, party_size, "
-             "nickname, price_json, status, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-             (bid, code, sid, event_id, body.plan_id, body.package_id, json.dumps(snap, ensure_ascii=False),
-              body.party_size, body.nickname.strip(), json.dumps(price), "pending_payment", t, t)),
-            ("INSERT INTO booking_sessions(booking_id, session_id) VALUES(?,?)", (bid, sid)),
-        ])
-        store.audit(sid, "booking.create", {"booking_id": bid, "code": code})
-        b = store.one("SELECT * FROM bookings WHERE id=?", (bid,))
-        return ok(booking_doc(store, b, public_base(request)), status_code=201)
+        bid, code = "b_" + secrets.token_hex(8), new_code(store)
+
+        def write(db):
+            # 읽기(재전송·마감·정원)와 INSERT 를 같은 BEGIN IMMEDIATE 안에서 한다. 동시 요청이 같은 남은 자리를 보지 못한다.
+            again = replay(db)
+            if again:
+                return again, False
+            t_now = now()
+            for sh in sorted({s["shop_id"] for s in snap["stops"]}):
+                shop = db.execute("SELECT * FROM shops WHERE id=?", (sh,)).fetchone()
+                if shop["closed_at"]:
+                    raise err(409, "closed", f"{shop['name']}은(는) 마감해 새 예약을 받지 않습니다.", shop_id=sh)
+                cap = shop["capacity"]
+                if cap is not None:
+                    left = max(int(cap) - reserved_seats(db, event_id, sh, t_now), 0)
+                    if body.party_size > left:
+                        raise err(409, "sold_out",
+                                  f"{shop['name']}의 남은 자리가 {left}석이라 {body.party_size}명은 예약할 수 없습니다. "
+                                  "다른 패키지를 골라 주세요.", shop_id=sh, remaining=left)
+            t = iso(t_now)
+            db.execute("INSERT INTO bookings(id, code, session_id, event_id, plan_id, package_id, package_json, party_size, "
+                       "nickname, price_json, status, created_at, updated_at, idem_key, idem_fp) "
+                       "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (bid, code, sid, event_id, body.plan_id, body.package_id, json.dumps(snap, ensure_ascii=False),
+                        body.party_size, body.nickname.strip(), json.dumps(price), "pending_payment", t, t, key, fp))
+            db.execute("INSERT INTO booking_sessions(booking_id, session_id) VALUES(?,?)", (bid, sid))
+            return db.execute("SELECT * FROM bookings WHERE id=?", (bid,)).fetchone(), True
+
+        b, created = store.tx_run(write)
+        if created:
+            store.audit(sid, "booking.create", {"booking_id": bid, "code": code})
+        return ok(booking_doc(store, b, public_base(request)), status_code=201 if created else 200)
 
     def my_booking(request: Request, booking_id: str) -> sqlite3.Row:
         sid = require_session(store, request)
