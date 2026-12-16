@@ -139,6 +139,7 @@ class ConciergeRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=20)
     area: AreaId | None = None
     lang: Lang = "ko"
+    event_id: str | None = Field(None, max_length=100)  # 관객이 '내 공연'으로 고른 행사(없으면 #62 규칙: 시연 행사 우선)
 
     @field_validator("messages")
     @classmethod
