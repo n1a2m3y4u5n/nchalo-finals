@@ -96,3 +96,43 @@
 .how-co .co-n { width: auto; height: auto; margin-top: 0; border-radius: 0; background: none; font-size: var(--nc-fs-m); font-weight: 800; }
 .how-co p { color: var(--nc-text); }
 .how-lanes { border-radius: var(--nc-radius-l); }
+
+/* ------------------------------------------------------------------ 거점 (#/shop, #/shop/scan, #/checkin) (#71) */
+.sh-form { gap: 20px; }
+.sh-form .input { min-height: var(--nc-btn-h); border-radius: var(--nc-radius-m); font-size: 18px; }
+.sh-form .field > label { font-size: var(--nc-fs-m); font-weight: 700; }
+.sh-pin { font-size: 28px !important; font-weight: 800; letter-spacing: 0.4em; text-align: center; }
+.sh-form .btn-cta, .sh-next { min-height: var(--nc-btn-h); border-radius: var(--nc-radius-m); font-size: 18px; font-weight: 800; }
+.sh-scan { min-height: 72px; gap: 10px; border-radius: var(--nc-radius-l); font-size: 20px; font-weight: 800; }
+.sh-scan .ico { width: 26px; height: 26px; }
+.shop-card { margin-top: 32px; padding: 0; border-top: 0; }
+.sh-list-h { margin-bottom: 4px; font-size: var(--nc-fs-l); font-weight: 800; letter-spacing: -0.02em; }
+.shop-list li { gap: 16px; min-height: 76px; padding: 14px 0; }
+.sh-eta { flex: none; min-width: 3.2em; font-size: 28px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+.shop-list .row-title { font-size: var(--nc-fs-m); font-weight: 700; }
+.shop-list .row-sub { font-size: var(--nc-fs-s); }
+.shop-list .shop-code { min-width: 0; font-size: inherit; font-weight: 700; letter-spacing: 0.08em; color: var(--nc-text); }
+.shop-list .done .sh-eta { color: var(--nc-text-muted); }
+.shop-state { font-size: var(--nc-fs-m); }
+.sh-empty { padding: 16px 0; font-size: var(--nc-fs-s); }
+.sh-foot { margin-top: 16px; }
+
+.scan-result.card { padding: 24px 22px; border-radius: var(--nc-radius-l); }
+.scan-result .sr-h { font-size: 32px; font-weight: 800; letter-spacing: -0.03em; }
+.scan-result .sr-h .ico { width: 34px; height: 34px; }
+.sr-disc { margin-top: 10px; font-size: var(--nc-fs-2xl); font-weight: 800; letter-spacing: -0.03em; color: var(--nc-text); }
+.scan-result .sr-who { margin-top: 8px; font-size: var(--nc-fs-l); }
+.scan-result .sub { margin-top: 4px; font-size: var(--nc-fs-m); }
+.sh-next { margin-bottom: 20px; }
+.sh-scanbox { gap: 16px; }
+.sh-scanbox .scan-box { border-radius: var(--nc-radius-l); }
+.sh-code-in { min-height: 60px; border-radius: var(--nc-radius-m); font-size: 26px; font-weight: 800; letter-spacing: 0.3em; text-align: center; text-transform: uppercase; }
+.sh-code-go { min-height: var(--nc-btn-h); border-radius: var(--nc-radius-m); font-size: var(--nc-fs-m); font-weight: 700; }
+.shop-list .row-text { min-width: 0; }
+.shop-list .row-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 359px) {
+  .shop-list li { gap: 10px; }
+  .sh-eta { min-width: 2.8em; font-size: 24px; }
+  .shop-list .row-title { font-size: var(--nc-fs-s); }
+  .shop-state { font-size: var(--nc-fs-s); }
+}

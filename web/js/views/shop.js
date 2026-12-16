@@ -2,6 +2,7 @@
 //   #/shop                  PIN 로그인 -> 오늘 예약 목록, 당일 마감
 //   #/shop/scan             QR 스캔과 예약 번호 입력으로 체크인
 //   #/checkin/<ticket>.<sig>  QR을 기본 카메라로 열었을 때: 거점 기기면 체크인, 아니면 안내
+// A안 (#71): 큰 스캔 단추, 오늘 올 예약은 예정 시각을 큰 숫자로, 체크인 결과는 할인 금액까지 크게.
 import { tt } from '../i18n.js';
 import { esc, hm, people, wonHTML } from '../format.js';
 import { errorBlock, ICON, toast, openSheet, closeSheet, loadScript } from '../ui.js';
@@ -20,7 +21,7 @@ export async function render(root, { params }) {
 
 // ------------------------------------------------------------------ 로그인
 async function renderLogin(root) {
-  root.innerHTML = `<header class="page-head"><div><h1>${esc(tt('거점 로그인', 'Shop sign-in'))}</h1><p class="sub">${esc(tt('가게를 고르고 6자리 PIN을 넣어 주세요.', 'Pick your shop and enter the 6-digit PIN.'))}</p></div></header><div data-role="body"></div>`;
+  root.innerHTML = `<h1 class="scr-h">${esc(tt('거점 로그인', 'Shop sign-in'))}</h1><div data-role="body"></div>`;
   const body = root.querySelector('[data-role="body"]');
   let shops;
   try { shops = (await listShops()).shops || []; } catch (err) { errorBlock(body, err, () => renderLogin(root)); return undefined; }
@@ -28,11 +29,11 @@ async function renderLogin(root) {
     body.innerHTML = `<div class="state-empty"><p>${esc(tt('아직 등록된 가게가 없어요. 주최 측이 행사를 준비하면 여기에 나와요.', 'No shops yet. They appear once the organiser sets up the event.'))}</p></div>`;
     return undefined;
   }
-  body.innerHTML = `<form class="card stack" novalidate>
+  body.innerHTML = `<form class="stack sh-form" novalidate>
       <div class="field"><label for="sh-id">${esc(tt('가게', 'Shop'))}</label>
         <select id="sh-id" class="input">${shops.map((s) => `<option value="${esc(s.shop_id)}">${esc([s.name, s.alley_name].filter(Boolean).join(' · '))}</option>`).join('')}</select></div>
-      <div class="field"><label for="sh-pin">PIN</label>
-        <input id="sh-pin" class="input num" inputmode="numeric" maxlength="6" autocomplete="off" required></div>
+      <div class="field"><label for="sh-pin">${esc(tt('PIN 6자리', '6-digit PIN'))}</label>
+        <input id="sh-pin" class="input num sh-pin" inputmode="numeric" maxlength="6" autocomplete="off" required></div>
       <div data-role="err"></div>
       <button type="submit" class="btn btn-primary btn-cta btn-block">${esc(tt('로그인', 'Sign in'))}</button>
     </form>`;
@@ -62,21 +63,23 @@ async function renderToday(root) {
     const { shop, items, counts } = d;
     const rows = [...items].sort((a, b) => (!!a.checked_in_at - !!b.checked_in_at) || String(a.eta).localeCompare(String(b.eta)));
     root.innerHTML = `
-      <header class="page-head"><div><h1>${esc(String(shop.name || '').replace(/\s*\(가상\)\s*$/, ''))}</h1>${(() => { const sub = [shop.alley_name, /\(가상\)\s*$/.test(shop.name || '') ? tt('가상 거점', 'Sample shop') : ''].filter(Boolean).join(' · '); return sub ? `<p class="sub">${esc(sub)}</p>` : ''; })()}</div></header>
+      <h1 class="scr-h">${esc(String(shop.name || '').replace(/\s*\(가상\)\s*$/, ''))}</h1>
       <section class="shop-counts" aria-label="${esc(tt('오늘 체크인', 'Check-ins today'))}">
         <p class="sc-k">${esc(tt('오늘 체크인', 'Checked in today'))}</p>
         <p class="sc-v num"><b>${esc(String(counts.checked_in))}</b><span> / ${esc(String(counts.expected))}${esc(tt('건', ''))}</span></p>
         <span class="sc-bar" aria-hidden="true"><span style="width:${counts.expected ? Math.round((counts.checked_in / counts.expected) * 100) : 0}%"></span></span>
       </section>
       ${shop.closed_at ? `<div class="notice"><p>${esc(tt(`${hm(shop.closed_at)}에 마감했어요. 새 체크인을 받지 않아요.`, `Closed at ${hm(shop.closed_at)}. No more check-ins.`))}</p></div>`
-        : `<a class="btn btn-primary btn-cta btn-block" href="#/shop/scan">${ICON.photo}<span>${esc(tt('QR 스캔 · 번호 입력', 'Scan QR or enter number'))}</span></a>`}
-      <section class="card shop-card" aria-label="${esc(tt('오늘 예약', 'Bookings today'))}">
+        : `<a class="btn btn-primary btn-cta btn-block sh-scan" href="#/shop/scan">${ICON.photo}<span>${esc(tt('QR 스캔 · 번호 입력', 'Scan QR or enter number'))}</span></a>`}
+      <section class="shop-card" aria-labelledby="sh-list-h">
+        <h2 class="sh-list-h" id="sh-list-h">${esc(tt('오늘 올 예약', 'Coming today'))}</h2>
         ${rows.length ? `<ul class="shop-list">${rows.map((i) => `<li class="${i.checked_in_at ? 'done' : ''}">
-            <b class="num shop-code">${esc(i.code)}</b>
-            <span class="row-text"><span class="row-title">${esc(i.nickname)} · ${esc(people(i.party_size))}</span><span class="row-sub num">${esc(tt(`${i.stop_index + 2}차 · ${hm(i.eta)} 예정`, `Stop ${i.stop_index + 2} · around ${hm(i.eta)}`))}</span></span>
+            <b class="num sh-eta"><span class="sr-only">${esc(tt('예정', 'Due'))} </span>${esc(hm(i.eta))}</b>
+            <span class="row-text"><span class="row-title">${esc(i.nickname)} · ${esc(people(i.party_size))}</span><span class="row-sub num"><span class="shop-code">${esc(i.code)}</span> · ${esc(tt(`${i.stop_index + 2}차`, `Stop ${i.stop_index + 2}`))}</span></span>
             <span class="shop-state num">${i.checked_in_at ? `${ICON.check}${esc(hm(i.checked_in_at))}` : esc(tt('오기 전', 'Not yet'))}</span></li>`).join('')}</ul>`
-          : `<p class="caption">${esc(tt('아직 이 가게로 오는 예약이 없어요.', 'No bookings for this shop yet.'))}</p>`}
+          : `<p class="sh-empty">${esc(tt('아직 이 가게로 오는 예약이 없어요.', 'No bookings for this shop yet.'))}</p>`}
       </section>
+      ${/\(가상\)\s*$/.test(shop.name || '') ? `<p class="caption sh-foot">${esc(tt(`${shop.alley_name ? `${shop.alley_name} · ` : ''}시연용 가상 거점이에요.`, `${shop.alley_name ? `${shop.alley_name} · ` : ''}A sample shop for the demo.`))}</p>` : ''}
       ${shop.closed_at ? '' : `<button type="button" class="btn-text" data-role="close">${esc(tt('오늘 마감', 'Close for today'))}</button>`}`;
     const closeBtn = root.querySelector('[data-role="close"]');
     if (closeBtn) closeBtn.addEventListener('click', askClose);
@@ -113,8 +116,9 @@ function resultHTML(res, err) {
   if (res) {
     const b = res.booking;
     return `<div class="card scan-result ok" role="status"><p class="sr-h">${ICON.check}<span>${esc(tt('체크인 완료', 'Checked in'))}</span></p>
+      ${res.discount_won ? `<p class="sr-disc num">${esc(tt('할인', 'Discount'))} ${wonHTML(res.discount_won)}</p>` : ''}
       <p class="sr-who">${esc(b.nickname)} · ${esc(people(b.party_size))} · <span class="num">${esc(b.code)}</span></p>
-      <p class="sub">${esc(tt(`${res.stop_index + 2}차 거점`, `Stop ${res.stop_index + 2}`))}${res.discount_won ? ` · ${esc(tt('할인', 'Discount'))} ${wonHTML(res.discount_won)}` : ''}${b.status === 'completed' ? ` · ${esc(tt('마지막 거점', 'Last stop'))}` : ''}</p></div>`;
+      <p class="sub">${esc(tt(`${res.stop_index + 2}차 거점`, `Stop ${res.stop_index + 2}`))}${b.status === 'completed' ? ` · ${esc(tt('마지막 거점', 'Last stop'))}` : ''}</p></div>`;
   }
   const at = err.detail && err.detail.at;
   const head = err.code === 'already_checked_in' ? tt('이미 체크인됨', 'Already checked in') : tt('체크인하지 못했어요', 'Not checked in');
@@ -182,16 +186,16 @@ async function startScanner(video, onText) {
 
 async function renderScan(root) {
   root.innerHTML = `${backHTML}
-    <header class="page-head"><div><h1>${esc(tt('체크인', 'Check in'))}</h1></div></header>
+    <h1 class="scr-h">${esc(tt('체크인', 'Check in'))}</h1>
     <div data-role="result" aria-live="assertive"></div>
-    <button type="button" class="btn btn-secondary btn-block" data-role="next" hidden>${esc(tt('다음 손님 스캔', 'Scan the next guest'))}</button>
-    <section class="card stack">
+    <button type="button" class="btn btn-primary btn-cta btn-block sh-next" data-role="next" hidden>${esc(tt('다음 손님 스캔', 'Scan the next guest'))}</button>
+    <section class="stack sh-scanbox">
       <div class="scan-box"><video playsinline muted aria-label="${esc(tt('QR 카메라', 'QR camera'))}"></video></div>
       <p class="caption" data-role="cam">${esc(tt('카메라를 켜는 중이에요.', 'Starting the camera.'))}</p>
       <form class="stack" novalidate>
         <div class="field"><label for="sc-code">${esc(tt('예약 번호로 체크인', 'Check in by booking number'))}</label>
-          <input id="sc-code" class="input num" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="K7P3XM"></div>
-        <button type="submit" class="btn btn-secondary btn-block">${esc(tt('체크인', 'Check in'))}</button>
+          <input id="sc-code" class="input num sh-code-in" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="K7P3XM"></div>
+        <button type="submit" class="btn btn-secondary btn-block sh-code-go">${esc(tt('번호로 체크인', 'Check in by number'))}</button>
       </form>
     </section>`;
   const $ = (s) => root.querySelector(s);
@@ -223,7 +227,7 @@ async function renderScan(root) {
 // ------------------------------------------------------------------ QR 주소로 들어온 경우
 export async function renderCheckin(root, { params }) {
   const raw = decodeURIComponent(params[0] || '');
-  root.innerHTML = `<header class="page-head"><div><h1>${esc(tt('체크인', 'Check in'))}</h1></div></header><div data-role="result" aria-live="assertive"></div><div data-role="more"></div>`;
+  root.innerHTML = `<h1 class="scr-h">${esc(tt('체크인', 'Check in'))}</h1><div data-role="result" aria-live="assertive"></div><div data-role="more"></div>`;
   const out = root.querySelector('[data-role="result"]');
   const more = root.querySelector('[data-role="more"]');
   try {
