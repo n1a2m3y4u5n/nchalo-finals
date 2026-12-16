@@ -42,6 +42,11 @@ export const myBookings = () => call('GET', '/api/bookings/me');
 export const lookupBooking = (code) => call('GET', `/api/bookings/lookup?code=${encodeURIComponent(code)}`);
 export const cancelBooking = (id) => call('POST', `/api/bookings/${encodeURIComponent(id)}/cancel`);
 
+// 취향 모델 (contracts/api.md 1절, #127). 모두 일행(세션) 단위다.
+export const noneOfThese = (planId) => call('POST', `/api/plans/${encodeURIComponent(planId)}/none`, {});
+export const preferenceExplain = (planId, lang) => call('GET', `/api/preference/explain?plan_id=${encodeURIComponent(planId)}${lang === 'en' ? '&lang=en' : ''}`);
+export const postReview = (bookingId, stopIndex, liked) => call('POST', '/api/reviews', { booking_id: bookingId, stop_index: stopIndex, liked: !!liked });
+
 // 거점 (contracts/api.md 2절). 거점 쿠키(nc_shop)는 로그인이 준다.
 export const listShops = (eventId) => call('GET', eventId ? `/api/shops?event_id=${encodeURIComponent(eventId)}` : '/api/shops');
 export const shopLogin = (shop_id, pin) => call('POST', '/api/shop/login', { shop_id, pin });
@@ -56,6 +61,9 @@ export const orgLive = (eventId) => call('GET', `/api/organizer/live?event_id=${
 export const orgDepartures = (eventId, sections = 6) => call('POST', '/api/organizer/departures', { event_id: eventId, sections });
 export const demoReset = (endInMin = 20) => call('POST', '/api/organizer/demo/reset', { end_in_min: endInMin });
 export const demoAdvance = (to) => call('POST', '/api/organizer/demo/advance', { to });
+/** 취향 시연(가상): 가상 일행 3팀을 만들고(seed), 이 브라우저를 그중 하나로 바꾼다(party: dessert | pub | new). 주최사 로그인 필요. */
+export const prefSeed = () => call('POST', '/api/demo/preference-seed', {});
+export const prefParty = (party) => call('POST', '/api/demo/preference-party', { party });
 
 /** 화면에 보여 줄 상태 이름과 색. */
 export function statusOf(b) {

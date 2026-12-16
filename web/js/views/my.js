@@ -8,9 +8,11 @@ import { myBookings, lookupBooking, cancelBooking, statusOf, localNoteHTML } fro
 import { qrSvg } from '../qr.js';
 import { api } from '../api.js';
 import { isWalking, walkHTML, mountWalk } from '../my-walk.js';
+import { reviewsHTML, bindReviews, reviewsAvailable } from '../pref.js';
 import { ordinal, leftText, ticketHTML, leadHTML, metaCardsHTML, legCardHTML } from '../my-ticket.js';
 
 const POLL_MS = 15000;
+let reviewsOn = false; // 서버 예약이 있을 때만 후기 칸(#164)
 
 /** 예약이 바뀌었는지 가리는 값. updated_at은 초 단위라 같은 초에 두 번 바뀌면 그대로일 수 있어 내용도 함께 본다. */
 const stamp = (b) => [b.updated_at, b.status, (b.checkins || []).length, b.departure ? b.departure.depart_at : ''].join('|');
@@ -57,6 +59,7 @@ function cardHTML(b) {
     ${departHTML(b)}
     ${live && b.qr ? `<div class="bk-qr"><div data-qr="${esc(b.qr.url)}"></div><p class="bk-code-k">${esc(tt('예약 번호', 'Booking no.'))}</p><p class="bk-code num" aria-hidden="true">${esc(b.code)}</p><p class="bk-qr-note">${esc(tt('거점에서 이 QR을 보여 주세요. 스캔이 안 되면 예약 번호를 알려 주세요.', 'Show this QR at the shop. If it will not scan, read out the booking number.'))}</p></div>` : ''}
     ${b.status !== 'pending_payment' && (b.package.stops || []).length ? stopsHTML(b) : ''}
+    ${reviewsOn ? reviewsHTML(b) : ''}
     ${live || b.status === 'completed' ? homePlanHTML({ ride_home: ride, home_plan: b.package.home_plan || (ride && ride.home_plan), after_last_train: b.package.after_last_train }) : ''}
     ${b.status === 'confirmed' && !(b.checkins || []).length ? `<button type="button" class="btn-text" data-cancel="${esc(b.booking_id)}">${esc(tt('예약 취소', 'Cancel booking'))}</button>` : ''}
   </article>`;
@@ -84,6 +87,7 @@ function heroHTML(b) {
     ${ticketHTML(b)}
     ${metaCardsHTML(b)}
     ${legCardHTML(b)}
+    ${reviewsOn ? reviewsHTML(b) : ''}
     ${extraHome ? homePlanHTML({ ride_home: b.package.ride_home, home_plan: b.package.home_plan || (b.package.ride_home && b.package.ride_home.home_plan), after_last_train: b.package.after_last_train }) : ''}
     ${b.status === 'confirmed' && !(b.checkins || []).length ? `<button type="button" class="btn-text tk-cancel" data-cancel="${esc(b.booking_id)}">${esc(tt('예약 취소', 'Cancel booking'))}</button>` : ''}
   </div>`;
@@ -100,6 +104,7 @@ function fillWalk(root, b) {
 }
 
 export async function render(root, { params }) {
+  reviewsOn = await reviewsAvailable();
   root.innerHTML = `
     <div class="my">
       <header class="tk-bar"><a class="tk-x" href="#/start" aria-label="${esc(tt('닫기', 'Close'))}">${ICON.close}</a><p class="tk-title" aria-hidden="true">${esc(tt('내 예약', 'My booking'))}</p></header>
@@ -118,6 +123,7 @@ export async function render(root, { params }) {
       </div>
     </div>`;
   document.body.classList.add('my-ticket');
+  bindReviews(root);
   const $ = (s) => root.querySelector(s);
   const list = $('[data-role="list"]');
   let known = null; // booking_id -> 마지막으로 본 예약
@@ -140,7 +146,7 @@ export async function render(root, { params }) {
     if (mode === 'auto' && isWalking(main)) {
       root.querySelector('.my').classList.add('is-walk');
       document.body.classList.add('my-walk');
-      hero.innerHTML = walkHTML(main);
+      hero.innerHTML = walkHTML(main, reviewsOn ? reviewsHTML(main) : '');
       walk = mountWalk(hero.querySelector('.wk'), main);
       hero.querySelector('[data-walk-close]').addEventListener('click', () => { mode = 'ticket'; draw([...known.values()]); window.scrollTo(0, 0); });
       return;
