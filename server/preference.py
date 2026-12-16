@@ -22,7 +22,7 @@ import json
 import logging
 import os
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 from fastapi import FastAPI, Request
 from pydantic import BaseModel, Field
@@ -45,6 +45,19 @@ CREATE TABLE IF NOT EXISTS pref_reviews(booking_id TEXT, stop_index INTEGER, par
 
 KIND_KO = {"restaurant": "식당", "bar": "술집", "cafe": "카페", "dessert": "디저트", "spot": "명소"}
 FEATURE_KO = {**KIND_KO, "price": "비싼 가격대", "quiet": "조용한 분위기", "hidden": "숨은 골목", "market": "시장·골목상권"}
+FEATURE_EN = {"restaurant": "Restaurants", "bar": "Pubs", "cafe": "Cafes", "dessert": "Desserts", "spot": "Attractions",
+              "price": "Pricey places", "quiet": "Quiet atmosphere", "hidden": "Hidden alleys", "market": "Markets & alley districts"}
+HONESTY_EN = ("This is a demo built on virtual data. It only shows that the learning loop (choices and reviews reorder the next "
+              "recommendations) works; it does not claim that recommendation accuracy improved.")
+LABEL_EN = {"dessert": "Virtual party A - likes desserts and cafes (virtual)",
+            "pub": "Virtual party B - likes pubs and old-school spots (virtual)",
+            "new": "Virtual party C - no history, first-time party (virtual)"}
+
+
+def party_label(party: dict, lang: str = "ko") -> str:
+    return LABEL_EN.get(party["key"], party["label"]) if lang == "en" else party["label"]
+
+
 HONESTY = ("가상 데이터로 만든 시연입니다. 선택·후기가 다음 추천 순서를 바꾸는 학습 절차가 작동함을 보여 줄 뿐, "
            "추천 정확도가 좋아졌다는 주장은 아닙니다.")
 
@@ -297,10 +310,10 @@ class PreferenceService:
             log.warning("예약 확정 choice 실패: %s", e)
 
     # ------------------------------------------------ 설명
-    def explain(self, party: str | None, plan_id: str | None = None) -> dict:
+    def explain(self, party: str | None, plan_id: str | None = None, lang: str = "ko") -> dict:
         out: dict[str, Any] = {"enabled": self.available, "model_version": None, "party": None, "top_features": [],
                                "baseline_order": [], "shown_order": [], "changed": False, "explore_slot": None,
-                               "request_id": None, "note": HONESTY}
+                               "request_id": None, "note": HONESTY_EN if lang == "en" else HONESTY}
         if not self.available:
             out["reason"] = "model_unavailable"
             return out
@@ -309,10 +322,14 @@ class PreferenceService:
             return out
         s = self.store.one("SELECT nickname FROM sessions WHERE id=?", (party,))
         user = self.get_user(party)
-        out["party"] = {"label": (s["nickname"] if s else None), "virtual": party.startswith("s_demo_pref_"),
+        label = s["nickname"] if s else None
+        demo = next((p for p in DEMO_PARTIES if demo_sid(p["key"]) == party), None)
+        if demo and lang == "en":
+            label = party_label(demo, "en")
+        out["party"] = {"label": label, "virtual": party.startswith("s_demo_pref_"),
                         "n_choices": (user or {}).get("n_choices", 0), "n_reviews": (user or {}).get("n_reviews", 0),
                         "prefs": (user or {}).get("prefs", [])}
-        out["top_features"] = self.top_features(user)
+        out["top_features"] = self.top_features(user, lang=lang)
         row = (self.store.one("SELECT * FROM pref_exposures WHERE request_id=? AND party_key=?", (plan_id, party)) if plan_id
                else self.store.one("SELECT * FROM pref_exposures WHERE party_key=? ORDER BY rowid DESC LIMIT 1", (party,)))
         if not row:
@@ -336,14 +353,14 @@ class PreferenceService:
         return out
 
     @staticmethod
-    def top_features(user: Any, limit: int = 3) -> list[dict]:
+    def top_features(user: Any, limit: int = 3, lang: str = "ko") -> list[dict]:
         mu = user.get("mu") if isinstance(user, dict) else None
         if not isinstance(mu, dict):
             return []
         rows = [(f, float(v)) for f, v in mu.items() if isinstance(v, (int, float)) and abs(v) >= 0.15]
         likes = sorted((r for r in rows if r[1] > 0), key=lambda r: -r[1])[:limit]
         dislikes = sorted((r for r in rows if r[1] < 0), key=lambda r: r[1])[:2]
-        return [{"feature": f, "label": FEATURE_KO.get(f, f), "weight": round(v, 3), "direction": "like" if v > 0 else "dislike"}
+        return [{"feature": f, "label": (FEATURE_EN if lang == "en" else FEATURE_KO).get(f, f), "weight": round(v, 3), "direction": "like" if v > 0 else "dislike"}
                 for f, v in likes + dislikes]
 
 
@@ -355,7 +372,7 @@ def taste_score(course_kinds: list[str], party: dict) -> float:
     return sum((1.0 if k in party["likes"] else -1.0 if k in party["dislikes"] else 0.0) for k in ks) / len(ks)
 
 
-def seed_demo(svc: PreferenceService, event_id: str, plan_fn: Callable[[dict], list]) -> list[dict]:
+def seed_demo(svc: PreferenceService, event_id: str, plan_fn: Callable[[dict], list], lang: str = "ko") -> list[dict]:
     """가상 일행의 과거 기록을 선택·후기 경로로 실제로 만든다. 같은 행사에서 다시 부르면 처음부터 다시 만든다."""
     store = svc.store
     keys = [demo_sid(p["key"]) for p in DEMO_PARTIES]
@@ -383,9 +400,9 @@ def seed_demo(svc: PreferenceService, event_id: str, plan_fn: Callable[[dict], l
                             continue
                         svc.apply_review(sid, event_id, item_of(s), kind in party["likes"])
             u = svc.get_user(sid) or {}
-            out.append({"key": party["key"], "session_id": sid, "label": party["label"], "prefs": party["prefs"],
+            out.append({"key": party["key"], "session_id": sid, "label": party_label(party, lang), "prefs": party["prefs"],
                         "n_choices": u.get("n_choices", 0), "n_reviews": u.get("n_reviews", 0),
-                        "top_features": svc.top_features(u)})
+                        "top_features": svc.top_features(u, lang=lang)})
         store.audit("org", "preference.seed", {"event_id": event_id, "rounds": len(pools)})
     return out
 
@@ -401,9 +418,9 @@ def register_preference_routes(app: FastAPI, deps: Any, store: Store, service: P
     st = deps.st
 
     @app.get("/api/preference/explain")
-    def explain(request: Request, plan_id: str | None = None):
+    def explain(request: Request, plan_id: str | None = None, lang: Literal["ko", "en"] = "ko"):
         """현재 일행이 배운 취향과, 가장 최근(또는 plan_id) 목록의 엔진 순서 → 취향 반영 순서."""
-        return ok(svc.explain(session_id(store, request), plan_id))
+        return ok(svc.explain(session_id(store, request), plan_id, lang))
 
     @app.post("/api/plans/{plan_id}/none")
     def none_of_these(plan_id: str, request: Request):
@@ -450,7 +467,7 @@ def register_preference_routes(app: FastAPI, deps: Any, store: Store, service: P
         return store.one("SELECT * FROM events WHERE is_demo=1 ORDER BY end_time DESC")
 
     @app.post("/api/demo/preference-seed")
-    def preference_seed(request: Request):
+    def preference_seed(request: Request, lang: Literal["ko", "en"] = "ko"):
         """가상 일행 3팀(디저트·카페 / 술집·노포 / 기록 없음)의 취향 기록을 선택·후기 경로로 만든다."""
         require_org(store, request)
         if not svc.available:
@@ -466,17 +483,17 @@ def register_preference_routes(app: FastAPI, deps: Any, store: Store, service: P
                    "duration_min": 180, "party_size": 2, "prefs": [], "lang": "ko", **variant}
             return st.engine.call("router", "plan_packages", req, k=3) or []
 
-        parties = seed_demo(svc, ev["id"], plan_fn)
-        return ok({"event_id": ev["id"], "virtual": True, "parties": parties, "note": HONESTY})
+        parties = seed_demo(svc, ev["id"], plan_fn, lang)
+        return ok({"event_id": ev["id"], "virtual": True, "parties": parties, "note": HONESTY_EN if lang == "en" else HONESTY})
 
     @app.post("/api/demo/preference-party")
-    def preference_party(body: PartyBody, request: Request):
+    def preference_party(body: PartyBody, request: Request, lang: Literal["ko", "en"] = "ko"):
         """시연용으로 이 브라우저를 가상 일행 중 하나로 바꾼다(세션 쿠키 교체). 그 일행의 취향이 /api/plan 순서에 반영된다."""
         require_org(store, request)
         party = next((p for p in DEMO_PARTIES if p["key"] == body.party), None)
         if not party or not store.one("SELECT 1 FROM sessions WHERE id=?", (demo_sid(party["key"]),)):
             raise err(404, "not_found", "가상 일행이 없습니다. 먼저 /api/demo/preference-seed 를 불러 주세요.")
-        resp = ok({"party": party["key"], "session_id": demo_sid(party["key"]), "label": party["label"], "virtual": True})
+        resp = ok({"party": party["key"], "session_id": demo_sid(party["key"]), "label": party_label(party, lang), "virtual": True})
         set_cookie(resp, SID_COOKIE, demo_sid(party["key"]), request)
         return resp
 

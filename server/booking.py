@@ -284,8 +284,15 @@ _KIND_KO = {"restaurant": "식당", "bar": "주점", "pub": "주점", "cafe": "�
             "bakery": "빵집", "karaoke": "노래방", "game": "오락실", "culture": "문화 공간"}
 
 
-def shop_name(stop: dict) -> str:
-    """가상 거점 이름. 실제 상호는 쓰지 않는다(제휴하지 않은 가게). 골목 + 업종 + 가게마다 고정된 번호."""
+def shop_name(stop: dict, lang: str = "ko") -> str:
+    """가상 거점 이름. 실제 상호는 쓰지 않는다(제휴하지 않은 가게). 골목 + 업종 + 가게마다 고정된 번호.
+    lang=en 이면 골목 이름을 로마자로 쓴 "Hanseongbaekje Station Exit 3 Restaurant #99 (virtual)" 꼴."""
+    if lang == "en":
+        from engine import enlocal, textutil
+        alley_en = textutil.to_english((stop.get("alley_name") or "Alley").split("(")[0].strip())
+        ref = str(stop.get("ref") or f"{stop.get('lat')},{stop.get('lng')}")
+        n = int(hashlib.sha1(ref.encode()).hexdigest(), 16) % 90 + 10
+        return f"{alley_en} {enlocal.kind_en(stop.get('poi_kind'))} #{n} (virtual)"
     alley = (stop.get("alley_name") or "골목").split("(")[0].strip()
     kind = _KIND_KO.get(str(stop.get("poi_kind") or ""), "가게")
     ref = str(stop.get("ref") or f"{stop.get('lat')},{stop.get('lng')}")
@@ -294,7 +301,7 @@ def shop_name(stop: dict) -> str:
     return f"{alley} {kind} {n}호(가상)"
 
 
-def virtualize_names(packages):
+def virtualize_names(packages, lang: str = "ko"):
     """패키지에 나오는 실제 상호를 가상 거점 이름으로 바꾼 사본(#51). 제휴하지 않은 가게라 상호를 화면·예약에 남기지 않는다.
     골목 정거장과, 인허가 데이터(OA16094)에서 온 앵커(주점 등)가 대상이다. 설명·제목·구간 문구 속 상호도 같이 바꾼다."""
     import json as _json
@@ -310,7 +317,7 @@ def virtualize_names(packages):
             if not isinstance(s, dict) or not s.get("name"):
                 continue
             if s.get("kind") == "alley" or str(s.get("ref") or "").startswith("OA16094"):
-                v = shop_name(s)
+                v = shop_name(s, lang)
                 names[str(s["name"])] = v
                 base = str(s["name"]).split("(")[0].strip()
                 if len(base) >= 2:
@@ -484,10 +491,11 @@ def home_of(pkg: dict) -> dict | None:
 def snapshot_package(store: Store, event_id: str, pkg: dict, party: int) -> tuple[dict, dict]:
     """예약에 남길 패키지 요약과 가격. 가격은 서버가 plan 결과로 다시 계산한다(1인 가격 × 인원)."""
     stops = []
+    en = (pkg.get("meta") or {}).get("lang") == "en"
     for i, s in enumerate(check_stops(pkg)):
         shop = ensure_shop(store, event_id, s)
         item = s.get("item") or {}
-        stops.append({"index": i, "shop_id": shop["id"], "name": shop["name"], "alley_name": s.get("alley_name"),
+        stops.append({"index": i, "shop_id": shop["id"], "name": (s.get("name") or shop["name"]) if en else shop["name"], "alley_name": s.get("alley_name"),
                       "item": item.get("name"), "eta": s.get("arrive"), "lat": s.get("lat"), "lng": s.get("lng"),
                       "discount_won": max(0, int(item.get("list", 0)) - int(item.get("package", 0))) * party})
     p = pkg.get("price") or {}
@@ -496,7 +504,7 @@ def snapshot_package(store: Store, event_id: str, pkg: dict, party: int) -> tupl
     price = {"list_total": int(p.get("list_total", 0)) * mul, "package_total": int(p.get("package_total", 0)) * mul,
              "saving": int(p.get("saving", 0)) * mul,
              "per_person": int(p.get("package_total", 0)) if per else round(int(p.get("package_total", 0)) / party)}
-    snap = {"package_id": pkg.get("id"), "title": pkg.get("title_ko") or pkg.get("title"), "area": pkg.get("area"),
+    snap = {"package_id": pkg.get("id"), "title": (pkg.get("title") if en else pkg.get("title_ko") or pkg.get("title")), "area": pkg.get("area"),
             "stops": stops, "ride_home": pkg.get("ride_home"), "home_plan": pkg.get("home_plan"),
             "after_last_train": pkg.get("after_last_train"), **origin_of(pkg)}
     home = home_of(pkg)
