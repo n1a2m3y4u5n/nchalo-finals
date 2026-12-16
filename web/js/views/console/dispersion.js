@@ -12,8 +12,8 @@ const CALIBRATION = { 'fitted-2023-25': ['2023~25 승하차로 보정', 'fitted 
 
 function metricsDef() {
   return [
-    { id: 'ride_match_rate', short: L('성사율(전체)', 'Match (all)'), label: L('동승 조 편성률 (전체 관객, 모의)', 'Ride grouping rate (all fans, simulated)'), fmt: (v) => pct(v, 1), better: 'high', unit: 'rate' },
-    { id: 'match_rate_requesters', short: L('성사율(구매자)', 'Match (buyers)'), label: L('동승 조 편성률 (가상 구매자, 모의)', 'Ride grouping rate (simulated buyers)'), fmt: (v) => pct(v, 0), better: 'high', unit: 'rate' },
+    { id: 'ride_match_rate', short: L('조 편성률(전체)', 'Grouping (all)'), label: L('동승 조 편성률 (전체 관객, 모의)', 'Ride grouping rate (all fans, simulated)'), fmt: (v) => pct(v, 1), better: 'high', unit: 'rate' },
+    { id: 'match_rate_requesters', short: L('조 편성률(구매자)', 'Grouping (buyers)'), label: L('동승 조 편성률 (가상 구매자, 모의)', 'Ride grouping rate (simulated buyers)'), fmt: (v) => pct(v, 0), better: 'high', unit: 'rate' },
     { id: 'avg_saving_won', short: L('1인 절감', 'Saving'), label: L('1인 평균 절감', 'Average saving per person'), fmt: (v) => won(v), better: 'high' },
     { id: 'station_peak_15min', short: L('역 피크', 'Station peak'), label: L('역 15분 최대 승차', 'Peak 15-min station boardings'), fmt: (v) => num(v), better: 'low', agents: true },
     { id: 'alley_gini', short: L('지니', 'Gini'), label: L('골목 방문 지니 (낮을수록 고르게)', 'Alley-visit Gini (lower is more even)'), fmt: (v) => (isNum(v) ? v.toFixed(3) : '—'), better: 'low' },
@@ -347,9 +347,30 @@ export async function mount(el, ctx) {
     }
     $('[data-role="bench-take"]').innerHTML = take;
     const strats = STRATS.filter((s) => bp.has(s.id));
+    // party-level study (server #159): parties are never split; all-show vs 60% attendance + fare/detour recheck
+    const ps = env.data && env.data.party_study && env.data.party_study.summary ? env.data.party_study : null;
+    const psRate = (sc, id) => { const x = ps && ps.summary[sc] && ps.summary[sc][id] && ps.summary[sc][id].rate; return x && isNum(x.mean) ? x.mean : null; };
+    const psRows = ps ? [
+      { id: 'gfbr', name: 'GFBR (N차로)', en: 'GFBR (N-Chalo)' },
+      { id: 'independent_posthoc', name: '사후 매칭', en: 'Post-hoc matching' },
+      { id: 'realtime_pooling', name: '실시간 동승', en: 'Live pooling' },
+    ].filter((r) => isNum(psRate('A', r.id))) : [];
+    const psHtml = psRows.length ? `<div class="cx-card"><div class="cx-card-head" style="margin-bottom:8px"><div><h4>${esc(L('일행 단위 조 편성률', 'Ride grouping by party'))} <span class="cx-pill">${esc(ps.label || L('모의, 실측 아님', 'Simulated, not measured'))}</span></h4>
+        <p class="cx-note">${esc(ps.unit || '')}${ps.params && ps.params.seeds ? esc(L(` · 시드 ${num(ps.params.seeds.length)}개 평균`, ` · mean of ${num(ps.params.seeds.length)} seeds`)) : ''}</p></div></div>
+        ${table([
+          { key: 'name', label: L('방식', 'Strategy'), fmt: (v) => `<span class="nw">${esc(v)}</span>` },
+          { key: 'a', label: L('전원 출석', 'All show up'), num: true },
+          { key: 'b', label: L('출석 60% + 호출료·우회 재검사', '60% attendance + fare/detour recheck'), num: true },
+        ], psRows.map((r) => ({ name: L(r.name, r.en), gfbr: r.id === 'gfbr', a: isNum(psRate('A', r.id)) ? pct(psRate('A', r.id), 1) : '—', b: isNum(psRate('B_recheck', r.id)) ? pct(psRate('B_recheck', r.id), 1) : '—' })), { emph: (row) => row.gfbr, label: L('일행 단위 조 편성률 표', 'Party-level grouping rate table') })}
+        ${Array.isArray(ps.assumptions) && ps.assumptions.length ? twin(L('가정과 읽는 법', 'Assumptions and how to read'), `<ul class="cx-list-plain">${ps.assumptions.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`) : ''}
+        ${srcs(src('sim', ['engine.bench', 'data/scores/gfbr_benchmark.json'], L('party_study: 모의, 가정은 위 목록', 'party_study: simulated, assumptions listed above')))}</div>` : '';
+    if (psRows.length && isNum(psRate('A', 'gfbr')) && isNum(psRate('B_recheck', 'gfbr'))) {
+      $('[data-role="bench-take"]').innerHTML += ` ${L(`일행 단위로 다시 세면 GFBR는 전원 출석 <strong>${pct(psRate('A', 'gfbr'), 0)}</strong>, 출석 60%에 호출료·우회를 다시 검사하면 <strong>${pct(psRate('B_recheck', 'gfbr'), 0)}</strong>예요(모의, 실측 아님).`, `Counted by party, GFBR is <strong>${pct(psRate('A', 'gfbr'), 0)}</strong> if everyone shows up and <strong>${pct(psRate('B_recheck', 'gfbr'), 0)}</strong> at 60% attendance with the fare/detour recheck (simulated, not measured).`)}`;
+    }
     box.innerHTML = `<div class="cx-trio">${METRICS.map((m) => `<section class="cx-card" aria-label="${esc(m.label)}">
         <div class="cx-card-head" style="margin-bottom:8px"><div><h4>${esc(m.label)}</h4><p class="cx-note">${esc(m.better === 'high' ? L('높을수록 좋음', 'Higher is better') : L('낮을수록 좋음', 'Lower is better'))}${m.agents ? ` · ${esc(L('에이전트', 'agents'))}` : ''}</p></div></div>
         <div class="cx-svgbox" data-m="${m.id}"></div></section>`).join('')}</div>
+      ${psHtml}
       <div><p class="cx-sub-h">${esc(L(`평균 ± 표준편차 (시드 ${num(nSeeds)}개)`, `Mean ± SD (${num(nSeeds)} seeds)`))}</p>${table(
         [{ key: 'label', label: L('방식', 'Strategy'), fmt: (v) => `<span class="nw">${esc(v)}</span>` }, ...METRICS.filter((m) => m.id !== 'compute_ms').map((m) => ({ key: m.id, label: m.short, num: true, fmt: (v) => v }))],
         strats.map((s) => {
