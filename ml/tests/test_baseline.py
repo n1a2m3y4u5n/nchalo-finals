@@ -133,15 +133,57 @@ def test_concert_kind_picks_concert_curve():
     assert run(event_id=None, event={**ev, "kind": "concert"}) != run(event_id=None, event=ev)
 
 
-def test_observed_totals_use_station_boardings_not_attendance():
-    from ml.baseline import Params, load_linger, observed_totals
-    L = load_linger()
-    assert abs(sum(v["share"] for v in L.values() if v["venue"] == "POI127") - 1) < 1e-3
-    ev = {"end": "2026-12-18T21:30:00+09:00", "expected_attendance": 23000, "kind": "sports"}
-    lo, mid, hi = observed_totals("종합운동장", ev, L, Params())
-    assert 0 < lo < mid < hi <= 23000 and mid < 23000 / 2
-    assert observed_totals("강남", ev, L, Params()) is None          # 행사장 역이 아니면 가정 경로
-    off = predict({"station_id": "종합운동장", "event": ev, "start": ev["end"], "horizon_min": 60})
-    on = predict({"station_id": "종합운동장", "event": ev, "start": ev["end"], "horizon_min": 60},
-                 params=Params(observed_totals=True))
+# 실측 총량(#108): 밤 100개(100~10,000명 초과 승차)와 행사장 규모 20,000명인 합성 자료
+LINGER = {"종합운동장": {"venue": "V1", "share": 1.0, "n_nights": 100,
+                     "sports": [100 * i for i in range(1, 101)], "concert": [100 * i for i in range(1, 101)]}}
+VENUE_EVENTS = {"big": {"id": "big", "venue_code": "V1", "expected_attendance": 20000, "attendance_basis": {"seats": 20000}}}
+END = "2026-12-18T21:00:00+09:00"
+
+
+def _obs(attendance, **kw):
+    from ml.baseline import Params, observed_totals
+    ev = {"end": END, "expected_attendance": attendance, "kind": "concert"}
+    return observed_totals("종합운동장", ev, LINGER, Params(), **kw)
+
+
+def test_observed_totals_condition_on_event_size():
+    from ml.baseline import venue_reference_attendance
+    assert venue_reference_attendance("V1", VENUE_EVENTS) == 20000
+    assert venue_reference_attendance("V2", VENUE_EVENTS) == 0
+    big, half, small = (_obs(a, ref_attendance=20000) for a in (20000, 10000, 2000))
+    assert big[0] < big[1] < big[2] <= 20000
+    assert big[1] > 8000                                 # 가장 큰 규모는 밤 분포의 위쪽(전체 중앙값 5,000 보다 훨씬 위)
+    assert all(b > h > s for b, h, s in zip(big, half, small))   # 규모가 작을수록 총량이 줄어든다
+    assert half[1] == pytest.approx(big[1] / 2, rel=1e-6) and small[2] < 1500
+    assert _obs(30000, ref_attendance=20000)[1] == pytest.approx(big[1])   # 기준 규모보다 커도 큰 밤 분포를 넘지 않는다
+    assert _obs(20000) is None and _obs(0, ref_attendance=20000) is None   # 규모 자료가 없으면 가정 경로
+    from ml.baseline import Params, observed_totals
+    assert observed_totals("강남", {"end": END, "expected_attendance": 9000}, LINGER, Params(), 20000) is None
+
+
+def test_observed_totals_cut_queue_and_label_version():
+    req = {"station_id": "종합운동장", "event": {"end": END, "expected_attendance": 20000, "kind": "concert"},
+           "start": END, "horizon_min": 120}
+    kw = dict(stations=STATIONS, capacity=CAPACITY, linger=LINGER, events={**EVENTS, **VENUE_EVENTS})
+    from ml.baseline import MODEL_VERSION, Params
+    off = predict(req, **kw)
+    on = predict(req, params=Params(observed_totals=True), **kw)
+    assert off["model_version"] == MODEL_VERSION == "baseline-0.3" and on["model_version"] == "baseline-0.3-obs"
     assert max(p["queue_people"] for p in on["points"]) < max(p["queue_people"] for p in off["points"])
+    for key in SCHEMA["response"]["required"]:
+        assert key in on
+
+
+def test_observed_totals_missing_linger_falls_back_to_assumption_path(tmp_path):
+    from ml.baseline import Params, load_linger
+    assert load_linger(str(tmp_path / "none.json")) == {}
+    req = {"station_id": "종합운동장", "event": {"end": END, "expected_attendance": 20000, "kind": "concert"},
+           "start": END, "horizon_min": 120}
+    kw = dict(stations=STATIONS, capacity=CAPACITY, events=EVENTS)
+    off = predict(req, **kw)
+    on = predict(req, params=Params(observed_totals=True), linger={}, **kw)
+    assert "error" not in on and on["model_version"] == "baseline-0.3"
+    assert on["points"] == off["points"]
+    # 행사장 규모 자료가 없어도 같다
+    on2 = predict(req, params=Params(observed_totals=True), linger=LINGER, **kw)
+    assert "error" not in on2 and on2["model_version"] == "baseline-0.3"

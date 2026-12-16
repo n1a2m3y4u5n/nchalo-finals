@@ -26,6 +26,7 @@ from functools import lru_cache
 from pathlib import Path
 
 MODEL_VERSION = "baseline-0.3"
+MODEL_VERSION_OBS = "baseline-0.3-obs"  # Params(observed_totals=True) 로 총량을 실측 역별 초과 승차에서 잡은 응답
 _ROOT = Path(__file__).resolve().parent.parent
 _FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
@@ -34,6 +35,7 @@ _FIXTURES = Path(__file__).resolve().parent / "fixtures"
 class Params:
     transit_share: float = 1.0   # 행사장 역이 아닐 때만: 관객 중 이 역으로 오는 비율. 가정(전원)이고 실측 근거 없음
     observed_totals: bool = False  # True: 행사장 역이면 data/linger.json 의 실측 밤별 역 초과 승차 분포로 총량을 잡는다(#108)
+    big_night_share: float = 0.1  # 실측 총량: 밤별 초과 승차 중 상위 이 비율(최소 5밤)을 '관객이 가득 찬 큰 밤'으로 본다
     min_window_share: float = 0.3  # 21~23시 창이 개찰 분포를 이보다 적게 덮으면 이 값으로 나눈다(늦게 끝난 행사 과대 환산 방지)
     arrival: str = "gamma"       # "gamma": 실측 개찰 분포(기본) | "triangle": 이전 손 모양(비교용)
     egress_min: int = 20         # triangle 전용: 귀가 인파가 이어지는 시간(분)
@@ -170,9 +172,11 @@ def load_linger(path: str | None = None) -> dict:
 
     share 는 행사장 권역 초과 승차 중 이 역(호선 합산) 몫. 종합운동장(POI109)은 4~9월 밤을 스포츠,
     그 밖의 밤을 공연으로 나누고, 다른 행사장은 밤 종류를 모르므로 두 목록이 같다.
+    파일이 없으면(표본 fixture 도 없다) 빈 dict: 호출한 쪽이 가정 경로로 간다.
     """
-    real = _ROOT / "data" / "linger.json"
-    src = Path(path) if path else (real if real.exists() else _FIXTURES / "linger.sample.json")
+    src = Path(path) if path else _ROOT / "data" / "linger.json"
+    if not src.exists():
+        return {}
     raw = json.loads(src.read_text(encoding="utf-8"))
     out: dict = {}
     for code, v in raw.get("venues", {}).items():
@@ -210,27 +214,47 @@ def _quantile(xs: list[float], q: float) -> float:
     return xs[lo] + (xs[hi] - xs[lo]) * (i - lo)
 
 
-def observed_totals(station_name: str, event: dict, linger: dict, p: "Params") -> tuple[float, float, float] | None:
+def venue_reference_attendance(venue_code: str, events: dict | None) -> float:
+    """그 행사장에서 알려진 가장 큰 행사 규모(events 의 좌석 수·예상 관객 수 최댓값). 없으면 0."""
+    best = 0.0
+    for e in (events or {}).values():
+        if e.get("venue_code") != venue_code:
+            continue
+        seats = (e.get("attendance_basis") or {}).get("seats")
+        best = max(best, float(seats or 0), float(e.get("expected_attendance") or 0))
+    return best
+
+
+def observed_totals(station_name: str, event: dict, linger: dict, p: "Params",
+                    ref_attendance: float = 0.0) -> tuple[float, float, float] | None:
     """행사장 역이면 (p10, 중앙값, p90) 행사 관련 총 개찰 인원. 아니면 None.
 
-    linger 의 값은 21~23시에 늘어난 승차라서, 이 행사의 종료 시각 기준으로 21~23시 창이 덮는
-    개찰 분포 비율로 나눠 전체 인원으로 환산한다. 관객 수가 있으면 그것을 넘지 않게 자른다.
+    linger 의 밤별 값에는 그날 관객 수가 없다. 그래서 행사 규모로 밤을 고른다.
+      1. 그 역의 밤별 초과 승차 중 상위 big_night_share(최소 5밤)를 '관객이 가득 찬 큰 밤'으로 본다.
+      2. 이 행사의 규모비 f = min(1, 관객 수 / ref_attendance) (ref = 그 행사장의 알려진 가장 큰 행사 규모).
+      3. 총량 = f x 큰 밤 초과 승차의 p10·중앙값·p90. 규모가 가장 크면 큰 밤 분포의 위쪽, 절반이면 절반.
+    ref 를 모르면(행사 목록에 그 행사장이 없으면) None 이라 가정 경로로 간다.
+    큰 밤을 '가득 찬 밤'으로 본 것과 ref 가 정확한 정원이라는 것은 가정이다. 밤별 관객 수 실측은 없다.
+    21~23시 값은 이 행사의 종료 시각 기준으로 그 창이 덮는 개찰 분포 비율로 나눠 전체 인원으로 환산하고,
+    관객 수가 있으면 그것을 넘지 않게 자른다.
     """
     row = linger.get(station_name)
-    if not row or not event:
+    attendance = float((event or {}).get("expected_attendance") or 0)
+    if not row or not event or ref_attendance <= 0 or attendance <= 0:
         return None
     kind = curve_kind(event)
     xs = row[kind] if len(row[kind]) >= 10 else sorted(row["sports"] + row["concert"])
     if not xs:
         return None
+    big = xs[-max(5, math.ceil(len(xs) * p.big_night_share)):]
+    f = min(1.0, attendance / ref_attendance)
     end = datetime.fromisoformat(event["end"])
     curve = EXIT_CURVES[kind]
     day = end - timedelta(hours=5)  # 영업일(05시 기준)의 21~23시
     w0 = datetime(day.year, day.month, day.day, 21, tzinfo=end.tzinfo)
     cover = exit_cdf((w0 + timedelta(hours=2) - end).total_seconds() / 60, curve) - exit_cdf((w0 - end).total_seconds() / 60, curve)
     cover = max(cover, p.min_window_share)
-    cap = float(event.get("expected_attendance") or 0) or float("inf")
-    return tuple(min(cap, max(0.0, _quantile(xs, q)) / cover) for q in (0.1, 0.5, 0.9))
+    return tuple(min(attendance, f * max(0.0, _quantile(big, q)) / cover) for q in (0.1, 0.5, 0.9))
 
 
 def _flow(station: dict, profile: list | None, t: datetime, p: Params) -> tuple[float, float]:
@@ -311,7 +335,10 @@ def _predict(request: dict, params: Params, stations: dict | None, events: dict 
     n = horizon // step
     obs = None
     if params.observed_totals and event:
-        obs = observed_totals(station["name"], event, load_linger() if linger is None else linger, params)
+        lg = load_linger() if linger is None else linger
+        row = lg.get(station["name"])
+        ref = venue_reference_attendance(row["venue"], load_events() if events is None else events) if row else 0.0
+        obs = observed_totals(station["name"], event, lg, params, ref)
     if obs:  # 실측 밤별 역 초과 승차의 p10·중앙값·p90 (#108)
         p10, mid, p90 = (_simulate(station, profile, event, start, n, step, params, people=x) for x in obs)
     else:    # 행사장 역이 아니면 관객 수 × 가정 비율, ±share_spread 민감도
@@ -320,7 +347,7 @@ def _predict(request: dict, params: Params, stations: dict | None, events: dict 
         mid, p10, p90 = (_simulate(station, profile, event, start, n, step, q) for q in (params, lo, hi))
     return {
         "station_id": station_id,
-        "model_version": MODEL_VERSION,
+        "model_version": MODEL_VERSION_OBS if obs else MODEL_VERSION,
         "points": [
             {"t": (start + timedelta(minutes=i * step)).isoformat(),
              "queue_people": mid[i], "p10": p10[i], "p90": p90[i]}
