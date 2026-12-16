@@ -9,9 +9,9 @@
 |---|---|---|
 | 1 | 행사 모드 켜기(공용 Wi-Fi 한 IP에서 100명 이상) | `fly secrets set NCHALO_EVENT_MODE=1` |
 | 2 | 쿠키 서명 키(머신이 여러 대일 때 쿠키가 머신 사이에서 유지됨) | `fly secrets set NCHALO_CLIENT_SECRET=$(python -c "import secrets;print(secrets.token_hex(32))")` |
-| 3 | 규모 키우기(5장) | `fly scale vm shared-cpu-4x --memory 2048` → `fly secrets set WEB_CONCURRENCY=3` → `fly scale count 2` |
-| 4 | AI 예산: 머신·워커 수와 예산 | `fly secrets set FLY_MACHINE_COUNT=2 NCHALO_AI_DAILY_BUDGET_WON=30000` (기본 3,000원은 컨시어지 약 30회분) |
-| 5 | 유휴 정지 끄기 | `fly.toml`의 `min_machines_running = 2`로 바꾸고 `fly deploy`(18일 아침까지 유지, 19일 끝나면 0으로 되돌림) |
+| 3 | 규모 키우기(5장) | `fly scale vm shared-cpu-4x --memory 2048` → `fly secrets set WEB_CONCURRENCY=3` (머신은 1대 유지: DB가 머신별 볼륨이라 2대면 예약이 갈라진다) |
+| 4 | AI 예산: 머신·워커 수와 예산 | `fly secrets set FLY_MACHINE_COUNT=1 NCHALO_AI_DAILY_BUDGET_WON=30000` (기본 3,000원은 컨시어지 약 30회분) |
+| 5 | 유휴 정지 끄기 | `fly.toml`의 `min_machines_running = 1`로 바꾸고 `fly deploy`(18일 아침까지 유지, 19일 끝나면 0으로 되돌림) |
 | 6 | 미리 깨우기 | 4장의 pre-warm 스크립트 |
 | 7 | 상태 확인 | `curl -s https://nchalo-seoul-night.fly.dev/api/external/status` → `ai.budget.exhausted=false`, `ai.limits.event_mode=true`, `keys.*` |
 | 8 | 오프라인 대비 | 발표 노트북에서 로컬 서버를 한 번 띄워 본다(1장). 휴대폰 핫스팟 준비 |
@@ -99,8 +99,8 @@ done
 - 권장(본선):
   ```bash
   fly scale vm shared-cpu-4x --memory 2048     # vCPU 4(공유)
-  fly secrets set WEB_CONCURRENCY=3 FLY_MACHINE_COUNT=2 NCHALO_EVENT_MODE=1
-  fly scale count 2                            # 머신 2대(한 대가 죽어도 시연 유지)
+  fly secrets set WEB_CONCURRENCY=3 FLY_MACHINE_COUNT=1 NCHALO_EVENT_MODE=1
+  # fly scale count 2 는 쓰지 않는다: SQLite 볼륨이 머신마다 따로라 예약·배정이 갈라진다
   fly status && fly machines list
   ```
   더 빠르게: `fly scale vm performance-2x --memory 4096` + `WEB_CONCURRENCY=2`(전용 vCPU, 비용 큼). 끝나면 `fly scale vm shared-cpu-1x --memory 1024`, `fly scale count 1`, `fly secrets unset WEB_CONCURRENCY NCHALO_EVENT_MODE`로 되돌린다.
