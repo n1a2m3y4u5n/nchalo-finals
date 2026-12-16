@@ -4,7 +4,7 @@ import { tt } from '../i18n.js';
 import { findPackage, getState } from '../state.js';
 import { esc, won, wonHTML, dateLabel, people } from '../format.js';
 import { emptyBlock, errorBlock, ICON, spanText } from '../ui.js';
-import { createBooking, payBooking, myBookings, isLocal, localNoteHTML } from '../booking.js';
+import { createBooking, newIdempotencyKey, payBooking, myBookings, isLocal, localNoteHTML } from '../booking.js';
 import { shortTitle } from './packages.js';
 
 const NICK_KEY = 'nchalo.nickname';
@@ -61,6 +61,11 @@ async function renderForm(root, pkgId) {
   };
   drawParty();
   root.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => { party = Math.max(1, Math.min(8, party + Number(b.dataset.step))); drawParty(); }));
+  // 두 번 누름·재시도·응답을 못 받고 새로고침해도 예약은 한 건: 성공을 확인할 때까지 키를 이 탭에 유지한다
+  const KEY_SLOT = `nc_idem_${pkg.plan_id || ''}_${pkg.id}`;
+  const keep = (k) => { try { sessionStorage.setItem(KEY_SLOT, k); } catch (_) { /* 무시 */ } return k; };
+  let idemKey = (() => { try { return sessionStorage.getItem(KEY_SLOT); } catch (_) { return null; } })() || keep(newIdempotencyKey());
+  const say = (msg, more = '') => { $('[data-role="err"]').innerHTML = `<div class="state-error" role="alert">${ICON.alert}<div class="msg"><p>${esc(msg)}</p>${more}</div></div>`; };
   $('form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const nick = $('#bk-nick').value.trim();
@@ -69,13 +74,24 @@ async function renderForm(root, pkgId) {
     btn.disabled = true;
     btn.classList.add('is-busy');
     try {
-      const b = await createBooking({ plan_id: pkg.plan_id || null, package_id: pkg.id, party_size: party, nickname: nick });
-      try { localStorage.setItem(NICK_KEY, nick); } catch (_) { /* 무시 */ }
+      const body = { plan_id: pkg.plan_id || null, package_id: pkg.id, party_size: party, nickname: nick };
+      let b;
+      try { b = await createBooking(body, idemKey); } catch (err) {
+        if (err.code !== 'idempotency_conflict') throw err;
+        idemKey = keep(newIdempotencyKey()); // 인원·닉네임을 바꿔 내용이 달라졌으면 새 예약으로 한 번 더
+        b = await createBooking(body, idemKey);
+      }
+      try { localStorage.setItem(NICK_KEY, nick); sessionStorage.removeItem(KEY_SLOT); } catch (_) { /* 무시 */ }
       location.replace(`#/book/${encodeURIComponent(pkgId)}/pay/${encodeURIComponent(b.booking_id)}`);
     } catch (err) {
       btn.disabled = false;
       btn.classList.remove('is-busy');
+      const d = err.detail && typeof err.detail === 'object' ? err.detail : {};
       if (err.code === 'plan_expired') emptyBlock($('[data-role="err"]'), err.message, startOver());
+      else if (err.code === 'sold_out') say(typeof d.remaining === 'number' && d.remaining > 0
+        ? tt(`남은 자리가 ${d.remaining}석이라 다른 패키지를 골라 주세요. 인원을 줄여도 돼요.`, `Only ${d.remaining} seats left. Pick another package or fewer people.`)
+        : tt('자리가 다 찼어요. 다른 패키지를 골라 주세요.', 'Sold out. Please pick another package.'), startOver());
+      else if (err.code === 'closed') say(tt('이 가게는 오늘 마감했어요. 다른 패키지를 골라 주세요.', 'This shop has closed for today. Please pick another package.'), startOver());
       else errorBlock($('[data-role="err"]'), err, () => $('form').requestSubmit());
     }
   });
