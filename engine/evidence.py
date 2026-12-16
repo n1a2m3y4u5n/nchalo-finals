@@ -5,8 +5,8 @@
 from __future__ import annotations
 
 FACTS = {
-    "linger": ("관람객의 약 97%는 경기 직후 바로 귀가합니다 (잠실 경기일 잠실새내역 23~01시 승차 +208명, "
-               "종합운동장역 초과 승차의 약 3%, OA-12921 2025)"),
+    "linger": ("행사 밤 행사장 역에서 늘어난 승차 100건당, 근처 역의 23~01시 승차는 약 3.5건 늘었습니다 "
+               "(체류 전환 지수 3.5%, OA-12921 2025). 같은 사람을 따라간 값이 아니라 두 역의 승차 증가량 비율입니다"),
     "exit_peak_POI109": "행사일 밤 종합운동장역 초과 승차의 77%가 가장 붐빈 1시간에 몰립니다 (OA-12921 2025)",
     "exit_peak_POI127": "행사일 밤 올림픽공원역 초과 승차의 77%가 가장 붐빈 1시간에 몰립니다 (OA-12921 2025)",
     "exit_peak_POI106": "행사일 밤 월드컵경기장역 초과 승차의 68%가 가장 붐빈 1시간에 몰립니다 (OA-12921 2025)",
@@ -18,7 +18,8 @@ FACTS = {
 }
 
 EN = {
-    "linger": "About 97% of spectators head straight home after a game (Seoul Metro ridership, OA-12921 2025).",
+    "linger": ("Per 100 extra boardings after a game, about 3.5 show up as extra 23-01h boardings at a nearby station "
+               "(Seoul Metro ridership, OA-12921 2025). A ratio of two stations' excess boardings, not the same people tracked."),
     "no_alley_nearby": "Few neighbourhood alleys lie within 1 km of the venues, so the 2nd stop is 1-3 km away by Ttareungyi bike.",
 }
 

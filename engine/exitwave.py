@@ -2,7 +2,7 @@
 
 문제: 공연·경기가 끝나면 관객이 한꺼번에 역으로 가서 승강장·개찰구 앞에 긴 줄이 생긴다.
 행사장을 4~8개 구역으로 나눠 **구역별 퇴장 시각**을 정하면 역 도착 유량을 처리용량 아래로 유지할 수 있다.
-늦게 나가는 구역에는 골목 쿠폰을 준다(고베 사례: 65%가 500엔 이하 보상이면 기다리겠다고 응답).
+늦게 나가는 구역에는 골목 쿠폰을 준다(고베 설문 참고 시나리오: 65%가 500엔 이하 보상이면 기다리겠다고 응답. 수용률 식은 이 설문 값에 맞춘 가정이며 원문의 식이 아니다).
 
 모델 (1분 단위 유체 대기행렬):
   - 구역 s (인원 N_s) 를 τ_s 분에 내보내면 egress_min(기본 8분) 동안 균일하게 나와 walk_s 분 걸어 역 도착.
@@ -12,13 +12,15 @@
   - 대기열 Q_t = max(0, Q_{t−1} + A_t − μ_t),  평균 대기 = ΣQ / ΣA (리틀 법칙), 최대 대기는 FIFO 누적곡선으로.
 최적화:
   - 선형계획(scipy.optimize.linprog, HiGHS): 구역별 분 단위 퇴장 유량 r_{s,k} (0 ≤ r ≤ N_s/egress, Σ_k r = N_s)
-    목적 = Σ_t Q_t + W_HOLD·Σ k·r_{s,k} + W_MAX·max_t Q_t. 연속 완화라 실제 '한 번에 한 구역' 일정의 하한(bound).
+    목적 = Σ_t Q_t + W_HOLD·Σ k·r_{s,k} + W_MAX·max_t Q_t. 구역을 분 단위로 쪼개는 연속 완화이므로 실제 '한 번에 한 구역'
+    일정과 비교하는 참고값일 뿐, 최대 줄의 하한이라고 보장하지 않는다(입력에 따라 이산안보다 클 수도 있다).
   - 이산 일정(실제 안내용): 구역마다 한 시각 τ_s ∈ {0, 5, …, max_hold}. 탐욕 초기화(가까운 구역부터) + LP 초기화
     두 개에서 좌표 하강, 목적이 같은 함수에서 더 좋은 쪽을 쓴다.
   - 두 시나리오: ① 관리형(구역별 규제 퇴장, 안내 요원 통제 → 전원 준수) ② 자발형(쿠폰을 받은 사람만 기다리고
     나머지는 τ=0 에 나감). 늦게 나가는 구역(τ ≥ 10분)의 쿠폰 금액은 {0, 2천, 3천, 4천, 5천}원 중에서
     운영자 비용 = 역 대기 비용(원 환산, O4 와 같은 시간가치) + 기대 쿠폰 지출 이 최소가 되게 고른다.
-    수용률 = 1 − 0.96·exp(−금액/θ), θ 는 '4,600원(≈500엔)에서 65%' 가 되게 맞춘 값(O4 와 공유).
+    수용률 = 1 − 0.96·exp(−금액/θ), θ 는 '4,600원(≈500엔)에서 65%' 가 되게 맞춘 값(O4 와 공유). 고베 설문을 참고한 시나리오이며
+    원문에서 확인된 식이 아니다. 10분 미만 지연 구역(쿠폰 없음)은 전원 준수로 두었고, 무보상 수용률 4% 민감도를 따로 낸다.
 가정치는 모두 ASSUMPTIONS 에 적고 응답에도 넣는다. 함수 1회 < 0.5초.
 """
 from __future__ import annotations
@@ -88,16 +90,21 @@ ASSUMPTIONS = [
     f"도보 {WALK_KMH}km/h × 직선거리 1.3배",
     f"목적: 역 줄 1인·분 = 1, 행사장·골목 대기 1인·분 = {W_HOLD}, 최대 줄 가중 {W_MAX}",
     f"쿠폰 후보 {', '.join(f'{v:,}' for v in COUPON_LEVELS)}원, 수용률 = 1 − "
-    f"{1-NATURAL_LINGER:.2f}·exp(−금액/{THETA_WON:,.0f}원) (고베: 500엔≈{KOBE_REWARD_WON:,.0f}원에 65%), "
+    f"{1-NATURAL_LINGER:.2f}·exp(−금액/{THETA_WON:,.0f}원) (고베 설문 '500엔 이하 보상에 65% 납득'을 참고한 시나리오, 500엔≈{KOBE_REWARD_WON:,.0f}원에 65%에 맞춘 가정이며 원문 식은 아님), "
     f"금액은 역 대기 비용({VOT_WAIT_PER_MIN:.0f}원/인·분 = 시간가치 {VOT_WON_PER_H:,}원/시간 × 대기 가중 {WAIT_WEIGHT:g}) "
     "+ 기대 쿠폰 지출 최소로 선택",
     "관리형 = 안내 요원이 구역별로 문을 여는 규제 퇴장(전원 준수), 자발형 = 쿠폰 받은 사람만 기다림",
+    f"자발형에서 쿠폰 없이 {COUPON_FROM_MIN}분 미만(예: 5분) 늦게 나가는 구역은 전원 준수로 가정했다(낙관). "
+    f"무보상 수용률을 {NATURAL_LINGER:.0%}로 낮춘 민감도는 waves_expected_compliance.no_reward_uptake_sensitivity 에 있다",
+    "'모두 동시에 퇴장'(all_at_once)은 관객 전원이 8분 안에 한 역으로 가는 스트레스 시험 입력이며 실측 퇴장 분포가 아니다. "
+    "여기서 나온 대기·감소율은 운영 예시이지 실측이 아니다",
+    "연속 완화(lp_bound)는 구역을 분 단위로 쪼개 내보내는 이상화 비교값으로, 최대 줄의 하한이 아니다",
     "보수적 가정: 쿠폰 이용자도 배정 시각에 행사장 역으로 간다(다른 역으로 흩어지는 효과는 빼고 계산)",
 ]
 
 
 def accept_prob(reward_won: float) -> float:
-    """보상 r(원)을 받으면 늦게 나가기를 받아들일 확률 (고베 65%@500엔 보정 지수 분포)."""
+    """보상 r(원)을 받으면 늦게 나가기를 받아들일 확률 (고베 설문 65%@500엔에 맞춘 지수 분포: 참고 시나리오, 원문 식 아님)."""
     r = max(0.0, float(reward_won or 0.0))
     return 1.0 - (1.0 - NATURAL_LINGER) * math.exp(-r / THETA_WON)
 
@@ -437,8 +444,10 @@ def _pick_coupon(sec: dict, alleys: list[dict], release_dt, used: dict) -> dict 
             "potential": a.get("potential")}
 
 
-def _voluntary(secs, taus, values, T, egress, net) -> tuple[dict, list[float], float]:
-    frac = [accept_prob(v) if t >= COUPON_FROM_MIN else 1.0 for t, v in zip(taus, values)]
+def _voluntary(secs, taus, values, T, egress, net, no_reward_uptake: float = 1.0) -> tuple[dict, list[float], float]:
+    """no_reward_uptake: 쿠폰 없이(0<τ<COUPON_FROM_MIN) 늦게 나가는 구역의 준수율. 기본 1.0(전원 준수 가정)."""
+    frac = [accept_prob(v) if t >= COUPON_FROM_MIN else (no_reward_uptake if t > 0 else 1.0)
+            for t, v in zip(taus, values)]
     sim = queue_sim(_arrivals(secs, taus, T, egress, frac=frac), net)
     hold = sum(s["size"] * t * f for s, t, f in zip(secs, taus, frac))
     paid = sum(s["size"] * f * v for s, f, v, t in zip(secs, frac, values, taus) if t >= COUPON_FROM_MIN)
@@ -539,6 +548,7 @@ def plan_exit_waves(venue_code: str = "POI109", attendance: int | None = None, e
     # 쿠폰(자발형 시나리오에서 비용 최소 금액)·골목 배정
     values = _coupon_opt(secs, taus, T, egress, net)
     exp_sim, frac, exp_cost = _voluntary(secs, taus, values, T, egress, net)
+    alt_sim, _, _ = _voluntary(secs, taus, values, T, egress, net, no_reward_uptake=NATURAL_LINGER)
     alleys = _coupon_alleys(area, center)
     used: dict = {}
     out_secs = []
@@ -562,6 +572,19 @@ def plan_exit_waves(venue_code: str = "POI109", attendance: int | None = None, e
         return round((a - b) / a, 3) if a > 1e-9 else 0.0
 
     bs, ws, es = _stats(base_sim, window), _stats(wave_sim, window), _stats(exp_sim, window)
+    alt = _stats(alt_sim, window)
+    no_reward_secs = [i for i, t in enumerate(taus) if 0 < t < COUPON_FROM_MIN]
+    uptake_sens = {
+        "applies_to_sections": [out_secs[i]["id"] for i in no_reward_secs],
+        "base_uptake_no_reward": 1.0, "alt_uptake_no_reward": NATURAL_LINGER,
+        "queue_max_base": es["queue_max"], "queue_max_alt": alt["queue_max"],
+        "queue_mean_base": es["queue_mean"], "queue_mean_alt": alt["queue_mean"],
+        "queue_max_pct_alt": pct(bs["queue_max"], alt["queue_max"]),
+        "assumption": (f"쿠폰 없이 {COUPON_FROM_MIN}분 미만 늦게 나가는 구역은 기본값에서 전원 준수(1.0)로 둔다. "
+                       f"무보상 수용률을 {NATURAL_LINGER:.0%}로 낮추면 최대 대기가 {es['queue_max']:,}명 → "
+                       f"{alt['queue_max']:,}명이 된다(같은 일정·쿠폰 금액, 모의)." if no_reward_secs else
+                       f"이 계획에는 쿠폰 없이 {COUPON_FROM_MIN}분 미만 늦게 나가는 구역이 없어 두 값이 같다."),
+        "simulated": True}
     A_base = _arrivals(secs, [0.0] * n_sec, T, egress)
     A_wave = _arrivals(secs, taus, T, egress)
     timeline = []
@@ -580,9 +603,11 @@ def plan_exit_waves(venue_code: str = "POI109", attendance: int | None = None, e
         "area": area, "attendance": attendance, "end_time": geo.iso(t_end), "n_sections": n_sec,
         "station": {**station_summary(st, t_end), "walk_min_from_venue": round(geo.walk_minutes(center, st), 1)},
         "sections": out_secs,
-        "all_at_once": bs,
-        "waves": {**ws, "compliance": "full (관리형 규제 퇴장)"},
-        "waves_expected_compliance": {**es, "compliance": "expected (자발형: 쿠폰 수용률, 고베 보정)"},
+        "all_at_once": {**bs, "label": f"스트레스 시험 입력(관객 전원이 {egress:g}분 안에 한 역)",
+                        "label_en": f"Stress-test input (the whole audience reaches one station within {egress:g} minutes)"},
+        "waves": {**ws, "compliance": "full (관리형 규제 퇴장, 전원 준수 가정)"},
+        "waves_expected_compliance": {**es, "compliance": "expected (자발형: 쿠폰 수용률, 고베 설문 참고 시나리오)",
+                                      "no_reward_uptake_sensitivity": uptake_sens},
         "reduction": {"queue_max_pct": pct(bs["queue_max"], ws["queue_max"]),
                       "queue_mean_pct": pct(bs["queue_mean"], ws["queue_mean"]),
                       "avg_wait_pct": pct(bs["avg_wait_min"], ws["avg_wait_min"]),
@@ -592,19 +617,21 @@ def plan_exit_waves(venue_code: str = "POI109", attendance: int | None = None, e
                       "hold_person_min": int(round(lp["hold_person_min"])), "solver": "scipy.optimize.linprog(HiGHS)",
                       # 연속 완화: 한 구역을 여러 분에 걸쳐 조금씩(분당 최대 정원/퇴장 분) 내보낼 수 있다고 본다.
                       # 실제 안내안은 구역마다 한 시각에 내보내므로 줄이 남을 수 있다(버그 아님, 목적함수 하한).
-                      "kind": "fluid_lp_relaxation", "bounds": "objective",
+                      "kind": "fluid_lp_relaxation", "bounds": "reference_only",
                       "objective": round(float(lp["objective"]), 1), "objective_managed": round(float(best_obj), 1),
                       "gap_queue_max_vs_managed": int(round(ws["queue_max"] - lp["queue_max"])),
-                      "label": "이론 하한(연속 완화)", "label_en": "Theoretical lower bound (continuous relaxation)",
+                      "label": "연속 완화 비교값", "label_en": "Continuous-relaxation reference value",
+                      "is_guaranteed_lower_bound": False,
                       "note": ("구역 퇴장을 분 단위로 쪼개 조금씩 내보낼 수 있다고 본 연속 완화(선형계획) 값이다. "
                                "처리용량 × 최대 지연 시간이 관객 수보다 크면 줄 0이 가능하다. 실제 안내안(관리형)은 "
                                "구역마다 한 시각에 내보내(퇴장 {:.0f}분 균일) 최대 대기 {:,}명이 남는다. "
-                               "LP 는 목적함수(역 대기 + 보류 비용 + 최대 대기 가중)의 하한이고, 대기를 0으로 만드는 대신 "
-                               "보류(늦게 나가기)를 더 쓴다.").format(egress, int(round(ws["queue_max"]))),
+                               "LP 는 이산 안내안과 견주는 비교값일 뿐 최대 줄·목적함수의 하한이라고 보장하지 않으며(입력에 따라 "
+                               "이산안보다 클 수 있다), 대기를 0으로 만드는 대신 보류(늦게 나가기)를 더 쓴다.")
+                              .format(egress, int(round(ws["queue_max"]))),
                       "note_en": ("Continuous LP relaxation where each section may trickle out minute by minute. "
                                   "When capacity × max hold exceeds attendance it can reach zero queue; the managed "
-                                  "plan releases each section at one time, so a residual queue remains. The LP bounds "
-                                  "the objective (queue + holding + peak weight), not the managed plan's peak.")}
+                                  "plan releases each section at one time, so a residual queue remains. It is a reference "
+                                  "value to compare against, not a guaranteed lower bound on the peak queue or the objective.")}
                      if lp else None),
         "coupon_budget_expected_won": int(round(budget)),
         "queue_cost_won": {"all_at_once": int(round(base_cost)),
