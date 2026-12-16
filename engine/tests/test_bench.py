@@ -99,5 +99,30 @@ class TestCached(unittest.TestCase):
         self.assertEqual(len(bench.table(doc)), 4)
 
 
+class TestPartyStudy(unittest.TestCase):
+    def test_stored_party_study(self):
+        doc = bench.run_benchmark()
+        ps = doc.get("party_study")
+        self.assertIsNotNone(ps)
+        self.assertEqual(ps["label"], "모의, 실측 아님")
+        self.assertEqual(len(ps["params"]["seeds"]), 30)
+        self.assertEqual(ps["params"]["attendance"], 0.6)
+        for sc in ("A", "A_recheck", "B_no_recheck", "B_recheck"):
+            for s in bench.STRATS:
+                r = ps["summary"][sc][s]["rate"]["mean"]
+                self.assertTrue(0.0 <= r <= 1.0)
+        # 재검사는 성사율을 늘리지 못한다
+        for s in bench.STRATS:
+            self.assertLessEqual(ps["summary"]["A_recheck"][s]["rate"]["mean"], ps["summary"]["A"][s]["rate"]["mean"] + 1e-9)
+        self.assertTrue(any("전원 준수" in a for a in ps["assumptions"]))
+
+    def test_seed_runs_and_recheck_is_monotone(self):
+        r = bench.party_study_seed("jamsil", "ev-002", 500, 1)
+        for s in bench.STRATS:
+            self.assertLessEqual(r["A_recheck"][s]["matched_parties"], r["A"][s]["matched_parties"])
+            self.assertLessEqual(r["B_recheck"][s]["rate"], r["B_no_recheck"][s]["rate"] + 1e-9)
+        self.assertLess(r["attending_parties"], r["parties"])
+
+
 if __name__ == "__main__":
     unittest.main()

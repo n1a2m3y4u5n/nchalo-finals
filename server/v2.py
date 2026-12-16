@@ -211,8 +211,8 @@ def extra_models(st, app: FastAPI | None = None) -> list[dict]:
     ai_models = (_safe(lambda: ai.status(), {}) or {}).get("models", {}) if ai is not None else {}
 
     gm = {k: bmean(k, "ride_match_rate") for k in ("gfbr", "independent_posthoc", "realtime_pooling")}
-    gfbr_headline = (f"동승 성사율 GFBR {gm['gfbr']:.3f} vs 사후 매칭 {gm['independent_posthoc']:.3f} vs "
-                     f"실시간 동승 {gm['realtime_pooling']:.3f} (시드 20개 평균, 시뮬레이션)"
+    gfbr_headline = (f"동승 조 편성률(모의) GFBR {gm['gfbr']:.3f} vs 사후 매칭 {gm['independent_posthoc']:.3f} vs "
+                     f"실시간 동승 {gm['realtime_pooling']:.3f} (시뮬레이션 평균, 실측 아님; 일행 단위 재계산은 party_study)"
                      if all(v is not None for v in gm.values()) else None)
     pig_on = os.environ.get("NCHALO_PIGOUVIAN", "1").strip().lower() not in ("0", "false", "off", "no", "")
     pig_router = ("행사 패키지 가격에 '분산 보상 (역혼잡통행료)' 별도 항목으로 연결(가게 할인 유지)" if pig_on
@@ -275,7 +275,7 @@ def extra_models(st, app: FastAPI | None = None) -> list[dict]:
               installed=bool(graphs.get("leg_between")), graphs=graphs.get("graphs"),
               attribution="© OpenStreetMap contributors (ODbL)"),
         entry("gfbr-bench-v1", "귀가 그룹 우선 역산(GFBR) 벤치마크", "engine.bench",
-              "독립 경로+사후 매칭 / 실시간 동승 / GFBR 세 전략을 같은 시뮬레이터·시드 20개로 비교",
+              "독립 경로+사후 매칭 / 실시간 동승 / GFBR 세 전략을 같은 시뮬레이터로 비교(모의, 실측 아님; 일행 단위·출석률 60% 재계산은 party_study)",
               "시뮬레이션 벤치마크(평균 ± 표준편차)", "implemented",
               ["OA-12921", "OA-21285", "OA-15572", "events: sample"], has("bench", "run_benchmark") and bench is not None,
               metrics={"params": bench.get("params"),
@@ -413,7 +413,7 @@ def register_v2_routes(app: FastAPI, deps) -> None:
 
 # =========================================================================== 응답 보강(콘솔 W2 요청)
 BENCH_PEAK_NOTE = ("역 15분 피크가 세 전략에서 같은 것은 설계상이다: 같은 이용자·패키지·출발 분산(공통 난수)에서 "
-                   "'귀가 동승 배정 방식'만 바꾸므로 군중 피크는 거의 같고, GFBR 의 이득은 동승 성사율과 1인 절감에서 "
+                   "'귀가 동승 배정 방식'만 바꾸므로 군중 피크는 거의 같고, GFBR 의 이득은 동승 조 편성률(모의)과 1인 절감에서 "
                    "나온다. 기존(baseline) 대비 피크 감소는 세 전략 공통인 패키지 분산 효과다.")
 BENCH_PEAK_NOTE_EN = ("Station 15-min peaks are identical across the three strategies by design: same users, packages "
                       "and departure spreading (common random numbers); only the ride-home assignment differs, so "

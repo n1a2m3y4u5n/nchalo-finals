@@ -11,8 +11,9 @@
      실패 사유: 그 10분 동안 반경 안에 다른 요청이 하나도 없으면 '상대 없음', 있었으면 '조건 불일치'.
   ③ gfbr: N차로 방식 = engine.simulate 의 N차로 시나리오 그대로(귀가 그룹 먼저 → 그룹별 마지막 골목·종료 시각
      엇갈림 → 구성원별 순서·지연 역산, router._dispatch).
-지표(simulate._metrics 와 같은 정의): 동승 성사율(전체 이용자 대비), 앵커 피크(5분), 역 15분 피크, 골목 방문 지니,
-1인 평균 절감(패키지 이용자), 계산 시간(배정·매칭 단계, ms) + 요청자 대비 동승 성사율.
+지표(simulate._metrics 와 같은 정의): 동승 조 편성률(모의, 전체 이용자 대비), 앵커 피크(5분), 역 15분 피크, 골목 방문 지니,
+1인 평균 절감(패키지 이용자), 계산 시간(배정·매칭 단계, ms) + 요청자 대비 동승 조 편성률.
+일행 단위 재계산(시드 30개, 출석률 60%·호출료 포함 재검사)은 run_party_study 이고 결과는 같은 파일의 party_study 키.
 시드 20개 평균 ± 표준편차. 결과: data/scores/gfbr_benchmark.json (`python -m engine.bench`).
 에이전트 1명 = 관객 scale 명이라 매칭 밀도는 실제보다 낮다(모든 전략에 똑같이 적용).
 """
@@ -97,8 +98,10 @@ def _independent_routes(rec: dict, area: str, offsets=dispersion.OFFSETS) -> dic
 
 
 # ---------------------------------------------------------------- 매칭
-def _posthoc(routes: dict, buyers: dict, parties: list[list[str]]) -> dict:
-    """같은 마지막 가게, 끝난 시각 + 10분 창이 겹치는 사람끼리 grouping 엔진으로 일괄 매칭."""
+def _posthoc(routes: dict, buyers: dict, parties: list[list[str]], groups_out: list | None = None) -> dict:
+    """같은 마지막 가게, 끝난 시각 + 10분 창이 겹치는 사람끼리 grouping 엔진으로 일괄 매칭.
+
+    groups_out 을 주면 매칭된 조(구성원·출발지·시각)를 거기에 담는다(일행 단위 재계산용)."""
     by_end: dict = {}
     for p in parties:
         r = routes[p[0]]
@@ -115,6 +118,9 @@ def _posthoc(routes: dict, buyers: dict, parties: list[list[str]]) -> dict:
                 bl.append(b)
         units = grouping.cluster(bl, max_size=4, origin=pt)
         for g in grouping.assign_ends(units, [], pt):
+            if groups_out is not None:
+                groups_out.append({"members": list(g["members"]), "matched": bool(g["matched"]), "origin": pt,
+                                   "depart": g["end_time"]})
             for m in g["members"]:
                 res[m] = {"matched": bool(g["matched"]), "depart": geo.parse_iso(g["end_time"]),
                           "saving": max(0, g["fare_solo_each"][m] - g["fare_share_each"][m]) if g["matched"] else 0}
@@ -154,8 +160,11 @@ def _pair_fare(a: dict, b: dict, depart: str) -> dict:
     return {"ok": ok, "solo": solo, "share": share}
 
 
-def _realtime(routes: dict, buyers: dict, parties: list[list[str]], overlap_mode: str = "longer") -> dict:
-    """반반택시형 온라인 2자 매칭. 반환: {"by_buyer": {...}, "stats": {...}}"""
+def _realtime(routes: dict, buyers: dict, parties: list[list[str]], overlap_mode: str = "longer",
+              groups_out: list | None = None) -> dict:
+    """반반택시형 온라인 2자 매칭. 반환: {"by_buyer": {...}, "stats": {...}}
+
+    groups_out 을 주면 성사된 2자 조를 담는다(일행 단위 재계산용)."""
     reqs = []
     for p in parties:
         r = routes[p[0]]
@@ -207,6 +216,15 @@ def _realtime(routes: dict, buyers: dict, parties: list[list[str]], overlap_mode
                 seen = True
                 break
         no_partner += 0 if seen else 1
+    if groups_out is not None:
+        seen_pairs: set = set()
+        for r in reqs:
+            q = r.get("partner")
+            if q is None or id(q) in seen_pairs:
+                continue
+            seen_pairs.add(id(r))
+            groups_out.append({"members": list(q["party"]) + list(r["party"]), "matched": True, "origin": q["pt"],
+                               "depart": geo.iso(r["matched_at"])})
     out = {}
     for r in reqs:
         for bid in r["party"]:
@@ -422,6 +440,195 @@ def run_benchmark(area: str = "jamsil", event_id: str | None = "ev-002", n_users
         with (d / SCORES_FILE).open("w", encoding="utf-8") as f:
             json.dump(doc, f, ensure_ascii=False, indent=None, separators=(",", ":"))
     return doc
+
+
+# ---------------------------------------------------------------- 일행 단위 재계산 (#99, #104-9)
+PARTY_SEEDS = list(range(1, 31))
+ATTENDANCE = 0.60            # 구매한 일행 중 실제로 나오는 비율 - 가정(실측 아님)
+CALL_FEE_WON = 1000          # 택시 호출료 - 가정(한 대에 한 번, 일행 수로 나눔)
+RECHECK_MIN_SAVING = 0.20    # 호출료를 넣고도 일행마다 단독보다 20% 이상 싸야 한다
+PARTY_STUDY_LABEL = "모의, 실측 아님"
+
+
+def _party_index(parties: list[list[str]]) -> dict:
+    return {b: i for i, p in enumerate(parties) for b in p}
+
+
+def _matched_party_ids(groups: list[dict], party_of: dict) -> set:
+    """매칭된 조(2일행 이상)에 든 일행 번호 집합."""
+    out = set()
+    for g in groups:
+        if not g.get("matched"):
+            continue
+        ids = {party_of[m] for m in g["members"] if m in party_of}
+        if len(ids) >= 2:
+            out |= ids
+    return out
+
+
+def _recheck_group(members: list[list[str]], buyers: dict, origin, depart: str,
+                   call_fee: int = CALL_FEE_WON) -> bool:
+    """한 조(일행 목록)를 호출료 포함 요금, 우회율, 차내 시간으로 다시 검사한다. 일행이 하나뿐이면 False.
+
+    1) 우회율 <= 1.35  2) 일행마다 (분담액 + 호출료/일행 수) <= (단독 요금 + 호출료) x 0.8
+    3) 일행마다 차내 시간 <= 단독 차내 시간 x 1.35 (정차 1회당 2분 포함, 단독은 1km 미만도 1km 로 본다)."""
+    if len(members) < 2:
+        return False
+    t = geo.parse_iso(depart)
+    units = [grouping._Unit([dict(buyers[b], id=b) for b in p], origin, (t, t)) for p in members]
+    ev = grouping.evaluate(units, origin, depart, grouping.vehicle_for(units))
+    if ev["detour"] > grouping.MAX_DETOUR + 1e-9:
+        return False
+    n = len(units)
+    cum, cur = 0.0, origin
+    for pos, u in enumerate(ev["order"]):
+        cum += geo.dist_km(cur, u.home)
+        cur = u.home
+        solo_party = sum(ev["solo_each"][i] for i in u.ids)
+        pay = sum(ev["share"][i] for i in u.ids) + call_fee / n
+        if pay > (solo_party + call_fee) * (1.0 - RECHECK_MIN_SAVING) + 1e-9:
+            return False
+        ride_min = geo.taxi_minutes(cum * geo.ROUTE_FACTOR) + 2.0 * pos
+        solo_min = geo.taxi_minutes(max(grouping.DETOUR_FLOOR_KM, u.dist) * geo.ROUTE_FACTOR)
+        if ride_min > solo_min * grouping.MAX_DETOUR + 1e-9:
+            return False
+    return True
+
+
+def _rate_row(matched: set, parties_in: list, parties_all_n: int) -> dict:
+    n_in = len(parties_in)
+    return {"matched_parties": len(matched), "parties": n_in,
+            "rate": round(len(matched) / n_in, 4) if n_in else 0.0,
+            "rate_vs_all_buyers": round(len(matched) / parties_all_n, 4) if parties_all_n else 0.0}
+
+
+def _recheck_groups(groups: list[dict], parties: list[list[str]], party_of: dict, buyers: dict) -> set:
+    """매칭된 조를 일행 단위로 다시 검사해 통과한 일행 번호 집합을 돌려준다(통과 못 하면 단독 귀가)."""
+    ok = set()
+    for g in groups:
+        if not g.get("matched"):
+            continue
+        idx = sorted({party_of[m] for m in g["members"] if m in party_of})
+        if len(idx) < 2:
+            continue
+        if _recheck_group([parties[i] for i in idx], buyers, g["origin"], g["depart"]):
+            ok |= set(idx)
+    return ok
+
+
+def party_study_seed(area: str, event_id: str, n_users: int, seed: int, attendance: float = ATTENDANCE) -> dict:
+    """한 시드에서 세 전략의 동승 성사율을 일행 단위로 다시 계산한다.
+
+    A: 구매 일행 전원이 나오고 각 방식이 만든 조를 그대로 센다(분모만 일행으로 바꾼 기존 조건).
+    A_recheck: A의 조를 호출료 포함 요금, 우회율, 차내 시간으로 다시 검사.
+    B: 구매 일행의 attendance(60%)만 나온다. GFBR 은 예약 때 만든 조에서 불참 일행을 빼고, 사후 매칭과 실시간
+       동승은 나온 일행끼리 다시 매칭한다. B_recheck 는 그 결과를 호출료 포함으로 재검사한다.
+    rate = 나온 일행 대비, rate_vs_all_buyers = 구매한 전체 일행 대비."""
+    tr = hooks_h.traced_simulate(area, event_id, n_users=n_users, seed=seed, compliance=1.0, seat_capacity=False)
+    buyers, parties_all, gfbr_groups = {}, [], []
+    for rec in tr["dispatch"]:
+        for b in rec["buyers"]:
+            buyers[b["id"]] = b
+        parties_all.extend(list(rec["D"]["parties"].values()))
+        for g in rec["D"]["groups"]:
+            gfbr_groups.append({"members": list(g["members"]), "matched": bool(g.get("matched")),
+                                "origin": (g.get("end_lat"), g.get("end_lng")), "depart": g["end_time"]})
+    routes = {}
+    for rec in tr["dispatch"]:
+        routes.update(_independent_routes(rec, area))
+    party_of = _party_index(parties_all)
+    N = len(parties_all)
+
+    def strat_groups(plist):
+        post_g, rt_g = [], []
+        _posthoc(routes, buyers, plist, post_g)
+        _realtime(routes, buyers, plist, groups_out=rt_g)
+        return post_g, rt_g
+
+    post_g, rt_g = strat_groups(parties_all)
+    base_groups = {"independent_posthoc": post_g, "realtime_pooling": rt_g, "gfbr": gfbr_groups}
+    out = {"seed": seed, "parties": N, "persons": sum(len(p) for p in parties_all),
+           "party_size_mix": {str(k): sum(1 for p in parties_all if len(p) == k)
+                              for k in sorted({len(p) for p in parties_all})}}
+    out["A"] = {s: _rate_row(_matched_party_ids(g, party_of), parties_all, N) for s, g in base_groups.items()}
+    out["A_recheck"] = {s: _rate_row(_recheck_groups(g, parties_all, party_of, buyers), parties_all, N)
+                        for s, g in base_groups.items()}
+    import random as _rnd
+    rs = _rnd.Random(seed * 104729 + 7)
+    present = [i for i in range(N) if rs.random() < attendance]
+    pset = set(present)
+    att = [parties_all[i] for i in present]
+    post_b, rt_b = strat_groups(att)
+    gfbr_b = []
+    for g in gfbr_groups:
+        mem = [m for m in g["members"] if party_of.get(m) in pset]
+        if mem:
+            gfbr_b.append({**g, "members": mem})
+    b_groups = {"independent_posthoc": post_b, "realtime_pooling": rt_b, "gfbr": gfbr_b}
+    out["B_no_recheck"] = {s: _rate_row(_matched_party_ids(g, party_of), att, N) for s, g in b_groups.items()}
+    out["B_recheck"] = {s: _rate_row(_recheck_groups(g, parties_all, party_of, buyers), att, N)
+                        for s, g in b_groups.items()}
+    out["attending_parties"] = len(att)
+    return out
+
+
+def run_party_study(area: str = "jamsil", event_id: str | None = "ev-002", n_users: int = 500, seeds=None) -> dict:
+    """일행 단위 동승 성사율 재계산(시드 30개) + 출석률 60%와 호출료 포함 재검사(모의, 실측 아님)."""
+    seeds = list(seeds) if seeds is not None else list(PARTY_SEEDS)
+    if not event_id:
+        evs = sorted(data.events(area), key=lambda e: e.get("start", ""))
+        event_id = evs[0]["id"] if evs else None
+    t = time.perf_counter()
+    per = [party_study_seed(area, event_id, int(n_users), s) for s in seeds]
+    scens = ("A", "A_recheck", "B_no_recheck", "B_recheck")
+    summary = {sc: {s: {k: _agg([r[sc][s][k] for r in per]) for k in ("rate", "rate_vs_all_buyers", "matched_parties")}
+                    for s in STRATS} for sc in scens}
+    ev = data.event(event_id)
+    return {
+        "label": PARTY_STUDY_LABEL, "simulated": True,
+        "params": {"area": area, "event_id": event_id, "n_users": int(n_users), "seeds": seeds,
+                   "attendance": ATTENDANCE, "call_fee_won": CALL_FEE_WON, "min_saving": RECHECK_MIN_SAVING,
+                   "max_detour": grouping.MAX_DETOUR},
+        "event_title": ev.get("title"), "built_at": geo.iso(geo.now_kst()),
+        "elapsed_s": round(time.perf_counter() - t, 1),
+        "unit": "일행(함께 온 일행을 한 단위로 세고 쪼개지 않음)",
+        "scenarios": {
+            "A": "구매 일행 전원이 나옴, 각 방식이 만든 조를 그대로(분모=구매 일행). 기존 사람 단위 성사율과 같은 조건",
+            "A_recheck": "A의 조를 호출료 포함 20% 이상 절약, 우회율 1.35 이하, 차내 시간 단독의 1.35배 이하로 다시 검사",
+            "B_no_recheck": f"구매 일행의 {int(ATTENDANCE * 100)}%만 나옴(일행 단위 무작위). GFBR 은 예약 때 만든 조에서 "
+                            "불참 일행을 빼고, 나머지 두 방식은 나온 일행끼리 다시 매칭. 분모=나온 일행",
+            "B_recheck": "B에 A_recheck 와 같은 재검사를 적용(출석률 60% + 시간·요금 재검사)"},
+        "summary": summary,
+        "per_seed": [{"seed": r["seed"], "parties": r["parties"], "attending_parties": r["attending_parties"],
+                      **{k: {s: r[k][s]["rate"] for s in STRATS} for k in scens}} for r in per],
+        "party_size_mix_seed1": per[0]["party_size_mix"] if per else None,
+        "assumptions": [
+            "가상 이용자 시뮬레이션(모의, 실측 아님). 행사는 샘플 데이터(ev-002).",
+            "A는 이용자 전원이 안내에 따르는 가정(compliance 1.0). 일본 실증(도쿄 2018 신청 5,036명 중 494명 9.8%, "
+            "나가오카 요청 519명 중 탑승 108명 20.8%)은 분모가 달라 직접 비교하지 않는다.",
+            f"출석률 {int(ATTENDANCE * 100)}%, 호출료 {CALL_FEE_WON:,}원(조당 1회, 일행 수로 나눔)은 가정이다.",
+            "재검사에서 실시간 동승 조의 출발지는 먼저 기다린 일행의 승차지로 계산해 두 번째 일행의 승차지 이동은 반영하지 않는다(약간 후하게 본다).",
+            "에이전트 1명 = 관객 scale 명이라 매칭 밀도는 실제보다 낮다(세 전략 공통).",
+            "사람 단위 성사율(summary.*.ride_match_rate)과 정의가 달라 같은 수가 아니다.",
+            "기획안의 78%·57%·34%는 전원 준수 가정의 모의값이며 이 재계산에서 그대로 재현되지 않는다(실측 아님). "
+            "발표에서는 '전원 준수 가정 모의'로 표기하고 일본 실증 9.8~20.8%와 분모가 다름을 함께 말한다."],
+    }
+
+
+def build_party_study(**kw) -> dict:
+    """run_party_study 결과를 data/scores/gfbr_benchmark.json 의 `party_study` 키로 합친다(다른 키는 그대로)."""
+    study = run_party_study(**kw)
+    path = data.scores_dir() / SCORES_FILE
+    try:
+        with path.open(encoding="utf-8") as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        doc = {}
+    doc["party_study"] = study
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, indent=None, separators=(",", ":"))
+    return study
 
 
 def table(doc: dict) -> list[dict]:
