@@ -19,7 +19,7 @@ import random
 import threading
 from datetime import timedelta
 
-from . import alley_score, capacity, congestion, data, dispersion, evidence, geo, grouping, homeplan, pricing, textutil
+from . import alley_score, capacity, congestion, data, dispersion, enlocal, evidence, geo, grouping, homeplan, pricing, textutil
 
 MODES = ("event", "daily", "running", "foreign")
 DWELL = {"restaurant": 60, "bar": 70, "cafe": 35, "dessert": 35, "spot": 25}
@@ -1086,7 +1086,8 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
                 used["_pois"].add(n["ref"])
     n_buyers = _default_buyers(q)
     user = {"home": q["home"], "gender": q["gender"], "party_size": q["party_size"], "home_name": q["home_name"]}
-    return assign_dispersion(packages, n_buyers, user=user)
+    out = assign_dispersion(packages, n_buyers, user=user)
+    return enlocal.localize_packages(out) if q["lang"] == "en" else out
 
 
 def _default_buyers(q) -> int:

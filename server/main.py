@@ -551,7 +551,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
         packages = st.engine.call("router", "plan_packages", engine_req if demo is not None else req, k=k)
         if demo is not None:  # 기준 행사 일정으로 계산된 시각을 시연 종료 시각 기준으로 옮긴다(#40)
             packages = shift_demo_times(packages, st.store.get("events") or [], demo["end_time"])
-        packages = virtualize_names(packages)  # 실제 상호 대신 가상 거점 이름(#51)
+        packages = virtualize_names(packages, body.lang)  # 실제 상호 대신 가상 거점 이름(#51)
         # 취향 모델(ml.prefer)이 있으면 엔진이 만든 후보 안에서 순서만 바꾼다. 없으면 preference=null, 순서 그대로(#127)
         ranked = preference.rank_packages(session_id(booking_store, request), req, packages, k)
         packages = ranked.packages
