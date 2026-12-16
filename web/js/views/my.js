@@ -7,6 +7,7 @@ import { fixJosa } from '../format.js';
 import { myBookings, lookupBooking, cancelBooking, statusOf, localNoteHTML } from '../booking.js';
 import { qrSvg } from '../qr.js';
 import { api } from '../api.js';
+import { isWalking, walkHTML, mountWalk } from '../my-walk.js';
 import { ordinal, leftText, ticketHTML, leadHTML, metaCardsHTML, legCardHTML } from '../my-ticket.js';
 
 const POLL_MS = 15000;
@@ -78,7 +79,7 @@ function heroHTML(b) {
   const extraHome = live && hp && (hp.warn || hp.mode !== 'subway');
   return `<div class="tk-wrap" data-id="${esc(b.booking_id)}">
     <h1 class="sr-only">${esc(tt('내 예약', 'My booking'))}: ${esc(b.package.title)}</h1>
-    <div class="tk-lead">${leadHTML(b, st)}</div>
+    <div class="tk-lead">${leadHTML(b, st)}${isWalking(b) ? `<button type="button" class="btn btn-secondary btn-block" data-walk-open>${ICON.walk}${esc(tt('이동 중 화면 보기', 'Show the walking view'))}</button>` : ''}</div>
     ${live && b.package.late_for_last_train ? `<p class="ht-warn">${ICON.alert}<span>${esc(lastTrainWarn(b))}</span></p>` : ''}
     ${ticketHTML(b)}
     ${metaCardsHTML(b)}
@@ -121,17 +122,31 @@ export async function render(root, { params }) {
   const list = $('[data-role="list"]');
   let known = null; // booking_id -> 마지막으로 본 예약
   let alive = true;
+  let mode = 'auto'; // 'ticket'이면 이동 중이어도 티켓을 보여 준다(✕를 눌렀을 때)
+  let walk = null;
 
   const hero = $('[data-role="hero"]');
 
   function draw(bookings) {
+    if (walk) { walk.dispose(); walk = null; }
+    root.querySelector('.my').classList.remove('is-walk');
+    document.body.classList.remove('my-walk');
     if (!bookings.length) {
       hero.innerHTML = `<div class="bk-empty"><p class="panel-h">${esc(tt('아직 예약이 없어요', 'No bookings yet'))}</p><a class="btn btn-primary btn-cta btn-block" href="#/start">${esc(t('pkg.goStart'))}</a></div>`;
       list.innerHTML = '';
       return;
     }
     const main = bookings.find(isLive) || bookings[0];
+    if (mode === 'auto' && isWalking(main)) {
+      root.querySelector('.my').classList.add('is-walk');
+      document.body.classList.add('my-walk');
+      hero.innerHTML = walkHTML(main);
+      walk = mountWalk(hero.querySelector('.wk'), main);
+      hero.querySelector('[data-walk-close]').addEventListener('click', () => { mode = 'ticket'; draw([...known.values()]); window.scrollTo(0, 0); });
+      return;
+    }
     hero.innerHTML = heroHTML(main);
+    hero.querySelector('[data-walk-open]')?.addEventListener('click', () => { mode = 'auto'; draw([...known.values()]); window.scrollTo(0, 0); });
     const rest = bookings.filter((b) => b !== main);
     list.innerHTML = rest.length ? `<h2 class="sec-h">${esc(tt('다른 예약', 'Other bookings'))}</h2>${rest.map(cardHTML).join('')}` : '';
     root.querySelectorAll('[data-qr]').forEach((el) => {
@@ -141,7 +156,7 @@ export async function render(root, { params }) {
     root.querySelectorAll('[data-cancel]').forEach((btn) => btn.addEventListener('click', () => askCancel(btn.dataset.cancel)));
     fillWalk(root, main);
   }
-  const tick = setInterval(() => root.querySelectorAll('[data-left]').forEach((el) => { el.textContent = leftText(el.dataset.left); }), 20000);
+  const tick = setInterval(() => root.querySelectorAll('[data-left]').forEach((el) => { el.textContent = leftText(el.dataset.left); if (walk) walk.refresh(); }), 20000);
 
   async function refresh({ first = false } = {}) {
     let res;
@@ -206,5 +221,5 @@ export async function render(root, { params }) {
   const timer = setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
   const onVisible = () => { if (!document.hidden) refresh(); };
   document.addEventListener('visibilitychange', onVisible);
-  return () => { alive = false; clearInterval(timer); clearInterval(tick); document.body.classList.remove('my-ticket'); document.removeEventListener('visibilitychange', onVisible); closeSheet(); };
+  return () => { alive = false; clearInterval(timer); clearInterval(tick); if (walk) walk.dispose(); document.body.classList.remove('my-ticket', 'my-walk'); document.removeEventListener('visibilitychange', onVisible); closeSheet(); };
 }
