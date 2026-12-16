@@ -1,0 +1,182 @@
+// 홈 지도(Figma 확정안 79:431·98:791): 여러 동선을 한 지도에 색깔별로 겹쳐 그린다.
+// 선은 서버가 준 패키지의 걷기·따릉이 구간(필요하면 POST /api/route로 길 따라 다시 그림), 핀은 가게 종류 아이콘이다.
+// 지도 뼈대(타일·틀 맞추기)는 stage.js, 한 패키지를 번호로 그리는 일은 map.js가 하고 여기서는 건드리지 않는다.
+import { api } from './api.js';
+import { esc, won } from './format.js';
+import { getLang } from './i18n.js';
+import { HOMES } from './state.js';
+
+const FALLBACK = ['#1f5bff', '#e5484d', '#f76b15', '#d6409f', '#12a594', '#30a46c', '#1b2a4a', '#e09b00'];
+/** 동선 색 n번(1부터). 토큰 --nc-route-n, 없으면 기본값. */
+export function routeColor(n) {
+  const i = ((n - 1) % FALLBACK.length + FALLBACK.length) % FALLBACK.length;
+  const v = getComputedStyle(document.documentElement).getPropertyValue(`--nc-route-${i + 1}`).trim();
+  return v || FALLBACK[i];
+}
+/** 색 위에 올릴 글자색: 흰색과 밤 남색 중 대비가 큰 쪽. */
+export function inkOn(hex) {
+  const lum = (h) => {
+    const c = [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const l = lum(hex);
+  const night = lum('#1b2a4a');
+  return (1.05) / (l + 0.05) >= (l + 0.05) / (night + 0.05) ? '#ffffff' : '#1b2a4a';
+}
+
+const PIN_ICON = { restaurant: 'meat', food: 'meat', bar: 'bar', pub: 'bar', izakaya: 'izakaya', cafe: 'dessert', dessert: 'dessert', bakery: 'dessert', venue: 'venue' };
+const ON_FOOT = { walk: 'night_safe', bike: 'walk', run: 'run' }; // 서버 /api/route 모드
+const flat = (route) => route.legs.flatMap((l) => l.line);
+
+/** 1인 가격: 서버는 package_total을 1인 값으로 주고, per_person === false면 일행 합계다. */
+export function perPerson(pkg, party = 2) {
+  const p = pkg && pkg.price;
+  if (!p || typeof p.package_total !== 'number') return null;
+  return p.per_person === false ? Math.round(p.package_total / Math.max(1, party)) : p.package_total;
+}
+
+/** 패키지 하나 -> 지도에 그릴 동선. 걸어서·자전거로 가는 구간만 잇는다(귀가 구간은 지도 밖이라 뺀다). */
+export function routeOf(pkg) {
+  const stops = pkg.stops || [];
+  const by = new Map(stops.map((s) => [s.order, s]));
+  const pt = (s) => ({ lat: s.lat, lng: s.lng });
+  const legs = [];
+  for (const leg of pkg.legs || []) {
+    const a = by.get(leg.from);
+    const b = by.get(leg.to);
+    if (!a || !b || a.kind === 'home' || b.kind === 'home' || !ON_FOOT[leg.mode]) continue;
+    const given = Array.isArray(leg.line) && leg.line.length >= 2 ? leg.line : [[a.lat, a.lng], [b.lat, b.lng]];
+    legs.push({ a: pt(a), b: pt(b), mode: leg.mode, line: given, rough: given.length <= 4 });
+  }
+  const pins = stops.filter((s, i) => i > 0 && s.kind !== 'home' && typeof s.lat === 'number')
+    .map((s) => ({ lat: s.lat, lng: s.lng, kind: s.poi_kind || s.kind }));
+  const origin = stops[0] ? pt(stops[0]) : null;
+  if (!legs.length && origin && pins[0]) legs.push({ a: origin, b: pins[0], mode: 'walk', line: [[origin.lat, origin.lng], [pins[0].lat, pins[0].lng]], rough: true });
+  return { id: pkg.id, area: pkg.area || 'jamsil', origin, legs, pins, price: perPerson(pkg), names: { title: pkg.title, title_ko: pkg.title_ko, title_en: pkg.title_en } };
+}
+
+/** 대충 그어 둔 구간(점 4개 이하)을 길 따라 다시 받아 온다. 하나 받을 때마다 onChange. */
+export function refineLegs(route, onChange) {
+  return Promise.all(route.legs.filter((l) => l.rough).map(async (l) => {
+    const r = await api.route(route.area, l.a, l.b, ON_FOOT[l.mode]);
+    if (r && Array.isArray(r.line) && r.line.length > 2) { l.line = r.line; l.rough = false; if (onChange) onChange(route); }
+  }));
+}
+
+function pinIcon(kind, color) {
+  const name = PIN_ICON[kind];
+  return window.L.divIcon({
+    className: 'rpin-wrap', iconSize: [36, 36], iconAnchor: [18, 18],
+    html: `<span class="rpin" style="background:${color}">${name ? `<img src="assets/icons/pin-${name}.svg" alt="" width="18" height="18">` : '<i></i>'}</span>`,
+  });
+}
+/** 공연장 핀(밤 남색 + 음악 아이콘). */
+export function venuePin(map, ll) {
+  const m = window.L.marker(ll, { icon: pinIcon('venue', routeColor(7)), interactive: false, keyboard: false, zIndexOffset: 600 }).addTo(map);
+  return m;
+}
+
+/** 선 위에서 길이의 f 지점. */
+function along(path, f) {
+  if (path.length < 2) return path[0];
+  const seg = [];
+  let total = 0;
+  for (let i = 1; i < path.length; i += 1) { const d = Math.hypot(path[i][0] - path[i - 1][0], (path[i][1] - path[i - 1][1]) * 0.8); seg.push(d); total += d; }
+  let want = total * f;
+  for (let i = 0; i < seg.length; i += 1) {
+    if (want <= seg[i] || i === seg.length - 1) { const k = seg[i] ? Math.min(1, want / seg[i]) : 0; return [path[i][0] + (path[i + 1][0] - path[i][0]) * k, path[i][1] + (path[i + 1][1] - path[i][1]) * k]; }
+    want -= seg[i];
+  }
+  return path[path.length - 1];
+}
+
+/**
+ * routes 를 한 지도에 그린다. i번째 동선 색은 routeColor(i + 1), 먼저 온 동선이 위에 온다.
+ * bubbles: 선 위에 "순위 + 1인 가격" 말풍선. 돌려주는 것: select(i)로 한 동선만 굵게·맨 위로, sync()로 다시 맞춤, points()로 틀 맞출 점들.
+ */
+export function drawRoutes(map, routes, { selected = -1, bubbles = false } = {}) {
+  const L = window.L;
+  const layer = L.layerGroup().addTo(map);
+  const items = [];
+  [...routes.keys()].reverse().forEach((i) => {
+    const r = routes[i];
+    const color = routeColor(i + 1);
+    const path = flat(r);
+    const opt = { interactive: false, lineCap: 'round', lineJoin: 'round' };
+    const halo = L.polyline(path, { ...opt, color: '#fff', weight: 8, opacity: 0.95 }).addTo(layer);
+    const line = L.polyline(path, { ...opt, color, weight: 4.5 }).addTo(layer);
+    const pins = r.pins.map((p) => L.marker([p.lat, p.lng], { icon: pinIcon(p.kind, color), interactive: false, keyboard: false, zIndexOffset: 100 + (routes.length - i) }).addTo(layer));
+    let bubble = null;
+    if (bubbles && r.price != null) {
+      const f = [0.5, 0.62, 0.42][i % 3];
+      bubble = L.marker(along(path, f), {
+        icon: L.divIcon({ className: 'rbub-wrap', iconSize: [0, 0], html: `<span class="rbub" style="border-color:${color}"><i style="background:${color};color:${inkOn(color)}">${i + 1}</i><b>${esc(won(r.price))}</b></span>` }),
+        interactive: false, keyboard: false, zIndexOffset: 800,
+      }).addTo(layer);
+    }
+    items[i] = { r, halo, line, pins, bubble, path };
+  });
+  function select(sel) {
+    items.forEach((it, i) => {
+      const on = i === sel;
+      const dim = sel >= 0 && !on;
+      it.line.setStyle({ weight: on ? 7 : 4.5, opacity: dim ? 0.5 : 1 });
+      it.halo.setStyle({ weight: on ? 11 : 8, opacity: dim ? 0.5 : 0.95 });
+      it.pins.forEach((p, k) => { p.setZIndexOffset((on ? 700 : 100) + k); const el = p.getElement(); if (el) el.style.opacity = dim ? '0.6' : ''; });
+      if (it.bubble) it.bubble.setZIndexOffset(on ? 900 : 800);
+    });
+    if (sel >= 0 && items[sel]) { items[sel].halo.bringToFront(); items[sel].line.bringToFront(); }
+  }
+  function sync(route) {
+    items.forEach((it) => {
+      if (route && it.r !== route) return;
+      it.path = flat(it.r);
+      it.halo.setLatLngs(it.path);
+      it.line.setLatLngs(it.path);
+      if (it.bubble) it.bubble.setLatLng(along(it.path, [0.5, 0.62, 0.42][routes.indexOf(it.r) % 3]));
+    });
+  }
+  select(selected);
+  return {
+    layer, select, sync,
+    points: () => [...items.flatMap((it) => it.path), ...items.flatMap((it) => it.r.pins.map((p) => [p.lat, p.lng]))],
+    remove: () => layer.remove(),
+  };
+}
+
+// ------------------------------------------------------------------ 홈 ① 예시 동선: 이 공연으로 실제 /api/plan을 돌려 받은 동선들
+const TTL = 10 * 60 * 1000;
+const VARIANTS = [{ prefs: [], budget_per_person: 50000 }, { prefs: ['디저트'], budget_per_person: 30000 }, { prefs: ['야경'], budget_per_person: 80000 }];
+const stash = (k, v) => { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* full or blocked */ } };
+const unstash = (k) => { try { return JSON.parse(sessionStorage.getItem(k)); } catch (_) { return null; } };
+
+/**
+ * 이 공연이 끝난 뒤 갈 수 있는 동선 최대 `max`개. 일행 2명·마곡 귀가로 플랜을 세 번(기본, 디저트 저예산, 야경) 돌려
+ * 서로 다른 골목 조합만 모은다. 결과는 10분간 이 브라우저 세션에 저장한다. 하나도 못 받으면 [].
+ * onChange(route)는 길 따라 다시 그린 구간이 생길 때마다 불린다.
+ */
+export async function loadSampleRoutes(ev, { max = 8, onChange } = {}) {
+  if (!ev) return [];
+  const key = `nchalo.home.routes.v1:${ev.id}:${getLang()}`;
+  const hit = unstash(key);
+  if (hit && Date.now() - hit.t < TTL && Array.isArray(hit.routes)) return hit.routes;
+  const home = HOMES.find((h) => h.id === 'magok');
+  const base = {
+    area: 'jamsil', mode: 'event', event_id: ev.id, start: ev.end || undefined, duration_min: 180, party_size: 2,
+    home: home ? { lat: home.lat, lng: home.lng } : null, gender: null, lang: getLang(),
+  };
+  const plans = await Promise.allSettled(VARIANTS.map((v) => api.post('/api/plan?k=5', { ...base, ...v })));
+  const seen = new Set();
+  const routes = [];
+  for (const p of plans) {
+    if (p.status !== 'fulfilled') continue;
+    for (const pkg of (p.value && p.value.packages) || []) {
+      const k = (pkg.stops || []).filter((s, i) => i > 0 && s.kind !== 'home').map((s) => s.ref || s.name).join('|');
+      if (!k || seen.has(k) || routes.length >= max) continue;
+      seen.add(k);
+      routes.push(routeOf(pkg));
+    }
+  }
+  routes.done = Promise.all(routes.map((r) => refineLegs(r, onChange))).then(() => { if (routes.length) stash(key, { t: Date.now(), routes: [...routes] }); });
+  return routes;
+}
