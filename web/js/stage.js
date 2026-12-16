@@ -1,7 +1,10 @@
 // A안 "지도가 주인공": 화면 위쪽을 실제 지도(OpenStreetMap 표준 타일, 채도를 낮춤)로 채우고, 그 위에
 // 시각·이름 라벨을 띄운다. 아래 내용은 지도 위로 겹쳐 올라오는 시트(.panel)에 둔다.
-// 지도는 정보를 보여 주는 판이라 끌기·확대를 끈다(스크롤이 지도에 갇히지 않게). Leaflet이 없으면 빈 판만 남는다.
+// 지도는 정보를 보여 주는 판이라 끌기·확대를 끈다(스크롤이 지도에 갇히지 않게).
+// 실패할 때(#73): Leaflet을 못 불러오면 판을 줄이고 한 줄 안내 + 다시 불러오기, 타일만 못 불러오면 표시는 그대로 두고
+// 지도 위에 한 줄 안내(인터넷이 돌아오면 타일을 다시 부른다).
 import { esc } from './format.js';
+import { tt } from './i18n.js';
 import { leafletReady } from './map.js';
 
 export const KSPO = { lat: 37.5199, lng: 127.1272, name: 'KSPO DOME' };
@@ -17,28 +20,58 @@ export const STATIONS = [
 
 export function stageMap(el, { center = [KSPO.lat, KSPO.lng], zoom = 15 } = {}) {
   el.classList.add('stage-map');
-  if (!leafletReady()) { el.classList.add('stage-off'); return null; }
+  if (!leafletReady()) { mapOff(el); return null; }
   const L = window.L;
   const map = L.map(el, {
     zoomControl: false, attributionControl: true, dragging: false, touchZoom: false, scrollWheelZoom: false,
     doubleClickZoom: false, boxZoom: false, keyboard: false, tap: false, zoomSnap: 0.25,
     zoomAnimation: false, markerZoomAnimation: false, // a view that leaves mid-zoom must not throw (_leaflet_pos)
   });
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(map);
+  watchTiles(map, tiles, el);
   map.on('moveend zoomend', () => declutter(map));
   map.attributionControl.setPrefix(false);
   map.setView(center, zoom);
   el.setAttribute('role', 'img');
-  setTimeout(() => map.invalidateSize(), 80);
+  setTimeout(() => { if (map._mapPane) map.invalidateSize(); }, 80); // 그 사이 화면이 지도를 지웠으면 건너뛴다
   if ('ResizeObserver' in window) {
-    const ro = new ResizeObserver(() => map.invalidateSize());
+    const ro = new ResizeObserver(() => { if (map._mapPane) map.invalidateSize(); });
     ro.observe(el);
     map.on('unload', () => ro.disconnect());
   }
   return map;
+}
+
+/** Leaflet failed to load (CDN blocked, offline): a short sentence and a retry instead of an empty grey board. */
+function mapOff(el) {
+  el.classList.add('stage-off');
+  const stage = el.closest('.stage');
+  if (stage) stage.classList.add('is-off');
+  el.removeAttribute('role');
+  el.innerHTML = `<div class="stage-off-in" role="status"><p>${esc(tt('지도를 불러오지 못했어요. 동선과 예약은 그대로 쓸 수 있어요.', 'The map could not load. Routes and bookings still work.'))}</p><button type="button" class="btn-text so-retry">${esc(tt('다시 불러오기', 'Try again'))}</button></div>`;
+  el.querySelector('.so-retry').addEventListener('click', () => location.reload());
+}
+
+/** Tiles failing (offline, tile server blocked) leave the marks on a plain board; say so, and retry when back online. */
+function watchTiles(map, tiles, el) {
+  let ok = 0;
+  let timer = null;
+  const note = () => {
+    if (ok || !map._loaded || el.querySelector('.tiles-note')) return;
+    el.classList.add('tiles-off');
+    el.insertAdjacentHTML('beforeend', `<p class="tiles-note" role="status">${esc(tt('지도 그림을 불러오지 못했어요. 위치 표시는 그대로예요.', 'Map tiles did not load. The marks are still right.'))}</p>`);
+  };
+  tiles.on('tileload', () => {
+    ok += 1;
+    if (el.classList.contains('tiles-off')) { el.classList.remove('tiles-off'); const n = el.querySelector('.tiles-note'); if (n) n.remove(); }
+  });
+  tiles.on('tileerror', () => { if (!ok) { clearTimeout(timer); timer = setTimeout(note, 1200); } });
+  const online = () => { ok = 0; tiles.redraw(); };
+  window.addEventListener('online', online);
+  map.on('unload', () => { clearTimeout(timer); window.removeEventListener('online', online); });
 }
 
 /** A label floating on the map. tone: 'ink' (dark), 'blue', '' (white). side: where the text sits from the point. */

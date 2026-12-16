@@ -104,7 +104,7 @@ export function errorBlock(el, err, retry) {
 }
 
 export function emptyBlock(el, message, action) {
-  el.innerHTML = `<div class="state-empty"><p>${esc(message)}</p>${action ? `<div>${action}</div>` : ''}</div>`;
+  el.innerHTML = `<div class="state-empty">${message ? `<p>${esc(message)}</p>` : ''}${action ? `<div class="se-act">${action}</div>` : ''}</div>`;
 }
 
 /**
