@@ -74,7 +74,8 @@ export async function mount(el, ctx) {
         delta: delta(a.queue_max, w.queue_max, { lowerIsBetter: true }), base: L(`동시 퇴장 ${num(a.queue_max)}명 · 관리형(모든 구역이 안내를 따름)`, `All at once ${num(a.queue_max)} · managed (every section follows the plan)`), ev }),
       kpi({ label: L('쿠폰 자발형 최대 줄 (예상)', 'Peak queue, coupon-led (expected)'), value: num(ex.queue_max), unit: P(),
         delta: delta(a.queue_max, ex.queue_max, { lowerIsBetter: true }), base: L('늦게 나가는 구역에 골목 쿠폰만 줄 때 · 수용률 가정', 'Only alley coupons for later sections · uptake assumed'), ev: src('sim', ['engine.exitwave']) + uptake + viaChip(env) }),
-      kpi({ label: L('평균 대기 시간 · 구역별 퇴장', 'Average wait · section waves'), value: num(w.avg_wait_min, 1), unit: L('분', 'min'),
+      // 막차 뒤로 넘어가면 서버가 대기 시간을 null 로 준다(#121·#122): 숫자 대신 '막차 이후 처리 불가'
+      kpi({ label: L('평균 대기 시간 · 구역별 퇴장', 'Average wait · section waves'), value: isNum(w.avg_wait_min) ? num(w.avg_wait_min, 1) : L('막차 이후 처리 불가', 'Not cleared before last train'), unit: isNum(w.avg_wait_min) ? L('분', 'min') : '',
         delta: delta(a.avg_wait_min, w.avg_wait_min, { lowerIsBetter: true }), base: L(`동시 퇴장 ${num(a.avg_wait_min, 1)}분 · 관리형`, `All at once ${num(a.avg_wait_min, 1)} min · managed`), ev }),
       kpi({ label: L('쿠폰 예상 지출', 'Expected coupon spend'), value: esc(bud.v), unit: bud.u,
         base: x.queueCost ? L(`줄 대기 비용 ${wonShort(x.queueCost.all_at_once)} → ${wonShort(x.queueCost.waves_expected)} · 수용률 가정`, `Queue cost ${wonShort(x.queueCost.all_at_once)} → ${wonShort(x.queueCost.waves_expected)} · uptake assumed`) : L('수용률 가정', 'Uptake assumed'),
@@ -229,8 +230,8 @@ export async function mount(el, ctx) {
     const r = x.reduction || {};
     const mismatch = env.via !== 'live' && (env.data.attendance !== b.attendance || env.data.venue_code !== b.venue_code);
     $('[data-role="answer"]').innerHTML = L(
-      `${esc(x.venue)} 관객 ${num(x.attendance)}명을 ${num(x.sections.length)}개 구역으로 나눠 내보내면 역 최대 대기 줄이 <strong>${pct(r.queue_max_pct, 0)}</strong> 짧아져요(관리형). 쿠폰만 주면 <strong>${pct(r.queue_max_pct_expected, 0)}</strong>로 예상해요(시뮬레이션·가정).`,
-      `Releasing ${num(x.attendance)} fans of ${esc(x.venue)} in ${num(x.sections.length)} sections cuts the peak station queue by <strong>${pct(r.queue_max_pct, 0)}</strong> (managed). Coupons alone are expected to cut it by <strong>${pct(r.queue_max_pct_expected, 0)}</strong> (simulation, assumptions).`)
+      `${esc(x.venue)} 관객 ${num(x.attendance)}명을 ${num(x.sections.length)}개 구역으로 나눠 내보내면 역 최대 대기 줄이 <strong>${pct(r.queue_max_pct, 0)}</strong> 짧아져요(관리형). 쿠폰만 주면 <strong>${pct(r.queue_max_pct_expected, 0)}</strong>로 예상해요. <span class="muted">관객 전원이 몇 분 안에 한 역으로 가는 가정 기반 스트레스 시나리오이며, 실측 대기열은 없어요.</span>`,
+      `Releasing ${num(x.attendance)} fans of ${esc(x.venue)} in ${num(x.sections.length)} sections cuts the peak station queue by <strong>${pct(r.queue_max_pct, 0)}</strong> (managed). Coupons alone are expected to cut it by <strong>${pct(r.queue_max_pct_expected, 0)}</strong>. <span class="muted">An assumption-based stress scenario in which every attendee heads to one station within minutes; no queue was measured.</span>`)
       + (mismatch ? ` <span class="muted">${esc(L('입력한 조건 대신 저장된 계획을 보여 줘요.', 'Showing a saved plan instead of the entered settings.'))}</span>` : '');
     drawKpis(x, env);
     drawStation(x);

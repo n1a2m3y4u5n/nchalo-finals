@@ -10,9 +10,9 @@ export async function isLocal() {
   return localMode;
 }
 
-async function raw(method, path, body) {
+async function raw(method, path, body, headers) {
   if (!MOCK && await isLocal()) return api.fake(method, path, body);
-  return method === 'GET' ? api.get(path) : api.post(path, body || {});
+  return method === 'GET' ? api.get(path) : api.post(path, body || {}, headers);
 }
 
 let sessionPromise = null;
@@ -22,19 +22,21 @@ export function ensureSession() {
   return sessionPromise;
 }
 
-async function call(method, path, body) {
+async function call(method, path, body, headers) {
   await ensureSession();
   try {
-    return await raw(method, path, body);
+    return await raw(method, path, body, headers);
   } catch (err) {
     if (err.code !== 'no_session') throw err;
     sessionPromise = null; // 쿠키가 지워졌거나 만료됨: 다시 받아 한 번만 더 해 본다
     await ensureSession();
-    return raw(method, path, body);
+    return raw(method, path, body, headers);
   }
 }
 
-export const createBooking = (body) => call('POST', '/api/bookings', body);
+/** 예약 버튼을 누를 때 만든 키 하나를 재시도에도 그대로 쓴다. 같은 키·같은 내용이면 서버가 새로 만들지 않는다(contracts/api.md, #128). */
+export const newIdempotencyKey = () => (globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`);
+export const createBooking = (body, key) => call('POST', '/api/bookings', body, key ? { 'Idempotency-Key': key } : undefined);
 export const payBooking = (id) => call('POST', `/api/bookings/${encodeURIComponent(id)}/pay`, { method: 'virtual' });
 export const myBookings = () => call('GET', '/api/bookings/me');
 export const lookupBooking = (code) => call('GET', `/api/bookings/lookup?code=${encodeURIComponent(code)}`);

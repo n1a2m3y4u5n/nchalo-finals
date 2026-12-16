@@ -219,7 +219,11 @@ def queue_sim(arrivals, capacity) -> dict:
                 continue
             while j < n and cs[j] + 1e-6 < ca[t]:
                 j += 1
-            max_wait = max(max_wait, (j if j < n else n + Q[-1] / max(1e-9, capacity[-1] or 1e-9)) - t)
+            if j >= n and (capacity[-1] or 0) <= 0:
+                # 막차 뒤 처리용량 0: 남은 사람은 역에서 못 탄다. 대기 시간이 아니라 '처리 불가'로 표기한다(#121).
+                max_wait = None
+                break
+            max_wait = max(max_wait, (j if j < n else n + Q[-1] / capacity[-1]) - t)
     clear = 0
     for t in range(n - 1, -1, -1):
         if Q[t] > 0.5:
@@ -283,7 +287,8 @@ def _stats(sim: dict, window: int) -> dict:
     w = max(1, window)
     return {"queue_max": int(round(sim["queue_max"])), "queue_mean": round(sum(sim["Q"][:w]) / w, 1),
             "queue_person_min": int(round(sim["person_min"])), "avg_wait_min": round(sim["avg_wait_min"], 1),
-            "max_wait_min": round(sim["max_wait_min"], 1), "clear_min": sim["clear_min"]}
+            "max_wait_min": None if sim["max_wait_min"] is None else round(sim["max_wait_min"], 1),
+            "clear_min": sim["clear_min"]}
 
 
 # ---------------------------------------------------------------- 최적화

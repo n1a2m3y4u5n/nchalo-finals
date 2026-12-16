@@ -6,7 +6,7 @@
 
 - 모든 요청과 응답은 JSON이고 UTF-8이다. 시각은 KST 오프셋을 붙인 ISO 8601이다(`2026-12-18T21:52:00+09:00`).
 - 오류 응답은 기존 서버 형식을 따른다: HTTP 4xx/5xx + `{"error": "<사람이 읽는 한국어>", "detail": {"code": "<영문 코드>", …}}`. 화면은 `detail.code`로 분기하고 `error`를 그대로 보여 준다. 입력 검증 실패(422)는 `detail`이 필드 목록이다.
-- 주요 오류 코드: `no_session`(401), `forbidden`(403), `not_found`(404), `plan_expired`(410), `already_checked_in`(409, `detail.at`에 처음 체크인 시각), `closed`(409), `wrong_shop`(409), `invalid_qr`(400), `cancelled`·`completed`·`pending_payment`(409, 체크인할 수 없는 상태), `not_cancellable`(409), `exit_plan_failed`(503)
+- 주요 오류 코드: `no_session`(401), `forbidden`(403), `not_found`(404), `plan_expired`(410), `already_checked_in`(409, `detail.at`에 처음 체크인 시각), `closed`(409), `wrong_shop`(409), `invalid_qr`(400), `cancelled`·`completed`·`pending_payment`(409, 체크인할 수 없는 상태), `not_cancellable`(409), `exit_plan_failed`(503), `sold_out`·`idempotency_conflict`(409, 예약), `not_visited`(409, 후기), `model_unavailable`(503, 취향 시연)
 - 인증은 세 종류이고 모두 HttpOnly 쿠키다. 화면은 같은 출처로만 부르므로 따로 헤더를 붙이지 않는다.
   - 관객: `nc_sid` (익명 세션). `POST /api/session`이 준다.
   - 거점: `nc_shop` (가게 하나에 묶임). `POST /api/shop/login`이 준다.
@@ -22,7 +22,9 @@
 
 ### `POST /api/plan` (기존, 응답에 필드 추가)
 - 응답에 `plan_id`가 추가되고, 각 패키지의 `id`가 `package_id`로 쓰인다. 서버는 이 결과를 2시간 보관한다.
-- 응답: `{"plan_id": "p_…", "request": {…}, "packages": [{"id": "pkg-…", …기존 필드}]}`
+- 응답: `{"plan_id": "p_…", "request": {…}, "packages": [{"id": "pkg-…", …기존 필드}], "preference": {…} | null}`
+- `preference`(#127, 추가 필드): 취향 모델(`ml.prefer`)이 순서를 바꿨는지. 모델이 없으면 `null`, 실패하면 `applied: false`이고 엔진 원래 순서 그대로다.
+  `{"model_version": "pref-0.2", "applied": true, "explore_slot": 2 | null, "order_changed": true, "request_id": "p_…"}` 또는 `{"model_version", "applied": false, "explore_slot": null, "reason": "…"}`
 
 ### `POST /api/concierge` (기존, 응답에 필드 추가)
 패키지를 돌려줄 때 `plan_id`가 함께 온다. 예약은 `/api/plan`과 같은 방식으로 한다.
@@ -36,7 +38,31 @@
 plan 결과 중 패키지 하나를 예약한다. 가격은 서버가 보관한 plan에서 다시 계산한다(화면이 보낸 가격은 받지 않는다). 예약은 `pending_payment` 상태로 만들어진다.
 - 요청: `{"plan_id": "p_…", "package_id": "pkg-…", "party_size": 2, "nickname": "윤수"}` (party_size 1~8, nickname 1~20자)
 - 응답(201): `Booking` (아래 5절)
-- 오류: `plan_expired`, `not_found`, `validation`
+- 요청 헤더 `Idempotency-Key`(선택, 1~80자, #98·#114): 같은 세션·같은 키·같은 본문이면 새로 만들지 않고 기존 예약을 **200**으로 돌려준다(처음 만들 때는 201). 화면은 예약 버튼을 누를 때마다 키 하나를 만들고 재시도에는 같은 키를 쓴다.
+- 오류: `plan_expired`, `not_found`, `validation`(422, 키 길이 포함), `idempotency_conflict`(409, 같은 키에 다른 본문), `sold_out`(409, `detail: {shop_id, remaining}`, 정원 초과), `closed`(409, 거점 마감)
+- 응답 본문 스키마는 바뀌지 않는다.
+
+### `POST /api/plans/{plan_id}/none`
+취향 모델용 "다 별로". **사용자가 버튼을 직접 눌렀을 때만** 보낸다(앱을 닫거나 그냥 나가는 것은 보내지 않는다).
+- 응답: `{"recorded": true | false, "request_id": "p_…"}`
+- 오류: `no_session`, `not_found`(취향을 반영한 목록이 아니거나 다른 일행의 plan)
+
+### `POST /api/reviews`
+다녀온 거점의 좋았어요/별로예요. 체크인한 거점마다 한 번.
+- 요청: `{"booking_id": "b_…", "stop_index": 0, "liked": true}` (`liked`는 JSON bool)
+- 응답: `{"recorded": true | false, "reason": null | "already_reviewed" | "model_unavailable" | "model_error"}`
+- 오류: `no_session`, `not_found`, `not_visited`(409, 체크인하지 않은 거점)
+
+### `GET /api/preference/explain?plan_id=…`
+현재 일행이 배운 취향과, 가장 최근(또는 `plan_id`) 목록의 엔진 순서 → 취향 반영 순서. 화면의 "왜 이 순서인가" 패널용.
+- 응답: `{"enabled", "model_version", "party": {label, virtual, n_choices, n_reviews, prefs}, "top_features": [{feature, label, weight, direction}], "baseline_order": […], "shown_order": [{id, title, kinds, rank, score, moved}], "changed", "explore_slot", "request_id", "note", "reason"?}`
+
+### 취향 모델 규칙 (#110, #107 검토)
+- 선택(choice)은 결제 확정 때 plan_id당 **한 번** 자동 반영된다(같은 request_id 중복 반영 없음, 취소 뒤 재결제도 한 번).
+- `chosen: null`(고르지 않음)은 위 `none`을 눌렀을 때만이다.
+- 취향 상태는 **일행(세션) 단위**이며 구성원 개인 프로필로 복사하지 않는다.
+- 거점 키는 패키지 stop의 `ref`다. 노출 기록에는 탐색 자리의 `propensity`(uniform일 때 1/m)를 남긴다.
+- `ml.prefer` 입출력: `op` = `new_user | rank | choice | review`, 예외 없이 `{"error": {code, message}}`. `user`·`items_state`는 서버가 그대로 저장했다 돌려주는 불투명 JSON이다(`user.mu`만 explain이 읽는다).
 
 ### `POST /api/bookings/{booking_id}/pay`
 가상 결제. 카드 정보는 받지 않는다. 성공하면 상태가 `confirmed`가 되고 QR이 생긴다.
@@ -109,6 +135,10 @@ QR 주소 전체, `<ticket>.<sig>` 부분, 예약 번호 중 하나를 받는다
 시간 당기기. 시연 행사의 종료 시각과 배정된 출발 시각을 지금 기준으로 앞당긴다.
 - 요청: `{"to": "end" | "depart"}`: `end`면 종료 시각을 지금으로, `depart`면 첫 출발 시각을 지금으로
 - 응답: `{"end_time": "…", "first_depart_at": "…"}`
+
+### `POST /api/demo/preference-seed`, `POST /api/demo/preference-party` (주최사 로그인, 시연 전용)
+가상 일행 3팀(디저트·카페 / 술집·노포 / 기록 없음)의 취향 기록을 선택·후기 경로로 만들고(`seed`), 이 브라우저를 그중 한 일행으로 바꾼다(`party`, 요청 `{"party": "dessert" | "pub" | "new"}`, 세션 쿠키 교체). 모두 가상 데이터다.
+- 오류: `forbidden`, `not_found`(시연 행사·가상 일행 없음), `model_unavailable`(503)
 
 ## 4. QR
 
