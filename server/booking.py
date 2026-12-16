@@ -627,6 +627,9 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
                  (tid, booking_id, qr_sig(store, tid), t)),
             ])
             store.audit(b["session_id"], "booking.pay", {"booking_id": booking_id, "method": (body.method if body else "virtual")})
+            pref = getattr(app.state, "preference", None)
+            if pref is not None:  # 결제 확정 = 보여 준 코스 중 이 패키지를 골랐다(요청당 한 번, #127)
+                pref.on_confirmed(b)
         elif b["status"] == "cancelled":
             raise err(409, "cancelled", "취소된 예약입니다.")
         return ok(booking_doc(store, store.one("SELECT * FROM bookings WHERE id=?", (booking_id,)), public_base(request)))
