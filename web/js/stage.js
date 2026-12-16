@@ -54,7 +54,8 @@ export function stageMap(el, { center = [KSPO.lat, KSPO.lng], zoom = 15 } = {}) 
   map.attributionControl.setPrefix(false);
   map.setView(center, zoom);
   el.setAttribute('role', 'img');
-  setTimeout(() => { if (map._mapPane) map.invalidateSize(); }, 80); // 그 사이 화면이 지도를 지웠으면 건너뛴다
+  const boot = setTimeout(() => { if (map._mapPane) map.invalidateSize(); }, 80); // 그 사이 화면이 지도를 지웠으면 건너뛴다
+  map.on('unload', () => { clearTimeout(boot); clearTimeout(map._frameT); }); // 지도가 지워진 뒤에는 어떤 타이머도 지도를 만지지 않는다
   if ('ResizeObserver' in window) {
     const ro = new ResizeObserver(() => { if (map._mapPane) map.invalidateSize(); });
     ro.observe(el);
@@ -159,7 +160,8 @@ export function frame(map, pts, { top = 96, under = 40, side = 40, maxZoom = 16 
   const b = L.latLngBounds(pts);
   const o = { paddingTopLeft: [side, top], paddingBottomRight: [side, under], maxZoom, animate: !reducedMotion() };
   map.fitBounds(b, o);
-  setTimeout(() => { try { map.invalidateSize(); map.fitBounds(b, o); declutter(map); } catch (_) { /* removed */ } }, 180);
+  clearTimeout(map._frameT);
+  map._frameT = setTimeout(() => { if (!map._loaded || !map._mapPane) return; try { map.invalidateSize(); map.fitBounds(b, o); declutter(map); } catch (_) { /* removed */ } }, 180);
 }
 
 export function distM(a, b) {

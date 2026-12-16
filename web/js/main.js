@@ -23,6 +23,7 @@ const ROUTES = [
 ];
 
 const view = document.getElementById('view');
+view.addEventListener('animationend', (e) => { if (e.target === view) view.classList.remove('view-in'); });
 
 // 문서 제목은 화면의 h1을 따른다. 화면 안에서 h1만 바뀌어도(거점 로그인 → 오늘 화면 등) 맞춘다(#74, WCAG 2.4.2).
 function syncTitle() {
@@ -76,6 +77,11 @@ async function route({ keepFocus = false } = {}) {
   }
   if (my === token) {
     view.removeAttribute('aria-busy');
+    if (!keepFocus) { // 화면이 바뀔 때만: 200ms 페이드와 4px 올라옴(언어 전환 같은 다시 그리기는 제외)
+      view.classList.remove('view-in');
+      void view.offsetWidth;
+      view.classList.add('view-in');
+    }
     syncTitle();
     // move focus to the new screen for keyboard and screen-reader users (not on the first load)
     // (a theme or language switch redraws the screen but leaves focus on the control the reader just used)
