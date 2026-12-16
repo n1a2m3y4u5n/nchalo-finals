@@ -7,7 +7,8 @@ import { getState, setState, nearestHome } from '../state.js';
 import { esc, won, wonHTML, hm, dateLabel, people, matchChance } from '../format.js';
 import { drawPackage } from '../map.js';
 import { stageMap, chip, frame } from '../stage.js';
-import { routeColor, inkOn, perPerson, routeOf, refineLegs, drawRoutes, venuePin } from '../routes-map.js';
+import { routeColor, inkOn, perPerson, routeOf, refineLegs, drawRoutes, venuePin, pointsOf } from '../routes-map.js';
+import { stagger } from '../motion.js';
 import { prefLineHTML, noneHTML, bindPref } from '../pref.js';
 import { emptyBlock, errorBlock, ICON, modeLabel, toast, pickLang, homePlan, soldOutHTML, kindLabel, openSheet, closeSheet, legLabel } from '../ui.js';
 
@@ -336,6 +337,7 @@ export async function render(root) {
   let pins = null;
   let chips = [];
   let mapSeq = 0;
+  let firstList = true;
 
   /** 고른 동선의 걷는 길만 지도에 그린다: 공연장 핀 + "출발" 라벨, 가게마다 핀 + "N차 종류 시각" 라벨. */
   function drawMap(packages) {
@@ -348,6 +350,8 @@ export async function render(root) {
     const route = routeOf(p);
     const o = route.origin;
     if (o) pins = venuePin(map, [o.lat, o.lng]);
+    map.invalidateSize();
+    frame(map, [...(o ? [[o.lat, o.lng]] : []), ...pointsOf([route])], { top: 112, under: 72, side: 72, maxZoom: 17 }); // 그리기 전에 틀을 맞춰 두면 선이 그려지는 중 확대가 없다
     ctl = drawRoutes(map, [route], { selected: 0, bubbles: false });
     let round = 1;
     (p.stops || []).forEach((s, i) => {
@@ -396,6 +400,7 @@ export async function render(root) {
         <button type="button" class="ps-party" data-role="party"><span class="ps-pico" aria-hidden="true">${ICON.group}</span><b>${esc(tt(`${people(party)}이 함께 가요`, `${people(party)} going together`))}</b><span class="ps-pc">${esc(tt('인원 바꾸기', 'Change'))}</span><span class="ps-chev" aria-hidden="true">${ICON.chevR}</span></button>
         <div class="ps-cta"><a class="btn btn-primary btn-cta btn-block" data-role="book" href="#/book/${encodeURIComponent(cur.id)}">${esc(total != null ? tt(`${people(party)} ${won(total)} 예약하기`, `Book for ${people(party)} · ${won(total)}`) : tt('이 동선 예약', 'Book this route'))}</a></div>
       </div>`;
+    if (firstList) { firstList = false; stagger(body.querySelectorAll('.ps-list > li')); } // 처음 한 번만 차례로(고를 때마다 다시 움직이지 않는다)
     body.querySelectorAll('[data-pick]').forEach((btn) => btn.addEventListener('click', () => {
       sel = Number(btn.dataset.pick);
       setState({ pick: sel });

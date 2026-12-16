@@ -5,6 +5,7 @@ import { api } from './api.js';
 import { esc, won } from './format.js';
 import { getLang } from './i18n.js';
 import { HOMES } from './state.js';
+import { drawPath, fadeIn, reduced, dur } from './motion.js';
 
 const FALLBACK = ['#1f5bff', '#e5484d', '#f76b15', '#d6409f', '#12a594', '#30a46c', '#1b2a4a', '#e09b00'];
 /** 동선 색 n번(1부터). 토큰 --nc-route-n, 없으면 기본값. */
@@ -76,6 +77,11 @@ export function venuePin(map, ll) {
   return m;
 }
 
+/** 동선들이 지나는 점(틀 맞출 때 쓴다): 선 위의 점과 핀. drawRoutes 전에 미리 틀을 맞춰 두면 선이 그려지는 동안 확대가 일어나지 않는다. */
+export function pointsOf(routes) {
+  return [...routes.flatMap((r) => flat(r)), ...routes.flatMap((r) => r.pins.map((p) => [p.lat, p.lng]))];
+}
+
 /** 선 위에서 길이의 f 지점. */
 function along(path, f) {
   if (path.length < 2) return path[0] || null;
@@ -94,7 +100,7 @@ function along(path, f) {
  * routes 를 한 지도에 그린다. i번째 동선 색은 routeColor(i + 1), 먼저 온 동선이 위에 온다.
  * bubbles: 선 위에 "순위 + 1인 가격" 말풍선. 돌려주는 것: select(i)로 한 동선만 굵게·맨 위로, sync()로 다시 맞춤, points()로 틀 맞출 점들.
  */
-export function drawRoutes(map, routes, { selected = -1, bubbles = false } = {}) {
+export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro = true } = {}) {
   const L = window.L;
   map.invalidateSize(); // 틀이 방금 자리 잡았으면 크기를 다시 재야 선이 잘리지 않는다
   const layer = L.layerGroup().addTo(map);
@@ -176,7 +182,9 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false } = {})
   function sync(route) {
     items.forEach((it) => {
       if (route && it.r !== route) return;
+      const before = it.path;
       it.path = flat(it.r);
+      if (before.length !== it.path.length) (it.anims || []).forEach((a) => a.skip()); // 선이 바뀌면 그리던 길이가 맞지 않으니 바로 끝 모습으로
       it.halo.setLatLngs(it.path);
       it.line.setLatLngs(it.path);
     });
@@ -186,11 +194,28 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false } = {})
   map.on('moveend', dedupePins);
   if (bubbles) { map.on('moveend', layout); layout(); }
   select(selected);
+  /** 등장: 동선을 순위 순으로 120ms 간격으로 그어 나가고, 핀은 선이 닿을 즈음 나타난다. 확대가 시작되면 바로 끝 모습. */
+  const skipIntro = () => items.forEach((it) => it && (it.anims || []).forEach((a) => a.skip()));
+  if (intro && !reduced()) {
+    items.forEach((it, i) => {
+      if (!it) return;
+      const delay = i * 120;
+      const h = drawPath(it.halo, { delay });
+      const l = drawPath(it.line, { delay });
+      it.anims = [h, l];
+      const ms = l.ms || dur('--nc-dur-draw', 900);
+      it.pins.forEach((p, k) => { const el = p.getElement(); if (el && !el.classList.contains('is-dup')) fadeIn(el, { delay: delay + (ms * (k + 1)) / (it.pins.length + 1) }); });
+      const be = it.bubble && it.bubble.getElement();
+      if (be) fadeIn(be, { delay: delay + ms * 0.5 });
+    });
+    map.once('zoomstart', skipIntro);
+  }
   return {
     layer, select, sync,
     points: () => [...items.flatMap((it) => it.path), ...items.flatMap((it) => it.r.pins.map((p) => [p.lat, p.lng]))],
     layout,
-    remove: () => { map.off('moveend', dedupePins); map.off('moveend', layout); layer.remove(); },
+    skip: skipIntro,
+    remove: () => { map.off('moveend', dedupePins); map.off('moveend', layout); map.off('zoomstart', skipIntro); layer.remove(); },
   };
 }
 

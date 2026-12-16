@@ -917,6 +917,10 @@ path.leg-approx { stroke-dasharray: 3 7; stroke-width: 3; }
 .chat-suggest { margin: 4px 0 16px; display: grid; gap: 8px; }
 .chat-suggest .chip { justify-content: flex-start; white-space: normal; text-align: left; padding: 10px 16px; border-radius: 14px; }
 .typing { display: grid; gap: 2px; min-width: 160px; }
+.pend-s { margin-top: 4px; font-size: var(--nc-fs-s); color: var(--nc-text); }
+.pend-s span { display: block; color: var(--nc-text-sub); }
+.pend-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; color: var(--nc-accent-ink); font-size: var(--nc-fs-s); font-weight: 600; text-decoration: none; }
+.pend-link:hover { text-decoration: underline; }
 .composer {
   position: sticky; bottom: calc(var(--nc-tabbar-h) + 12px + env(safe-area-inset-bottom)); z-index: 20; margin-top: auto;
   display: flex; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 18px; border-radius: 26px;

@@ -6,7 +6,8 @@ import { api, MOCK, isDemoEvent } from '../api.js';
 import { getState, setState, HOMES, nearestHome } from '../state.js';
 import { esc, won, dateLabel, hm, people, dayKey } from '../format.js';
 import { stageMap, frame, distM, KSPO, STATIONS } from '../stage.js';
-import { routeColor, inkOn, venuePin, drawRoutes, loadSampleRoutes } from '../routes-map.js';
+import { routeColor, inkOn, venuePin, drawRoutes, loadSampleRoutes, pointsOf } from '../routes-map.js';
+import { stages } from '../motion.js';
 import { homeBarHTML, bindHomeBar } from '../home-bar.js';
 import { shortTitle } from './packages.js';
 import { errorBlock, ICON, modeLabel, openSheet, closeSheet, congestionPill, levelFromIndex, levelLabel, levelRank, tag } from '../ui.js';
@@ -246,7 +247,12 @@ export async function render(root) {
     try {
       const rs = await loadSampleRoutes(ev, { onChange: (r) => { if (my === routeSeq && ctl) ctl.sync(r); } });
       if (my !== routeSeq) return;
+      // 길 따라 다시 받는 동안 잠깐 기다려, 선이 한 번만(곧은 선이 길로 바뀌지 않고) 그려지게 한다
+      if (rs.done) await Promise.race([rs.done, new Promise((ok) => setTimeout(ok, 1500))]);
+      if (my !== routeSeq) return;
       routes = rs;
+      map.invalidateSize();
+      frame(map, [[v.lat, v.lng], ...pointsOf(rs)], { top: 28, under: 64, side: 28, maxZoom: 17 }); // 그리기 전에 틀을 맞춰 두면 그리는 중 확대가 없다
       ctl = drawRoutes(map, rs);
       drawPop();
       refit();
@@ -388,15 +394,18 @@ export async function render(root) {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); root.querySelector('form').requestSubmit(); }
   });
 
+  let stopStages = () => {};
   root.querySelector('form').addEventListener('submit', async (e) => {
     e.preventDefault();
     errEl.innerHTML = '';
     submitBtn.disabled = true;
     clearTimeout(parseTimer);
+    // 기다리는 동안 문구가 단계별로 바뀐다(조건 읽기, 동선 계산, 가격 맞추기)
+    stopStages = stages(statusEl, [tt('조건 읽는 중', 'Reading your conditions'), tt('동선 계산 중', 'Calculating routes'), tt('가격 맞추는 중', 'Fitting prices')]);
     try {
       await eventsReady;
       const text = q.value.trim();
-      if (text && text !== lastParsedText) { statusEl.textContent = t('start.parsing'); await parseText(text); }
+      if (text && text !== lastParsedText) await parseText(text);
       const home = HOMES.find((h) => h.id === form.home);
       const ev = events.find((x) => x.id === form.event_id);
       const base = parsed || {};
@@ -413,23 +422,25 @@ export async function render(root) {
         gender: form.gender || null,
         lang: form.mode === 'foreign' ? 'en' : getLang(),
       };
-      statusEl.textContent = t('start.planning');
       submitBtn.classList.add('is-busy');
       const res = await api.post('/api/plan', req);
       const packages = (res && res.packages) || [];
       setState({ request: res.request || req, packages, text, form: { ...form }, gender: form.gender || null });
+      stopStages();
       statusEl.textContent = '';
       location.hash = '#/packages';
     } catch (err) {
+      stopStages();
       statusEl.textContent = '';
       errorBlock(errEl, err, () => root.querySelector('form').requestSubmit());
     } finally {
+      stopStages();
       submitBtn.disabled = false;
       submitBtn.classList.remove('is-busy');
     }
   });
 
-  return () => { clearTimeout(parseTimer); routeSeq += 1; ends.forEach(clearInterval); closeSheet(); if (map) map.remove(); };
+  return () => { clearTimeout(parseTimer); stopStages(); routeSeq += 1; ends.forEach(clearInterval); closeSheet(); if (map) map.remove(); };
 }
 
 // ------------------------------------------------------------------ today in Jamsil
