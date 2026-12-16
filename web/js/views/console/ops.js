@@ -285,7 +285,7 @@ export async function mount(el) {
     box.classList.add('ops-chart');
     charts.push(lineChart(box.querySelector('canvas'), {
       labels: pts.map((p) => hm(p.t)),
-      series: [{ label: L('대기 인원', 'People waiting'), data: pts.map((p) => p.queue_people), color, width: 2.5 }],
+      series: [{ label: L('대기 인원 (관객 전원 이 역 가정)', 'People waiting (all attendees, this station)'), data: pts.map((p) => p.queue_people), color, width: 2.5 }],
       band: band ? { lo: pts.map((p) => p.p10), hi: pts.map((p) => p.p90), color, label: L('p10~p90', 'p10–p90') } : null,
       yFmt: (v) => num(v), tipFmt: (v) => `${num(Math.round(v))}${L('명', '')}`,
     }));
@@ -303,7 +303,8 @@ export async function mount(el) {
     $('[data-role="peak"]').innerHTML = peak
       ? `<b>${esc(num(Math.round(peak.queue_people)))}</b><small>${esc(L('명', ''))}</small>`
       : `<span>${esc(L('아직 예측이 없어요', 'No forecast yet'))}</span>`;
-    $('[data-role="peak-when"]').textContent = peak ? L(`${hm(peak.t)} · ${fc.station}역`, `${hm(peak.t)} · ${fc.station}`) : '';
+    // 관객 전원이 이 역 한 곳으로 온다는 가정의 값이다. 실측 역 승차로 잡으면 개찰 대기는 거의 0이다(ml/README.md, #108).
+    $('[data-role="peak-when"]').textContent = peak ? L(`${hm(peak.t)} · ${fc.station}역 · 관객 전원이 이 역으로 온다고 가정`, `${hm(peak.t)} · ${fc.station} · assumes every attendee uses this station`) : '';
     const cell = (k, v, unit, cls = '') => `<div class="${cls}"><dt>${esc(k)}</dt><dd><b class="num">${esc(num(v))}</b><small>${esc(unit)}</small></dd></div>`;
     $('[data-role="kpis"]').innerHTML = [
       cell(L('예약', 'Bookings'), active, L('건', '')),
