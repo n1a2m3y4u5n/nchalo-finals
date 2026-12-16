@@ -114,7 +114,7 @@ export function declutter(map) {
   const bar = map.getContainer().parentElement.querySelector('.float-bar');
   const taken = [];
   if (bar) taken.push(bar.getBoundingClientRect());
-  map.getContainer().querySelectorAll('.mk span, .stop-marker span').forEach((el) => taken.push(el.getBoundingClientRect()));
+  map.getContainer().querySelectorAll('.mk span, .stop-marker span, .rpin').forEach((el) => taken.push(el.getBoundingClientRect()));
   const hit = (r) => taken.some((q) => r.left < q.right + 4 && r.right > q.left - 4 && r.top < q.bottom + 4 && r.bottom > q.top - 4);
   const inside = (r) => r.left >= box.left + 4 && r.right <= box.right - 4 && r.top >= box.top + 4 && r.bottom <= box.bottom - 34;
   map.getContainer().querySelectorAll('.chip-in').forEach((el) => {
