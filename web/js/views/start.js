@@ -103,6 +103,7 @@ export async function render(root) {
         <div class="hs-head"><h2 id="pop-h" class="hs-h">${esc(tt('오늘 밤 추천 동선', 'Routes for tonight'))}</h2>
           <button type="button" class="hs-more" data-role="pop-more" aria-expanded="false">${esc(tt('모두 보기', 'See all'))}</button></div>
         <ul class="home-card" data-role="pop-list"></ul>
+        <p class="home-note">${esc(tt('가격은 2명, 마곡 귀가를 기준으로 한 예시예요.', 'Prices assume 2 people heading home to Magok.'))}</p>
       </section>
       <ul class="home-card more-list">
         <li><a class="line-row" href="#/how">${ICON.coin}<span class="lr-t">${esc(t('start.howTitle'))}</span>${ICON.chevR}</a></li>
@@ -222,7 +223,7 @@ export async function render(root) {
     $('[data-role="pop-more"]').hidden = routes.length <= 3;
     $('[data-role="pop-list"]').innerHTML = routes.slice(0, showAll ? 8 : 3).map((r, i) => {
       const c = routeColor(i + 1);
-      return `<li><button type="button" class="pop-row" data-pop="${i}" aria-pressed="${picked === i}"><i class="rank" style="background:${c};color:${inkOn(c)}">${i + 1}</i><span class="pt">${esc(shortTitle(r.names))}</span>${r.price != null ? `<b class="pp num">${esc(won(r.price))}</b>` : ''}</button></li>`;
+      return `<li><button type="button" class="pop-row" data-pop="${i}" aria-pressed="${picked === i}"><i class="rank" style="background:${c};color:${inkOn(c)}">${i + 1}</i><span class="pt">${esc(shortTitle(r.names))}</span>${r.price != null ? `<b class="pp num">${esc(tt(`1인 ${won(r.price)}`, `${won(r.price)} pp`))}</b>` : ''}</button></li>`;
     }).join('');
   }
   async function drawStage() {
@@ -237,7 +238,7 @@ export async function render(root) {
     map.setView([v.lat, v.lng], 15);
     drawLast(v);
     const my = ++routeSeq;
-    const refit = () => frame(map, [[v.lat, v.lng], ...(ctl ? ctl.points() : [])], { top: 40, under: 76, side: 40 });
+    const refit = () => frame(map, [[v.lat, v.lng], ...(ctl ? ctl.points() : [])], { top: 28, under: 64, side: 28, maxZoom: 17 });
     try {
       const rs = await loadSampleRoutes(ev, { onChange: (r) => { if (my === routeSeq && ctl) ctl.sync(r); } });
       if (my !== routeSeq) return;

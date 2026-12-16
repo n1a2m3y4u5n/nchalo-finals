@@ -71,6 +71,7 @@ body[data-route="start"].staged .canvas, body[data-route="packages"].staged .can
   box-shadow: 0 4px 12px rgba(25, 31, 40, 0.06), 0 1px 2px rgba(25, 31, 40, 0.05);
 }
 .home-card > li + li { border-top: 1px solid var(--nc-border); }
+.home-note { margin: 10px 8px 0; font-size: 15px; line-height: 1.5; color: var(--nc-text-sub); }
 .home-card.more-list { margin-top: 32px; }
 .ex-row {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 16px 0 16px 4px;
@@ -103,6 +104,7 @@ body[data-route="start"].staged .canvas, body[data-route="packages"].staged .can
 
 /* 지도: 동선 선 위의 핀·순위 말풍선 */
 .rpin-wrap, .rbub-wrap { background: none; border: 0; }
+.rpin-wrap.is-dup { display: none; }
 .rpin { display: grid; place-items: center; box-sizing: border-box; width: 36px; height: 36px; border: 2.5px solid #fff; border-radius: 50%; box-shadow: 0 8px 12px rgba(25, 31, 40, 0.1), 0 0 0 0.5px rgba(25, 31, 40, 0.18); }
 .rpin img { display: block; width: 18px; height: 18px; }
 .rpin i { width: 8px; height: 8px; border-radius: 50%; background: #fff; }
