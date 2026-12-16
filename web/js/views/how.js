@@ -7,6 +7,7 @@ import { ICON } from '../ui.js';
 import { compareBarsHTML, receiptHTML } from '../price.js';
 import { factsHTML } from '../evidence.js';
 import { lanesHTML } from '../lanes.js';
+import { countUp, reduced } from '../motion.js';
 
 // The flagship example from concept-package.md §7 (illustrative assumptions, per person).
 const SAMPLE_PRICE = {
@@ -144,5 +145,10 @@ export async function render(root) {
     if (Math.abs(lanesEl.clientWidth - lastW) > 16) { lastW = lanesEl.clientWidth; drawLanes(false); } else alignCallouts();
   }) : null;
   if (ro) ro.observe(lanesEl);
-  return () => { if (ro) ro.disconnect(); };
+  // 예시 가격: '따로 사면' 값에서 패키지 가격까지 내려와 아끼는 폭이 보이게(화면이 올라온 뒤 시작)
+  const priceEl = root.querySelector('.how-price .price-now');
+  let stopCount = () => {};
+  if (priceEl && !reduced()) priceEl.innerHTML = wonHTML(p.list_total); // 시작 전에 패키지 가격이 먼저 보였다가 바뀌지 않게
+  const startCount = setTimeout(() => { stopCount = countUp(priceEl, p.list_total, p.package_total, (n) => wonHTML(n)); }, 240);
+  return () => { if (ro) ro.disconnect(); clearTimeout(startCount); stopCount(); };
 }

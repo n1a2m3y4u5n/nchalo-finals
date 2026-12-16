@@ -10,6 +10,7 @@ import { api } from '../api.js';
 import { isWalking, walkHTML, mountWalk } from '../my-walk.js';
 import { reviewsHTML, bindReviews, reviewsAvailable } from '../pref.js';
 import { ordinal, leftText, ticketHTML, leadHTML, metaCardsHTML, legCardHTML } from '../my-ticket.js';
+import { tickScan, tick as tickText } from '../motion.js';
 
 const POLL_MS = 15000;
 let reviewsOn = false; // 서버 예약이 있을 때만 후기 칸(#164)
@@ -130,6 +131,8 @@ export async function render(root, { params }) {
   let alive = true;
   let mode = 'auto'; // 'ticket'이면 이동 중이어도 티켓을 보여 준다(✕를 눌렀을 때)
   let walk = null;
+  const seen = new Map(); // 15초 갱신에서 바뀐 값만 슬라이드하려고 지난 글자를 기억한다
+  let seenId = null; // 지금 티켓을 보여 주는 예약(다른 예약이나 화면 전환이면 새로 등장시킨다)
 
   const hero = $('[data-role="hero"]');
 
@@ -138,12 +141,14 @@ export async function render(root, { params }) {
     root.querySelector('.my').classList.remove('is-walk');
     document.body.classList.remove('my-walk');
     if (!bookings.length) {
+      seenId = null;
       hero.innerHTML = `<div class="bk-empty"><p class="panel-h">${esc(tt('아직 예약이 없어요', 'No bookings yet'))}</p><a class="btn btn-primary btn-cta btn-block" href="#/start">${esc(t('pkg.goStart'))}</a></div>`;
       list.innerHTML = '';
       return;
     }
     const main = bookings.find(isLive) || bookings[0];
     if (mode === 'auto' && isWalking(main)) {
+      seenId = null;
       root.querySelector('.my').classList.add('is-walk');
       document.body.classList.add('my-walk');
       hero.innerHTML = walkHTML(main, reviewsOn ? reviewsHTML(main) : '');
@@ -152,6 +157,9 @@ export async function render(root, { params }) {
       return;
     }
     hero.innerHTML = heroHTML(main);
+    // 티켓은 처음 나타날 때 한 번만 올라온다(위쪽 12px, QR 부분이 80ms 뒤). 15초 갱신으로 다시 그릴 때는 바뀐 값만 슬라이드한다.
+    if (seenId !== main.booking_id) { seen.clear(); hero.querySelector('.tk')?.classList.add('tk-in'); seenId = main.booking_id; }
+    tickScan(hero, seen);
     hero.querySelector('[data-walk-open]')?.addEventListener('click', () => { mode = 'auto'; draw([...known.values()]); window.scrollTo(0, 0); });
     const rest = bookings.filter((b) => b !== main);
     list.innerHTML = rest.length ? `<h2 class="sec-h">${esc(tt('다른 예약', 'Other bookings'))}</h2>${rest.map(cardHTML).join('')}` : '';
@@ -162,7 +170,7 @@ export async function render(root, { params }) {
     root.querySelectorAll('[data-cancel]').forEach((btn) => btn.addEventListener('click', () => askCancel(btn.dataset.cancel)));
     fillWalk(root, main);
   }
-  const tick = setInterval(() => root.querySelectorAll('[data-left]').forEach((el) => { el.textContent = leftText(el.dataset.left); if (walk) walk.refresh(); }), 20000);
+  const tick = setInterval(() => root.querySelectorAll('[data-left]').forEach((el) => { tickText(el, leftText(el.dataset.left)); if (walk) walk.refresh(); }), 20000);
 
   async function refresh({ first = false } = {}) {
     let res;
@@ -182,7 +190,6 @@ export async function render(root, { params }) {
       const dep = root.querySelector('.tk-top');
       const box = dep ? dep.getBoundingClientRect() : null;
       if (!(box && box.top < innerHeight && box.bottom > 0)) toast(messages[0]);
-      root.querySelector('.tk')?.classList.add('flash');
       if (navigator.vibrate) navigator.vibrate(200);
     }
   }

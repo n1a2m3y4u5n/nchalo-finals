@@ -133,7 +133,7 @@ async function tryCheckin(input, out) {
   out.innerHTML = '<div class="card"><span class="sk sk-line" style="width:50%" aria-hidden="true"></span></div>';
   try {
     out.innerHTML = resultHTML(await checkin(input), null);
-    if (navigator.vibrate) navigator.vibrate(120);
+    if (navigator.vibrate) navigator.vibrate(30);
     return true;
   } catch (err) {
     if (err.code === 'forbidden') { location.hash = '#/shop'; return false; }
@@ -240,6 +240,7 @@ export async function renderCheckin(root, { params }) {
   try {
     out.innerHTML = resultHTML(await checkin(`#/checkin/${raw}`), null);
     more.innerHTML = `<a class="btn btn-secondary btn-block" href="#/shop">${esc(tt('오늘 예약 보기', 'Bookings today'))}</a>`;
+    if (navigator.vibrate) navigator.vibrate(30);
   } catch (err) {
     if (err.code !== 'forbidden') {
       if (err.code) out.innerHTML = resultHTML(null, err); else errorBlock(out, err, () => renderCheckin(root, { params }));

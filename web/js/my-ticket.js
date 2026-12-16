@@ -82,7 +82,7 @@ export function leadHTML(b, st) {
   const pay = `<a class="btn btn-primary btn-cta btn-block" href="#/book/${encodeURIComponent(b.package.package_id)}/pay/${encodeURIComponent(b.booking_id)}">${esc(tt('결제하기', 'Pay now'))}</a>`;
   if (b.status === 'pending_payment') return `<p class="tk-msg">${esc(tt('가상 결제를 마치면 QR이 나와요.', 'Finish the virtual payment to get your QR.'))}</p>${pay}`;
   if (live && !d) return `<p class="tk-msg">${esc(tt('공연이 끝나기 전에 주최 측이 출발 시각과 출구를 정해 여기에 띄워요.', 'Before the show ends, the organiser sets your time and exit here.'))}</p>`;
-  if (live && d) return `<p class="tk-msg">${esc(fixJosa(d.message))}</p>`;
+  if (live && d) return `<p class="tk-msg" data-tick="msg">${esc(fixJosa(d.message))}</p>`;
   return `<p class="tk-state">${esc(st.label)}</p>`;
 }
 
@@ -115,7 +115,7 @@ export function ticketHTML(b) {
       <div class="tk-head"><span class="tk-logo">${MARK}<b>N차로</b></span>${date ? `<b class="tk-date">${esc(dateLabel(date))}</b>` : ''}</div>
       ${fromLabel || toLabel ? `<div class="tk-names"><span>${esc(fromLabel)}</span><span>${esc(toLabel)}</span></div>` : ''}
       ${bigFrom ? `<div class="tk-route"><b class="tk-city">${esc(bigFrom)}</b>${dest ? `<span class="tk-line" aria-hidden="true"><i></i>${ROUTE}<i></i></span><b class="tk-city">${esc(dest.name)}</b>` : ''}</div>` : ''}
-      ${t0 || t1 ? `<div class="tk-times num"><b>${esc(t0)}</b><span>${esc(dur)}</span><b>${esc(t1)}</b></div>` : ''}
+      ${t0 || t1 ? `<div class="tk-times num"><b data-tick="t0">${esc(t0)}</b><span data-tick="dur">${esc(dur)}</span><b data-tick="t1">${esc(t1)}</b></div>` : ''}
     </div>
     <div class="tk-body">
       <h2 id="bk-h-${esc(b.booking_id)}">${esc(p.title)}</h2>
@@ -137,7 +137,7 @@ export function metaCardsHTML(b) {
   if (!d || (b.status !== 'confirmed' && b.status !== 'in_progress')) return '';
   const left = leftText(d.depart_at);
   return `<div class="tk-cards">
-    ${d.gate ? `<div class="tk-card"><p class="tk-card-k">${ICON.pin}${esc(tt('모이는 곳', 'Meet at'))}</p><p class="tk-card-v">${esc(gateLabel(d.gate))}</p></div>` : ''}
+    ${d.gate ? `<div class="tk-card"><p class="tk-card-k">${ICON.pin}${esc(tt('모이는 곳', 'Meet at'))}</p><p class="tk-card-v" data-tick="gate">${esc(gateLabel(d.gate))}</p></div>` : ''}
     ${left ? `<div class="tk-card"><p class="tk-card-k">${ICON.clock || ''}${esc(tt('출발까지', 'Leaves in'))}</p><p class="tk-card-v acc num" data-left="${esc(d.depart_at)}">${esc(left)}</p></div>` : ''}
   </div>`;
 }
