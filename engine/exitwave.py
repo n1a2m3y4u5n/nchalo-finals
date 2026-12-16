@@ -62,6 +62,8 @@ WALK_KMH = geo.WALK_KMH
 W_HOLD = 0.25                             # 행사장·골목에서 기다리는 1인·분 비용 / 역 줄 1인·분 비용 — 가정
 W_MAX = 2.0                               # 최대 대기열 가중(사람) — 안전 목적
 COUPON_LEVELS = (0, 2000, 3000, 4000, 5000)   # 쿠폰 금액 후보(원) — 5,000원 ≈ 고베 500엔 상한
+COUPON_USE_MARGIN_MIN = 90                # 쿠폰 사용 여유(분): 골목 도착 예상 시각 뒤에도 가게에서 쓸 시간. 발급 창(valid_from~)과 가게 사용 창(arrive_by~valid_until)을 나눔
+COUPON_DEFAULT_WALK_MIN = 15.0            # 골목을 못 고른 경우(pick 없음) 출구~골목 도보 기본값(분, 실제 12~18분의 중간)
 COUPON_FROM_MIN = 10                      # 이 이상 늦게 나가는 구역에 쿠폰
 VOT_WON_PER_H = 12000                     # 야간 여가 통행 시간가치(원/인·시간) — 가정(최저임금·예타 비업무 수준)
 WAIT_WEIGHT = 2.0                         # 줄 서서 기다리는 1분 = 이동 2분 (교통 평가 관행 1.5~2.5) — 가정
@@ -540,8 +542,12 @@ def plan_exit_waves(venue_code: str = "POI109", attendance: int | None = None, e
         coupon = None
         if tau >= COUPON_FROM_MIN:
             pick = _pick_coupon(s, alleys, rel_dt, used)
+            walk = float((pick or {}).get("walk_min_from_gate") or COUPON_DEFAULT_WALK_MIN)
+            arrive_dt = rel_dt + timedelta(minutes=walk)   # 안내대로 걸었을 때 골목 도착 예상 시각
             coupon = {"value_won": int(v), "expected_uptake": round(f, 3),
-                      "valid_from": geo.iso(t_end), "valid_until": geo.iso(rel_dt + timedelta(minutes=10)),
+                      "valid_from": geo.iso(t_end),
+                      "arrive_by": geo.iso(arrive_dt),
+                      "valid_until": geo.iso(arrive_dt + timedelta(minutes=COUPON_USE_MARGIN_MIN)),
                       **(pick or {"alley_code": None, "alley_name": None, "walk_min_from_gate": None})}
         out_secs.append({**s, "release_offset_min": int(tau), "release_time": geo.iso(rel_dt),
                          "station_arrival_from": geo.iso(rel_dt + timedelta(minutes=s["walk_min"])),
