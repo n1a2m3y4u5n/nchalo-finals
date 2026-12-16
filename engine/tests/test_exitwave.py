@@ -41,6 +41,13 @@ class TestQueue(unittest.TestCase):
         self.assertAlmostEqual(r["avg_wait_min"], sum(r["Q"]) / 200.0)
         self.assertGreaterEqual(r["max_wait_min"], 9)
 
+    def test_zero_capacity_after_last_train_is_unserved(self):
+        """#121: 막차 뒤 처리용량 0이면 최대 대기는 수치가 아니라 None(처리 불가)."""
+        r = exitwave.queue_sim([30.0] * 5 + [0.0] * 5, [10.0] * 5 + [0.0] * 5)
+        self.assertIsNone(r["max_wait_min"])
+        self.assertGreater(r["unserved_end"], 0)
+        self.assertIsNone(exitwave._stats(r, 5)["max_wait_min"])
+
     def test_under_capacity_no_queue(self):
         r = exitwave.queue_sim([5.0] * 30, [10.0] * 30)
         self.assertEqual(r["queue_max"], 0.0)

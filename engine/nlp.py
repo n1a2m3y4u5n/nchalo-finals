@@ -77,7 +77,8 @@ PREF_WORDS = {
 }
 KNUM = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "하나": 1, "둘": 2, "셋": 3, "넷": 4}
 KDIGIT = {"일": 1, "이": 2, "삼": 3, "사": 4, "오": 5, "육": 6, "칠": 7, "팔": 8, "구": 9, "십": 10}
-HOME_AFTER = re.compile(r"^\s*(?:으로|로|쪽|방향|까지|에)?\s*(?:귀가|집|가요|간다|가야|가는|사는|살아|살고|돌아)")
+HOME_AFTER = re.compile(r"^\s*(?:으로|로|쪽|방향|까지|에)?\s*(?:귀가|집|가요|간다|가야|가는|갈래|갈게|갈 거|갈거|갈 건|갈건|갈까|가고|가려|가자|가면|가는데|"
+                        r"사는|살아|살고|돌아|막차|타고|택시)")
 HOME_BEFORE = re.compile(r"(?:집은|집이|집|사는\s*곳은?|귀가는?)\s*$")
 
 
@@ -156,8 +157,10 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
             home = {"lat": la, "lng": ln, "name": name}
             matched["home"] = name
             break
-    if home is None and re.search(r"\b(?:home|going back) (?:to|in)\s+(\w+)", low):
-        w = re.search(r"\b(?:home|going back) (?:to|in)\s+(\w+)", low).group(1)
+    en_home = re.search(r"\b(?:home|going back|go back|heading) (?:to|in)\s+(\w+)|"
+                        r"\b(?:i live in|i'm staying in|staying in|home is|based in)\s+(\w+)", low)
+    if home is None and en_home:
+        w = en_home.group(1) or en_home.group(2)
         if w in GAZ_EN:
             home_name = GAZ_EN[w]
             la, ln = GAZ[home_name]
@@ -351,9 +354,10 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
         matched["late_ok"] = True
     elif d.get("late_ok"):
         req["late_ok"] = True
+    matched_area_src = "text" if "area" in matched else ("event" if event_id else ("default" if d.get("area") else "fallback"))
     req["home_name"] = home_name or (req["home"] or {}).get("name")
     req["parsed"] = {"matched": matched, "confidence": round(min(1.0, 0.2 + 0.1 * len(matched)), 2),
-                     "parser": "rule-ko-v1", "llm": False}
+                     "parser": "rule-ko-v1", "llm": False, "area_source": matched_area_src}
     # 비용·지연 때문에 키가 있어도 기본은 끈다. NCHALO_NLP_LLM=1 일 때만 보강(대화형 컨시어지는 server/ai.py 가 따로 처리).
     if (os.environ.get("ANTHROPIC_API_KEY") and os.environ.get("NCHALO_NLP_LLM") == "1"
             and d.get("use_llm", True)):
