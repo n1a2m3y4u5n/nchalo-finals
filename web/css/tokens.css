@@ -45,6 +45,18 @@
   --nc-mode-taxi: #1f5bff;   /* the shared taxi is the product: same blue */
   --nc-mode-bus: #0f8a80;
 
+  /* 홈 확정안(12-16): 밤 남색은 화면당 큰 덩어리 하나, 노랑은 작은 강조만, 동선 색은 지도 선·번호·핀이 같이 쓴다 */
+  --nc-night: #1b2a4a;
+  --nc-glow: #ffc940;
+  --nc-route-1: #1f5bff;
+  --nc-route-2: #e5484d;
+  --nc-route-3: #f76b15;
+  --nc-route-4: #d6409f;
+  --nc-route-5: #12a594;
+  --nc-route-6: #30a46c;
+  --nc-route-7: #1b2a4a;
+  --nc-route-8: #e09b00;
+
   --nc-radius-s: 8px;
   --nc-radius-m: 16px;  /* buttons, inputs, cards */
   --nc-radius-l: 18px;

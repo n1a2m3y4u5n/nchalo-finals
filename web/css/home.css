@@ -1,0 +1,114 @@
+/* 홈 확정안 (Figma 79:431 ①, 96:698 ①-1, 98:791 ②, 98:952 ③). 한 화면에 큰 덩어리는 밤 남색 판 하나, 노랑(glow)은 작은 강조만. */
+
+/* 맨 위 줄: 휴대폰에서만. 넓은 화면은 위쪽 공통 바를 쓴다 */
+.home-bar {
+  position: relative; z-index: 4; display: flex; align-items: center; justify-content: space-between; min-height: 60px;
+  margin: 0 calc(-1 * var(--gutter)); padding: calc(env(safe-area-inset-top) + 8px) 12px 8px var(--gutter);
+  background: var(--nc-surface); border-bottom: 1px solid var(--nc-border);
+}
+.hb-brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: var(--nc-text); text-decoration: none; font-size: 30px; font-weight: 700; letter-spacing: -0.03em; }
+.hb-brand img { display: block; width: 36px; height: 24px; }
+.hb-menu { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 22px; background: transparent; color: var(--nc-text); }
+.hb-menu svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+@media (min-width: 1024px) { .home-bar { display: none; } }
+
+/* 아래 칸이 지도 위로 44px 겹치는 만큼 밤 남색 판이 올라온다. 맨 아래 탭 바 자리까지 바탕을 깐다 */
+body[data-route="start"].staged .canvas { padding-bottom: 0; }
+.panel-home {
+  margin: 0 calc(-1 * var(--gutter)); padding: 0 16px calc(var(--nc-tabbar-h) + 32px + env(safe-area-inset-bottom));
+  background: var(--nc-surface-2); border-radius: 0; border-top: 0; box-shadow: none;
+}
+.panel-home > .slab { position: relative; top: -44px; margin-bottom: -44px; }
+@media (min-width: 1024px) {
+  .panel-home { margin: 0; padding: 32px 40px 56px; }
+  .panel-home > .slab { top: 0; margin-bottom: 0; }
+}
+
+/* 입력 판 */
+.slab {
+  display: grid; gap: 16px; padding: 28px 20px 24px; border-radius: 24px; background: var(--nc-night); color: #fff;
+  box-shadow: 0 6px 16px rgba(31, 91, 255, 0.14), 0 2px 4px rgba(31, 91, 255, 0.1);
+}
+.slab-show {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 0 0 14px;
+  border: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.16); background: none; color: rgba(255, 255, 255, 0.82);
+  font: inherit; font-size: 16px; font-weight: 500; text-align: left; cursor: pointer;
+}
+.slab-show .ss-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slab-show b { flex: none; color: var(--nc-glow); font-weight: 700; }
+.slab-show:focus-visible, .slab-foot:focus-visible, .slab-link:focus-visible { outline: 3px solid var(--nc-glow); outline-offset: 2px; }
+.slab .sk { display: inline-block; width: 160px; height: 16px; border-radius: 8px; background: rgba(255, 255, 255, 0.16); animation: none; }
+.slab-h { margin: 0; font-size: 26px; line-height: 36px; font-weight: 700; letter-spacing: -0.02em; color: #fff; }
+.slab-h label { cursor: text; }
+.slab .ask { display: grid; gap: 16px; }
+.slab-well {
+  display: block; width: 100%; min-height: 92px; padding: 18px; border: 0; border-radius: 18px; resize: none; background: var(--nc-surface);
+  color: var(--nc-text); font: inherit; font-size: 19px; line-height: 28px; font-weight: 500;
+}
+.slab-well::placeholder { color: var(--nc-text-muted); font-weight: 500; }
+.slab-well:focus-visible { outline: 3px solid var(--nc-glow); outline-offset: 2px; }
+.slab-parsed { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 15px; line-height: 1.5; color: rgba(255, 255, 255, 0.82); }
+.slab-parsed[hidden] { display: none; }
+.slab-parsed p { margin: 0; min-width: 0; }
+.slab-parsed b { color: #fff; }
+.slab-link { flex: none; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--nc-glow); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.slab .status { margin: 0; font-size: 15px; color: rgba(255, 255, 255, 0.82); }
+.slab .status:empty { display: none; }
+.slab-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; margin: -8px 0 -12px; padding: 0;
+  border: 0; background: none; color: #fff; font: inherit; font-size: 15px; font-weight: 500; text-align: left; cursor: pointer;
+}
+.slab-foot b { color: var(--nc-glow); font-weight: 700; text-align: right; }
+
+/* 아래 목록들 */
+.home-sec { margin-top: 32px; }
+.hs-h { margin: 0 8px 12px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--nc-text); }
+.hs-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.hs-head .hs-h { margin-bottom: 0; }
+.hs-more { min-height: 44px; margin-right: -4px; padding: 0 8px; border: 0; background: none; color: var(--nc-accent-ink); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.home-card {
+  margin: 0; padding: 4px 16px; list-style: none; background: var(--nc-surface); border: 1px solid var(--nc-border); border-radius: 18px;
+  box-shadow: 0 4px 12px rgba(25, 31, 40, 0.06), 0 1px 2px rgba(25, 31, 40, 0.05);
+}
+.home-card > li + li { border-top: 1px solid var(--nc-border); }
+.home-card.more-list { margin-top: 32px; }
+.ex-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 16px 0 16px 4px;
+  border: 0; background: none; color: var(--nc-text); font: inherit; font-size: 17px; font-weight: 500; line-height: 1.45; text-align: left; cursor: pointer;
+}
+.ex-row img { flex: none; display: block; width: 20px; height: 20px; }
+.ex-row:hover { color: var(--nc-accent-ink); }
+.pop-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 14px 0; border: 0; background: none;
+  color: var(--nc-text); font: inherit; font-size: 16px; font-weight: 500; text-align: left; cursor: pointer;
+}
+.pop-row .rank { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 14px; font-size: 15px; font-weight: 700; font-style: normal; }
+.pop-row .pt { flex: 1; min-width: 0; }
+.pop-row .pp { flex: none; font-size: 17px; font-weight: 700; }
+.pop-row[aria-pressed="true"] .pt { font-weight: 700; color: var(--nc-accent-ink); }
+
+/* 오늘 밤 어느 공연을 보셨나요? (시트) */
+.show-list { display: grid; margin-top: 4px; }
+.show-opt { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 12px 0; border-bottom: 1px solid var(--nc-border); cursor: pointer; }
+.show-opt input {
+  appearance: none; flex: none; width: 24px; height: 24px; margin: 0; border: 2px solid var(--nc-border-strong); border-radius: 50%; background: var(--nc-surface);
+}
+.show-opt input:checked { border-color: var(--nc-accent); background: radial-gradient(circle, #fff 0 4px, var(--nc-accent) 4.5px); }
+.show-opt input:focus-visible { outline: 3px solid var(--nc-focus); outline-offset: 2px; }
+.show-opt .so-t { flex: 1; min-width: 0; font-size: 17px; font-weight: 500; line-height: 1.4; color: var(--nc-text); }
+.show-opt:has(input:checked) .so-t { font-weight: 700; }
+.show-opt .so-end { flex: none; font-size: 17px; font-weight: 700; }
+.show-opt:has(input:checked) .so-end { color: var(--nc-accent-ink); }
+.show-other { justify-self: start; min-height: 44px; padding: 0; border: 0; background: none; color: var(--nc-accent-ink); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+
+/* 지도: 동선 선 위의 핀·순위 말풍선 */
+.rpin-wrap, .rbub-wrap { background: none; border: 0; }
+.rpin { display: grid; place-items: center; box-sizing: border-box; width: 36px; height: 36px; border: 2.5px solid #fff; border-radius: 50%; box-shadow: 0 8px 12px rgba(25, 31, 40, 0.1), 0 0 0 0.5px rgba(25, 31, 40, 0.18); }
+.rpin img { display: block; width: 18px; height: 18px; }
+.rpin i { width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+.rbub {
+  position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  padding: 5px 12px 5px 6px; border: 2px solid; border-radius: 18px; background: var(--nc-surface); box-shadow: 0 8px 24px rgba(25, 31, 40, 0.1);
+  font-size: 15px; line-height: 1.2; font-weight: 700; color: var(--nc-text); pointer-events: none;
+}
+.rbub i { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 15px; font-style: normal; }
