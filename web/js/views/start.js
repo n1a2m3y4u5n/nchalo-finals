@@ -29,7 +29,11 @@ function tonightIso(hour = 20) {
   const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' });
   return `${f.format(new Date())}T${String(hour).padStart(2, '0')}:00:00+09:00`;
 }
-const evTitle = (e) => String(e.title || '').replace(/^\s*\[(?:샘플|시연|가상)\]\s*/, '');
+const EV_EN = [[/\s*\((?:가상|샘플)\)\s*/g, ' '], [/콘서트/g, 'concert'], [/공연/g, 'show'], [/경기/g, 'game'], [/페스티벌/g, 'festival'], [/팬미팅/g, 'fan meeting'], [/e스포츠/g, 'esports'], [/연말/g, 'year-end'], [/결승전/g, 'finals'], [/결승/g, 'final']];
+const evTitle = (e) => {
+  const s = String(e.title || '').replace(/^\s*\[(?:샘플|시연|가상)\]\s*/, '');
+  return getLang() === 'en' ? EV_EN.reduce((a, [re, to]) => a.replace(re, to), s).trim() : s;
+};
 const evName = (e) => `${evTitle(e)}${e.source === 'sample' || isDemoEvent(e) ? tt(' (가상)', ' (sample)') : ''}`;
 
 /** 오늘 밤 공연 고르기 목록: 시연 행사, 오늘 끝나는 공연, 없으면 앞으로 가장 가까운 공연 몇 개. */

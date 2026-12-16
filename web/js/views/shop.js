@@ -117,10 +117,12 @@ function resultHTML(res, err) {
     const b = res.booking;
     return `<div class="card scan-result ok" role="status"><p class="sr-h">${ICON.check}<span>${esc(tt('체크인 완료', 'Checked in'))}</span></p>
       ${res.discount_won ? `<p class="sr-disc num">${esc(tt('할인', 'Discount'))} ${wonHTML(res.discount_won)}</p>` : ''}
-      <p class="sr-who">${esc(b.nickname)} · ${esc(people(b.party_size))} · <span class="num">${esc(b.code)}</span></p>
-      <p class="sub">${esc(tt(`${res.stop_index + 2}차 거점`, `Stop ${res.stop_index + 2}`))}${b.status === 'completed' ? ` · ${esc(tt('마지막 거점', 'Last stop'))}` : ''}</p></div>`;
+      <p class="sr-who">${esc(b.nickname)} · ${esc(people(b.party_size))} · <span class="num">${esc(b.code)}</span> · ${esc(tt(`${res.stop_index + 2}차`, `Stop ${res.stop_index + 2}`))}${b.status === 'completed' ? ` · ${esc(tt('마지막 거점', 'Last stop'))}` : ''}</p></div>`;
   }
   const at = err.detail && err.detail.at;
+  if (err.code === 'invalid_qr' || err.code === 'not_found') {
+    return `<div class="card scan-result bad" role="alert"><p class="sr-h">${ICON.alert}<span>${esc(tt('확인할 수 없는 QR이에요', 'This QR cannot be verified'))}</span></p></div>`;
+  }
   const head = err.code === 'already_checked_in' ? tt('이미 체크인됨', 'Already checked in') : tt('체크인하지 못했어요', 'Not checked in');
   const why = err.code === 'already_checked_in' && at ? tt(`${hm(at)}에 체크인한 예약이에요.`, `This booking was checked in at ${hm(at)}.`) : err.message;
   return `<div class="card scan-result bad" role="alert"><p class="sr-h">${ICON.alert}<span>${esc(head)}</span></p><p class="sub">${esc(why)}</p></div>`;
@@ -211,7 +213,12 @@ async function renderScan(root) {
     nolib: tt('QR 인식 기능을 불러오지 못했어요. 예약 번호로 체크인해 주세요.', 'Could not load the QR reader. Use the booking number.'),
   };
   $('[data-role="cam"]').textContent = camNote[scanner.state];
-  if (scanner.state !== 'ok') $('.scan-box').hidden = true;
+  if (scanner.state !== 'ok') {
+    $('.scan-box').hidden = true;
+    const go = $('.sh-code-go');
+    go.classList.remove('btn-secondary');
+    go.classList.add('btn-primary');
+  }
   nextBtn.addEventListener('click', () => { out.innerHTML = ''; nextBtn.hidden = true; scanner.resume(); });
   $('form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -246,7 +253,7 @@ export async function renderCheckin(root, { params }) {
     try { sessionStorage.setItem(NEXT_KEY, `#/checkin/${raw}`); } catch (_) { /* 무시 */ }
     out.innerHTML = `<div class="card stack"><p>${esc(tt('이 QR은 거점에서 체크인할 때 써요. 거점 직원에게 QR을 보여 주세요.', 'This QR is for checking in at a shop. Show it to the shop staff.'))}</p>
       <a class="btn btn-primary btn-cta btn-block" href="#/my">${esc(tt('내 예약 보기', 'My bookings'))}</a>
-      <a class="btn-text" href="#/shop">${esc(tt('거점 직원이에요: 로그인하고 체크인', 'I am shop staff: sign in and check in'))}</a></div>`;
+      <a class="btn-text" href="#/shop">${esc(tt('가게 직원 로그인', 'Shop staff sign-in'))}</a></div>`;
   }
   return undefined;
 }

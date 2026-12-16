@@ -26,7 +26,7 @@ export function normalizeSources(src) {
 export async function render(root) {
   const en = getLang() === 'en';
   root.innerHTML = `
-    <header class="page-head"><div><h1>${esc(t('src.title'))}</h1><p class="sub">${esc(t('src.sub'))}</p></div></header>
+    <header class="page-head"><div><h1>${esc(t('src.title'))}</h1></div></header>
     <div class="src-grid">
       <div class="src-side">
         <section class="card" aria-labelledby="req-h">
@@ -42,7 +42,7 @@ export async function render(root) {
             <div><dt>${tag('sample')}</dt><dd>${esc(tt('공연 일정 키가 없을 때 쓰는 가상의 행사 일정', 'Made-up event dates used while there is no showtime key'))}</dd></div>
             <div><dt>${tag('timetable')}</dt><dd>${esc(tt('실시간 도착정보 대신 저장된 시간표', 'Stored timetable instead of live arrivals'))}</dd></div>
             <div><dt>${tag('approx')}</dt><dd>${esc(tt('실제 길이 아닌 직선이나 근사 경로', 'A straight or approximate path, not the real street'))}</dd></div>
-            <div><dt><span class="tag tag-rule">${esc(t('chat.fallback'))}</span></dt><dd>${esc(tt('AI 모델 없이 규칙과 엔진 계산으로 만든 답', 'An answer from rules and the engine, without the AI model'))}</dd></div>
+            <div><dt><span class="tag tag-rule">${esc(t('chat.fallback'))}</span></dt><dd>${esc(tt('계산 엔진으로 만든 답', 'An answer from the calculation engine'))}</dd></div>
             ${MOCK ? `<div><dt>${tag('sampleData')}</dt><dd>${esc(tt('목 모드: web/mock 파일의 값', 'Mock mode: values from web/mock files'))}</dd></div>` : ''}
           </dl>
         </section>
@@ -60,10 +60,10 @@ export async function render(root) {
           <div class="card-head"><h2 id="ids-h">${esc(tt('쓰인 데이터셋', 'Datasets used'))}</h2><span class="count num" data-role="id-count"></span></div>
           <ul class="ds-index" data-role="ids"></ul>
         </section>
-        <section class="card folds-card" aria-labelledby="files-h">
-          <div class="card-head fc-head"><h2 id="files-h">${esc(t('src.files'))}</h2></div>
-          <div data-role="files"></div>
-        </section>
+        <details class="card fold src-dev">
+          <summary><span class="row-text"><span class="row-title">${esc(t('src.files'))}</span></span>${ICON.chevD}</summary>
+          <div class="fold-body" data-role="files"></div>
+        </details>
       </div>
     </div>`;
 
@@ -77,7 +77,7 @@ export async function render(root) {
     root.querySelector('[data-role="id-count"]').textContent = tt(`${ids.size}종`, `${ids.size}`);
     root.querySelector('[data-role="ids"]').innerHTML = [...ids.entries()].sort(([a], [b]) => a.localeCompare(b))
       .map(([id, name]) => `<li><span class="ds-id">${esc(id)}</span><span>${esc(name)}</span></li>`).join('');
-    root.querySelector('[data-role="files"]').innerHTML = files.map((f) => `<details class="fold src-file">
+    root.querySelector('[data-role="files"]').innerHTML = files.filter((f) => (f.datasets || []).length > 0).map((f) => `<details class="fold src-file">
         <summary><span class="row-text"><span class="row-title">${esc(f.file || '—')}</span><span class="row-sub">${esc(tt(`데이터셋 ${(f.datasets || []).length}종`, `${(f.datasets || []).length} datasets`))}${f.built_at ? ` · ${en ? 'built' : '생성'} ${esc(String(f.built_at).slice(0, 10))}` : ''}</span></span>${ICON.chevD}</summary>
         <div class="fold-body">
         ${f.method ? `<p class="method"><b>${esc(t('src.method'))}</b> ${esc(f.method)}</p>` : ''}
