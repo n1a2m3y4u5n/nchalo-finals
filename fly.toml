@@ -11,6 +11,8 @@ primary_region = "nrt"
   CLIENT_IP_HEADER = "Fly-Client-IP"
   RATE_LIMIT_PER_MIN = "60"
   RATE_LIMIT_BURST = "30"
+  # 본선 시연: 심사위원이 같은 1안을 골라도 sold_out이 나지 않게 거점 정원을 40으로 고정(#76 리허설). 끝나면 지워 골목 정원 공식으로 돌린다.
+  NCHALO_SHOP_CAPACITY = "40"
   NCHALO_DB_PATH = "/data/nchalo.db"
   NCHALO_PUBLIC_URL = "https://nchalo-seoul-night.fly.dev"
   # SEOUL_API_KEY 는 여기 적지 않는다: fly secrets set SEOUL_API_KEY=...
@@ -24,7 +26,7 @@ primary_region = "nrt"
   force_https = true
   auto_stop_machines = "off"
   auto_start_machines = true
-  min_machines_running = 1
+  min_machines_running = 2
   processes = ["app"]
 
   [http_service.concurrency]
