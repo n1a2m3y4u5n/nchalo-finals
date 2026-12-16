@@ -9,6 +9,7 @@ const AREA = { jamsil: ['잠실', 'Jamsil'] };
 const station = (s) => (s ? (/역$/.test(s) ? s : tt(`${s}역`, `${s} Stn`)) : '');
 const bare = (s) => String(s || '').replace(/역$/, '').replace(/\s*Stn\.?$/, '');
 
+const okT = (iso) => !!iso && !Number.isNaN(new Date(iso).getTime());
 export const homePlanOf = (b) => b.package.home_plan || (b.package.ride_home && b.package.ride_home.home_plan) || null;
 
 /** 막차 시각(ISO). "00:20" 같은 문자열을 마감 시각의 날짜에 붙인다(자정을 넘기면 다음 날). 문자열이 없을 때만 detail.last_train_iso. */
@@ -26,7 +27,10 @@ export function lastTrainAt(hp) {
 /** 도착지: package.home이 있으면 그 이름과 도착 시각, 없으면 막차 역과 막차 시각(라벨이 다르다). */
 export function destOf(b) {
   const home = b.package.home;
-  if (home && home.name) return { kind: 'home', name: bare(home.name), full: home.name, at: home.arrive || home.eta || null };
+  if (home && home.name) {
+    const at = home.arrive || home.eta;
+    return { kind: 'home', name: bare(home.name), full: home.name, at: okT(at) ? at : null };
+  }
   const hp = homePlanOf(b);
   if (hp && hp.mode === 'subway' && hp.station) return { kind: 'train', name: bare(hp.station), full: station(hp.station), at: lastTrainAt(hp) };
   return null;
@@ -53,7 +57,7 @@ function orderRows(b) {
   const done = new Map((b.checkins || []).map((c) => [c.stop_index, c]));
   const rows = (b.package.stops || []).map((s, i) => {
     const c = done.get(s.index);
-    return { t: s.eta ? hm(s.eta) : '', text: `${ordinal(i + 1)} ${s.name}`, done: !!c, note: c ? tt(`체크인 ${hm(c.at)}`, `Checked in ${hm(c.at)}`) : '' };
+    return { t: okT(s.eta) ? hm(s.eta) : '', text: `${ordinal(i + 1)} ${s.name}`, done: !!c, note: c ? tt(`체크인 ${hm(c.at)}`, `Checked in ${hm(c.at)}`) : '' };
   });
   const hp = homePlanOf(b);
   const r = b.package.ride_home || {};
@@ -64,7 +68,7 @@ function orderRows(b) {
     rows.push({ t: hm(r.depart), text: tt('동승 택시 출발', 'Shared taxi leaves'), last: true });
   }
   const d = destOf(b);
-  if (d && d.kind === 'home' && d.at) rows.push({ t: hm(d.at), text: tt(`${d.full} 도착`, `Arrive ${d.full}`) });
+  if (d && d.kind === 'home' && okT(d.at)) rows.push({ t: hm(d.at), text: tt(`${d.full} 도착`, `Arrive ${d.full}`) });
   return rows;
 }
 
@@ -90,12 +94,13 @@ export function ticketHTML(b) {
   const hp = homePlanOf(b);
   const first = (p.stops || [])[0];
   const area = AREA[p.area];
-  const bigFrom = area ? tt(area[0], area[1]) : bare(o.name || '') || '';
+  // 큰 출발 글자와 작은 줄은 같은 곳: 첫 가게의 골목, 없으면 지역, 없으면 출발지 이름
+  const bigFrom = bare((first && first.alley_name) || '') || (area ? tt(area[0], area[1]) : bare(o.name || '')) || '';
   const date = d ? d.depart_at : first && first.eta;
   const gate = d && d.gate ? gateName(d.gate) : '';
-  const fromLabel = gate ? tt(`출발 · ${gateLabel(d.gate)}`, `From · ${gateLabel(d.gate)}`) : o.name ? tt(`출발 · ${o.name}`, `From · ${o.name}`) : '';
+  const fromLabel = gate ? tt(`출발 · ${gateLabel(d.gate)}`, `From · ${gateLabel(d.gate)}`) : bigFrom ? tt(`출발 · ${bigFrom}`, `From · ${bigFrom}`) : '';
   const toLabel = dest ? (dest.kind === 'home' ? tt(`도착 · ${dest.full}`, `To · ${dest.full}`) : tt(`막차 · ${dest.full}`, `Last train · ${dest.full}`)) : '';
-  const t0 = d ? hm(d.depart_at) : '';
+  const t0 = d && okT(d.depart_at) ? hm(d.depart_at) : '';
   const t1 = dest && dest.at ? hm(dest.at) : '';
   const dur = d && dest && dest.at ? durationText(d.depart_at, dest.at) : '';
   const facts = [

@@ -61,7 +61,7 @@ function messageHTML(m, i) {
   return `<li class="msg msg-ai">
     <p class="sr-only">${esc(tt('AI 답변', 'AI reply'))}</p>
     <div class="bubble">
-      ${meta.fallback ? `<p class="msg-meta"><span class="msg-rule" title="${esc(tt('AI 모델 없이 규칙과 엔진 계산으로 답했어요', 'Answered by rules and the engine, without the model'))}">${esc(t('chat.fallback'))}</span></p>` : ''}
+      ${meta.fallback ? `<p class="msg-meta"><span class="msg-rule" title="${esc(tt('계산 엔진으로 답했어요', 'Answered by the calculation engine'))}">${esc(t('chat.fallback'))}</span></p>` : ''}
       <div class="reply">${replyLines(m.content, pkgs.length > 0).map((x) => `<p>${esc(x)}</p>`).join('')}</div>
       ${pkgs.length ? `<ol class="chat-pkgs" aria-label="${esc(tt('추천 패키지', 'Suggested packages'))}">${pkgs.slice(0, 3).map((p) => pkgCard(p, i)).join('')}</ol>` : ''}
       ${tools.length || meta.model ? `<details class="tools"><summary>${esc(tools.length ? tt(`도구 ${tools.length}개 사용`, `${tools.length} tools used`) : tt('답변 정보', 'About this reply'))}${ICON.chevD}</summary>
@@ -75,6 +75,7 @@ export async function render(root) {
   let chat = Array.isArray(st.chat) ? st.chat.slice() : [];
   let busy = false;
 
+  const kbd = !window.matchMedia || matchMedia('(hover: hover) and (pointer: fine)').matches; // 휴대폰에는 Shift 키가 없다
   root.innerHTML = `
     <div class="chat">
       <header class="chat-head">
@@ -89,9 +90,9 @@ export async function render(root) {
       </ul>
       <form class="composer" data-role="form" novalidate>
         <label class="sr-only" for="chat-in">${esc(t('chat.inputLabel'))}</label>
-        <textarea id="chat-in" rows="1" maxlength="600" placeholder="${esc(t('chat.placeholder'))}" enterkeyhint="send" aria-describedby="chat-hint"></textarea>
+        <textarea id="chat-in" rows="1" maxlength="600" placeholder="${esc(t('chat.placeholder'))}" enterkeyhint="send"${kbd ? ' aria-describedby="chat-hint"' : ''}></textarea>
         <button type="submit" class="btn btn-primary send" data-role="send" aria-label="${esc(t('chat.send'))}">${ICON.send}</button>
-        <p class="sr-only" id="chat-hint">${esc(tt('Enter로 보내고 Shift+Enter로 줄을 바꿔요.', 'Enter sends, Shift+Enter adds a line.'))}</p>
+        ${kbd ? `<p class="sr-only" id="chat-hint">${esc(tt('Enter로 보내고 Shift+Enter로 줄을 바꿔요.', 'Enter sends, Shift+Enter adds a line.'))}</p>` : ''}
       </form>
       <div class="chat-err" data-role="err" aria-live="assertive"></div>
     </div>`;

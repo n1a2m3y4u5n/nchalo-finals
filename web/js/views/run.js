@@ -57,7 +57,7 @@ export async function render(root) {
       </section>
       <div class="run-side">
         <section class="card" aria-labelledby="drop-h">
-          <div class="card-head"><h2 id="drop-h">${esc(t('run.drop'))}</h2>${tag('assumed')}</div>
+          <div class="card-head"><h2 id="drop-h">${esc(t('run.drop'))}</h2></div>
           <ol class="drop-list" data-role="drops">${skeleton('list', 3)}</ol>
           <p class="note">${esc(tt('봉투는 가게 앞 밀폐 수거함에 넣고 사진을 올려요. 그 가게에서 바로 쓰는 할인이 나와요.', 'Drop the bag in the sealed bin outside the shop and upload a photo; the discount works right there.'))}</p>
         </section>

@@ -91,7 +91,7 @@ export async function mount(el, ctx = {}) {
   // ---------------------------------------------------------------- 로그인, 시연 준비
   function drawLogin() {
     stop();
-    answer(L('운영자 코드로 들어와 주세요.', 'Sign in with the operator code.'), true);
+    answer(L('운영자 코드로 들어와 주세요.', 'Sign in with the operator code.'));
     body.innerHTML = `<form class="cx-bar" data-role="login"><label class="cx-field">${esc(L('운영자 코드', 'Operator code'))}<input class="cx-input" name="code" type="password" autocomplete="off" required style="width:14em"></label><button type="submit" class="cx-btn">${esc(L('들어가기', 'Sign in'))}</button></form>`;
     body.querySelector('form').addEventListener('submit', async (e) => {
       e.preventDefault();

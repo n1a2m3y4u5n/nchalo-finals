@@ -48,7 +48,7 @@ h1:focus, h2:focus { outline: none; }
 
 .ico { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .num { font-family: var(--nc-font-num); font-variant-numeric: tabular-nums; }
-.u { font-size: 0.62em; font-weight: 600; margin-left: 0.06em; letter-spacing: 0; }
+.u { font-size: max(15px, 0.5em); font-weight: 600; margin-left: 0.06em; letter-spacing: 0; }
 .dash { color: var(--nc-text-muted); }
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .muted { color: var(--nc-text-muted); }
@@ -90,6 +90,7 @@ h3 { font-size: var(--nc-fs-m); line-height: 1.45; font-weight: 600; }
 .mark-lanes { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .mark-trunk { fill: none; stroke: var(--nc-accent); stroke-width: 3.4; stroke-linecap: round; }
 .mark-dot { fill: currentColor; }
+html[lang="en"] .scope { display: none; }
 .scope { margin-left: 8px; padding-left: 12px; border-left: 1px solid var(--nc-border); color: var(--nc-text-sub); font-size: var(--nc-fs-cap); font-weight: 600; line-height: 1.4; white-space: nowrap; }
 .topnav { display: none; }
 .mock-flag { display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; border-radius: 999px; background: var(--nc-accent-soft); color: var(--nc-accent-ink); font-size: var(--nc-fs-cap); font-weight: 600; text-decoration: none; white-space: nowrap; }
@@ -379,9 +380,9 @@ body.has-buybar .toast { bottom: calc(96px + env(safe-area-inset-bottom)); }
 .price-save .rate { margin-left: 4px; font-weight: 600; }
 
 .cmp { display: grid; gap: 10px; margin-top: 16px; }
-.cmp-row { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 10px; font-size: var(--nc-fs-cap); }
+.cmp-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: var(--nc-fs-cap); }
 .cmp-k { color: var(--nc-text-sub); font-weight: 500; }
-.cmp-track { position: relative; height: 10px; border-radius: 5px; background: var(--nc-surface-2); }
+.cmp-track { position: relative; min-width: 0; height: 10px; border-radius: 5px; background: var(--nc-surface-2); }
 .cmp-bar { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; }
 .cmp-bar.list { background: var(--nc-chart-6); }
 .cmp-bar.pkg { background: var(--nc-accent); z-index: 1; }
@@ -545,11 +546,11 @@ svg.lanes { display: block; overflow: visible; font-family: var(--nc-font-sans);
 .lanes .ln.me { stroke: var(--nc-accent); }
 .lanes .nd { fill: var(--nc-surface); stroke: var(--nc-chart-6); stroke-width: 1.5; }
 .lanes .nd.me { fill: var(--nc-accent-fill); stroke: none; }
-.lanes .nd-t { font-size: 14px; font-weight: 700; fill: var(--nc-text-sub); text-anchor: middle; dominant-baseline: central; }
+.lanes .nd-t { font-size: 15px; font-weight: 700; fill: var(--nc-text-sub); text-anchor: middle; dominant-baseline: central; }
 .lanes .nd-t.me { fill: var(--nc-on-accent); }
-.lanes .ln-lab { font-size: 14px; font-weight: 600; fill: var(--nc-text-sub); font-variant-numeric: tabular-nums; }
+.lanes .ln-lab { font-size: 15px; font-weight: 600; fill: var(--nc-text-sub); font-variant-numeric: tabular-nums; }
 .lanes .ln-lab.me { fill: var(--nc-accent-ink); font-weight: 700; }
-.lanes .ln-sub { font-size: 14px; fill: var(--nc-text-muted); font-variant-numeric: tabular-nums; }
+.lanes .ln-sub { font-size: 15px; fill: var(--nc-text-muted); font-variant-numeric: tabular-nums; }
 .lanes .ln-sub.me { fill: var(--nc-accent-ink); font-weight: 700; }
 .lanes .trunk-in { stroke: var(--nc-text); stroke-width: 3; stroke-linecap: round; fill: none; }
 .lanes .trunk { stroke: var(--nc-accent); stroke-width: 6; stroke-linecap: round; fill: none; }
@@ -557,13 +558,13 @@ svg.lanes { display: block; overflow: visible; font-family: var(--nc-font-sans);
 .lanes .hub { fill: var(--nc-text); }
 .lanes .meet { fill: var(--nc-amber); stroke: var(--nc-surface); stroke-width: 3; }
 .lanes .home { fill: var(--nc-surface); stroke: var(--nc-text); stroke-width: 2; }
-.lanes .tk-lab { font-size: 14px; fill: var(--nc-text); dominant-baseline: central; }
+.lanes .tk-lab { font-size: 15px; fill: var(--nc-text); dominant-baseline: central; }
 .lanes .tk-lab .b { font-weight: 700; }
 .lanes .tk-lab .num { fill: var(--nc-text-muted); font-variant-numeric: tabular-nums; }
 .how-lanes .lanes .meet { stroke: var(--nc-surface-2); }
 .lanes .co-l { stroke: var(--nc-text-muted); stroke-width: 1; stroke-dasharray: 2 3; fill: none; }
 .lanes .co-c { fill: var(--nc-accent-soft); }
-.lanes .co-t { fill: var(--nc-accent-ink); font-size: 14px; font-weight: 700; text-anchor: middle; dominant-baseline: central; font-variant-numeric: tabular-nums; }
+.lanes .co-t { fill: var(--nc-accent-ink); font-size: 15px; font-weight: 700; text-anchor: middle; dominant-baseline: central; font-variant-numeric: tabular-nums; }
 .lanes.animate .ln.draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 0.9s cubic-bezier(0.3, 0, 0.2, 1) forwards; animation-delay: calc(0.2s + var(--i) * 0.12s); }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 .lane-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: var(--nc-fs-cap); color: var(--nc-text-sub); }
@@ -848,7 +849,7 @@ path.leg-approx { stroke-dasharray: 3 7; stroke-width: 3; }
 .dl-sub { font-size: var(--nc-fs-cap); color: var(--nc-text-sub); }
 .reward { font-weight: 700; color: var(--nc-accent-ink); font-size: var(--nc-fs-m); }
 .upload { display: grid; gap: 16px; }
-.drop-zone { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 128px; padding: 16px; border-radius: 14px; border: 1.5px dashed var(--nc-border-strong); background: var(--nc-surface-2); font-weight: 600; text-align: center; cursor: pointer; transition: border-color 0.15s; }
+.drop-zone { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 128px; padding: 16px; border-radius: 14px; border: 1.5px solid var(--nc-border-strong); background: var(--nc-surface-2); font-weight: 600; text-align: center; cursor: pointer; transition: border-color 0.15s; }
 .drop-zone:hover { border-color: var(--nc-accent); }
 .drop-zone .ico { width: 28px; height: 28px; color: var(--nc-text-sub); }
 .drop-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }

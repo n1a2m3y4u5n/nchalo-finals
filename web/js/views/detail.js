@@ -135,7 +135,7 @@ export async function render(root, { params }) {
   try { pkg = await getPackage(id); } catch (err) { errorBlock(root, err, () => render(root, { params })); return; }
   if (!pkg) {
     root.innerHTML = `${back}<header class="page-head"><div><h1>${esc(t('detail.notFound'))}</h1></div></header><div data-role="e"></div>`;
-    emptyBlock(root.querySelector('[data-role="e"]'), t('pkg.empty'), `<a class="btn btn-primary btn-cta" href="#/start">${esc(t('pkg.goStart'))}</a>`);
+    emptyBlock(root.querySelector('[data-role="e"]'), tt('이 링크의 패키지는 끝났거나 바뀌었어요', 'This package has ended or changed'), `<a class="btn btn-primary btn-cta" href="#/start">${esc(t('pkg.goStart'))}</a>`);
     return;
   }
   const stops = pkg.stops || [];
@@ -174,11 +174,11 @@ export async function render(root, { params }) {
         ${timeBarHTML(pkg)}
         <button type="button" class="btn btn-primary btn-cta btn-block dt-buy" data-role="buy">${esc(buyLabel)}</button>
         <section class="dt-sec" aria-labelledby="tl-h">
-          <div class="dt-sec-h"><h2 id="tl-h">${esc(tt('동선', 'Route'))}</h2>${tag('forecast')}</div>
+          <div class="dt-sec-h"><h2 id="tl-h">${esc(tt('동선', 'Route'))}</h2></div>
           <ol class="timeline" data-role="tl">${timelineHTML(pkg, null)}</ol>
         </section>
         <section class="dt-sec ride-card" aria-labelledby="ride-h">
-          <div class="dt-sec-h"><h2 id="ride-h">${esc(rideTitle)}</h2>${r ? tag('assumed') : ''}</div>
+          <div class="dt-sec-h"><h2 id="ride-h">${esc(rideTitle)}</h2></div>
           <div data-role="ride">${rideHTML(pkg)}</div>
         </section>
         <div class="dt-folds">
