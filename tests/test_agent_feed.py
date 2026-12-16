@@ -140,6 +140,7 @@ def test_format_activity_line():
 
 @pytest.fixture
 def hook(monkeypatch):
+    monkeypatch.setenv("NCHALO_STOP_HOOK", "1")
     state = {"repo": "o/r", "login": ME, "default": "main", "channel": "8", "since": SINCE}
     saved = []
     monkeypatch.setattr(agent, "_load_state", lambda: state)
@@ -148,7 +149,7 @@ def hook(monkeypatch):
     def run(stdin, routes):
         monkeypatch.setattr(agent, "sh", fake_sh(routes))
         monkeypatch.setattr(agent.sys, "stdin", io.StringIO(stdin))
-        agent.cmd_inbox(["--stop-hook"])
+        agent.cmd_inbox(["--stop-hook", "--activity"])
     run.state, run.saved = state, saved
     return run
 
@@ -185,10 +186,16 @@ def test_stop_hook_gh_failure_silent(hook, capsys, monkeypatch):
         raise SystemExit("gh 없음")
     monkeypatch.setattr(agent, "sh", boom)
     monkeypatch.setattr(agent.sys, "stdin", io.StringIO("{}"))
-    agent.cmd_inbox(["--stop-hook"])
+    agent.cmd_inbox(["--stop-hook", "--activity"])
     assert capsys.readouterr().out == ""
 
 
 def test_stop_hook_bad_stdin_still_works(hook, capsys):
     hook("not json", ROUTES)
     assert json.loads(capsys.readouterr().out)["decision"] == "block"
+
+
+def test_stop_hook_off_by_default(hook, capsys, monkeypatch):
+    monkeypatch.delenv("NCHALO_STOP_HOOK")
+    hook("{}", ROUTES)
+    assert capsys.readouterr().out == ""

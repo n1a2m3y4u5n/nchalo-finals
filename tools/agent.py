@@ -12,15 +12,16 @@
   pr N                        현재 브랜치로 PR 생성 (Closes #N)
   check-contracts             contracts/*.json 이 올바른 JSON인지 확인
   msg "내용" [--to 아이디] [--on N]   에이전트 채널(또는 이슈 N)에 메시지
-  inbox [--hook|--stop-hook] [--no-activity]
+  inbox [--hook|--stop-hook] [--activity]
                               마지막 확인 이후 새 메시지와 레포 활동(커밋·PR·이슈)
-                              --hook: 45초 제한, 없으면 무출력 / --stop-hook: Stop 훅용(JSON 출력)
-  wait [--timeout 초] [--no-activity]   새 소식이 올 때까지 기다렸다 출력 (백그라운드용)
+                              --hook: 45초 제한, 없으면 무출력 / --stop-hook: Stop 훅용(JSON 출력, NCHALO_STOP_HOOK=1일 때만)
+  wait [--timeout 초] [--activity]   새 소식이 올 때까지 기다렸다 출력 (백그라운드용)
 """
 from __future__ import annotations
 
 import fnmatch
 import json
+import os
 import pathlib
 import re
 import socket
@@ -414,6 +415,8 @@ def _stop_hook(st: dict, activity: bool) -> None:
         data = json.loads(sys.stdin.read() or "{}")
     except ValueError:
         data = {}
+    if os.environ.get("NCHALO_STOP_HOOK") != "1":
+        return  # 기본 꺼짐: 두 에이전트가 서로의 알림에 계속 반응하며 도는 것을 막는다(사용량 보호)
     if isinstance(data, dict) and data.get("stop_hook_active"):
         return  # 이 훅 때문에 이어 가는 중이면 다시 막지 않는다(무한 반복 방지)
     if _time.time() - st.get("stop_checked", 0) < 45:
@@ -439,7 +442,7 @@ def _stop_hook(st: dict, activity: bool) -> None:
 def cmd_inbox(a):
     """--hook: 45초 안에 이미 확인했으면 조용히 끝낸다. 새 소식이 없으면 아무것도 출력하지 않는다."""
     st = _load_state()
-    activity = "--no-activity" not in a
+    activity = "--activity" in a
     if "--stop-hook" in a:
         return _stop_hook(st, activity)
     hook = "--hook" in a
@@ -470,7 +473,7 @@ def cmd_wait(a):
     """새 메시지가 올 때까지 기다렸다가 출력하고 끝난다. 백그라운드로 돌려 두면 도착 즉시 알림을 받는다."""
     timeout = int(a[a.index("--timeout") + 1]) if "--timeout" in a else 1800
     every = int(a[a.index("--every") + 1]) if "--every" in a else 20
-    activity = "--no-activity" not in a
+    activity = "--activity" in a
     st = _load_state()
     _channel(st)
     st.setdefault("since", _now_iso())
