@@ -2,14 +2,14 @@
 // A안 (#72): 실제 지도(공연장, 구역 출구, 역, 거점별 체크인 수) + 옆(폰은 아래) 판:
 // 역 앞 최대 대기 숫자 -> 숫자 세 칸(예약, 체크인, 출발 배정) -> "퇴장 배정 실행" -> 출발 순서(구역별 시각) -> 시연 도구.
 // 그 아래 역 앞 대기 예측 그래프, 거점 목록(PIN). 운영자 코드로 로그인해야 보인다.
-import { esc, num, L, hm, skelKpis, skel, emptyHTML, errorHTML, ensureLib, viewHead } from './shared.js';
+import { esc, num, L, hm, skelKpis, skel, emptyHTML, errorHTML, ensureLib } from './shared.js';
 import { lineChart, destroyAll } from '../../charts.js';
 import { isLocal, orgLogin, orgLive, orgDepartures, demoReset, demoAdvance, listShops } from '../../booking.js';
 import { openSheet, closeSheet, toast } from '../../ui.js';
 import { stageMap, mark, chip, declutter, frame as fitMap, distM, KSPO, STATIONS } from '../../stage.js';
+import { loadOrgEvents, pickEvent, saveEvent, pickerHTML, stripHTML } from './eventsel.js';
 
 const POLL_MS = 15000;
-const EVENT_KEY = 'nchalo.ops.event';
 /** 시연 행사 ID는 서버가 종료 날짜로 만든다: demo-MMDD (KST). */
 function demoId() {
   const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
@@ -54,14 +54,14 @@ function venueOf(d, gates) {
   if (gates.length) return { lat: gates.reduce((a, g) => a + g.lat, 0) / gates.length, lng: gates.reduce((a, g) => a + g.lng, 0) / gates.length };
   return d.event && d.event.is_demo ? KSPO : null;
 }
-const saved = () => { try { return sessionStorage.getItem(EVENT_KEY); } catch (_) { return null; } };
-const save = (id) => { try { sessionStorage.setItem(EVENT_KEY, id); } catch (_) { /* 무시 */ } };
 
 export async function mount(el) {
   const charts = [];
   let alive = true;
   let timer = null;
-  let eventId = saved() || demoId();
+  let eventId = demoId();
+  let orgArea = 'jamsil';
+  let stripKey = '';
   let chartKey = '';
   let map = null;
   let layer = null;
@@ -69,7 +69,7 @@ export async function mount(el) {
   let drawKey = '';
   const geo = new Map(); // shop_id -> {lat, lng}
   let geoWait = null;
-  el.innerHTML = `${viewHead(L('오늘 운영', 'Tonight'), ' ')}<div data-role="msg" aria-live="polite"></div><div data-role="body">${skelKpis(4)}</div>`;
+  el.innerHTML = `<div class="cx-vh ops-vh"><div class="ops-vh-row"><h2 tabindex="-1">${esc(L('오늘 운영', 'Tonight'))}</h2><span data-role="picker"></span></div><p class="cx-q" data-role="answer">${skel(18)}</p></div><div data-role="strip"></div><div data-role="msg" aria-live="polite"></div><div data-role="body">${skelKpis(4)}</div>`;
   const $ = (s) => el.querySelector(s);
   const body = $('[data-role="body"]');
   const answer = (t) => { $('[data-role="answer"]').textContent = t; };
@@ -90,7 +90,7 @@ export async function mount(el) {
     body.innerHTML = `<form class="cx-bar" data-role="login"><label class="cx-field">${esc(L('운영자 코드', 'Operator code'))}<input class="cx-input" name="code" type="password" autocomplete="off" required style="width:14em"></label><button type="submit" class="cx-btn">${esc(L('들어가기', 'Sign in'))}</button></form>`;
     body.querySelector('form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      try { await orgLogin(e.target.code.value.trim()); say(''); start(); } catch (err) { say(errorHTML(err, { retry: false })); e.target.code.select(); }
+      try { await orgLogin(e.target.code.value.trim()); say(''); boot(); } catch (err) { say(errorHTML(err, { retry: false })); e.target.code.select(); }
     });
   }
   function drawSetup() {
@@ -110,7 +110,8 @@ export async function mount(el) {
   async function doReset() {
     const r = await demoReset(20);
     eventId = r.event_id;
-    save(eventId);
+    saveEvent(eventId);
+    await fetchEvents();
     if (!timer) start();
     return L(`시연 행사를 새로 만들었어요. ${hm(r.end_time)} 종료.`, `Demo event reset. Ends at ${hm(r.end_time)}.`);
   }
@@ -297,6 +298,8 @@ export async function mount(el) {
     last = d;
     const { event: ev, bookings: bk, shops, departures: dep, station_forecast: fc } = d;
     answer(`${ev.title} · ${ev.venue_name} · ${L(`${hm(ev.end_time)} 종료`, `ends ${hm(ev.end_time)}`)}`);
+    const sk = JSON.stringify(d.concurrent_events || []);
+    if (sk !== stripKey) { stripKey = sk; $('[data-role="strip"]').innerHTML = stripHTML(d.concurrent_events, orgArea); }
     const pts = (fc && fc.points) || [];
     const peak = pts.reduce((a, p) => (!a || p.queue_people > a.queue_people ? p : a), null);
     const active = (bk.confirmed || 0) + (bk.checked_in_any || 0);
@@ -356,8 +359,39 @@ export async function mount(el) {
       if (!alive) return;
       if (err.code === 'forbidden') drawLogin();
       else if (err.code === 'not_found') drawSetup();
-      else if (first) { stop(); body.innerHTML = errorHTML(err); body.querySelector('[data-retry]')?.addEventListener('click', start); }
+      else if (first) { stop(); body.innerHTML = errorHTML(err); body.querySelector('[data-retry]')?.addEventListener('click', boot); }
     }
+  }
+  /** 행사 목록(드롭다운)을 불러와 고른 행사를 정한다. 목록을 못 받아도 시연 행사 ID로 계속한다(주최사 로그인 필요는 로그인 화면으로). */
+  async function fetchEvents() {
+    const r = await loadOrgEvents();
+    if (!alive) return;
+    orgArea = r.area;
+    const id = pickEvent(r.events, r.defaultId);
+    if (id) eventId = id;
+    const box = $('[data-role="picker"]');
+    box.innerHTML = pickerHTML(r.events, eventId);
+    const sel = box.querySelector('select');
+    if (sel) sel.addEventListener('change', () => switchTo(sel.value));
+  }
+  /** 행사를 바꾸면 지도, 그래프, 거점 좌표, 15초 갱신을 새 행사 기준으로 처음부터 다시 그린다. */
+  function switchTo(id) {
+    if (!id || id === eventId) return;
+    eventId = id;
+    saveEvent(id);
+    geo.clear();
+    last = null;
+    stripKey = '';
+    $('[data-role="strip"]').innerHTML = '';
+    say('');
+    start();
+  }
+  async function boot() {
+    try { await fetchEvents(); } catch (err) {
+      if (err.code === 'forbidden') { drawLogin(); return; }
+      $('[data-role="picker"]').innerHTML = ''; // 목록이 없으면 시연 행사 하나로 간다
+    }
+    if (alive) start();
   }
   function start() {
     stop();
@@ -365,6 +399,6 @@ export async function mount(el) {
     timer = setInterval(() => { if (!document.hidden) load(); }, POLL_MS);
     load(true);
   }
-  start();
+  boot();
   return () => { alive = false; stop(); closeSheet(); };
 }
