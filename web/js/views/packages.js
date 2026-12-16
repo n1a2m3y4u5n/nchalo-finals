@@ -4,7 +4,7 @@
 import { t, tt, getLang, setLang } from '../i18n.js';
 import { api, MOCK } from '../api.js';
 import { getState, setState, nearestHome } from '../state.js';
-import { esc, won, wonHTML, hm, dateLabel, people } from '../format.js';
+import { esc, won, wonHTML, hm, dateLabel, people, matchChance } from '../format.js';
 import { drawPackage } from '../map.js';
 import { stageMap, chip, frame } from '../stage.js';
 import { routeColor, inkOn, perPerson, routeOf, refineLegs, drawRoutes, venuePin } from '../routes-map.js';
@@ -57,7 +57,10 @@ export function homeLine(p) {
   if (h) return { text: h.warn ? `${h.v} · ${h.sub}` : h.v, warn: !!h.warn, icon: h.warn ? ICON.alert : (ICON[h.icon] || ICON.home) };
   const r = p.ride_home;
   // 모의 구매자를 한 번 뽑아 묶은 결과라 확정이 아니다(#134): '예상'과 '성사 시'를 붙이고, 안 되면 막차 안내로 간다
-  if (r && r.matched && r.group_size > 1) return { text: tt(`${r.group_size}인 동승 택시 예상 · 성사 시 1인 ${won(r.fare_each)}`, `${r.group_size}-person shared taxi expected · ${won(r.fare_each)} each if matched`), icon: ICON.car };
+  if (r && r.matched && r.group_size > 1) {
+    const chance = matchChance(r);
+    return { text: tt(`${r.group_size}인 동승 택시 예상 · 성사 시 1인 ${won(r.fare_each)}`, `${r.group_size}-person shared taxi expected · ${won(r.fare_each)} each if matched`) + (chance ? ` · ${chance}` : ''), icon: ICON.car };
+  }
   return null;
 }
 
