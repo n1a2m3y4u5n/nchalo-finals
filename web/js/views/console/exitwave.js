@@ -133,7 +133,7 @@ export async function mount(el, ctx) {
       </div>
       ${lines.length ? table([{ key: 'l', label: L('호선', 'Line') }, { key: 'c', label: L('분당 처리', 'Per minute'), num: true, fmt: (v) => `${num(v, 1)}${esc(L('명', ''))}` }], lines.map(([l, c]) => ({ l: lineName(l), c })), { label: L('호선별 처리용량 표', 'Capacity by line') }) : ''}
       ${(s.last_trains || []).length ? `<p class="cx-note">${esc(L('막차', 'Last trains'))}: ${s.last_trains.map((t) => `${esc(t.to)} ${esc(t.time)}`).join(', ')}</p>` : ''}
-      ${x.lp ? `<div><p class="cx-note"><b>${esc(L('연속 완화 비교값 (구역 인원을 분 단위로 나눌 수 있다고 본 계산, 최대 줄의 하한 아님)', 'Continuous-relaxation comparison (sections split by the minute; not a lower bound on the peak queue)'))}</b>: ${esc(L(`최대 줄 ${num(x.lp.queue_max)}명`, `peak queue ${num(x.lp.queue_max)}`))}${x.waves && isNum(x.waves.queue_max) ? esc(L(` (실제 운영안인 구역별 퇴장은 ${num(x.waves.queue_max)}명)`, ` (the operable section plan: ${num(x.waves.queue_max)})`)) : ''}</p>${x.lp.note ? `<p class="cx-note">${esc(x.lp.note)}</p>` : ''}</div>` : ''}
+      ${x.lp ? `<div><p class="cx-note"><b>${esc(L(x.lp.label || '연속 완화 비교값', x.lp.label_en || x.lp.label || 'Continuous-relaxation reference value'))}${x.lp.is_guaranteed_lower_bound === false ? esc(L(' (최대 줄의 하한 아님)', ' (not a guaranteed lower bound)')) : ''}</b>: ${esc(L(`최대 줄 ${num(x.lp.queue_max)}명`, `peak queue ${num(x.lp.queue_max)}`))}${x.waves && isNum(x.waves.queue_max) ? esc(L(` (실제 운영안인 구역별 퇴장은 ${num(x.waves.queue_max)}명)`, ` (the operable section plan: ${num(x.waves.queue_max)})`)) : ''}</p>${x.lp.note ? `<p class="cx-note">${esc(x.lp.note)}</p>` : ''}</div>` : ''}
       ${srcs(src('real', ['OA-12921', 'transit.json']), src('assumed', [], L('열차 배차·편성·승차 가능 비율', 'Headways, cars, boarding share')))}`;
   }
 

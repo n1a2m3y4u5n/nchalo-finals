@@ -171,24 +171,32 @@ export async function mount(el, ctx) {
     const val = f.validation && f.validation.annual;
     const bestId = (f.selection && f.selection.annual && f.selection.annual.best_overall) || '';
     const best = val && (val[bestId] || Object.values(val)[0]);
-    const atF1 = best && best.at_f1_threshold;
+    // the server says which annual model it actually serves (#158: baseline beat the logistic in the 2025 validation)
+    const sv = f.served || {};
+    const sval = sv.annual_validation_2025 || {};
+    const useBase = /baseline/.test(sv.annual || '') && sval.baseline;
+    const shown = useBase ? sval.baseline : best;
+    const atF1 = !useBase && best && best.at_f1_threshold;
     const m = (lb, v, d = 2, tip = '') => `<div${tip ? ` data-tip="${esc(tip)}" tabindex="0"` : ''}><span class="lb">${esc(lb)}</span><span class="v">${isNum(v) ? v.toFixed(d) : '—'}</span></div>`;
     const cv = f.selection && f.selection.annual && f.selection.annual.cv_logloss;
     const per = best && best.per_venue ? Object.entries(best.per_venue) : [];
     const thr = atF1 ? atF1.threshold : 0.5;
-    $('[data-role="mc-take"]').textContent = best && isNum(best.auc)
-      ? L(`AUC ${best.auc.toFixed(2)} · ${f.train}년 학습, ${f.valid}년 검증`, `AUC ${best.auc.toFixed(2)} · trained ${f.train}, validated ${f.valid}`) : '';
+    const shownName = useBase ? L('기준선(작년 같은 요일×시즌 빈도)', 'baseline (last year, same weekday × season)') : L('로지스틱', 'logistic');
+    $('[data-role="mc-take"]').textContent = shown && isNum(shown.auc)
+      ? L(`연간 예측 ${shownName} AUC ${shown.auc.toFixed(2)} · ${f.train}년 학습, ${f.valid}년 검증`, `Annual forecast, ${shownName}: AUC ${shown.auc.toFixed(2)} · trained ${f.train}, validated ${f.valid}`) : '';
     $('[data-role="mc"]').innerHTML = `
       <div class="cx-metrics">
-        ${m('AUC', best && best.auc, 2, L('2025년 검증, 행사 밤 vs 아닌 밤 순위 정확도', '2025 validation: ranking event vs non-event nights'))}
-        ${m(L('평균 정밀도', 'Avg precision'), best && best.average_precision, 2)}
-        ${m(L('정밀도', 'Precision'), atF1 ? atF1.precision : best && best.precision, 2, L(`임계값 ${thr}`, `Threshold ${thr}`))}
-        ${m(L('재현율', 'Recall'), atF1 ? atF1.recall : best && best.recall, 2, L(`임계값 ${thr}`, `Threshold ${thr}`))}
-        ${m('Brier', best && best.brier, 3, L('확률 예측 오차, 낮을수록 좋음', 'Probability error, lower is better'))}
+        ${m('AUC', shown && shown.auc, 2, L('2025년 검증, 행사 밤 vs 아닌 밤 순위 정확도', '2025 validation: ranking event vs non-event nights'))}
+        ${m(L('평균 정밀도', 'Avg precision'), shown && shown.average_precision, 2)}
+        ${m(L('정밀도', 'Precision'), atF1 ? atF1.precision : shown && shown.precision, 2, L(`임계값 ${thr}`, `Threshold ${thr}`))}
+        ${m(L('재현율', 'Recall'), atF1 ? atF1.recall : shown && shown.recall, 2, L(`임계값 ${thr}`, `Threshold ${thr}`))}
+        ${m('Brier', shown && shown.brier, 3, L('확률 예측 오차, 낮을수록 좋음', 'Probability error, lower is better'))}
         ${m(L('기저율', 'Base rate'), best && best.base_rate, 2, L('검증 기간 행사 밤 비율', 'Share of event nights in validation'))}
       </div>
       <dl class="cx-dl" style="margin-top:16px">
-        <dt>${esc(L('배포 모델', 'Deployed'))}</dt><dd>${esc(deployed)} <span class="muted small">(${esc(bestId)})</span></dd>
+        <dt>${esc(L('배포 모델', 'Deployed'))}</dt><dd>${esc(sv.annual || deployed)} <span class="muted small">${esc(useBase ? L(`(참고: 로지스틱 ${bestId}, AUC ${isNum(best && best.auc) ? best.auc.toFixed(2) : '—'}·Brier ${isNum(best && best.brier) ? best.brier.toFixed(3) : '—'})`, `(reference: logistic ${bestId}, AUC ${isNum(best && best.auc) ? best.auc.toFixed(2) : '—'}, Brier ${isNum(best && best.brier) ? best.brier.toFixed(3) : '—'})`) : `(${bestId})`)}</span></dd>
+        ${sv.note ? `<dt>${esc(L('서빙 근거', 'Why this model'))}</dt><dd>${esc(sv.note)}</dd>` : ''}
+        ${mc.detector && mc.detector.use_note ? `<dt>${esc(L('행사 감지 용도', 'Event detector use'))}</dt><dd>${esc(L(mc.detector.use_note, mc.detector.use_note_en || mc.detector.use_note))}</dd>` : ''}
         <dt>${esc(L('학습 → 검증', 'Train → validate'))}</dt><dd class="num">${esc(f.train)} → ${esc(f.valid)} · ${esc(L(`검증 밤 ${num(best && best.n)}일, 행사 밤 ${num(best && best.positives)}일`, `${num(best && best.n)} validation nights, ${num(best && best.positives)} event nights`))}</dd>
         <dt>${esc(L('특징', 'Features'))}</dt><dd>${esc(L(`요일·공휴일·월(계절), 작년 같은 요일·시즌 행사 비율, 행사장 · ${num((f.features_annual || []).length)}개`, `Weekday, holiday, month (season), last year’s event share for the same weekday and season, venue · ${num((f.features_annual || []).length)} in all`))}</dd>
       </dl>
