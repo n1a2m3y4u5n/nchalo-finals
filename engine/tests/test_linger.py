@@ -306,6 +306,25 @@ class TestRealLinger(unittest.TestCase):
         dec = L.event_probability("POI127", dt.date(2026, 12, 5))   # events.json 샘플 공연일(토)
         self.assertIn(dec["level"], ("낮음", "보통", "높음"))
 
+    def test_annual_forecast_serves_baseline_when_logit_loses(self):
+        """2025 검증에서 연간 로지스틱이 기준선보다 나쁘면(AUC 낮고 Brier 높음) 연간 예측은 기준선(#104-5)."""
+        v = L.model_card()["forecaster"]["validation"]["annual"]
+        lg = next(m for k, m in v.items() if k.startswith("logit"))
+        bl = v["baseline_weekday_season_freq_2024"]
+        p = L.event_probability("POI109", "2026-07-15")      # 7일 밖 = 연간
+        self.assertEqual(p["horizon"], "annual")
+        if bl["auc"] >= lg["auc"] and bl["brier"] <= lg["brier"]:
+            self.assertEqual(p["model"], L.BASELINE_ID)
+            self.assertEqual(p["served_model"]["name"], "baseline")
+            self.assertIn("probability_logit_reference", p)
+            self.assertEqual(L.model_card()["forecaster"]["served"]["annual"], L.BASELINE_ID)
+        self.assertIn("AUC", p["served_model"]["note"])
+
+    def test_detector_use_note(self):
+        d = L.model_card()["detector"]
+        self.assertIn("사전 운영", d["use_note"])
+        self.assertIn("당일 판정용", d["use_note"])
+
     def test_venue_report_and_json_serialisable(self):
         r = L.venue_report("POI109", 2025)
         self.assertEqual(r["eli"]["period"], "2025")

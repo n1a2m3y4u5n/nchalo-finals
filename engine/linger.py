@@ -1038,10 +1038,45 @@ def _flags_by_year(store: dict, code: str) -> dict:
 _FLAGS_CACHE: dict = {}
 
 
+BASELINE_ID = "linger-baseline-weekday-season-v1"
+USE_NOTE = "당일 판정용: 그날 밤 승차 급증으로 행사를 알아보는 도구이며, 전날 영업 요청 같은 사전 운영에는 쓰지 않는다"
+
+
+def _annual_choice(card: dict | None) -> dict:
+    """2025 검증에서 연간 로지스틱이 단순 기준선(작년 요일×시즌 빈도)보다 나쁜지 보고 서빙 모형을 고른다.
+
+    AUC 가 낮고 Brier 가 높으면(둘 다 나쁨) 기준선을 쓴다. 지표가 없으면 로지스틱을 그대로 쓴다."""
+    val = (((card or {}).get("forecaster") or {}).get("validation") or {}).get("annual") or {}
+    lg = next((v for k, v in val.items() if k.startswith("logit") and isinstance(v, dict)), None)
+    bl = val.get("baseline_weekday_season_freq_2024")
+    out = {"served": "logit", "logit": None, "baseline": None}
+    if not (isinstance(lg, dict) and isinstance(bl, dict)):
+        return out
+    pick = ("auc", "brier", "average_precision", "precision", "recall", "f1")
+    out["logit"] = {k: lg.get(k) for k in pick}
+    out["baseline"] = {k: bl.get(k) for k in pick}
+    if lg.get("auc") is not None and bl.get("auc") is not None and lg.get("brier") is not None             and bl.get("brier") is not None and bl["auc"] >= lg["auc"] and bl["brier"] <= lg["brier"]:
+        out["served"] = "baseline"
+    return out
+
+
+def _served_note(ch: dict) -> str | None:
+    lg, bl = ch.get("logit"), ch.get("baseline")
+    if not (lg and bl):
+        return None
+    base = (f"2025 검증(2024 학습): 연간 로지스틱 AUC {lg['auc']:.3f}·Brier {lg['brier']:.3f}, "
+            f"단순 기준선(작년 같은 요일×시즌 빈도) AUC {bl['auc']:.3f}·Brier {bl['brier']:.3f}. ")
+    if ch["served"] == "baseline":
+        return base + ("연간 로지스틱이 기준선보다 나빠서(AUC 낮고 Brier 높음) 연간 예측(7일 밖)은 기준선을 쓴다. "
+                       "로지스틱 값은 probability_logit_reference 로만 참고로 준다. 단기(7일 앞)는 단기 로지스틱을 쓴다.")
+    return base + "연간 로지스틱이 기준선보다 좋거나 같아 로지스틱을 쓴다."
+
+
 def event_probability(venue_code, date) -> dict:
     """그 행사장에서 그 날 밤 행사(21~23시 승차 급증)가 있을 확률.
 
-    미래 날짜: 저장된 로지스틱 모형(작년 감지 패턴 + 요일·공휴일·시즌). 관측 기간 날짜: 감지 결과도 같이 준다.
+    미래 날짜: 7일 안은 단기 로지스틱, 그 밖(연간)은 2025 검증에서 로지스틱이 단순 기준선보다 나쁘면 기준선
+    (작년 같은 요일×시즌 감지 빈도)을 쓴다(_annual_choice). 관측 기간 날짜: 감지 결과도 같이 준다.
     """
     v = _venue_def(venue_code)
     d = _to_date(date)
@@ -1068,18 +1103,33 @@ def event_probability(venue_code, date) -> dict:
     p, contrib = logit_predict(model, feats)
     table = fc.get("table", {}).get(v["code"])
     model_id = model["id"]
+    p_logit_ref = None
+    choice = _annual_choice(store.get("model_card")) if not use_short else None
+    served_baseline = bool(choice and choice["served"] == "baseline" and not table)
+    if served_baseline:
+        p_logit_ref = round(float(p), 4)
+        p = 1.0 / (1.0 + math.exp(-feats["ly_ws"]))        # 작년 (요일, 시즌) 감지 빈도(라플라스 평활)
+        model_id = BASELINE_ID
+        contrib = [("ly_ws", feats["ly_ws"] - _logit(0.2432))]
     if table and not use_short:
         i = (d - _dt.date.fromisoformat(table["start"])).days
         if 0 <= i < len(table["p"]):
             p, model_id = table["p"][i], table["model_id"]
     drivers = [f"{_label(n)} ↑" for n, c in sorted(contrib, key=lambda t: -t[1]) if c > 0.15][:3]
     drivers += [f"{_label(n)} ↓" for n, c in sorted(contrib, key=lambda t: t[1]) if c < -0.15][:2]
-    return {"venue_code": v["code"], "venue": v["name"], "date": d.isoformat(), "weekday": WD_KO[d.weekday()],
-            "holiday": is_holiday(d), "probability": round(float(p), 4), "level": _level(p), "model": model_id,
-            "horizon": mname, "lag_year": meta["lag_year"], "lag_proxy": meta["lag_proxy"],
-            "holiday_table_assumed": d.year in HOLIDAYS_ASSUMED_YEARS, "drivers": drivers,
-            "observed": _observed(store, v["code"], d),
-            "validation": fc.get("validation_summary"), "fallback": False, "data_sources": ["OA-12921"]}
+    out = {"venue_code": v["code"], "venue": v["name"], "date": d.isoformat(), "weekday": WD_KO[d.weekday()],
+           "holiday": is_holiday(d), "probability": round(float(p), 4), "level": _level(p), "model": model_id,
+           "horizon": mname, "lag_year": meta["lag_year"], "lag_proxy": meta["lag_proxy"],
+           "holiday_table_assumed": d.year in HOLIDAYS_ASSUMED_YEARS, "drivers": drivers,
+           "observed": _observed(store, v["code"], d),
+           "validation": fc.get("validation_summary"), "fallback": False, "data_sources": ["OA-12921"]}
+    if choice and choice.get("baseline"):
+        out["served_model"] = {"name": "baseline" if served_baseline else "logit",
+                               "validation_annual_2025": {"logit": choice["logit"], "baseline": choice["baseline"]},
+                               "note": _served_note(choice)}
+        if served_baseline:
+            out["probability_logit_reference"] = p_logit_ref
+    return out
 
 
 def _level(p: float) -> str:
@@ -1094,4 +1144,27 @@ def model_card() -> dict:
                 "fallback": True, "note": _FALLBACK_NOTE, "data_sources": DATA_SOURCES}
     card = dict(store["model_card"])
     card["fallback"] = False
+    ch = _annual_choice(card)
+    if ch.get("baseline"):
+        fcst = dict(card.get("forecaster") or {})
+        fcst["served"] = {
+            "annual": BASELINE_ID if ch["served"] == "baseline" else (card.get("forecaster") or {}).get("deployed", {}).get("annual"),
+            "short": (card.get("forecaster") or {}).get("deployed", {}).get("short"),
+            "annual_validation_2025": {"logit": ch["logit"], "baseline": ch["baseline"]},
+            "note": _served_note(ch)}
+        card["forecaster"] = fcst
+    det = dict(card.get("detector") or {})
+    det["use_note"] = USE_NOTE
+    det["use_note_en"] = ("Same-day detection only: it recognises an event from that night's boarding spike and is not "
+                          "used for advance operations such as next-day opening requests.")
+    sc = (det.get("stadium_calendar_check") or {}).get("summary") or {}
+    if sc.get("recall") is not None:
+        det["use_note_numbers"] = {"calendar_recall_all": sc.get("recall"),
+                                   "calendar_recall_indoor_pro_games":
+                                   ((det.get("stadium_calendar_check") or {}).get("recall_by_type") or {})
+                                   .get("잠실실내체육관·프로경기", {}).get("recall"),
+                                   "agreement_2025_precision_lower_bound":
+                                   ((det.get("stadium_calendar_check") or {}).get("by_year") or {})
+                                   .get("2025", {}).get("precision_lower_bound")}
+    card["detector"] = det
     return card

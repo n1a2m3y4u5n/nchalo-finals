@@ -192,7 +192,8 @@ def extra_models(st, app: FastAPI | None = None) -> list[dict]:
             forecaster_metrics["honest_note"] = (
                 f"2025 검증 AUC: 연간 로지스틱 {a:.3f} vs 단순 기준선(2024 요일×시즌 빈도) {n:.3f}"
                 + (f", 단기(직전 7·14·28일 포함) {s:.3f}" if s is not None else "")
-                + (". 연간 모형은 단순 기준선을 넘지 못한다." if a < n else ".")
+                + (". 연간 로지스틱은 단순 기준선을 넘지 못해, 연간(7일 밖) 예측은 단순 기준선(작년 같은 요일×시즌 빈도)으로 "
+                   "내보낸다." if a < n else ".")
                 + (" 단기 모형만 기준선을 근소하게 넘는다." if s is not None and s > n and a < n else ""))
 
     fm = store.read_optional("models/frontier_metrics.json") or {}
@@ -229,13 +230,14 @@ def extra_models(st, app: FastAPI | None = None) -> list[dict]:
               ["OA-12921", "OA-12252", "OA-22441"], has("linger", "eli_table") and not lfallback, fallback=lfallback,
               headline=((card or {}).get("eli") or {}).get("headline")),
         entry("linger-detect-v1", "무(無)일정 행사 감지", "engine.linger",
-              "행사 달력 없이 역 21~23시 승차 급증만으로 행사 밤을 찾는다",
+              "행사 달력 없이 역 21~23시 승차 급증만으로 행사 밤을 찾는다. 당일 판정용이며 전날 영업 요청 같은 사전 운영에는 쓰지 않는다",
               "강건 z(요일 MAD) + 2성분 혼합 EM 사후확률(p_event ≥ 0.5)", "implemented",
               ["OA-12921", "OA-12252", "OA-22441"], has("linger", "detected_events") and not lfallback, fallback=lfallback,
-              calendar_free=True),
+              calendar_free=True, use_note=(card or {}).get("detector", {}).get("use_note"),
+              metrics=(card or {}).get("detector", {}).get("use_note_numbers")),
         entry("linger-forecast-v1", "행사 밤 예측", "engine.linger",
               "행사장·날짜별 행사 확률(요일·공휴일·시즌·작년 감지 패턴), 2024 학습 → 2025 검증",
-              "로지스틱 회귀(연간·단기 두 가지), 단순 기준선과 비교 보고", "implemented",
+              "연간(7일 밖)은 2025 검증에서 로지스틱이 졌으면 단순 기준선(작년 같은 요일×시즌 빈도), 단기(7일 앞)는 로지스틱. 기준선과 비교 보고", "implemented",
               ["OA-12921", "OA-12252", "OA-22441"], has("linger", "event_probability") and not lfallback, fallback=lfallback,
               metrics=forecaster_metrics),
         entry("frontier-qgbm-v1", "야간 상권 효율 프론티어", "engine.frontier",
@@ -263,10 +265,10 @@ def extra_models(st, app: FastAPI | None = None) -> list[dict]:
               router=pig_router),
         entry("exitwave-lp-v1", "퇴장 파동 스케줄러", "engine.exitwave",
               "공연장 구역별 퇴장 시각을 역 승강장 처리용량 이하로 맞추고, 늦게 나가는 구역에 골목 쿠폰 배정",
-              "1분 유체 대기행렬 + 선형계획(scipy linprog, HiGHS) 하한 + 이산 좌표 하강", "implemented",
+              "1분 유체 대기행렬 + 선형계획(scipy linprog, HiGHS) 연속 완화 비교값 + 이산 좌표 하강", "implemented",
               ["OA-12921", "OA-21285", "transit.json(last_trains)", "events: sample"],
               has("exitwave", "plan_exit_waves"), simulated=True,
-              headline="동시 퇴장 대비 역 최대 대기 −95%(관리형 구역 퇴장), −47%(쿠폰 자발형) — 시뮬레이션·가정치 "
+              headline="'관객 전원이 8분 안에 한 역'이라는 스트레스 시험 입력 대비 역 최대 대기 −95%(관리형 구역 퇴장, 전원 준수 가정), −47%(쿠폰 자발형, 고베 설문 참고 시나리오) — 시뮬레이션·가정치, 실측 아님 "
                        "(ev-002 종합운동장, 2호선 19,200명/시 ≥ 실측 최대 승차, 서지 96%가 2호선)"),
         entry("walknet-astar-v1", "실제 보행 네트워크 경로", "engine.walknet / engine.hooks_walknet",
               "OSM 보행 도로 위 최단·밝은 길(night_safe)·러닝 경로. 패키지 도보 구간과 러닝 코스를 실제 경로로 바꾼다",
