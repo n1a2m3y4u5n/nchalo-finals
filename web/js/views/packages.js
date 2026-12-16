@@ -55,7 +55,8 @@ export function homeLine(p) {
   const h = homePlan(p);
   if (h) return { text: h.warn ? `${h.v} · ${h.sub}` : h.v, warn: !!h.warn, icon: h.warn ? ICON.alert : (ICON[h.icon] || ICON.home) };
   const r = p.ride_home;
-  if (r && r.matched && r.group_size > 1) return { text: tt(`${r.group_size}인 동승 택시 · 1인 ${won(r.fare_each)}`, `${r.group_size} share a taxi · ${won(r.fare_each)} each`), icon: ICON.car };
+  // 모의 구매자를 한 번 뽑아 묶은 결과라 확정이 아니다(#134): '예상'과 '성사 시'를 붙이고, 안 되면 막차 안내로 간다
+  if (r && r.matched && r.group_size > 1) return { text: tt(`${r.group_size}인 동승 택시 예상 · 성사 시 1인 ${won(r.fare_each)}`, `${r.group_size}-person shared taxi expected · ${won(r.fare_each)} each if matched`), icon: ICON.car };
   return null;
 }
 

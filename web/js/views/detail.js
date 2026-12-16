@@ -97,12 +97,12 @@ export function rideHTML(pkg) {
       ${Array.from({ length: party }, (_, i) => `<span class="person me">${i === 0 ? esc(t('detail.me')) : esc(tt('일행', '+1'))}</span>`).join('')}
       ${Array.from({ length: others }, (_, i) => `<span class="person">${String.fromCharCode(65 + i)}</span>`).join('')}
     </div>
-    <p class="ride-what">${esc([r.gender_rule || r.vehicle, r.direction ? tt(`${r.direction} 방향`, `heading ${r.direction}`) : null].filter(Boolean).join(' · '))}</p>
+    <p class="ride-what">${esc([shared ? tt('예상 조 (모의 구매자 기준, 확정 아님)', 'Expected group (simulated buyers, not confirmed)') : null, r.gender_rule || r.vehicle, r.direction ? tt(`${r.direction} 방향`, `heading ${r.direction}`) : null].filter(Boolean).join(' · '))}</p>
     <p class="ride-when"><b class="num">${esc(hm(r.depart))}</b> ${esc(tt(`${r.end_alley || ''}에서 함께 출발`, `leave together from ${r.end_alley || ''}`))}${r.minutes ? ` · ${esc(tt(`약 ${Math.round(r.minutes)}분`, `about ${Math.round(r.minutes)} min`))}` : ''}</p>
     </div>
     <dl class="ride-figs confirm">
       <div><dt>${esc(t('pkg.solo'))}</dt><dd class="num">${typeof r.fare_solo === 'number' ? `<s>${esc(won(r.fare_solo))}</s>` : '<span class="dash">—</span>'}</dd></div>
-      <div><dt>${esc(shared ? tt('동승 1인', 'Shared, each') : tt('일행끼리 1인', 'Your party, each'))}</dt><dd class="num accent">${wonHTML(r.fare_each)}</dd></div>
+      <div><dt>${esc(shared ? tt('동승 성사 시 1인', 'Each, if matched') : tt('일행끼리 1인', 'Your party, each'))}</dt><dd class="num accent">${wonHTML(r.fare_each)}</dd></div>
       <div><dt>${esc(tt('아끼는 돈', 'You save'))}</dt><dd class="num">${saved > 0 ? `${wonHTML(saved)} <small>${esc(pct(r.saving_rate ?? saved / r.fare_solo))}</small>` : '<span class="dash">—</span>'}</dd></div>
     </dl>
     ${lastTrain}
