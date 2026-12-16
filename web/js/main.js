@@ -12,7 +12,7 @@ const ROUTES = [
   { re: /^\/how$/, load: () => import('./views/how.js'), nav: 'start' },
   { re: /^\/packages$/, load: () => import('./views/packages.js'), nav: 'packages', libs: ['leaflet'], stage: true },
   { re: /^\/package\/(.+)$/, load: () => import('./views/detail.js'), nav: 'packages', libs: ['leaflet'], stage: true },
-  { re: /^\/book\/([^/]+)(?:\/pay\/([^/]+))?$/, load: () => import('./views/book.js'), nav: 'packages' },
+  { re: /^\/book\/([^/]+)(?:\/pay\/([^/]+))?$/, load: () => import('./views/book.js'), nav: 'packages', libs: ['leaflet'], css: ['css/book.css'] },
   { re: /^\/my(?:\/(find))?$/, load: () => import('./views/my.js'), nav: 'my', libs: ['leaflet'], stage: true },
   { re: /^\/shop(?:\/(scan))?$/, load: () => import('./views/shop.js'), nav: 'shop' },
   { re: /^\/checkin\/(.+)$/, load: () => import('./views/shop.js').then((m) => ({ render: m.renderCheckin })), nav: 'shop' },
