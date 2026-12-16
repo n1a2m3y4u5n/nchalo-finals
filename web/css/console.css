@@ -496,28 +496,69 @@ details.cx-twin[open] > summary { margin-bottom: var(--nc-space-2); }
   .cx-card, .cx-kpi { break-inside: avoid; }
 }
 
-/* ------------------------------------------------------------------ 오늘 운영 (views/console/ops.js) */
-.ops-top { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: 0 var(--nc-space-9); padding-bottom: var(--nc-space-7); }
-.ops-q-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
-.ops-q-head h3 { font-size: var(--nc-fs-l); font-weight: 700; letter-spacing: var(--nc-track-tight); }
-.ops-q-head .cx-take { margin: 0; color: var(--cx-text); font-size: var(--nc-fs-cap); }
-.ops-peak { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 4px; margin: var(--nc-space-3) 0 var(--nc-space-4); }
-.ops-peak b { font-size: 64px; line-height: 1; font-weight: 700; letter-spacing: -0.03em; color: var(--cx-accent-ink); }
-.ops-peak small { font-size: var(--nc-fs-xl); font-weight: 700; color: var(--cx-accent-ink); margin-right: 14px; }
-.ops-peak span { font-size: var(--nc-fs-m); font-weight: 600; color: var(--cx-text); }
-.ops-chart .cx-chart, .ops-chart.cx-chart { height: 300px; }
-.ops-nums { display: grid; align-content: start; border-left: 1px solid var(--cx-border); padding-left: var(--nc-space-7); }
-.ops-nums > div { padding: var(--nc-space-5) 0; border-top: 1px solid var(--cx-border); }
-.ops-nums > div:first-child { border-top: 0; padding-top: 4px; }
-.ops-nums dt { font-size: var(--nc-fs-s); font-weight: 600; color: var(--cx-text); }
-.ops-nums dd { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px; margin-top: 4px; }
-.ops-nums dd b { font-size: var(--nc-fs-3xl); line-height: 1.05; font-weight: 700; letter-spacing: var(--nc-track-tight); }
-.ops-nums dd small { font-size: var(--nc-fs-l); font-weight: 600; color: var(--cx-sub); }
-.ops-nums dd .note { margin-left: 14px; font-size: var(--nc-fs-s); color: var(--cx-text); }
-.ops-nums .todo dd .note { color: var(--cx-accent-ink); font-weight: 600; }
-@media (max-width: 960px) {
-  .ops-top { grid-template-columns: 1fr; }
-  .ops-nums { border-left: 0; padding-left: 0; margin-top: var(--nc-space-6); grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .ops-nums > div { border-top: 0; padding: 0 var(--nc-space-4); border-left: 1px solid var(--cx-border); }
-  .ops-nums > div:first-child { border-left: 0; padding-left: 0; }
+/* ------------------------------------------------------------------ 오늘 운영 (views/console/ops.js) A안 (#72) */
+.ops-a { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); grid-template-areas: "map side" "q side"; grid-template-rows: auto 1fr; gap: 32px 40px; align-items: start; }
+.ops-map { grid-area: map; height: 560px; border-radius: var(--nc-radius-l); overflow: hidden; }
+.ops-side { grid-area: side; }
+.ops-q { grid-area: q; }
+.ops-map.stage-off { background: var(--nc-surface-2, #f2f4f6); }
+.ops-side { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.ops-k { font-size: var(--nc-fs-m); font-weight: 700; }
+.ops-big { display: flex; align-items: baseline; gap: 2px; margin-top: 6px; }
+.ops-big b { font-size: 56px; line-height: 1; font-weight: 800; letter-spacing: -0.04em; color: var(--nc-accent-ink); }
+.ops-big small { font-size: 24px; font-weight: 800; color: var(--nc-accent-ink); }
+.ops-big span { font-size: var(--nc-fs-l); font-weight: 700; }
+.ops-when { margin-top: 6px; font-size: var(--nc-fs-m); color: var(--nc-text); }
+.ops-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 16px 0; border-top: 1px solid var(--cx-border); border-bottom: 1px solid var(--cx-border); }
+.ops-nums dt { font-size: var(--nc-fs-s); font-weight: 700; color: var(--nc-text); }
+.ops-nums dd { display: flex; align-items: baseline; gap: 2px; margin-top: 4px; }
+.ops-nums dd b { font-size: 32px; line-height: 1.05; font-weight: 800; letter-spacing: -0.03em; }
+.ops-nums dd small { font-size: var(--nc-fs-m); font-weight: 700; }
+.ops-nums .todo dd b, .ops-nums .todo dd small { color: var(--nc-accent-ink); }
+.ops-go { border-radius: var(--nc-radius-m); font-size: 18px; font-weight: 800; }
+.ops-hint { margin-top: -10px; font-size: var(--nc-fs-s); color: var(--nc-text); }
+.ops-sec { min-width: 0; }
+.ops-h { font-size: var(--nc-fs-l); font-weight: 800; letter-spacing: -0.02em; }
+.ops-h-n { margin-left: 6px; font-size: var(--nc-fs-m); font-weight: 700; color: var(--nc-text-muted); }
+.ops-wide { margin-top: 40px; padding-top: 28px; border-top: 1px solid var(--cx-border); }
+.ops-cap { margin-top: 10px; }
+.ops-empty { padding: 12px 0; font-size: var(--nc-fs-s); }
+.ops-waves, .ops-shops { list-style: none; margin: 4px 0 0; padding: 0; }
+.ops-waves li, .ops-shops li { display: flex; align-items: center; gap: 16px; min-height: 64px; padding: 10px 0; border-bottom: 1px solid var(--cx-border); }
+.ops-waves li:last-child, .ops-shops li:last-child { border-bottom: 0; }
+.ops-waves .row-text, .ops-shops .row-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.ops-waves .row-title, .ops-shops .row-title { font-size: var(--nc-fs-m); font-weight: 700; overflow-wrap: anywhere; }
+.ops-waves .row-sub, .ops-shops .row-sub { font-size: var(--nc-fs-s); color: var(--nc-text); }
+.ow-t { flex: none; min-width: 3.2em; font-size: 26px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+.ow-st { flex: none; font-size: var(--nc-fs-s); font-weight: 700; }
+.ops-waves .next .ow-t, .ops-waves .next .ow-st { color: var(--nc-accent-ink); }
+.ops-waves .past .ow-t, .ops-waves .past .row-title, .ops-waves .past .ow-st { color: var(--nc-text-muted); }
+.os-n { flex: none; min-width: 2.6em; font-size: 26px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; color: var(--nc-accent-ink); }
+.os-n.zero { color: var(--nc-text-muted); }
+.os-n small { font-size: var(--nc-fs-m); font-weight: 700; color: var(--nc-text-muted); }
+.os-st { flex: none; font-size: var(--nc-fs-s); font-weight: 700; color: var(--nc-text-muted); }
+.ops-shops .closed .row-title { color: var(--nc-text-muted); }
+.ops-shops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
+.ops-shops li:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
+.ops-tools { display: grid; gap: 10px; margin-top: 12px; }
+.ops-tools .btn { min-height: 52px; border-radius: var(--nc-radius-m); font-size: var(--nc-fs-m); font-weight: 700; }
+.ops-chart .cx-chart, .ops-chart.cx-chart { height: 260px; }
+/* 지도 표시: 구역 출구(파란 원에 A~H), 거점(흰 원, 체크인 있으면 파란 원) */
+.mk-gate span, .mk-gate-past span { width: 12px; height: 12px; border-radius: 50%; background: var(--nc-accent); font-size: 0; box-shadow: 0 0 0 2px var(--nc-surface); }
+.mk-gate-past span { background: var(--nc-text-muted); }
+.mk-gate-plan span { width: 12px; height: 12px; border-radius: 50%; background: var(--nc-surface); font-size: 0; box-shadow: inset 0 0 0 3px var(--nc-accent), 0 0 0 2px var(--nc-surface); }
+.ops-map path.ops-lead { stroke: var(--nc-accent); stroke-linecap: round; fill: none; }
+.mk-gate-next span { width: 22px; height: 22px; border-radius: 50%; background: var(--nc-accent); color: #fff; font-size: 12px; font-weight: 800; box-shadow: 0 0 0 3px var(--nc-surface), 0 0 0 9px rgba(31, 91, 255, 0.22); }
+.mk-shop span, .mk-shop-in span { width: 18px; height: 18px; border-radius: 50%; background: var(--nc-surface); box-shadow: inset 0 0 0 4px var(--nc-accent), 0 2px 6px rgba(25, 31, 40, 0.2); }
+.mk-shop-in span { background: var(--nc-accent); box-shadow: 0 0 0 3px var(--nc-surface), 0 2px 6px rgba(25, 31, 40, 0.25); }
+@media (max-width: 1023px) {
+  .ops-a { grid-template-columns: 1fr; grid-template-areas: "map" "side" "q"; gap: 24px; }
+  .ops-map { height: 46dvh; min-height: 300px; max-height: 520px; }
+  .ops-q { margin-top: 16px; padding-top: 28px; border-top: 1px solid var(--cx-border); }
+  .ops-shops { grid-template-columns: 1fr; }
+  .ops-shops li:nth-last-child(2):nth-child(odd) { border-bottom: 1px solid var(--cx-border); }
+}
+@media (max-width: 599px) {
+  .ops-big b { font-size: 44px; }
+  .ops-nums dd b { font-size: 28px; }
 }
