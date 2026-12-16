@@ -34,7 +34,9 @@ CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"   # 0·O·1·I 없음
 SECTION_LABELS = "ABCDEFGH"
 DEMO_EVENT_BASE = "ev-001"   # KSPO DOME 샘플 콘서트(가상 행사)를 시연 행사로 쓴다
 # 정원(#98): 거점(shop) 하나가 한 행사에서 받을 수 있는 최대 인원(party_size 합). NULL 이면 제한 없음.
-# 가정: 가상 거점은 좌석 수를 모르므로 시연용 기본값을 둔다. NCHALO_SHOP_CAPACITY 로 바꾸고, 0 이하면 제한 없음.
+# 가정: 가상 거점은 좌석 수를 모른다. 거점을 만들 때 engine/capacity 의 골목 정원 공식(가정치, 실측 아님)을 그 골목의
+# 가상 거점 수로 나눠 정한다(하한 4명). 골목 근거가 없으면 시연용 기본값을 쓴다. NCHALO_SHOP_CAPACITY 를 두면 그 값이
+# 언제나 이긴다(0 이하면 제한 없음). 정한 근거는 shops.capacity_basis 에 남기고, 이미 있는 DB 의 정원은 바꾸지 않는다.
 # 자리를 차지하는 예약은 결제 대기(HOLD 시간 안), 확정, 진행 중, 완료다. 취소와 HOLD 를 넘긴 결제 대기는 자리를 비운다.
 DEFAULT_SHOP_CAPACITY = 40
 PENDING_HOLD_MIN = 30
@@ -50,7 +52,8 @@ CREATE TABLE IF NOT EXISTS plans(id TEXT PRIMARY KEY, session_id TEXT, request_j
 CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, title TEXT, venue_code TEXT, venue_name TEXT, area TEXT,
   end_time TEXT, attendance INTEGER, is_demo INTEGER, json TEXT);
 CREATE TABLE IF NOT EXISTS shops(id TEXT PRIMARY KEY, event_id TEXT, ref TEXT, name TEXT, alley_code TEXT,
-  alley_name TEXT, lat REAL, lng REAL, pin TEXT, closed_at TEXT, capacity INTEGER, UNIQUE(event_id, ref));
+  alley_name TEXT, lat REAL, lng REAL, pin TEXT, closed_at TEXT, capacity INTEGER, capacity_basis TEXT,
+  UNIQUE(event_id, ref));
 CREATE TABLE IF NOT EXISTS bookings(id TEXT PRIMARY KEY, code TEXT UNIQUE, session_id TEXT, event_id TEXT,
   plan_id TEXT, package_id TEXT, package_json TEXT, party_size INTEGER, nickname TEXT, price_json TEXT,
   status TEXT, paid_at TEXT, created_at TEXT, updated_at TEXT, idem_key TEXT, idem_fp TEXT);
@@ -102,7 +105,8 @@ class Store:
 
     def _migrate(self) -> None:
         """기존 DB 파일에 새 칸을 덧붙인다(#98). 새 DB 는 SCHEMA 에 이미 있다."""
-        for tbl, col, typ in (("shops", "capacity", "INTEGER"), ("bookings", "idem_key", "TEXT"),
+        for tbl, col, typ in (("shops", "capacity", "INTEGER"), ("shops", "capacity_basis", "TEXT"),
+                              ("bookings", "idem_key", "TEXT"),
                               ("bookings", "idem_fp", "TEXT")):
             if col not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({tbl})")}:
                 self.db.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {typ}")
@@ -322,13 +326,39 @@ def virtualize_names(packages):
     return out
 
 
-def default_capacity() -> int | None:
+def _env_capacity() -> tuple[bool, int | None]:
+    """(환경변수로 정했는가, 정원). 0 이하는 제한 없음(None). 숫자가 아니면 없는 것으로 본다."""
     raw = os.environ.get("NCHALO_SHOP_CAPACITY")
+    if raw in (None, ""):
+        return False, None
     try:
-        n = int(raw) if raw not in (None, "") else DEFAULT_SHOP_CAPACITY
+        n = int(raw)
     except ValueError:
-        n = DEFAULT_SHOP_CAPACITY
-    return n if n > 0 else None
+        return False, None
+    return True, (n if n > 0 else None)
+
+
+def default_capacity() -> int | None:
+    forced, n = _env_capacity()
+    if forced:
+        return n
+    return DEFAULT_SHOP_CAPACITY
+
+
+def shop_capacity_for(stop: dict) -> tuple[int | None, str]:
+    """새 거점의 (정원, 근거). 환경변수 > 골목 정원 공식(가정치) > 기본값 순서."""
+    forced, n = _env_capacity()
+    if forced:
+        return n, "환경변수 NCHALO_SHOP_CAPACITY"
+    try:
+        from engine import capacity as _cap
+        got = _cap.shop_capacity(stop.get("alley_code"))
+    except Exception as e:  # 엔진·자료가 없어도 예약은 막지 않는다
+        log.info("거점 정원 공식 계산 실패, 기본값 사용: %r", e)
+        got = None
+    if got:
+        return int(got["capacity"]), got["basis"]
+    return DEFAULT_SHOP_CAPACITY, f"가정(실측 아님): 골목 근거 없어 기본값 {DEFAULT_SHOP_CAPACITY}명"
 
 
 def request_fingerprint(body: "BookingBody") -> str:
@@ -355,10 +385,11 @@ def ensure_shop(store: Store, event_id: str, stop: dict) -> sqlite3.Row:
         return row
     sid = "sh_" + secrets.token_hex(5)
     pin = f"{secrets.randbelow(10**6):06d}"
-    store.x("INSERT OR IGNORE INTO shops(id, event_id, ref, name, alley_code, alley_name, lat, lng, pin, capacity) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?)",
+    cap, basis = shop_capacity_for(stop)
+    store.x("INSERT OR IGNORE INTO shops(id, event_id, ref, name, alley_code, alley_name, lat, lng, pin, capacity, "
+            "capacity_basis) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
             (sid, event_id, ref, shop_name(stop), stop.get("alley_code"), stop.get("alley_name"),
-             stop.get("lat"), stop.get("lng"), pin, default_capacity()))
+             stop.get("lat"), stop.get("lng"), pin, cap, basis))
     return store.one("SELECT * FROM shops WHERE event_id=? AND ref=?", (event_id, ref))
 
 
@@ -1024,24 +1055,81 @@ def demo_events(store: Store, events: list) -> list[dict]:
     return out
 
 
+_CLOCK = _re.compile(r"(?<![\d:])([01]\d|2[0-3]):([0-5]\d)(?![\d:])")
+_TEXT_KEYS = {"explain", "why", "why_en", "end_times"}   # 시각이 문장·표시 문자열로 박혀 있는 필드
+_FIXED_HOURS = ("반딧불이", "Bandi")                     # 운행 시간이 정해진 안내(23:20~05:30)는 옮기지 않는다
+
+
+def _clock_map(obj: Any, delta: dt.timedelta) -> dict[str, str]:
+    """막차(last_train_iso)·귀가 마감(leave_by) ISO 에서 '옛 HH:MM → 옮긴 HH:MM' 표를 만든다. 초 단위까지 ISO 와 맞추려는 것이다.
+    같은 옛 HH:MM 이 서로 다른 값으로 옮겨지면(초가 다른 경우) 그 항목은 뺀다(아래 delta 계산으로 대신한다)."""
+    out: dict[str, str | None] = {}
+
+    def add(v: Any) -> None:
+        if not isinstance(v, str):
+            return
+        try:
+            t = parse_t(v)
+        except ValueError:
+            return
+        if not t:
+            return
+        a, b = t.astimezone(KST).strftime("%H:%M"), (t + delta).astimezone(KST).strftime("%H:%M")
+        out[a] = b if out.get(a, b) == b else None
+
+    def scan(x: Any) -> None:
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k in ("last_train_iso", "leave_by"):
+                    add(v)
+                else:
+                    scan(v)
+        elif isinstance(x, list):
+            for v in x:
+                scan(v)
+
+    scan(obj)
+    return {a: b for a, b in out.items() if b}
+
+
+def _shift_clock_text(s: str, delta: dt.timedelta, cmap: dict[str, str]) -> str:
+    """문장 속 HH:MM 을 같은 만큼 옮긴다. 막차·마감처럼 ISO 가 있는 시각은 표(cmap)를 먼저 쓴다."""
+    if any(w in s for w in _FIXED_HOURS):
+        return s
+
+    def sub(m: "_re.Match[str]") -> str:
+        hm = m.group(0)
+        if hm in cmap:
+            return cmap[hm]
+        return (dt.datetime(2000, 1, 1, int(m.group(1)), int(m.group(2))) + delta).strftime("%H:%M")
+
+    return _CLOCK.sub(sub, s)
+
+
 def shift_demo_times(obj: Any, events: list, demo_end: str) -> Any:
-    """기준 행사(ev-001) 날짜로 계산된 패키지의 모든 시각을 (시연 종료 - 기준 종료)만큼 옮긴다."""
+    """기준 행사(ev-001) 날짜로 계산된 패키지의 모든 시각을 (시연 종료 - 기준 종료)만큼 옮긴다.
+    ISO 필드뿐 아니라 설명 문장(explain·dispersion.why·why_en)과 end_times 속 'HH:MM'도 같은 만큼 옮겨 구조화 필드와 맞춘다.
+    반딧불이버스처럼 운행 시간이 정해진 안내는 그대로 둔다."""
     base = _base_event(events)
     b_end, d_end = parse_t((base or {}).get("end")), parse_t(demo_end)
     if not b_end or not d_end:
         return obj
     delta = d_end - b_end
+    cmap = _clock_map(obj, delta)
 
-    def walk(x: Any) -> Any:
+    def walk(x: Any, text: bool = False) -> Any:
         if isinstance(x, dict):
-            return {k: walk(v) for k, v in x.items()}
+            return {k: walk(v, k in _TEXT_KEYS) for k, v in x.items()}
         if isinstance(x, list):
-            return [walk(v) for v in x]
-        if isinstance(x, str) and _ISO.match(x):
-            try:
-                return (dt.datetime.fromisoformat(x) + delta).isoformat()
-            except ValueError:
-                return x
+            return [walk(v, text) for v in x]
+        if isinstance(x, str):
+            if _ISO.match(x):
+                try:
+                    return (dt.datetime.fromisoformat(x) + delta).isoformat()
+                except ValueError:
+                    return x
+            if text:
+                return _shift_clock_text(x, delta, cmap)
         return x
 
     return _sync_last_train(walk(obj))
