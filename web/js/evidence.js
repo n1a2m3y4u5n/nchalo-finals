@@ -4,29 +4,21 @@ import { esc } from './format.js';
 
 export const FACTS = [
   {
-    fig: '97%',
-    ko: '경기가 끝나면 관람객 약 97%가 바로 집으로 가요. 근처에 남는 사람은 약 3%뿐이에요.',
-    en: 'About 97% of fans head straight home after a game; only about 3% stay nearby.',
-    src: '2025 역별 시간대 승하차',
-    srcEn: '2025 station boardings by hour',
-    ids: ['OA-12921'],
-  },
-  {
     fig: '10.6배',
     figEn: '10.6×',
-    ko: '경기일 밤 종합운동장역 21~23시 승차는 평소의 10.6배이고, 늘어난 인원의 77%가 가장 붐비는 한 시간에 몰려요.',
-    en: 'On game nights, Sports Complex station boardings at 21–23h are 10.6× normal, and 77% of the extra riders leave within the busiest hour.',
-    src: '2025 역별 시간대 승하차',
-    srcEn: '2025 station boardings by hour',
+    ko: '2025년 공휴일을 뺀 화~금, 종합운동장역(2호선) 밤 9~11시 승차 중앙값은 야구 시즌(4~9월)이 비시즌(1·2·11·12월)의 10.6배예요.',
+    en: 'In 2025 (Tue–Fri, holidays excluded), median 21–23h boardings at Sports Complex station (line 2) were 10.6× higher in the baseball season (Apr–Sep) than off-season (Jan, Feb, Nov, Dec).',
+    src: '2025 역별 시간대 승하차 · 중앙값 9,279건 대 878건',
+    srcEn: '2025 station boardings by hour · medians 9,279 vs 878',
     ids: ['OA-12921'],
   },
   {
-    fig: '2/13',
-    ko: '행사장 주변 13개 상권 중 행사 시즌에 밤 매출이 서울 같은 유형보다 더 오른 곳은 2곳뿐이에요.',
-    en: 'Of 13 commercial areas around the venues, only 2 grew night sales in event season faster than similar areas in Seoul.',
-    src: '2025 상권 추정매출',
-    srcEn: '2025 estimated sales by area',
-    ids: ['OA-15572'],
+    fig: '3.5',
+    ko: '행사 밤 행사장 역의 늘어난 승차 100건당, 근처 역의 늦은 밤(23~01시) 늘어난 승차는 3.5건이에요. 같은 사람을 따라간 값은 아니에요.',
+    en: 'For every 100 extra boardings at the venue station on event nights, nearby stations see 3.5 extra late-night (23–01h) boardings. These are not the same people tracked.',
+    src: '2023~2025 잠실 행사 밤 604일',
+    srcEn: '604 Jamsil event nights, 2023–2025',
+    ids: ['OA-12921'],
   },
 ];
 

@@ -12,8 +12,8 @@ const CALIBRATION = { 'fitted-2023-25': ['2023~25 승하차로 보정', 'fitted 
 
 function metricsDef() {
   return [
-    { id: 'ride_match_rate', short: L('성사율(전체)', 'Match (all)'), label: L('동승 성사율 (전체 이용자)', 'Ride match rate (all users)'), fmt: (v) => pct(v, 1), better: 'high', unit: 'rate' },
-    { id: 'match_rate_requesters', short: L('성사율(구매자)', 'Match (buyers)'), label: L('동승 성사율 (패키지 이용자)', 'Ride match rate (package users)'), fmt: (v) => pct(v, 0), better: 'high', unit: 'rate' },
+    { id: 'ride_match_rate', short: L('성사율(전체)', 'Match (all)'), label: L('동승 조 편성률 (전체 관객, 모의)', 'Ride grouping rate (all fans, simulated)'), fmt: (v) => pct(v, 1), better: 'high', unit: 'rate' },
+    { id: 'match_rate_requesters', short: L('성사율(구매자)', 'Match (buyers)'), label: L('동승 조 편성률 (가상 구매자, 모의)', 'Ride grouping rate (simulated buyers)'), fmt: (v) => pct(v, 0), better: 'high', unit: 'rate' },
     { id: 'avg_saving_won', short: L('1인 절감', 'Saving'), label: L('1인 평균 절감', 'Average saving per person'), fmt: (v) => won(v), better: 'high' },
     { id: 'station_peak_15min', short: L('역 피크', 'Station peak'), label: L('역 15분 최대 승차', 'Peak 15-min station boardings'), fmt: (v) => num(v), better: 'low', agents: true },
     { id: 'alley_gini', short: L('지니', 'Gini'), label: L('골목 방문 지니 (낮을수록 고르게)', 'Alley-visit Gini (lower is more even)'), fmt: (v) => (isNum(v) ? v.toFixed(3) : '—'), better: 'low' },
@@ -28,7 +28,7 @@ export async function mount(el, ctx) {
   const def = AREA_DEFAULTS[ctx.area] || AREA_DEFAULTS.jamsil;
   const METRICS = metricsDef();
   const SERIES = [['station', L('행사장 역', 'Venue station')], ['anchor', L('출구 광장', 'Exit plaza')], ['alleys', L('골목', 'Alleys')]];
-  const COMPLIANCE = [[0.75, L('75% 기본', '75% default')], [0.43, L('43% 고베 낮은 경우', '43% Kobe low case')]];
+  const COMPLIANCE = [[0.75, L('75% 기본', '75% default')], [0.43, L('43% 낮은 경우(가정)', '43% low case (assumed)')]];
   let series = 'station';
   let compliance = 0.75;
   let sim = null;
@@ -60,7 +60,7 @@ export async function mount(el, ctx) {
         <div class="cx-keys" style="margin-top:12px"><span><i style="--k:var(--cx-c1)"></i>${esc(L('시드 5개 평균', 'Mean of 5 seeds'))}</span><span><i class="band" style="--k:var(--cx-c1)"></i>${esc(L('최소~최대', 'Min–max'))}</span></div>
         <div class="cx-pair">
           <div><p class="cx-sub-h">${esc(L('행사장 역 15분 최대 승차 감소', 'Cut in peak 15-min venue-station boardings'))}</p><div data-role="ad1">${skel(200)}</div></div>
-          <div><p class="cx-sub-h">${esc(L('패키지 이용자 귀가 동승 성사율', 'Ride-home match rate for package users'))}</p><div data-role="ad2">${skel(200)}</div></div>
+          <div><p class="cx-sub-h">${esc(L('가상 구매자 귀가 동승 조 편성률 (모의, 실제 탑승 아님)', 'Ride-home grouping rate for simulated buyers (not actual rides)'))}</p><div data-role="ad2">${skel(200)}</div></div>
         </div>
         <div data-role="ad-tb"></div>
         <p class="cx-note">${esc(L('가로 = 패키지 이용률(관객 중 구매 비율)과 그때 구매자 수. 따르는 비율은 75% 가정.', 'x = adoption rate (share of the audience buying a package) and the number of buyers. Compliance assumed 75%.'))}</p>
@@ -113,7 +113,7 @@ export async function mount(el, ctx) {
         delta: delta(b.station_peak_15min, n.station_peak_15min, { lowerIsBetter: true, d: 1 }), base: `${L('기존', 'Today')} ${pplTxt(b.station_peak_15min)} · ${condS()}`, ev }),
       kpi({ label: L('출구 광장 최대 인원', 'Peak crowd at the exit plaza'), value: num(ppl(n.anchor_peak)), unit: unitP(),
         delta: delta(b.anchor_peak, n.anchor_peak, { lowerIsBetter: true, d: 1 }), base: `${L('기존', 'Today')} ${pplTxt(b.anchor_peak)} · ${condS()}`, ev }),
-      kpi({ label: L('귀가 동승 성사율 (전체 관객)', 'Shared ride home (all fans)'), value: num((n.ride_match_rate || 0) * 100, 0), unit: '%',
+      kpi({ label: L('귀가 동승 조 편성률 (전체 관객, 모의)', 'Ride-home grouping (all fans, simulated)'), value: num((n.ride_match_rate || 0) * 100, 0), unit: '%',
         delta: delta(b.ride_match_rate, n.ride_match_rate, { rate: true, d: 0 }), base: `${L('기존', 'Today')} ${pct(b.ride_match_rate, 0)} · ${condS()}`, ev }),
       kpi({ label: L('패키지 이용자 1인 절감', 'Saving per package user'), value: isEn() ? `₩${num(n.avg_saving_won)}` : num(n.avg_saving_won), unit: L('원', ''),
         base: `${L('구매자', 'Buyers')} ${num(buyers)}${L('명(가상)', ' (virtual)')} · ${condS()}`,
@@ -243,8 +243,8 @@ export async function mount(el, ctx) {
     const other = d.event_id && d.event_id !== evId;
     if (r3 && r30) {
       $('[data-role="ad-sub"]').textContent = L(`이용률 3%면 역 피크 −${pct(red(r3.station_peak_pct), 1)}, 30%면 −${pct(red(r30.station_peak_pct), 1)}`, `Station peak −${pct(red(r3.station_peak_pct), 1)} at 3%, −${pct(red(r30.station_peak_pct), 1)} at 30%`);
-      $('[data-role="ad-take"]').innerHTML = L(`시범 규모인 이용률 3%(구매자 약 ${num(r3.buyers_people)}명)에서는 역 15분 최대 승차가 <strong>${pct(red(r3.station_peak_pct), 1)}</strong>, 30%에서는 <strong>${pct(red(r30.station_peak_pct), 1)}</strong> 줄어 효과가 이용률에 거의 비례해요. 동승 성사율은 구매자가 많을수록 올라 30%에서 ${pct(r30.match_rate_buyers && r30.match_rate_buyers.mean, 0)}예요.${other ? ' 선택한 행사의 곡선이 없어 기본 행사 곡선을 보여 줘요.' : ''}`,
-        `At pilot scale (3%, about ${num(r3.buyers_people)} buyers) the station peak falls <strong>${pct(red(r3.station_peak_pct), 1)}</strong>; at 30%, <strong>${pct(red(r30.station_peak_pct), 1)}</strong>, almost in proportion. The ride match rate rises with more buyers, to ${pct(r30.match_rate_buyers && r30.match_rate_buyers.mean, 0)} at 30%.${other ? ' No curve for the selected event, so the default event is shown.' : ''}`);
+      $('[data-role="ad-take"]').innerHTML = L(`시범 규모인 이용률 3%(구매자 약 ${num(r3.buyers_people)}명)에서는 역 15분 최대 승차가 <strong>${pct(red(r3.station_peak_pct), 1)}</strong>, 30%에서는 <strong>${pct(red(r30.station_peak_pct), 1)}</strong> 줄어 효과가 이용률에 거의 비례해요. 동승 조 편성률(모의)은 구매자가 많을수록 올라 30%에서 ${pct(r30.match_rate_buyers && r30.match_rate_buyers.mean, 0)}예요.${other ? ' 선택한 행사의 곡선이 없어 기본 행사 곡선을 보여 줘요.' : ''}`,
+        `At pilot scale (3%, about ${num(r3.buyers_people)} buyers) the station peak falls <strong>${pct(red(r3.station_peak_pct), 1)}</strong>; at 30%, <strong>${pct(red(r30.station_peak_pct), 1)}</strong>, almost in proportion. The simulated ride grouping rate rises with more buyers, to ${pct(r30.match_rate_buyers && r30.match_rate_buyers.mean, 0)} at 30%.${other ? ' No curve for the selected event, so the default event is shown.' : ''}`);
     }
     const draw = async (box, data, lo, hi, label) => {
       box.innerHTML = `<div class="cx-chart short"><canvas role="img" aria-label="${esc(L(`${label}, 이용률 1%에서 30%까지. 값은 아래 표에 있어요.`, `${label}, adoption 1% to 30%. Values in the table below.`))}"></canvas></div>`;
@@ -259,12 +259,12 @@ export async function mount(el, ctx) {
     destroyAll(charts.filter((c) => c.$cx === 'ad'));
     charts.splice(0, charts.length, ...charts.filter((c) => c.$cx !== 'ad'));
     await draw($('[data-role="ad1"]'), st, stLo, stHi, L('역 15분 최대 승차 감소율', 'Cut in peak station boardings'));
-    await draw($('[data-role="ad2"]'), mb, mbLo, mbHi, L('패키지 이용자 동승 성사율', 'Ride match rate, package users'));
+    await draw($('[data-role="ad2"]'), mb, mbLo, mbHi, L('가상 구매자 동승 조 편성률', 'Ride grouping rate, simulated buyers'));
     $('[data-role="ad-tb"]').innerHTML = twin(L('표로 보기', 'Show as table'), table([
       { key: 'a', label: L('이용률', 'Adoption'), num: true, fmt: (v) => `${num(v * 100)}%` }, { key: 'b', label: L('구매자(명)', 'Buyers'), num: true, fmt: (v) => num(v) },
       { key: 's', label: L('역 피크 감소', 'Station peak cut'), num: true, fmt: (v, r) => `${pct(v, 1)} <span class="muted">(${pct(r.sl, 1)}~${pct(r.sh, 1)})</span>` },
       { key: 'x', label: L('출구 광장 감소', 'Plaza peak cut'), num: true, fmt: (v) => pct(v, 1) },
-      { key: 'm', label: L('동승 성사율(구매자)', 'Match rate (buyers)'), num: true, fmt: (v, r) => `${pct(v, 0)} <span class="muted">(${pct(r.ml, 0)}~${pct(r.mh, 0)})</span>` },
+      { key: 'm', label: L('조 편성률(가상 구매자)', 'Grouping rate (simulated buyers)'), num: true, fmt: (v, r) => `${pct(v, 0)} <span class="muted">(${pct(r.ml, 0)}~${pct(r.mh, 0)})</span>` },
       { key: 'w', label: L('1인 절감', 'Saving'), num: true, fmt: (v) => esc(won(v)) },
     ], rows.map((r, i) => ({ a: r.adoption, b: r.buyers_people, s: st[i], sl: stLo[i], sh: stHi[i], x: red(r.anchor_peak_pct), m: mb[i], ml: mbLo[i], mh: mbHi[i], w: r.avg_saving_won && r.avg_saving_won.mean })), { label: L('이용률별 효과 표', 'Effect by adoption rate') }));
   }
@@ -341,9 +341,9 @@ export async function mount(el, ctx) {
     if (g && p && r && isNum(g.mean)) {
       const sp = STRATS.map((x) => bp.get(x.id, 'station_peak_15min')).filter((x) => x && isNum(x.mean)).map((x) => x.mean);
       const flat = sp.length === 3 && Math.max(...sp) - Math.min(...sp) < 1;
-      take = L(`GFBR의 동승 성사율(<strong>${pct(g.mean, 1)}</strong>)은 사후 매칭(${pct(p.mean, 1)})의 ${num(g.mean / p.mean, 1)}배, 실시간 동승 호출(${pct(r.mean, 1)})의 ${num(g.mean / r.mean, 1)}배예요.${flat ? ' 역 15분 피크는 세 방식이 같아, 차이는 귀가 동승에서 나요.' : ''}`,
-        `GFBR’s ride match rate (<strong>${pct(g.mean, 1)}</strong>) is ${num(g.mean / p.mean, 1)}× post-hoc matching (${pct(p.mean, 1)}) and ${num(g.mean / r.mean, 1)}× live pooling (${pct(r.mean, 1)}).${flat ? ' The station peak is the same for all three; the difference is in the ride home.' : ''}`);
-      $('[data-role="bench-sub"]').textContent = L(`GFBR 동승 성사율 ${pct(g.mean, 0)}, 실시간 동승 호출의 ${num(g.mean / r.mean, 1)}배 · 이용률 ${pct(bAdopt, 0)}`, `GFBR match ${pct(g.mean, 0)}, ${num(g.mean / r.mean, 1)}× live pooling · ${pct(bAdopt, 0)} adoption`);
+      take = L(`GFBR의 동승 조 편성률(모의, 전원 준수, <strong>${pct(g.mean, 1)}</strong>)은 사후 매칭(${pct(p.mean, 1)})의 ${num(g.mean / p.mean, 1)}배, 실시간 동승 호출(${pct(r.mean, 1)})의 ${num(g.mean / r.mean, 1)}배예요.${flat ? ' 역 15분 피크는 세 방식이 같아, 차이는 귀가 동승에서 나요.' : ''}`,
+        `GFBR’s simulated ride grouping rate (all comply, <strong>${pct(g.mean, 1)}</strong>) is ${num(g.mean / p.mean, 1)}× post-hoc matching (${pct(p.mean, 1)}) and ${num(g.mean / r.mean, 1)}× live pooling (${pct(r.mean, 1)}).${flat ? ' The station peak is the same for all three; the difference is in the ride home.' : ''}`);
+      $('[data-role="bench-sub"]').textContent = L(`GFBR 조 편성률(모의) ${pct(g.mean, 0)}, 실시간 동승 호출의 ${num(g.mean / r.mean, 1)}배 · 이용률 ${pct(bAdopt, 0)}`, `GFBR grouping (sim.) ${pct(g.mean, 0)}, ${num(g.mean / r.mean, 1)}× live pooling · ${pct(bAdopt, 0)} adoption`);
     }
     $('[data-role="bench-take"]').innerHTML = take;
     const strats = STRATS.filter((s) => bp.has(s.id));

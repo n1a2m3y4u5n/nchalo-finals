@@ -14,9 +14,8 @@ const ELI_GOAL = 0.06; // N차로 목표(가정): 행사 관객의 체류 전환
 // study's results, not something an endpoint recomputes.
 const FACTS = [
   { v: ['167일', '167 nights'], l: ['2025년 행사장 역 승차가 평소의 1.5배를 넘은 밤', 'Nights in 2025 when venue-station boardings passed 1.5× normal'], s: ['4개 행사장 역, 연중 46%, 그중 51%가 화~목', '4 venue stations, 46% of the year, 51% of them Tue–Thu'], ids: ['OA-12921'] },
-  { v: ['77%', '77%'], l: ['행사일 밤 늘어난 승차 중 가장 붐빈 한 시간에 몰린 비율', 'Share of the extra event-night riders packed into the busiest hour'], s: ['종합운동장역, 2025년 검출일 중앙값', 'Sports Complex station, median of 2025 event nights'], ids: ['OA-12921'] },
   { v: ['10.6배', '10.6×'], l: ['야구 시즌 화~금 밤 종합운동장역 21~23시 승차, 비시즌 대비', 'Baseball-season Tue–Fri boardings at 21–23h vs off-season'], s: ['9,279명 vs 878명', '9,279 vs 878 riders'], ids: ['OA-12921'] },
-  { v: ['2/13', '2/13'], l: ['행사 시즌 밤 매출 증가가 서울 같은 유형보다 큰 행사장 옆 상권', 'Venue-side areas whose event-season night sales grew faster than similar Seoul areas'], s: ['2025년, 잠실새내역·마포구청역 1번', '2025: Jamsilsaenae and Mapo-gu Office exit 1'], ids: ['OA-15572', 'OA-15560'] },
+  { v: ['3.5건', '3.5'], l: ['행사장 역 늘어난 승차 100건당 근처 역 늦은 밤(23~01시) 늘어난 승차', 'Extra late-night (23–01h) boardings nearby per 100 extra venue-station boardings'], s: ['잠실 행사 밤 604일, 같은 사람을 따라간 값 아님', '604 Jamsil event nights; not the same people tracked'], ids: ['OA-12921'] },
 ];
 
 export async function mount(el, ctx) {
@@ -98,7 +97,7 @@ export async function mount(el, ctx) {
 
   // ---------------------------------------------------------------- answer line
   const ans = [];
-  if (areaVenue && isNum(areaVenue.eli)) ans.push(L(`${esc(areaVenue.venue || '')} 관객 100명 중 <strong>${num(areaVenue.eli * 100, 1)}명</strong>만 끝난 뒤 근처에 남아요`, `Only <strong>${num(areaVenue.eli * 100, 1)} in 100</strong> fans stay near ${esc(venueName(areaVenue.venue_code, areaVenue.venue))} after the show`));
+  if (areaVenue && isNum(areaVenue.eli)) ans.push(L(`${esc(areaVenue.venue || '')} 역의 행사 밤 늘어난 승차 100건당 근처 역 늦은 밤 늘어난 승차는 <strong>${num(areaVenue.eli * 100, 1)}건</strong>이에요(같은 사람을 따라간 값 아님)`, `For every 100 extra event-night boardings at ${esc(venueName(areaVenue.venue_code, areaVenue.venue))}, nearby stations see <strong>${num(areaVenue.eli * 100, 1)}</strong> extra late-night boardings (not the same people tracked)`));
   if (isNum(lo3) && isNum(hi30)) ans.push(L(`N차로 이용률이 3%면 역 피크가 <strong>${pct(lo3, 1)}</strong>, 30%면 <strong>${pct(hi30, 1)}</strong> 줄어요(시뮬레이션)`, `at 3% adoption the station peak falls <strong>${pct(lo3, 1)}</strong>, at 30% <strong>${pct(hi30, 1)}</strong> (simulation)`));
   $('[data-role="answer"]').innerHTML = ans.length ? `${ans.join(L('. ', '; '))}.` : esc(L('지표를 불러오지 못했어요. 각 화면에서 다시 시도해 주세요.', 'Could not load the figures. Try again in each view.'));
 
@@ -108,7 +107,7 @@ export async function mount(el, ctx) {
     label: L(`체류 전환 지수 · ${jam.venue || '잠실종합운동장'}`, `Linger rate (ELI) · ${venueName(jam.venue_code, jam.venue)}`),
     value: num(jam.eli * 100, 1), unit: '%', key: true,
     goal: goalBar({ value: jam.eli, goal: ELI_GOAL, max: 0.08, lo: jam.ci && jam.ci[0], hi: jam.ci && jam.ci[1], label: L(`현재 ${pct(jam.eli)}, 95% 구간 ${pct(jam.ci && jam.ci[0])}~${pct(jam.ci && jam.ci[1])}, 목표 6%`, `Now ${pct(jam.eli)}, 95% CI ${pct(jam.ci && jam.ci[0])}–${pct(jam.ci && jam.ci[1])}, goal 6%`) }),
-    base: L(`관객 100명 중 남는 사람 · 행사 밤 ${num(jam.n_nights)}일`, `Fans in 100 who stay · ${num(jam.n_nights)} event nights`),
+    base: L(`늘어난 승차 100건당 근처 역 늦은 밤 승차 · 행사 밤 ${num(jam.n_nights)}일`, `Late-night nearby boardings per 100 extra · ${num(jam.n_nights)} event nights`),
     ev: src('real', ['OA-12921'], L('행사장 역 21~23시 초과 승차 대비 인근 역 23~01시 초과 승차', 'Nearby 23–01h excess boardings over venue 21–23h excess')) + src('assumed', [], L('목표 6%는 N차로 목표', 'The 6% goal is N-charo’s target')) + chip(R.linger),
   }) : kpi({ label: L('체류 전환 지수', 'Linger rate (ELI)'), value: '—', base: L('불러오지 못했어요', 'Not loaded') }));
   k.push(isNum(lo3) && isNum(hi30) ? kpi({
@@ -122,7 +121,7 @@ export async function mount(el, ctx) {
     ev: src('sim', ['engine.simulate']) + chip(R.sim),
   }) : '');
   k.push(g && isNum(g.mean) ? kpi({
-    label: L('귀가 동승 성사율 (GFBR)', 'Shared ride home (GFBR)'), value: num(g.mean * 100, 0), unit: '%',
+    label: L('귀가 동승 조 편성률 (GFBR, 모의)', 'Ride-home grouping (GFBR, simulated)'), value: num(g.mean * 100, 0), unit: '%',
     delta: rt && isNum(rt.mean) ? { text: `▲ ${((g.mean - rt.mean) * 100).toFixed(0)}%p`, tone: 'good' } : null,
     base: L(`실시간 동승 호출 ${pct(rt && rt.mean, 0)} 대비 · 이용률 ${pct(benchAdopt, 0)}`, `vs ${pct(rt && rt.mean, 0)} for live pooling · ${pct(benchAdopt, 0)} adoption`),
     ev: src('sim', ['engine.bench'], L('시드 20개 평균', 'Mean of 20 seeds')) + chip(R.bench),
@@ -193,7 +192,7 @@ export async function mount(el, ctx) {
       trash.length ? row(L('야간 쓰레기 위험 지점', 'Night litter hotspots'), `${num(hot)}${L('곳', '')}`, L(`위험도 0.4 이상 · ${num(trash.length)}곳 중`, `Risk ≥ 0.4 · of ${num(trash.length)}`), src('model', ['trash-hotspot-v1'], L('휴리스틱 지수', 'Heuristic index')) + chip(R.trash), 'live') : null,
     ] },
     { t: L('더 풍요로운 밤', 'Richer nights'), g: L('시민이 받는 혜택', 'What residents get'), rows: [
-      g && isNum(g.mean) ? row(L('귀가 동승 성사율 (GFBR)', 'Shared ride home (GFBR)'), pct(g.mean, 0), L(`실시간 동승 호출 ${pct(rt && rt.mean, 0)} · 이용률 ${pct(benchAdopt, 0)} · 시드 20개`, `Live pooling ${pct(rt && rt.mean, 0)} · ${pct(benchAdopt, 0)} adoption · 20 seeds`), src('sim', ['engine.bench']) + chip(R.bench), 'dispersion') : null,
+      g && isNum(g.mean) ? row(L('귀가 동승 조 편성률 (GFBR, 모의)', 'Ride-home grouping (GFBR, simulated)'), pct(g.mean, 0), L(`실시간 동승 호출 ${pct(rt && rt.mean, 0)} · 이용률 ${pct(benchAdopt, 0)} · 시드 20개`, `Live pooling ${pct(rt && rt.mean, 0)} · ${pct(benchAdopt, 0)} adoption · 20 seeds`), src('sim', ['engine.bench']) + chip(R.bench), 'dispersion') : null,
       saving && isNum(saving.mean) ? row(L('패키지 이용자 1인 평균 절감', 'Average saving per package user'), esc(won(saving.mean)), L(`±${num(saving.sd)}원 · 시드 20개`, `±₩${num(saving.sd)} · 20 seeds`), src('sim', ['engine.bench', 'engine.pricing']) + src('assumed', [], L('가게 할인율·택시 요금 규칙', 'Shop discounts, taxi fares')), 'dispersion') : null,
     ] },
     { t: L('지속가능한 밤', 'Sustainable nights'), g: L('같은 효과, 더 적은 예산', 'Same effect, smaller budget'), rows: [
