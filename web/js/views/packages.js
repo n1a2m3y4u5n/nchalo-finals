@@ -9,6 +9,7 @@ import { drawPackage } from '../map.js';
 import { stageMap, chip, frame } from '../stage.js';
 import { routeColor, inkOn, perPerson, routeOf, refineLegs, drawRoutes, venuePin } from '../routes-map.js';
 import { homeBarHTML, bindHomeBar } from '../home-bar.js';
+import { prefLineHTML, noneHTML, bindPref } from '../pref.js';
 import { emptyBlock, errorBlock, ICON, modeLabel, toast, pickLang, homePlan, soldOutHTML, kindLabel, openSheet, closeSheet } from '../ui.js';
 
 const SAMPLE_TEXT = '12월 12일 잠실 콘서트 끝나고 둘이서 3시간, 1인 5만원, 마곡 귀가';
@@ -281,7 +282,9 @@ export async function render(root) {
       ${offerEn ? `<div class="notice"><p>${esc('외국인 패키지는 영문으로 만들었어요.')}</p><button type="button" class="btn btn-sm btn-secondary" data-role="to-en" lang="en">English</button></div>` : ''}
       <div class="hs-head"><h1 class="hs-h" tabindex="-1" data-role="h1">${esc(tt(`이 문장으로 찾은 동선 ${shown.length}가지`, `${shown.length} routes for your sentence`))}</h1>
         <button type="button" class="hs-more" data-role="compare">${esc(tt('모두 비교', 'Compare'))}</button></div>
+      ${prefLineHTML(packages)}
       <ul class="rt-list" aria-label="${esc(tt('동선 목록', 'Routes'))}">${shown.map((p, i) => `<li>${i === sel ? openCard(p, i, party) : closedRow(p, i, party)}</li>`).join('')}</ul>
+      ${noneHTML(packages)}
       ${needsGender(packages) ? genderAskHTML('pk-g', { card: true }) : ''}
       <a class="btn-text cta-more" href="#/package/${encodeURIComponent(cur.id)}">${esc(tt('동선과 가격 자세히 보기', 'Route and price details'))}${ICON.chevR}</a>
       <p class="foot-note">${esc(t('pkg.priceNote'))}${req.event_id && !/^sc-|^kopis/.test(String(req.event_id)) ? ` ${esc(tt('가게 이름과 결제는 시연용 가상이에요.', 'Shops and payment are virtual for the demo.'))}` : ''}</p>`;
@@ -293,6 +296,7 @@ export async function render(root) {
       body.querySelector('.rt-open')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }));
     body.querySelector('[data-role="compare"]').addEventListener('click', () => openCompare(shown, party, (i) => { sel = i; setState({ pick: sel }); draw(getState().packages); if (ctl) ctl.select(sel); }));
+    bindPref(body, packages);
     body.querySelectorAll('[data-gender]').forEach((b) => b.addEventListener('click', () => pickGender(b.dataset.gender, b)));
     body.querySelector('[data-role="to-en"]')?.addEventListener('click', () => setLang('en'));
   };

@@ -228,8 +228,8 @@ async function call(method, path, opts = {}) {
   const cacheKey = `${MOCK ? 'm' : 'r'}:${path}`;
   if (method === 'GET' && CACHEABLE.has(key) && cache.has(cacheKey)) return cache.get(cacheKey);
   let p = MOCK ? mockCall(method, path, opts.body) : http(method, path, opts);
-  // a booking needs the plan a package came from, so each package carries its plan_id wherever it is kept
-  if (method === 'POST' && key === '/api/plan') p = p.then((res) => { if (res && res.plan_id) (res.packages || []).forEach((x) => { x.plan_id = res.plan_id; }); return res; });
+  // a booking needs the plan a package came from, so each package carries its plan_id (and the learned-preference note, #164) wherever it is kept
+  if (method === 'POST' && key === '/api/plan') p = p.then((res) => { if (res && res.plan_id) (res.packages || []).forEach((x) => { x.plan_id = res.plan_id; x.preference = res.preference || null; }); return res; });
   if (method === 'GET' && CACHEABLE.has(key)) {
     cache.set(cacheKey, p);
     p.catch(() => cache.delete(cacheKey));

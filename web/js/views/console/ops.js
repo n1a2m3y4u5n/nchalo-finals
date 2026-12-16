@@ -4,7 +4,7 @@
 // 그 아래 역 앞 대기 예측 그래프, 거점 목록(PIN). 운영자 코드로 로그인해야 보인다.
 import { esc, num, L, hm, skelKpis, skel, emptyHTML, errorHTML, ensureLib } from './shared.js';
 import { lineChart, destroyAll } from '../../charts.js';
-import { isLocal, orgLogin, orgLive, orgDepartures, demoReset, demoAdvance, listShops } from '../../booking.js';
+import { isLocal, orgLogin, orgLive, orgDepartures, demoReset, demoAdvance, listShops, prefSeed, prefParty } from '../../booking.js';
 import { openSheet, closeSheet, toast } from '../../ui.js';
 import { stageMap, mark, chip, declutter, frame as fitMap, distM, KSPO, STATIONS } from '../../stage.js';
 import { loadOrgEvents, pickEvent, saveEvent, pickerHTML, stripHTML } from './eventsel.js';
@@ -343,11 +343,21 @@ export async function mount(el) {
     if (!ev.is_demo) { demo.innerHTML = ''; return; }
     if (!demo.firstChild) {
       demo.innerHTML = `<section class="ops-sec ops-demo" aria-labelledby="op-demo-h"><h3 class="ops-h" id="op-demo-h">${esc(L('시연 도구', 'Demo tools'))}</h3>
-        <div class="ops-tools"><button type="button" class="btn btn-secondary btn-block" data-act="end">${esc(L('시간 당기기: 지금 공연 종료', 'Skip ahead: end the show now'))}</button><button type="button" class="btn btn-secondary btn-block" data-act="go">${esc(L('시간 당기기: 지금 첫 출발', 'Skip ahead: first departure now'))}</button><button type="button" class="btn btn-secondary btn-block" data-act="reset">${esc(L('시연 초기화', 'Reset the demo'))}</button></div></section>`;
+        <div class="ops-tools"><button type="button" class="btn btn-secondary btn-block" data-act="end">${esc(L('시간 당기기: 지금 공연 종료', 'Skip ahead: end the show now'))}</button><button type="button" class="btn btn-secondary btn-block" data-act="go">${esc(L('시간 당기기: 지금 첫 출발', 'Skip ahead: first departure now'))}</button><button type="button" class="btn btn-secondary btn-block" data-act="reset">${esc(L('시연 초기화', 'Reset the demo'))}</button></div></section>
+        <section class="ops-sec ops-demo" aria-labelledby="op-pref-h"><h3 class="ops-h" id="op-pref-h">${esc(L('취향 시연(가상)', 'Preference demo (virtual)'))}</h3>
+        <div class="ops-tools"><button type="button" class="btn btn-secondary btn-block" data-act="pref-seed">${esc(L('가상 일행 만들기', 'Create virtual parties'))}</button>
+        <button type="button" class="btn btn-secondary btn-block" data-act="pref-dessert">${esc(L('디저트 일행으로 보기', 'View as the dessert party'))}</button>
+        <button type="button" class="btn btn-secondary btn-block" data-act="pref-pub">${esc(L('술집 일행으로 보기', 'View as the pub party'))}</button>
+        <button type="button" class="btn btn-secondary btn-block" data-act="pref-new">${esc(L('새 일행으로 보기', 'View as a new party'))}</button></div>
+        <p class="ops-hint" data-role="pref-now" role="status">${esc(L('모두 가상 데이터예요. 일행을 고른 뒤 관객 화면에서 같은 문장으로 다시 찾아 보세요.', 'All virtual data. Pick a party, then search the same sentence in the audience view.'))}</p>
+        <a class="btn-text" href="#/start">${esc(L('관객 화면 열기', 'Open the audience view'))}</a></section>`;
       const adv = (to) => async () => { const r = await demoAdvance(to); return L(`종료 ${hm(r.end_time)}${r.first_depart_at ? `, 첫 출발 ${hm(r.first_depart_at)}` : ''}로 당겼어요.`, `Moved: ends ${hm(r.end_time)}${r.first_depart_at ? `, first departure ${hm(r.first_depart_at)}` : ''}.`); };
       demo.querySelector('[data-act="end"]').addEventListener('click', (e) => act(e.currentTarget, adv('end')));
       demo.querySelector('[data-act="go"]').addEventListener('click', (e) => act(e.currentTarget, adv('depart')));
       demo.querySelector('[data-act="reset"]').addEventListener('click', (e) => askReset(e.currentTarget));
+      const now = demo.querySelector('[data-role="pref-now"]');
+      demo.querySelector('[data-act="pref-seed"]').addEventListener('click', (e) => act(e.currentTarget, async () => { await prefSeed(); now.textContent = L('가상 일행 3팀(디저트·술집·새 일행)을 만들었어요.', 'Created 3 virtual parties (dessert, pub, new).'); return L('가상 일행을 만들었어요.', 'Virtual parties created.'); }));
+      ['dessert', 'pub', 'new'].forEach((k) => demo.querySelector(`[data-act="pref-${k}"]`).addEventListener('click', (e) => act(e.currentTarget, async () => { const r = await prefParty(k); now.textContent = L(`지금 이 브라우저: ${r.label}`, `This browser is now: ${r.label}`); return L('일행을 바꿨어요.', 'Party switched.'); })));
     }
   }
 

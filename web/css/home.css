@@ -181,3 +181,22 @@ body[data-route="start"].staged .canvas, body[data-route="packages"].staged .can
   .scr-home2 .hs-head { margin-top: 0; }
 }
 .scr-home2 .ask-gender.card { grid-template-columns: 1fr; margin-top: 12px; padding: 16px; border: 1px solid var(--nc-border); border-radius: 16px; background: var(--nc-surface); }
+
+/* 취향 모델(#164): 목록 위 한 줄, "왜?" 시트, 다 별로예요 */
+.pref-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; margin: 0 0 4px; padding: 0 4px; border: 0; background: none; color: var(--nc-text); font: inherit; font-size: 15px; font-weight: 500; line-height: 1.45; text-align: left; cursor: pointer; }
+.pref-line b { flex: none; color: var(--nc-accent-ink); font-weight: 700; }
+.pref-line:focus-visible, .pref-none:focus-visible { outline: 3px solid var(--nc-focus); outline-offset: 2px; }
+.scr-home2 .pref-none { margin-top: 4px; }
+.pref-none-done { margin: 8px 4px 0; font-size: 15px; line-height: 1.5; color: var(--nc-text-sub); }
+.px { display: grid; gap: 24px; }
+.px-sec h3 { margin: 0 0 8px; font-size: 17px; font-weight: 700; color: var(--nc-text); }
+.px-feat, .px-ord { display: grid; margin: 0; padding: 0; list-style: none; }
+.px-feat li, .px-ord li { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 0; border-bottom: 1px solid var(--nc-border); font-size: 16px; line-height: 1.4; color: var(--nc-text); }
+.px-feat li span, .px-ord li span { flex: 1; min-width: 0; }
+.px-feat b, .px-ord b { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 700; }
+.px-feat .up b, .px-ord b.up { color: var(--nc-accent-ink); }
+.px-feat .down b, .px-ord b.down { color: var(--nc-text-sub); }
+.px-feat .ico { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.px-ord i { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 12px; background: var(--nc-surface-2); font-size: 15px; font-weight: 700; font-style: normal; }
+.px-ord li.mv span { font-weight: 700; }
+.px-note, .px-none { margin: 8px 0 0; font-size: 15px; line-height: 1.55; color: var(--nc-text-sub); }

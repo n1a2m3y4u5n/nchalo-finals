@@ -154,3 +154,18 @@ body.my-walk .canvas { padding-bottom: 0; }
 .wk-me i { position: absolute; inset: 0; border-radius: 50%; background: rgba(31, 91, 255, 0.16); }
 .stage-map path.rt-rest { stroke-dasharray: 2 9; opacity: 0.7; }
 .wk .leaflet-control-attribution { margin-bottom: 4px !important; }
+
+/* 다녀온 곳 후기(#164): 체크인한 거점마다 좋았어요 / 별로예요 */
+.rv { display: grid; gap: 4px; padding: 20px; border-radius: 20px; background: var(--nc-surface); box-shadow: 0 1px 2px rgba(25, 31, 40, 0.05), 0 4px 12px rgba(25, 31, 40, 0.06); }
+.bk .rv { padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.rv h2 { margin: 0 0 4px; font-size: 17px; font-weight: 800; }
+.rv-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.rv-list li { display: grid; gap: 10px; padding: 14px 0; border-top: 1px solid var(--nc-border); }
+.rv-list li:first-child { border-top: 0; }
+.rv-name { font-size: 17px; font-weight: 700; color: var(--nc-text); }
+.rv-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rv-btns .btn { min-height: 48px; }
+.rv-done { margin: 0; font-size: 15px; line-height: 1.5; color: var(--nc-text-sub); }
+.rv-err { margin: 0; font-size: 15px; line-height: 1.5; color: var(--nc-bad); }
+.rv-err[hidden] { display: none; }
+.wk-sheet .rv { gap: 8px; padding: 16px 0 0; border-radius: 0; border-top: 1px solid var(--nc-border); background: none; box-shadow: none; }

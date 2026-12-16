@@ -136,7 +136,7 @@ function untilText(ms0) {
   return m >= 60 ? tt(`${Math.floor(m / 60)}시간 ${m % 60}분`, `${Math.floor(m / 60)} h ${m % 60} min`) : tt(`${m}분`, `${m} min`);
 }
 
-export function walkHTML(b) {
+export function walkHTML(b, extra = '') {
   const next = nextStop(b);
   return `<section class="wk" aria-label="${esc(tt('이동 중', 'On the way'))}">
     <div class="wk-map" data-role="wk-map" aria-label="${esc(tt('오늘 동선 지도', 'Map of tonight'))}"></div>
@@ -146,6 +146,7 @@ export function walkHTML(b) {
       <button type="button" class="wk-fab wk-loc" data-walk-loc aria-label="${esc(tt('내 위치', 'My location'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg></button>
       <span class="wk-grab" aria-hidden="true"></span>
       <div data-role="wk-body"></div>
+      ${extra}
     </div>
   </section>`;
 }

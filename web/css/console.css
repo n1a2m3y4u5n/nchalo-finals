@@ -542,6 +542,9 @@ details.cx-twin[open] > summary { margin-bottom: var(--nc-space-2); }
 .ops-shops li:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
 .ops-tools { display: grid; gap: 10px; margin-top: 12px; }
 .ops-tools .btn { min-height: 52px; border-radius: var(--nc-radius-m); font-size: var(--nc-fs-m); font-weight: 700; }
+/* 취향 시연(가상) 구역(#164): 위 시연 도구와 간격을 두고, 상태 줄은 단추 바로 아래에 붙지 않게 */
+.ops-demo + .ops-demo { margin-top: 32px; }
+.ops-demo .ops-hint { margin-top: 12px; }
 .ops-chart .cx-chart, .ops-chart.cx-chart { height: 260px; }
 /* 지도 표시: 구역 출구(파란 원에 A~H), 거점(흰 원, 체크인 있으면 파란 원) */
 .mk-gate span, .mk-gate-past span { width: 12px; height: 12px; border-radius: 50%; background: var(--nc-accent); font-size: 0; box-shadow: 0 0 0 2px var(--nc-surface); }
