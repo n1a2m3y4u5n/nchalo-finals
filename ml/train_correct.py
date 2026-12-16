@@ -16,12 +16,13 @@ import gzip
 import json
 import math
 import statistics as st
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .correct import MODEL_ID, MODEL_PATH, cell_key, h_group, hour_bin
 
 METRICS_PATH = MODEL_PATH.parent / "fcst_correct_metrics.json"
+KST = timezone(timedelta(hours=9))
 
 
 def _f(x: str | None) -> float | None:
@@ -31,24 +32,37 @@ def _f(x: str | None) -> float | None:
         return None
 
 
+def _t(x: str) -> datetime:
+    t = datetime.fromisoformat(x)
+    return t if t.tzinfo else t.replace(tzinfo=KST)  # 짝 표(#139)는 시간대 없는 서울 시각
+
+
+def _mid(r: dict, mid: str, lo: str, hi: str) -> float | None:
+    if _f(r.get(mid)) is not None:
+        return _f(r[mid])
+    a, b = _f(r.get(lo)), _f(r.get(hi))
+    return (a + b) / 2 if a is not None and b is not None else None
+
+
 def load_pairs(path: str) -> list[dict]:
+    """짝 표. #139 열(seoul_mid, obs_mid, obs_at_issue_mid, target_t)과 #138 제안 열(fcst_*, obs_*, target) 모두 받는다."""
     op = gzip.open if str(path).endswith(".gz") else open
     with op(path, "rt", encoding="utf-8") as fh:
         rows = []
         for r in csv.DictReader(fh):
-            fmid = ((_f(r["fcst_min"]) or 0) + (_f(r["fcst_max"]) or 0)) / 2
-            omid = ((_f(r["obs_min"]) or 0) + (_f(r["obs_max"]) or 0)) / 2
-            if fmid <= 0 or omid <= 0:
+            fmid = _mid(r, "seoul_mid", "fcst_min", "fcst_max") or _mid(r, "", "seoul_min", "seoul_max")
+            omid = _mid(r, "obs_mid", "obs_min", "obs_max")
+            if not fmid or not omid or fmid <= 0 or omid <= 0:
                 continue
-            a, b = _f(r.get("obs_issued_min")), _f(r.get("obs_issued_max"))
-            t = datetime.fromisoformat(r["target"])
+            t = _t(r.get("target_t") or r["target"])
             h = int(float(r["h"]))
-            rows.append({"place": r["place_code"], "issued": datetime.fromisoformat(r["issued"]), "t": t, "h": h,
+            rows.append({"place": r["place_code"], "issued": _t(r["issued"]), "t": t, "h": h,
                          "hbin": hour_bin(t.hour), "hg": h_group(h), "fmid": fmid, "omid": omid,
-                         "pmid": (a + b) / 2 if a is not None and b is not None else None,
-                         "lvl": r.get("fcst_lvl") or "", "temp": _f(r.get("temp")), "precip": _f(r.get("precip")),
-                         "n_events": _f(r.get("n_events")), "y": math.log(omid) - math.log(fmid)})
-    return sorted(rows, key=lambda r: r["issued"])
+                         "pmid": _mid(r, "obs_at_issue_mid", "obs_issued_min", "obs_issued_max"),
+                         "lvl": r.get("seoul_lvl") or r.get("fcst_lvl") or "", "temp": _f(r.get("temp")),
+                         "precip": _f(r.get("precip")), "n_events": _f(r.get("n_events")),
+                         "y": math.log(omid) - math.log(fmid)})
+    return sorted(rows, key=lambda r: (r["issued"], r["place"], r["h"]))
 
 
 def fit(rows: list[dict], k: float = 20.0) -> dict:
@@ -175,8 +189,8 @@ def main(argv: list[str] | None = None) -> dict:
                "note": "시간 순 분할. 겨울 한 시즌·짧은 기간이라 계절 일반화는 확인하지 못함.", "val": ev}
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    (out / MODEL_PATH.name).write_text(json.dumps(final, ensure_ascii=False, indent=1), encoding="utf-8")
-    (out / METRICS_PATH.name).write_text(json.dumps(metrics, ensure_ascii=False, indent=1), encoding="utf-8")
+    (out / MODEL_PATH.name).write_text(json.dumps(final, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    (out / METRICS_PATH.name).write_text(json.dumps(metrics, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     return metrics
 
 
