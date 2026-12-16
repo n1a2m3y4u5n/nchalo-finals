@@ -21,9 +21,10 @@ body.my-ticket { background: var(--tk-bg, #f2f4f6); }
 
 /* ticket */
 .tk { display: flex; flex-direction: column; filter: drop-shadow(0 4px 6px rgba(25, 31, 40, 0.06)) drop-shadow(0 1px 1px rgba(25, 31, 40, 0.05)); }
-.tk.flash { animation: tk-flash 1.8s var(--nc-ease); }
-@keyframes tk-flash { 0% { filter: drop-shadow(0 0 0 rgba(31, 91, 255, 0.6)) drop-shadow(0 0 14px rgba(31, 91, 255, 0.5)); } }
-@media (prefers-reduced-motion: reduce) { .tk.flash { animation: none; } }
+/* 등장(my.js가 처음 나타날 때만 .tk-in을 붙인다): 윗부분이 12px 올라오고 QR 부분이 80ms 뒤에 따라온다. 빛나는 효과는 쓰지 않는다. */
+.tk-in .tk-top, .tk-in .tk-body, .tk-in .tk-perf { animation: tk-rise var(--nc-dur-3) var(--nc-ease-out) backwards; }
+.tk-in .tk-stub { animation: tk-rise var(--nc-dur-3) var(--nc-ease-out) 80ms backwards; }
+@keyframes tk-rise { from { opacity: 0; transform: translateY(12px); } }
 .tk-top { display: flex; flex-direction: column; gap: 14px; padding: 20px 24px 24px; border-radius: 24px 24px 0 0; background: var(--nc-accent); color: #fff; }
 .tk-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .tk-logo { display: inline-flex; align-items: center; gap: 7px; color: var(--my-glow); }
