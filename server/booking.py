@@ -414,12 +414,25 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
     store = store or Store()
     app.state.booking_store = store
 
+    def venue_ll(extra: dict) -> dict:
+        """공연장 좌표: 행사 json에 없으면 시연 행사의 기준 행사(ev-001 = KSPO DOME)에서 가져온다(#88)."""
+        if extra.get("lat") is not None:
+            return {"lat": extra.get("lat"), "lng": extra.get("lng")}
+        for e in st.store.get("events", []) or []:
+            if isinstance(e, dict) and e.get("id") == extra.get("base") and e.get("lat") is not None:
+                return {"lat": e.get("lat"), "lng": e.get("lng")}
+        return {"lat": None, "lng": None}
+
     def find_event(event_id: str) -> dict | None:
         r = store.one("SELECT * FROM events WHERE id=?", (event_id,))
         if r:
+            try:
+                extra = json.loads(r["json"] or "{}") if "json" in r.keys() else {}
+            except ValueError:
+                extra = {}
             return {"id": r["id"], "title": r["title"], "venue_code": r["venue_code"], "venue_name": r["venue_name"],
                     "area": r["area"], "end": r["end_time"], "expected_attendance": r["attendance"],
-                    "is_demo": bool(r["is_demo"])}
+                    "is_demo": bool(r["is_demo"]), **venue_ll(extra)}
         for e in st.store.get("events", []) or []:
             if isinstance(e, dict) and e.get("id") == event_id:
                 return e
@@ -701,11 +714,20 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         return ok({"assigned": len(books), "by_section": sorted(by.values(), key=lambda x: x["depart_at"]),
                    "exit_plan": summarize_plan(plan)})
 
+    def plan_sections(plan: dict | None) -> list[dict]:
+        """퇴장 계획의 구역을 지도용으로(#88). section_id 는 배정과 같은 라벨(A~H, 계획 속 순서)."""
+        secs = [x for x in ((plan or {}).get("sections") or []) if isinstance(x, dict)]
+        return [{"section_id": SECTION_LABELS[i % len(SECTION_LABELS)], "gate": x.get("gate"),
+                 "release_time": x.get("release_time"), "size": x.get("size"), "walk_min": x.get("walk_min")}
+                for i, x in enumerate(secs)]
+
     def summarize_plan(plan: dict | None) -> dict | None:
         if not plan:
             return None
-        return {k: plan.get(k) for k in ("station", "n_sections", "reduction", "all_at_once", "waves", "timeline")
-                if k in plan}
+        out = {k: plan.get(k) for k in ("station", "n_sections", "reduction", "all_at_once", "waves", "timeline")
+               if k in plan}
+        out["sections"] = plan_sections(plan)
+        return out
 
     def station_forecast(ev: dict, plan: dict | None) -> dict | None:
         try:
@@ -762,7 +784,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         return ok({
             "event": {"event_id": event_id, "title": ev.get("title"), "venue_name": ev.get("venue_name"),
                       "end_time": ev.get("end"), "attendance": ev.get("expected_attendance"),
-                      "is_demo": bool(ev.get("is_demo"))},
+                      "is_demo": bool(ev.get("is_demo")), "lat": ev.get("lat"), "lng": ev.get("lng")},
             "bookings": {"total": sum(cnt.values()), "pending_payment": cnt.get("pending_payment", 0),
                          "confirmed": cnt.get("confirmed", 0), "checked_in_any": cnt.get("in_progress", 0) + cnt.get("completed", 0),
                          "completed": cnt.get("completed", 0), "cancelled": cnt.get("cancelled", 0)},
@@ -771,6 +793,8 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
                            "by_section": sorted(by.values(), key=lambda x: x["depart_at"] or "")},
             "station_forecast": station_forecast(ev, fc_plan),
             "exit_plan": summarize_plan(plan),
+            # 배정 전에는 미리보기 계획의 구역을 준다: "퇴장 배정 실행" 전에도 출구가 지도에 보인다(#88)
+            "sections": plan_sections(fc_plan), "sections_assigned": bool(plan),
             "server_time": iso(now()),
         })
 
