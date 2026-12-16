@@ -12,13 +12,13 @@ def it(i, kind, price=10000, potential=50, alley_type=None):
 def test_features_from_package_fields_only():
     z = features(it(1, "cafe", 6000, 80, "전통시장"))
     assert set(z) == set(FEATURES) and z["cafe"] == 1 and z["bar"] == 0
-    assert z["price"] == 0.2 and z["hidden"] == 0.8 and z["market"] == 1 and z["quiet"] == 1
+    assert z["price"] == 0.2 and z["hidden"] == 0.8 and z["market"] == 1 and "quiet" not in z
     assert features({"poi_kind": None, "name": "종합운동장역"}) is None   # 역·귀가 행은 특징 없음
 
 
 def test_registered_prefs_set_the_prior():
     u = new_user(["조용", "카페", "모르는말"])
-    assert u["mu"]["quiet"] == 1 and u["mu"]["cafe"] == 1 and u["mu"]["bar"] == -0.5
+    assert u["mu"]["cafe"] == 1.5 and u["mu"]["dessert"] == 0.5 and u["mu"]["bar"] == -0.5
     assert item_prob(u, it(1, "cafe")) > item_prob(u, it(2, "bar"))
 
 
@@ -74,3 +74,21 @@ def test_prefer_entry_point_never_raises():
     assert prefer({"op": "choice", "courses": ROUND2, "chosen": 9})["error"]["code"] == "bad_request"
     assert prefer({"op": "rank", "courses": []})["error"]["code"] == "bad_request"
     assert prefer(None)["error"]["code"] == "bad_request"
+
+
+def test_review_fixes_from_pr107():
+    u = new_user([])
+    a = {"ref": "r1", "name": "같은이름", "poi_kind": "cafe", "list_price": 6000}
+    b = {"ref": "r2", "name": "같은이름", "poi_kind": "cafe", "list_price": 6000}
+    _, st = update_review(u, {}, a, True)
+    assert set(st) == {"r1"} and item_prob(u, b, st) < item_prob(u, a, st)      # ref 로 구분
+    u1, _ = update_review(u, {}, a, True)
+    assert u1["mu"]["cafe"] < 0.6                                             # 이중 반영 없음(예전 0.81)
+    assert prefer({"op": "review", "item": a, "liked": "false"})["error"]["code"] == "bad_request"
+    for k in (0, -1, "3"):
+        assert prefer({"op": "rank", "courses": ROUND2, "k": k})["error"]["code"] == "bad_request"
+    shared = {"ref": "s", "poi_kind": "bar", "list_price": 20000}
+    cs = [{"id": i, "items": [shared]} for i in range(5)]
+    st = {"s": {"m": 0.0, "q": 0.01, "n": 0}}                                 # 불확실성 큼
+    r = rank(new_user([]), cs, st, explore="thompson", seed=4)
+    assert r["explore"]["course"] == r["order"][2] == 2                       # 같은 표본 → 동점이면 첫 후보
