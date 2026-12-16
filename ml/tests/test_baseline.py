@@ -131,3 +131,17 @@ def test_concert_kind_picks_concert_curve():
     assert curve_kind({"kind": "sports"}) == "sports" and curve_kind(None) == "sports"
     ev = {"end": "2026-12-18T21:30:00+09:00", "expected_attendance": 15000}
     assert run(event_id=None, event={**ev, "kind": "concert"}) != run(event_id=None, event=ev)
+
+
+def test_observed_totals_use_station_boardings_not_attendance():
+    from ml.baseline import Params, load_linger, observed_totals
+    L = load_linger()
+    assert abs(sum(v["share"] for v in L.values() if v["venue"] == "POI127") - 1) < 1e-3
+    ev = {"end": "2026-12-18T21:30:00+09:00", "expected_attendance": 23000, "kind": "sports"}
+    lo, mid, hi = observed_totals("종합운동장", ev, L, Params())
+    assert 0 < lo < mid < hi <= 23000 and mid < 23000 / 2
+    assert observed_totals("강남", ev, L, Params()) is None          # 행사장 역이 아니면 가정 경로
+    off = predict({"station_id": "종합운동장", "event": ev, "start": ev["end"], "horizon_min": 60})
+    on = predict({"station_id": "종합운동장", "event": ev, "start": ev["end"], "horizon_min": 60},
+                 params=Params(observed_totals=True))
+    assert max(p["queue_people"] for p in on["points"]) < max(p["queue_people"] for p in off["points"])
