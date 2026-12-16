@@ -6,15 +6,23 @@ import json
 from . import data
 
 
+ALLEY_MODEL_NOTE = ("구조 특징(상권 구성·유동·업종)만으로 밤 매출 비중의 54%를 설명(교차검증 R² cv_r2_mean). "
+                    "작년 값을 쓰는 단순 기준선(persistence_r2_prev_year_reference, 0.74)보다 예측력은 낮다. "
+                    "작년 값은 누수라 일부러 뺐고, 예측기가 아니라 골목 잠재력 비교용이다.")
+
+
 def _alley_metrics() -> dict | None:
     p = data.models_dir() / "alley_model_metrics.json"
     if p.is_file():
         try:
             with p.open(encoding="utf-8") as f:
                 m = json.load(f)
-            return {k: m.get(k) for k in ("trained_on", "n_samples", "cv_folds", "cv_r2_mean", "cv_r2_std",
+            out = {k: m.get(k) for k in ("trained_on", "n_samples", "cv_folds", "cv_r2_mean", "cv_r2_std",
                                           "cv_mae_mean", "baseline_mae_mean_predictor", "ridge_cv_r2_mean",
                                           "trained_at", "top_features")}
+            out["persistence_r2_prev_year_reference"] = m.get("persistence_r2_prev_year_reference")
+            out["interpretation"] = ALLEY_MODEL_NOTE
+            return out
         except (OSError, ValueError):
             return None
     return None
@@ -24,7 +32,8 @@ def models() -> list[dict]:
     """[{"id","name","purpose","type","status":"implemented|heuristic|planned","inputs":[dataset ids], ...}]"""
     return [
         {"id": "alley-gbm-v2", "name": "골목 야간 잠재력 모델", "module": "engine.alley_score",
-         "purpose": "구조 변수로 야간 매출 비중을 예측해 '밤에 맞는데 덜 쓰이는' 골목을 찾고, 이미 뜬 상권은 앵커로 분류",
+         "purpose": ("구조 특징으로 밤 매출 비중을 추정해 '구조상 밤에 맞는데 덜 쓰이는' 골목을 찾고(잠재력 비교용, 예측기 아님), "
+                     "이미 뜬 상권은 앵커로 분류. " + ALLEY_MODEL_NOTE),
          "type": "지도학습 회귀(HistGradientBoosting, 5겹 CV) + 가중 점수", "status": "implemented",
          "inputs": ["OA-15572", "OA-15568", "OA-15577", "OA-15560", "OA-15584", "OA-15569", "OA-15969", "OA-21285"],
          "metrics": _alley_metrics()},

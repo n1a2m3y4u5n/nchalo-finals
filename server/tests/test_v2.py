@@ -192,7 +192,8 @@ class ModelsSourcesTests(V2Base):
         fc = by["linger-forecast-v1"]["metrics"]
         self.assertEqual(fc["annual_logit"]["auc"], 0.8404)
         self.assertEqual(fc["naive_weekday_season_freq"]["auc"], 0.8581)
-        self.assertIn("넘지 못한다", fc["honest_note"])
+        self.assertIn("넘지 못해", fc["honest_note"])
+        self.assertIn("기준선", fc["honest_note"])
         for r in rows[1:]:
             self.assertIn(r["status"], ("implemented", "heuristic", "planned"))
             self.assertIsInstance(r["inputs"], list)

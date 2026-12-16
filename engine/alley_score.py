@@ -490,7 +490,10 @@ def write_scores() -> dict:
         allrows.extend(scored_alleys(ar["id"]))
     m = model_metrics() or {}
     doc = {"built_at": geo.iso(geo.now_kst()), "trained_on": m.get("trained_on"),
-           "model": {k: m.get(k) for k in ("model", "cv_r2_mean", "cv_mae_mean", "n_samples", "anchor_rule")},
+           "model": {**{k: m.get(k) for k in ("model", "cv_r2_mean", "cv_mae_mean", "n_samples", "anchor_rule")},
+                     "persistence_r2_prev_year_reference": m.get("persistence_r2_prev_year_reference"),
+                     "note": ("구조 특징(상권 구성·유동·업종)만으로 밤 매출 비중의 54%를 설명, 작년 값을 쓰는 단순 기준선(0.74)보다 "
+                              "예측력은 낮음 - 잠재력 비교용")},
            "alleys_source": data.source_of("alleys"), "alleys": allrows}
     d = data.scores_dir()
     d.mkdir(parents=True, exist_ok=True)
