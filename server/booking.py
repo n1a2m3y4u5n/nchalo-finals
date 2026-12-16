@@ -193,7 +193,7 @@ class OrgLoginBody(BaseModel):
 
 
 class DeparturesBody(BaseModel):
-    event_id: str
+    event_id: str | None = None   # 없으면 시연 행사(주최사 콘솔 기본)
     sections: int = Field(6, ge=2, le=8)
 
 
@@ -548,7 +548,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
                 extra = {}
             return {"id": r["id"], "title": r["title"], "venue_code": r["venue_code"], "venue_name": r["venue_name"],
                     "area": r["area"], "end": r["end_time"], "expected_attendance": r["attendance"],
-                    "is_demo": bool(r["is_demo"]), **venue_ll(extra)}
+                    "is_demo": bool(r["is_demo"]), "companion": bool(extra.get("companion")), **venue_ll(extra)}
         for e in st.store.get("events", []) or []:
             if isinstance(e, dict) and e.get("id") == event_id:
                 return e
@@ -814,33 +814,61 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         set_cookie(resp, ORG_COOKIE, tok, request)
         return resp
 
-    def exit_plan(event: dict, sections: int) -> dict:
+    def exit_plan(event: dict, sections: int, concurrent: list[dict] | None = None) -> dict:
+        """퇴장 계획. concurrent 는 같은 밤 같은 역을 쓰는 다른 행사(multi_event.engine_concurrent)."""
+        from . import multi_event
         from .v2 import call_v2
-        end = event.get("end")
-        return call_v2(st, "exitwave", "plan_exit_waves", event.get("venue_code"),
-                       int(event.get("expected_attendance") or 10000), end, sections, event_id=event.get("id"))
+        kw = multi_event.plan_inputs(event)
+        vc, att, end = kw.pop("venue_code"), kw.pop("attendance"), kw.pop("end_time")
+        if kw.get("center") is None:
+            kw.pop("center", None)
+        if concurrent:
+            kw["concurrent"] = concurrent
+        return call_v2(st, "exitwave", "plan_exit_waves", vc, att, end, sections, **kw)
 
     _preview: dict[tuple, dict] = {}
 
-    def preview_plan(ev: dict) -> dict | None:
-        """저장하지 않는 퇴장 계획(역 이름·대기열 예측용). 행사·종료 시각별로 한 번만 계산한다."""
-        key = (ev.get("id"), ev.get("end"))
+    def preview_plan(ev: dict, concurrent: list[dict] | None = None) -> dict | None:
+        """저장하지 않는 퇴장 계획(역 이름·대기열 예측용). 행사·종료 시각·같은 밤 행사별로 한 번만 계산한다."""
+        key = (ev.get("id"), ev.get("end"), tuple((c["id"], c["end_time"], c["attendance"]) for c in concurrent or []))
         if key not in _preview:
             try:
                 _preview.clear() if len(_preview) > 16 else None
-                _preview[key] = exit_plan(ev if not ev.get("is_demo") else {**ev, "id": DEMO_EVENT_BASE}, 6)
+                _preview[key] = exit_plan(ev, 6, concurrent)
             except Exception as e:  # 계산 실패는 예측 없음으로
                 log.info("미리보기 퇴장 계획 실패: %s", e)
                 _preview[key] = None
         return _preview[key]
 
+    def org_area() -> str:
+        return os.environ.get("NCHALO_ORG_AREA") or "jamsil"
+
+    def org_event(event_id: str | None) -> dict:
+        """주최사 콘솔이 보는 행사. event_id 가 없으면 시연 행사. 주최사 지역 밖의 행사는 거절한다(#95)."""
+        if not event_id:
+            d = store.one("SELECT id FROM events WHERE is_demo=1 ORDER BY end_time DESC")
+            if not d:
+                raise err(404, "not_found", "시연 행사가 없습니다. event_id 를 주거나 시연을 초기화해 주세요.")
+            event_id = d["id"]
+        ev = find_event(event_id)
+        if not ev:
+            raise err(404, "not_found", "행사를 찾을 수 없습니다.")
+        if ev.get("area") and ev["area"] != org_area():
+            raise err(422, "event_not_in_area", "이 주최사 지역의 행사가 아닙니다.", area=org_area(), event_area=ev.get("area"))
+        return ev
+
+    def concurrent_of(ev: dict) -> list[dict]:
+        from . import multi_event
+        return multi_event.concurrent_for(st, store, ev)
+
     @app.post("/api/organizer/departures")
     def departures(body: DeparturesBody, request: Request):
         require_org(store, request)
-        ev = find_event(body.event_id)
-        if not ev:
-            raise err(404, "not_found", "행사를 찾을 수 없습니다.")
-        plan = exit_plan(ev if not ev.get("is_demo") else {**ev, "id": DEMO_EVENT_BASE}, body.sections)
+        from . import multi_event
+        ev = org_event(body.event_id)
+        body.event_id = ev["id"]
+        conc = concurrent_of(ev)
+        plan = exit_plan(ev, body.sections, multi_event.engine_concurrent(conc))
         secs = [s for s in (plan.get("sections") or []) if isinstance(s, dict)]
         if not secs:
             raise err(503, "exit_plan_failed", "퇴장 배정을 계산하지 못했습니다.")
@@ -871,7 +899,8 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         store.tx(stmts)
         store.audit("org", "departures", {"event_id": body.event_id, "assigned": len(books)})
         return ok({"assigned": len(books), "by_section": sorted(by.values(), key=lambda x: x["depart_at"]),
-                   "exit_plan": summarize_plan(plan)})
+                   "exit_plan": summarize_plan(plan), "event_id": ev["id"],
+                   "concurrent_events": multi_event.public_concurrent(conc)})
 
     def plan_sections(plan: dict | None) -> list[dict]:
         """퇴장 계획의 구역을 지도용으로(#88). section_id 는 배정과 같은 라벨(A~H, 계획 속 순서)."""
@@ -888,7 +917,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         out["sections"] = plan_sections(plan)
         return out
 
-    def station_forecast(ev: dict, plan: dict | None) -> dict | None:
+    def station_forecast(ev: dict, plan: dict | None, conc: list[dict] | None = None) -> dict | None:
         try:
             import ml  # noqa: F401  (#4: ml.predict, 함수 호출 규격은 contracts/predict.schema.json)
             from ml import predict as _ml_predict  # type: ignore
@@ -902,7 +931,19 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
                     req["event"] = {"end": iso(end), "expected_attendance": float(att)}
                 res = _ml_predict(req)
                 if isinstance(res, dict) and res.get("points"):
-                    return {"station": st_name, "points": res["points"], "source": "ml"}
+                    pts, used = res["points"], []
+                    for c in conc or []:  # 같은 역을 쓰는 같은 밤 행사의 예측을 시각별로 더한다(#95). 실패한 행사는 뺀다
+                        try:
+                            r2 = _ml_predict({**req, "event_id": None,
+                                              "event": {"end": c["end"], "expected_attendance": float(c["attendance"] or 0)}})
+                            p2 = (r2 or {}).get("points") or []
+                            if len(p2) == len(pts):
+                                pts = [{**a, **{k: round(float(a[k]) + float(b[k]), 1) for k in ("queue_people", "p10", "p90")
+                                                if k in a and k in b}} for a, b in zip(pts, p2)]
+                                used.append(c["id"])
+                        except Exception as e:  # noqa: BLE001
+                            log.info("동시 행사 예측 제외 %s: %s", c.get("id"), e)
+                    return {"station": st_name, "points": pts, "source": "ml", "concurrent_included": used}
         except Exception as e:  # ML이 없거나 실패하면 퇴장 계획의 대기열로 대신한다
             log.info("ml.predict 사용 안 함: %s", e)
         if not plan:
@@ -916,14 +957,17 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
             ts = tl.get("t") or tl.get("time") or []
             qs = tl.get("queue_waves") or tl.get("queue") or []
             pts = [{"t": a, "queue_people": b} for a, b in zip(ts, qs)]
-        return {"station": (plan.get("station") or {}).get("name"), "points": pts, "source": "rule"}
+        return {"station": (plan.get("station") or {}).get("name"), "points": pts, "source": "rule",
+                "concurrent_included": [c["id"] for c in ((plan.get("concurrent") or {}).get("events") or [])
+                                        if c.get("shared_station")]}
 
     @app.get("/api/organizer/live")
-    def live(event_id: str, request: Request):
+    def live(request: Request, event_id: str | None = None):
         require_org(store, request)
-        ev = find_event(event_id)
-        if not ev:
-            raise err(404, "not_found", "행사를 찾을 수 없습니다.")
+        from . import multi_event
+        ev = org_event(event_id)
+        event_id = ev["id"]
+        conc = concurrent_of(ev)
         cnt = {r["status"]: r["n"] for r in store.q(
             "SELECT status, COUNT(*) n FROM bookings WHERE event_id=? GROUP BY status", (event_id,))}
         shops_out = []
@@ -939,7 +983,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         active = sum(cnt.get(k, 0) for k in ("confirmed", "in_progress", "completed"))
         p = store.one("SELECT json FROM exit_plans WHERE event_id=?", (event_id,))
         plan = json.loads(p["json"]) if p else None
-        fc_plan = plan or preview_plan(ev)  # 배정 전에도 역 앞 대기 예측을 보여 준다(#52)
+        fc_plan = plan or preview_plan(ev, multi_event.engine_concurrent(conc))  # 배정 전에도 역 앞 대기 예측을 보여 준다(#52)
         return ok({
             "event": {"event_id": event_id, "title": ev.get("title"), "venue_name": ev.get("venue_name"),
                       "end_time": ev.get("end"), "attendance": ev.get("expected_attendance"),
@@ -950,12 +994,28 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
             "shops": shops_out,
             "departures": {"assigned": len(deps_rows), "unassigned": max(0, active - len(deps_rows)),
                            "by_section": sorted(by.values(), key=lambda x: x["depart_at"] or "")},
-            "station_forecast": station_forecast(ev, fc_plan),
+            "station_forecast": station_forecast(ev, fc_plan, [c for c in conc if c["counted"]]),
+            "concurrent_events": multi_event.public_concurrent(conc),
             "exit_plan": summarize_plan(plan),
             # 배정 전에는 미리보기 계획의 구역을 준다: "퇴장 배정 실행" 전에도 출구가 지도에 보인다(#88)
             "sections": plan_sections(fc_plan), "sections_assigned": bool(plan),
             "server_time": iso(now()),
         })
+
+    @app.get("/api/organizer/events")
+    def org_events(request: Request):
+        """콘솔 맨 위 '행사 고르기'. 주최사 지역의 오늘 밤 행사(없으면 가장 가까운 다음 밤)와 각 행사의 같은 밤 행사."""
+        require_org(store, request)
+        from . import multi_event
+        rows = multi_event.tonight(st, store, org_area(), now())
+        default = store.one("SELECT id FROM events WHERE is_demo=1 ORDER BY end_time DESC")
+        out = []
+        for r in rows:
+            out.append({k: r.get(k) for k in ("id", "name", "venue", "venue_code", "end", "start", "area", "attendance",
+                                              "virtual", "is_demo", "station", "tonight_basis", "night")}
+                       | {"concurrent_events": multi_event.public_concurrent(multi_event.concurrent_for(st, store, r))})
+        return ok({"area": org_area(), "default_event_id": default["id"] if default else (out[0]["id"] if out else None),
+                   "events": out, "server_time": iso(now())})
 
     # ------------------------------------------------ 시연 모드
     def base_event() -> dict:
@@ -983,6 +1043,8 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
                    (eid, "[시연] KSPO DOME 콘서트", base.get("venue_code"), base.get("hall") or base.get("venue_name"),
                     base.get("area"), iso(end), int(base.get("expected_attendance") or 15000),
                     json.dumps({"base": DEMO_EVENT_BASE}))) ]
+        from . import multi_event
+        stmts += multi_event.make_companions(eid, base, end)  # 같은 밤 함께 끝나는 가상 행사(시연용, 예약 없음)
         store.tx(stmts)
         # 시연 거점: 시연 행사 기준 plan을 한 번 돌려 나오는 골목 정거장마다 가상 가게를 깐다.
         shops_out = []
@@ -1022,6 +1084,8 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
                           (iso(nd), msg.replace(old_hm, nd.strftime("%H:%M"), 1), d["booking_id"])))
             stmts.append(("UPDATE bookings SET updated_at=? WHERE id=?", (t, d["booking_id"])))
         store.tx(stmts)
+        from . import multi_event
+        multi_event.shift_companions(store, shift)
         new_first = (first + shift) if first else None
         return ok({"event_id": ev["id"], "end_time": iso(end + shift), "first_depart_at": iso(new_first)})
 
