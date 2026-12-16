@@ -491,13 +491,73 @@ def _venue(venue_code: str, end_time, attendance, event_id):
     return ev, center, name, area, end_time, int(attendance)
 
 
+def nearest_station(lat: float, lng: float) -> dict:
+    """좌표에서 가장 가까운 '모델링된 호선이 있는' 역(plan_exit_waves 가 기본으로 고르는 역과 같은 규칙)."""
+    return min((s for s in data.subway() if _lines(s)), key=lambda s: geo.dist_km((lat, lng), s))
+
+
+CONCURRENT_MAX_OFFSET_MIN = 180      # 종료 시각이 이만큼 넘게 다른 행사는 같은 밤 합산에서 뺀다 — 가정
+CONCURRENT_MAX_PRE_MIN = 120         # 먼저 끝난 행사의 줄을 따라가려고 앞으로 더 계산하는 시간(분) — 가정
+
+
+def _concurrent_center(o: dict):
+    if o.get("lat") is not None and o.get("lng") is not None:
+        return (float(o["lat"]), float(o["lng"]))
+    p = data.place(o.get("venue_code")) if o.get("venue_code") else None
+    if p is None:
+        raise KeyError(f"알 수 없는 행사장: {o.get('venue_code')}")
+    return (float(p["lat"]), float(p["lng"]))
+
+
+def _concurrent_use(concurrent: list[dict], st: dict, t_end, T: int, egress: float, n_sec: int) -> tuple[list[float], list[dict]]:
+    """같은 밤 다른 행사들이 같은 역에서 쓰는 처리용량(명/분, 길이 T, t_end 기준 1분 단위)과 행사별 요약.
+
+    다른 행사는 우리가 퇴장을 나누지 못하는 행사로 본다: 종료 시각에 구역별로 한꺼번에 나와 같은 역으로 걸어온다.
+    그 줄을 같은 역 처리용량으로 먼저 처리하고(선착순), 남는 용량을 이 행사의 퇴장 계획이 쓴다. 종료 시각 차이로 시간을 맞춘다.
+    역이 다른 행사는 합산하지 않고 shared_station=False 로만 돌려준다."""
+    rows: list[dict] = []
+    used = []
+    for o in concurrent or []:
+        try:
+            center = _concurrent_center(o)
+            o_end = geo.parse_iso(o["end_time"])
+            att = int(max(0, float(o.get("attendance") or 0)))
+        except (KeyError, ValueError, TypeError):
+            continue
+        off = (o_end - t_end).total_seconds() / 60.0
+        o_st = nearest_station(*center)
+        shared = o_st.get("name") == st.get("name") and abs(off) <= CONCURRENT_MAX_OFFSET_MIN and att > 0
+        rows.append({"id": o.get("id"), "title": o.get("title"), "attendance": att, "end_time": geo.iso(o_end),
+                     "offset_min": round(off, 1), "station": o_st.get("name"), "shared_station": bool(shared)})
+        if shared:
+            used.append((center, att, off))
+    if not used:
+        return [0.0] * T, rows
+    pre = int(min(CONCURRENT_MAX_PRE_MIN, max(0.0, -min(off for _, _, off in used)))) + 1
+    L = pre + T
+    t0 = t_end - timedelta(minutes=pre)
+    arr = [0.0] * L
+    for center, att, off in used:
+        osecs = _sections(center, st, att, n_sec)
+        a = _arrivals(osecs, [max(0.0, off + pre)] * n_sec, L, egress)
+        arr = [x + y for x, y in zip(arr, a)]
+    sim = queue_sim(arr, capacity_profile(st, t0, L)["net"])
+    return sim["served"][pre:], rows
+
+
 def plan_exit_waves(venue_code: str = "POI109", attendance: int | None = None, end_time: str | None = None,
                     sections: int = 6, max_hold_min: int = 60, step_min: int = 5, egress_min: float = EGRESS_MIN,
-                    event_id: str | None = None, station: str | None = None, shares: list | None = None) -> dict:
+                    event_id: str | None = None, station: str | None = None, shares: list | None = None,
+                    concurrent: list[dict] | None = None, center: tuple | None = None) -> dict:
     """구역별 퇴장 시각·역 대기(최대·평균)·기존(동시 퇴장) 대비 감소율·구역별 쿠폰 골목.
 
-    attendance·end_time 이 없으면 그 행사장의 첫 샘플 행사(events.json) 값을 쓴다."""
-    ev, center, venue_name, area, end_time, attendance = _venue(venue_code, end_time, attendance, event_id)
+    attendance·end_time 이 없으면 그 행사장의 첫 샘플 행사(events.json) 값을 쓴다.
+
+    concurrent: 같은 밤 같은 지역에서 끝나는 다른 행사들 [{id, title, venue_code, attendance, end_time, lat?, lng?}].
+    같은 역을 쓰는 행사의 귀가 인파를 시간을 맞춰 더한다(_concurrent_use). 없으면 이전과 같다.
+    center: (lat, lng) 로 행사장 위치를 직접 준다(행사 목록에 없는 가상 행사용). 없으면 행사·장소 좌표."""
+    ev, venue_center, venue_name, area, end_time, attendance = _venue(venue_code, end_time, attendance, event_id)
+    center = (float(center[0]), float(center[1])) if center and center[0] is not None and center[1] is not None else venue_center
     attendance = int(max(100, min(120000, attendance)))
     n_sec = int(max(4, min(8, int(sections or 6))))
     max_hold = int(max(10, min(120, int(max_hold_min or 60))))
@@ -518,6 +578,10 @@ def plan_exit_waves(venue_code: str = "POI109", attendance: int | None = None, e
     T = min(T, 600)
     prof = capacity_profile(st, t_end, T)
     net = prof["net"]
+    conc_rows: list[dict] = []
+    if concurrent:
+        taken, conc_rows = _concurrent_use(concurrent, st, t_end, T, egress, n_sec)
+        net = [max(0.0, a - b) for a, b in zip(net, taken)]
     grid = [float(g) for g in range(0, max_hold + 1, step)]
 
     # 기존: 모두 동시에 퇴장
@@ -621,6 +685,9 @@ def plan_exit_waves(venue_code: str = "POI109", attendance: int | None = None, e
         "timeline": timeline,
         "assumptions": ASSUMPTIONS,
         "data_sources": ["OA-12921", "OA-21285", "transit.json(last_trains)", "events: sample"],
+        "concurrent": ({"events": conc_rows, "counted": sum(1 for r in conc_rows if r["shared_station"]),
+                        "assumption": "같은 역을 쓰는 다른 행사는 종료 시각에 구역별로 한꺼번에 나와 먼저 처리된다고 보고, "
+                                      "남는 역 처리용량으로 이 행사의 퇴장을 계획한다(가정)."} if concurrent else None),
         "simulated": True, "fallback": False,
     }
 

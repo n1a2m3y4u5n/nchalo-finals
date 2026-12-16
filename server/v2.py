@@ -12,7 +12,7 @@ import logging
 import os
 from typing import Annotated, Any, Literal
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.concurrency import run_in_threadpool
 
@@ -143,6 +143,7 @@ class ExitWavesRequest(BaseModel):
     sections: int = Field(6, ge=4, le=8)
     event_id: ShortId | None = None
     max_hold_min: int = Field(60, ge=10, le=120)
+    with_concurrent: bool = False   # True 면 같은 밤 같은 역을 쓰는 다른 행사의 귀가 인파를 더해 계산한다(#95)
 
 
 class BenchRequest(BaseModel):
@@ -342,17 +343,38 @@ def register_v2_routes(app: FastAPI, deps) -> None:
 
     # ---------------------------------------------------------------- O6 퇴장 파동
     @app.post("/api/exit-waves")
-    def exit_waves(body: ExitWavesRequest):
+    def exit_waves(body: ExitWavesRequest, request: Request):
+        """event_id 가 시연·가상 동반 행사거나 with_concurrent 이면 행사 목록(DB 포함)에서 찾아 같은 밤 행사를 함께 돌려준다."""
+        from . import multi_event
+        store = getattr(request.app.state, "booking_store", None)
+        ev = multi_event.find(st, store, body.event_id) if body.event_id and store is not None else None
+        db_event = bool(ev and (ev.get("is_demo") or ev.get("companion")))
+        conc = multi_event.concurrent_for(st, store, ev) if ev else []
+        use = multi_event.engine_concurrent(conc) if (ev and body.with_concurrent) else []
         key = ("v2", "exitwave", body.venue_code, body.attendance, body.end_time, body.sections,
-               body.event_id, body.max_hold_min)
+               body.event_id, body.max_hold_min, tuple((c["id"], c["end_time"], c["attendance"]) for c in use),
+               (ev or {}).get("end") if db_event else None)
         kwargs: dict[str, Any] = {}
-        if body.event_id:
+        venue, att, end = body.venue_code, body.attendance, body.end_time
+        if db_event:  # 시연 행사는 기준 행사(ev-001)로, 가상 동반 행사는 좌표로 계산한다
+            kw = multi_event.plan_inputs(ev)
+            venue = body.venue_code if "venue_code" in body.model_fields_set else kw["venue_code"]
+            att = att or kw["attendance"]
+            end = end or kw["end_time"]
+            kwargs["event_id"] = kw["event_id"]
+            if kw.get("center"):
+                kwargs["center"] = kw["center"]
+        elif body.event_id:
             kwargs["event_id"] = body.event_id
         if body.max_hold_min != 60:
             kwargs["max_hold_min"] = body.max_hold_min
-        return ok(cached(st, key, EXITWAVE_TTL, lambda: call_v2(
-            st, "exitwave", "plan_exit_waves", body.venue_code, body.attendance, body.end_time, body.sections,
-            **kwargs)))
+        if use:
+            kwargs["concurrent"] = use
+        out = cached(st, key, EXITWAVE_TTL, lambda: call_v2(
+            st, "exitwave", "plan_exit_waves", venue, att, end, body.sections, **kwargs))
+        if ev is not None and isinstance(out, dict):
+            out = {**out, "concurrent_events": multi_event.public_concurrent(conc), "concurrent_applied": bool(use)}
+        return ok(out)
 
     # ---------------------------------------------------------------- O5 GFBR 벤치마크
     @app.post("/api/bench")
