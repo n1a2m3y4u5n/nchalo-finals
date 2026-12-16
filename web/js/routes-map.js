@@ -78,7 +78,7 @@ export function venuePin(map, ll) {
 
 /** 선 위에서 길이의 f 지점. */
 function along(path, f) {
-  if (path.length < 2) return path[0];
+  if (path.length < 2) return path[0] || null;
   const seg = [];
   let total = 0;
   for (let i = 1; i < path.length; i += 1) { const d = Math.hypot(path[i][0] - path[i - 1][0], (path[i][1] - path[i - 1][1]) * 0.8); seg.push(d); total += d; }
@@ -96,6 +96,7 @@ function along(path, f) {
  */
 export function drawRoutes(map, routes, { selected = -1, bubbles = false } = {}) {
   const L = window.L;
+  map.invalidateSize(); // 틀이 방금 자리 잡았으면 크기를 다시 재야 선이 잘리지 않는다
   const layer = L.layerGroup().addTo(map);
   const items = [];
   [...routes.keys()].reverse().forEach((i) => {
@@ -107,9 +108,8 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false } = {})
     const line = L.polyline(path, { ...opt, color, weight: 4.5 }).addTo(layer);
     const pins = r.pins.map((p) => L.marker([p.lat, p.lng], { icon: pinIcon(p.kind, color), interactive: false, keyboard: false, zIndexOffset: 100 + (routes.length - i) }).addTo(layer));
     let bubble = null;
-    if (bubbles && r.price != null) {
-      const f = [0.5, 0.62, 0.42][i % 3];
-      bubble = L.marker(along(path, f), {
+    if (bubbles && r.price != null && path.length) {
+      bubble = L.marker(path[0], {
         icon: L.divIcon({ className: 'rbub-wrap', iconSize: [0, 0], html: `<span class="rbub" style="border-color:${color}"><i style="background:${color};color:${inkOn(color)}">${i + 1}</i><b>${esc(won(r.price))}</b></span>` }),
         interactive: false, keyboard: false, zIndexOffset: 800,
       }).addTo(layer);
@@ -135,13 +135,43 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false } = {})
     items.forEach((it, i) => {
       const on = i === sel;
       const dim = sel >= 0 && !on;
-      it.line.setStyle({ weight: on ? 7 : 4.5, opacity: dim ? 0.5 : 1 });
-      it.halo.setStyle({ weight: on ? 11 : 8, opacity: dim ? 0.5 : 0.95 });
-      it.pins.forEach((p, k) => { p.setZIndexOffset((on ? 700 : 100) + k); const el = p.getElement(); if (el) el.style.opacity = dim ? '0.6' : ''; });
+      it.line.setStyle({ weight: on ? 7 : 4.5, opacity: dim ? 0.8 : 1 });
+      it.halo.setStyle({ weight: on ? 11 : 8, opacity: dim ? 0.8 : 0.95 });
+      it.pins.forEach((p, k) => { p.setZIndexOffset((on ? 700 : 100) + k); const el = p.getElement(); if (el) el.style.opacity = dim ? '0.85' : ''; });
       if (it.bubble) it.bubble.setZIndexOffset(on ? 900 : 800);
     });
     if (sel >= 0 && items[sel]) { items[sel].halo.bringToFront(); items[sel].line.bringToFront(); }
     dedupePins();
+  }
+  /** 말풍선이 선·핀·다른 말풍선을 덮지 않게, 순위 순서대로 선 위 자리를 골라 위나 아래에 놓는다. */
+  function layout() {
+    if (!bubbles || !map._loaded) return;
+    const size = map.getSize();
+    const pt = (ll) => map.latLngToContainerPoint(ll);
+    const taken = items.flatMap((it) => (it ? [...it.r.pins, ...(it.r.origin ? [it.r.origin] : [])] : [])).map((p) => { const c = pt([p.lat, p.lng]); return { x: c.x - 22, y: c.y - 22, w: 44, h: 44 }; });
+    const hit = (a, b) => a.x < b.x + b.w + 4 && a.x + a.w + 4 > b.x && a.y < b.y + b.h + 4 && a.y + a.h + 4 > b.y;
+    items.forEach((it) => {
+      if (!it || !it.bubble || !it.path.length) return;
+      const box = it.bubble.getElement() && it.bubble.getElement().firstElementChild;
+      const w = (box && box.offsetWidth) || 130;
+      const h = (box && box.offsetHeight) || 34;
+      let best = null;
+      for (const f of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.9]) {
+        const ll = along(it.path, f);
+        const c = pt(ll);
+        for (const oy of [-(h / 2 + 10), h / 2 + 10, -(h * 1.5 + 14), h * 1.5 + 14]) {
+          const rect = { x: c.x - w / 2, y: c.y + oy - h / 2, w, h };
+          const out = rect.x < 4 || rect.x + w > size.x - 4 || rect.y < 4 || rect.y + h > size.y - 4;
+          const score = (out ? 1e6 : 0) + taken.reduce((n, t) => n + (hit(rect, t) ? Math.max(1, Math.min(rect.x + w, t.x + t.w) - Math.max(rect.x, t.x)) * Math.max(1, Math.min(rect.y + h, t.y + t.h) - Math.max(rect.y, t.y)) : 0), 0);
+          if (!best || score < best.score) best = { ll, oy, rect, score };
+          if (score === 0) break;
+        }
+        if (best && best.score === 0) break;
+      }
+      it.bubble.setLatLng(best.ll);
+      if (box) box.style.transform = `translate(-50%, calc(-50% + ${best.oy}px))`;
+      taken.push(best.rect);
+    });
   }
   function sync(route) {
     items.forEach((it) => {
@@ -149,16 +179,18 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false } = {})
       it.path = flat(it.r);
       it.halo.setLatLngs(it.path);
       it.line.setLatLngs(it.path);
-      if (it.bubble) it.bubble.setLatLng(along(it.path, [0.5, 0.62, 0.42][routes.indexOf(it.r) % 3]));
     });
     dedupePins();
+    layout();
   }
   map.on('moveend', dedupePins);
+  if (bubbles) { map.on('moveend', layout); layout(); }
   select(selected);
   return {
     layer, select, sync,
     points: () => [...items.flatMap((it) => it.path), ...items.flatMap((it) => it.r.pins.map((p) => [p.lat, p.lng]))],
-    remove: () => { map.off('moveend', dedupePins); layer.remove(); },
+    layout,
+    remove: () => { map.off('moveend', dedupePins); map.off('moveend', layout); layer.remove(); },
   };
 }
 

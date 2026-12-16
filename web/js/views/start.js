@@ -397,7 +397,7 @@ export async function render(root) {
       const ev = events.find((x) => x.id === form.event_id);
       const base = parsed || {};
       const req = {
-        area: base.area || 'jamsil',
+        area: form.mode === 'event' && ev ? (ev.area || 'jamsil') : (base.area || 'jamsil'), // 문장에서 읽은 동네가 고른 공연 동네를 바꾸지 않게
         mode: form.mode,
         event_id: form.mode === 'event' ? (form.event_id || null) : null,
         start: form.mode === 'event' && ev ? ev.end : (base.start && base.mode === form.mode ? base.start : tonightIso(20)),
