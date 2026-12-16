@@ -4,34 +4,104 @@
 
 모델: 1분 단위 유체 대기열.
   대기(t+1) = max(0, 대기(t) + 도착(t) - 처리용량(t))
-  도착 = 평소 승차 인원 + 행사 종료 후 귀가 인파
+  도착 = 평소 승차 인원 + 행사 관객 × 역 개찰 시각 분포(행사 종료 기준)
+  개찰 시각 분포는 engine/simulate.py 와 같은 실측 적합 모수를 옮겨 쓴다(engine 코드는 import 하지 않는다):
+    F(t) = p + (1 − p)·Γ(t − 5; k, θ), 종료 전 퇴장 p 는 종료 전 60분에 고르게.
+    스포츠·모름: 종합운동장역 2023~25 화~금 행사 밤 249회 적합. 공연·축제: 비야구 행사 밤 163회 적합.
+  주의: 이 분포는 이미 개찰구를 지난 흐름이다. 역 앞 줄에 합류한 시각이 아니므로 '대리 도착'으로만 쓴다.
+    두 분포 모두 잠실에서 맞춘 값이라 다른 지역 역에서는 빌려 쓴 가정이다.
   처리용량, 평소 승차 = data/station_capacity.json의 시간대별 값(18:00~25:00). 막차 뒤에는 0.
   그 파일에 없는 역·시간대는 data/transit.json의 평소 이용객으로 대신한다.
 
-대기 인원 실측은 없다. Params는 engine 퇴장 시뮬레이션 결과에 맞춘 값이다(compare.py).
+대기 인원 실측은 없다. queue_people 의 실제 오차는 모른다.
+p10/p90 은 실측으로 보정한 예측 구간이 아니라, 역으로 오는 인원을 ±30% 바꾼 민감도다.
 """
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 
-MODEL_VERSION = "baseline-0.2"
+MODEL_VERSION = "baseline-0.3"
 _ROOT = Path(__file__).resolve().parent.parent
 _FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
 @dataclass(frozen=True)
 class Params:
-    # 앞의 세 값은 ml/compare.py로 engine 퇴장 시뮬레이션에 가장 가깝게 고른 값이다.
-    transit_share: float = 1.0   # 관객 중 이 역으로 오는 비율 (기준 시뮬레이션도 전원으로 본다)
-    egress_min: int = 20         # 행사 종료 후 귀가 인파가 이어지는 시간(분)
-    egress_peak_min: int = 10    # 종료 후 인파가 가장 몰리는 시점(분)
-    share_spread: float = 0.3    # p10/p90용: 역으로 오는 인원을 ±30% 흔든다
+    transit_share: float = 1.0   # 관객 중 이 역으로 오는 비율. 가정(전원)이고 실측 근거 없음
+    arrival: str = "gamma"       # "gamma": 실측 개찰 분포(기본) | "triangle": 이전 손 모양(비교용)
+    egress_min: int = 20         # triangle 전용: 귀가 인파가 이어지는 시간(분)
+    egress_peak_min: int = 10    # triangle 전용: 인파가 가장 몰리는 시점(분)
+    share_spread: float = 0.3    # p10/p90용 민감도: 역으로 오는 인원을 ±30% 흔든다
     warmup_min: int = 180        # start 이전부터 미리 돌려 쌓인 줄을 반영
     fallback_capacity_factor: float = 3.0  # 처리용량 파일에 없을 때: 평소 최대 시간대 이용객 x 이 값
+
+
+# 행사 종료 기준 역 개찰 시각 분포. engine/simulate.py EXIT_FIT, EXIT_FIT_CONCERT 와 같은 값.
+EXIT_CURVES = {
+    "sports": {"p_early": 0.0915, "early_min": 60.0, "d0_min": 5.0, "k": 1.663, "theta_min": 15.41,
+               "source": "OA-12921 종합운동장(2) 2023~2025 4~9월 화~금 행사 밤 249회 적합"},
+    "concert": {"p_early": 0.0433, "early_min": 60.0, "d0_min": 5.0, "k": 0.989, "theta_min": 29.4,
+                "source": "비야구 행사 밤 163회(KSPO 등) 적합"},
+}
+CONCERT_KINDS = ("concert", "performance", "festival", "show")
+CONCERT_WORDS = ("콘서트", "공연", "축제", "클래식", "무용", "연극", "국악", "뮤지컬", "오페라", "페스티벌")
+
+
+def curve_kind(event: dict | None) -> str:
+    """행사 종류로 개찰 분포를 고른다. engine/simulate.py default_calibration 과 같은 규칙(모르면 스포츠)."""
+    e = event or {}
+    kind = str(e.get("kind") or "").lower()
+    cat = str(e.get("category") or "")
+    return "concert" if kind in CONCERT_KINDS or any(w in cat for w in CONCERT_WORDS) else "sports"
+
+
+def _gammainc(a: float, x: float) -> float:
+    """정규화 하한 불완전 감마 함수 P(a, x) = 감마(a, 1) 누적분포. 급수/연분수(표준 라이브러리만)."""
+    if x <= 0:
+        return 0.0
+    lead = math.exp(-x + a * math.log(x) - math.lgamma(a))
+    if x < a + 1:
+        term = total = 1.0 / a
+        n = a
+        for _ in range(1000):
+            n += 1
+            term *= x / n
+            total += term
+            if abs(term) < abs(total) * 1e-14:
+                break
+        return min(1.0, total * lead)
+    tiny = 1e-300
+    b = x + 1 - a
+    c, d = 1 / tiny, 1 / b
+    h = d
+    for i in range(1, 1000):
+        an = -i * (i - a)
+        b += 2
+        d = an * d + b
+        d = tiny if abs(d) < tiny else d
+        c = b + an / c
+        c = tiny if abs(c) < tiny else c
+        d = 1 / d
+        step = d * c
+        h *= step
+        if abs(step - 1) < 1e-14:
+            break
+    return max(0.0, 1 - lead * h)
+
+
+def exit_cdf(t: float, curve: dict) -> float:
+    """종료 후 t분까지 개찰한 관객 비율 F(t). t < 0 은 종료 전 퇴장(앞 60분에 고르게)."""
+    p, early = curve["p_early"], curve["early_min"]
+    if t <= -early:
+        return 0.0
+    if t < 0:
+        return p * (t + early) / early
+    return p + (1 - p) * _gammainc(curve["k"], max(0.0, t - curve["d0_min"]) / curve["theta_min"])
 
 
 class PredictError(ValueError):
@@ -98,11 +168,14 @@ def _flow(station: dict, profile: list | None, t: datetime, p: Params) -> tuple[
     return hourly["weekend" if t.weekday() >= 5 else "weekday"][t.hour] / 60, cap
 
 
-def _wave(minute: datetime, end: datetime | None, people: float, p: Params) -> float:
-    """행사 종료 후 귀가 인파의 분당 도착 인원. 종료 직후 늘다가 줄어드는 삼각형."""
+def _wave(minute: datetime, end: datetime | None, people: float, p: Params, curve: dict | None = None) -> float:
+    """행사 관객의 분당 도착 인원. gamma: 구간 [x, x+1)의 개찰 비율, triangle: 이전 손 모양."""
     if end is None:
         return 0.0
     x = (minute - end).total_seconds() / 60
+    if p.arrival == "gamma":
+        c = curve or EXIT_CURVES["sports"]
+        return people * (exit_cdf(x + 1, c) - exit_cdf(x, c))
     if not 0 <= x < p.egress_min:
         return 0.0
     if x < p.egress_peak_min:
@@ -116,11 +189,12 @@ def _simulate(station: dict, profile: list | None, event: dict | None, start: da
               p: Params) -> list[float]:
     end = datetime.fromisoformat(event["end"]) if event else None  # 행사 ID는 회차마다 따로다
     people = float((event or {}).get("expected_attendance") or 0) * p.transit_share
+    curve = EXIT_CURVES[curve_kind(event)]
     queue, sums = 0.0, [0.0] * n
     for m in range(-p.warmup_min, n * step):
         t = start + timedelta(minutes=m)
         base, capacity = _flow(station, profile, t, p)
-        queue = max(0.0, queue + base + _wave(t, end, people, p) - capacity)
+        queue = max(0.0, queue + base + _wave(t, end, people, p, curve) - capacity)
         if m >= 0:
             sums[m // step] += queue
     return [round(s / step, 1) for s in sums]  # 구간 [t, t+step) 평균
@@ -135,7 +209,9 @@ def _predict(request: dict, params: Params, stations: dict | None, events: dict 
         inline = request.get("event")
         if inline is not None:  # 요청에 실려 온 행사 정보(#46). data/events.json에 없는 시연 행사용
             inline = {"end": datetime.fromisoformat(inline["end"]).isoformat(),
-                      "expected_attendance": float(inline["expected_attendance"])}
+                      "expected_attendance": float(inline["expected_attendance"]),
+                      # 규격 밖 선택 값: 있으면 개찰 분포 선택에만 쓴다(없으면 스포츠)
+                      "kind": inline.get("kind"), "category": inline.get("category")}
     except (KeyError, TypeError, ValueError, AttributeError) as e:
         raise PredictError("bad_request", f"요청 형식 오류: {e}") from e
     if start.tzinfo is None:

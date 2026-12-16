@@ -103,3 +103,31 @@ def test_evaluate():
     assert result["n"] == 6
     assert result["mae"] == 10
     assert evaluate(resp, {}) == {"n": 0, "mae": None, "coverage": None}
+
+
+def test_exit_curve_matches_engine_fit_and_conserves_people():
+    """개찰 분포는 engine/simulate.py 적합값과 같고(15분 최대 비중), 관객 수를 보존한다(#101)."""
+    from ml.baseline import EXIT_CURVES, exit_cdf
+    for kind, peak in (("sports", 0.36), ("concert", 0.388)):
+        c = EXIT_CURVES[kind]
+        assert exit_cdf(-60, c) == 0 and abs(exit_cdf(600, c) - 1) < 1e-6
+        assert all(exit_cdf(t, c) <= exit_cdf(t + 1, c) for t in range(-70, 300))
+        assert abs(max(exit_cdf(t + 15, c) - exit_cdf(t, c) for t in range(-60, 240)) - peak) < 0.01
+
+
+def test_arrivals_sum_to_attendance():
+    from ml.baseline import EXIT_CURVES, Params, _wave
+    from datetime import timedelta
+    end = datetime.fromisoformat("2026-12-18T21:30:00+09:00")
+    for c in EXIT_CURVES.values():
+        total = sum(_wave(end + timedelta(minutes=m), end, 15000, Params(), c) for m in range(-60, 900))
+        assert abs(total - 15000) < 1
+
+
+def test_concert_kind_picks_concert_curve():
+    from ml.baseline import curve_kind
+    assert curve_kind({"kind": "concert"}) == "concert"
+    assert curve_kind({"category": "축제-문화/예술"}) == "concert"
+    assert curve_kind({"kind": "sports"}) == "sports" and curve_kind(None) == "sports"
+    ev = {"end": "2026-12-18T21:30:00+09:00", "expected_attendance": 15000}
+    assert run(event_id=None, event={**ev, "kind": "concert"}) != run(event_id=None, event=ev)
