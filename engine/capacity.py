@@ -85,6 +85,30 @@ def free_seats(alley: dict | None) -> float:
     return max(0.0, night_open_stores(alley) * SEATS_PER_STORE * PARTNER_SHARE * FREE_SEAT_SHARE)
 
 
+SHOP_MIN_SEATS = 4          # 가상 거점 정원 하한 — 일행 최대 인원(party_size 4). 이보다 작으면 한 팀도 못 받는다
+
+
+def shop_capacity(alley_code, n_shops: int | None = None) -> dict | None:
+    """가상 거점 하나의 행사 정원(명) — 골목 정원을 그 골목의 가상 거점 수로 나눈 가정치(실측 아님).
+
+    골목 정원 = free_seats(동시 좌석, 위 공식). 거점 수 = 그 골목에서 N차로가 보낼 수 있는 가게(POI) 수(n_shops 로 덮어쓸 수 있다).
+    예약 정원은 한 행사의 party_size 합이라 시간 슬롯과 회전율은 쳐 주지 않는다(한 번 앉는 것만 센다 = 보수적).
+    골목 근거가 없으면 None(호출자가 기본값을 쓴다). 골목 정원이 0이어도 SHOP_MIN_SEATS 는 남긴다.
+    반환: {"capacity", "alley_seats", "n_shops", "basis"}.
+    """
+    a = data.alley(str(alley_code)) if alley_code not in (None, "") else None
+    if a is None:
+        return None
+    if n_shops is None:
+        from . import router            # router 가 이 모듈을 import 하므로 함수 안에서
+        n_shops = len(router._pois_by_alley(a.get("area")).get(str(a["code"]), [])) if a.get("area") else 0
+    n = max(1, int(n_shops))
+    seats = free_seats(a)
+    cap = max(SHOP_MIN_SEATS, int(round(seats / n)))
+    return {"capacity": cap, "alley_seats": round(seats, 1), "n_shops": n,
+            "basis": f"가정(실측 아님): 골목 정원 {seats:,.0f}석 ÷ 가상 거점 {n}곳, 하한 {SHOP_MIN_SEATS}명"}
+
+
 def turnover_per_slot(alley: dict | None) -> float:
     """평균 체류 기준 15분마다 새로 앉을 수 있는 사람 수(보고용)."""
     return free_seats(alley) * SLOT_MIN / MEAN_DWELL_MIN
