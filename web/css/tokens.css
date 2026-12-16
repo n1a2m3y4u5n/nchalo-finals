@@ -106,4 +106,17 @@
   --nc-tabbar-h: 64px;
   --nc-page-max: 1120px;
   --nc-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* motion (12-16): 절제된 움직임. 바운스·글로·컨페티 없음. JS 쪽 값은 js/motion.js가 이 토큰을 읽는다. */
+  --nc-dur-1: 120ms;    /* press */
+  --nc-dur-2: 200ms;    /* small enter, value tick */
+  --nc-dur-3: 320ms;    /* sheet, transition, ticket */
+  --nc-dur-4: 640ms;    /* count-up */
+  --nc-dur-draw: 900ms; /* map lines */
+  --nc-stagger: 40ms;   /* per row, 6 rows at most */
+  --nc-rise: 8px;
+  --nc-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --nc-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --nc-ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
+  --nc-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
 }

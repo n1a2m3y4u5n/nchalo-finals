@@ -2,6 +2,7 @@
 import { t, tt, getLang } from './i18n.js';
 import { esc, hm, won } from './format.js';
 import { MOCK, mockHref } from './api.js';
+import { reduced, dur } from './motion.js';
 
 // ------------------------------------------------------------------ icons (one outline set, 24 grid)
 const svg = (d, extra = '') => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"${extra}>${d}</svg>`;
@@ -271,6 +272,63 @@ export function homePlanHTML(pkg) {
 }
 
 // ------------------------------------------------------------------ bottom sheet (native <dialog>: focus trap, Esc, inert page)
+const isPhone = () => matchMedia('(max-width: 719.98px)').matches;
+/** 닫힘 애니메이션 중이면 취소하고 원래 자리로. */
+function abortClose(dlg) {
+  if (!dlg._closeAnim) return;
+  const a = dlg._closeAnim;
+  dlg._closeAnim = null;
+  a.cancel();
+  dlg.classList.remove('is-closing');
+}
+/** 닫기 애니메이션(휴대폰은 아래로 내려가고, 넓은 화면은 옅어진다) 뒤에 진짜로 닫는다. from: 끌어내리다 놓은 위치(px). */
+function animateClose(dlg, from = 0) {
+  if (!dlg.open || dlg._closeAnim) return;
+  if (reduced() || !dlg.animate) { dlg._nativeClose(); return; }
+  const kf = isPhone() ? [{ transform: `translateY(${from}px)` }, { transform: 'translateY(100%)' }] : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(12px)' }];
+  dlg.classList.add('is-closing');
+  const a = dlg.animate(kf, { duration: dur('--nc-dur-2', 200), easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' });
+  dlg._closeAnim = a;
+  a.onfinish = () => {
+    if (dlg._closeAnim !== a) return;
+    dlg._closeAnim = null;
+    a.cancel();
+    dlg.classList.remove('is-closing');
+    dlg._nativeClose();
+  };
+}
+/** 모든 닫힘(Esc, 바깥 탭, [data-close], closeSheet)을 애니메이션으로, 위쪽 손잡이를 끌어내리면 닫기. */
+function wireSheetMotion(dlg) {
+  dlg._nativeClose = HTMLDialogElement.prototype.close.bind(dlg);
+  dlg.close = () => animateClose(dlg);
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); animateClose(dlg); });
+  let drag = null;
+  dlg.addEventListener('pointerdown', (e) => {
+    const grip = e.target.closest && e.target.closest('.sheet-grip');
+    if (!grip || !isPhone() || dlg._closeAnim) return;
+    grip.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, y0: e.clientY, t0: performance.now(), dy: 0, h: dlg.offsetHeight };
+    dlg.style.transition = 'none';
+  });
+  dlg.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.dy = Math.max(0, e.clientY - drag.y0);
+    dlg.style.transform = `translateY(${drag.dy}px)`;
+  });
+  const end = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const { dy, t0, h } = drag;
+    drag = null;
+    const v = dy / Math.max(1, performance.now() - t0); // px/ms
+    dlg.style.transition = '';
+    if (e.type !== 'pointercancel' && (dy > h * 0.25 || (v > 0.5 && dy > 24))) { dlg.style.transform = ''; animateClose(dlg, dy); return; }
+    dlg.style.transition = `transform ${dur('--nc-dur-2', 200)}ms cubic-bezier(0.2, 0, 0, 1)`;
+    dlg.style.transform = '';
+    setTimeout(() => { dlg.style.transition = ''; }, dur('--nc-dur-2', 200) + 20);
+  };
+  dlg.addEventListener('pointerup', end);
+  dlg.addEventListener('pointercancel', end);
+}
 /**
  * openSheet({ title, sub, body, foot }) -> the dialog element. Closes on Esc, backdrop tap or [data-close].
  * Focus returns to the element that opened it.
@@ -283,6 +341,7 @@ export function openSheet({ title, sub = '', body = '', foot = '', label, key = 
     dlg.className = 'sheet';
     dlg.dataset.key = key;
     document.body.appendChild(dlg);
+    wireSheetMotion(dlg);
     dlg.addEventListener('click', (e) => {
       if (e.target === dlg || (e.target.closest && e.target.closest('[data-close]'))) dlg.close();
     });
@@ -294,6 +353,7 @@ export function openSheet({ title, sub = '', body = '', foot = '', label, key = 
       dlg._noReturn = false;
     });
   }
+  abortClose(dlg); // 닫히는 중에 같은 시트를 다시 열면 닫힘을 취소한다
   dlg._opener = opener;
   dlg._onClose = onClose || null;
   const hid = `sheet-h-${key}`;
