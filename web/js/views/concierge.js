@@ -1,6 +1,7 @@
 // AI 컨시어지: POST /api/concierge {messages, area, lang} -> {reply, packages?, tool_calls, model, fallback}.
 // Replies render as plain text with line breaks, packages as compact inline cards that open the detail
-// screen, a quiet "도구 사용" trace, and a "규칙 기반 응답" badge when the server answered without the model.
+// screen, a quiet "도구 사용" trace, and a plain "규칙 기반 응답" line when the server answered without the model.
+// A안 (#81): title without a grey line, suggestions as a line list, packages as selection-style tiles.
 import { t, tt, getLang } from '../i18n.js';
 import { api, hasEndpoint } from '../api.js';
 import { getState, setState } from '../state.js';
@@ -9,12 +10,12 @@ import { errorBlock, ICON, rideSummary, spanText } from '../ui.js';
 import { shortTitle } from './packages.js';
 
 const SUGGEST = [
-  '12월 12일 잠실 콘서트 끝나고 둘이서, 1인 5만원, 마곡 귀가',
+  'KSPO DOME 콘서트 끝나고 둘이서, 1인 5만원, 마곡 귀가', // no date: lands on today's demo event (#59)
   '오늘 밤 석촌호수 5km 러닝, 끝나고 가볍게 먹을 곳',
   '잠실역 막차 몇 시야?',
 ];
 const SUGGEST_EN = [
-  'Two of us after the Jamsil concert on Dec 12, 50,000 won each, home to Magok',
+  'Two of us after the KSPO DOME concert, 50,000 won each, home to Magok',
   'A 5 km run around Seokchon Lake tonight, then a light bite',
   'When is the last train from Jamsil?',
 ];
@@ -60,11 +61,11 @@ function messageHTML(m, i) {
   return `<li class="msg msg-ai">
     <p class="sr-only">${esc(tt('AI 답변', 'AI reply'))}</p>
     <div class="bubble">
-      ${meta.fallback ? `<p class="msg-meta"><span class="tag tag-rule" title="${esc(tt('AI 모델 없이 규칙과 엔진 계산으로 답했어요', 'Answered by rules and the engine, without the model'))}">${esc(t('chat.fallback'))}</span></p>` : ''}
+      ${meta.fallback ? `<p class="msg-meta"><span class="msg-rule" title="${esc(tt('AI 모델 없이 규칙과 엔진 계산으로 답했어요', 'Answered by rules and the engine, without the model'))}">${esc(t('chat.fallback'))}</span></p>` : ''}
       <div class="reply">${replyLines(m.content, pkgs.length > 0).map((x) => `<p>${esc(x)}</p>`).join('')}</div>
       ${pkgs.length ? `<ol class="chat-pkgs" aria-label="${esc(tt('추천 패키지', 'Suggested packages'))}">${pkgs.slice(0, 3).map((p) => pkgCard(p, i)).join('')}</ol>` : ''}
       ${tools.length || meta.model ? `<details class="tools"><summary>${esc(tools.length ? tt(`도구 ${tools.length}개 사용`, `${tools.length} tools used`) : tt('답변 정보', 'About this reply'))}${ICON.chevD}</summary>
-        <ol>${tools.map((c) => `<li><b>${esc(toolName(c.name))}</b><code>${esc(c.name)}</code>${c.input_summary ? `<span class="ti">${esc(c.input_summary)}</span>` : ''}${c.ms != null ? `<span class="tm num">${esc(String(Math.round(c.ms)))}ms</span>` : ''}${c.ok === false ? `<span class="pill pill-warn">${esc(tt('실패', 'failed'))}</span>` : ''}</li>`).join('')}${meta.model && !meta.fallback ? `<li><span>${esc(tt('모델', 'Model'))}</span><code>${esc(meta.model)}</code></li>` : ''}</ol></details>` : ''}
+        <ol>${tools.map((c) => `<li><b>${esc(toolName(c.name))}</b><code>${esc(c.name)}</code>${c.input_summary ? `<span class="ti">${esc(c.input_summary)}</span>` : ''}${c.ms != null ? `<span class="tm num">${esc(String(Math.round(c.ms)))}ms</span>` : ''}${c.ok === false ? `<span class="tm">${esc(tt('실패', 'failed'))}</span>` : ''}</li>`).join('')}${meta.model && !meta.fallback ? `<li><span>${esc(tt('모델', 'Model'))}</span><code>${esc(meta.model)}</code></li>` : ''}</ol></details>` : ''}
     </div></li>`;
 }
 
@@ -77,15 +78,15 @@ export async function render(root) {
   root.innerHTML = `
     <div class="chat">
       <header class="chat-head">
-        <div><h1>${esc(t('chat.title'))}</h1><p class="sub">${esc(t('chat.sub'))}</p></div>
+        <h1 class="scr-h">${esc(t('chat.title'))}</h1>
         <button type="button" class="btn-text" data-role="reset">${esc(t('chat.reset'))}</button>
       </header>
       <div data-role="avail"></div>
       <ol class="chat-log" data-role="log" aria-label="${esc(tt('대화', 'Conversation'))}"></ol>
       <p class="sr-only" data-role="live" aria-live="polite"></p>
-      <div class="chat-suggest" data-role="suggest" role="group" aria-label="${esc(tt('이렇게 물어볼 수 있어요', 'You can ask'))}">
-        ${(en ? SUGGEST_EN : SUGGEST).map((s, i) => `<button type="button" class="chip" data-suggest="${i}">${esc(s)}</button>`).join('')}
-      </div>
+      <ul class="line-list chat-suggest" data-role="suggest" aria-label="${esc(tt('이렇게 물어볼 수 있어요', 'You can ask'))}">
+        ${(en ? SUGGEST_EN : SUGGEST).map((s, i) => `<li><button type="button" class="line-row" data-suggest="${i}"><span class="lr-t">${esc(s)}</span>${ICON.chevR}</button></li>`).join('')}
+      </ul>
       <form class="composer" data-role="form" novalidate>
         <label class="sr-only" for="chat-in">${esc(t('chat.inputLabel'))}</label>
         <textarea id="chat-in" rows="1" maxlength="600" placeholder="${esc(t('chat.placeholder'))}" enterkeyhint="send" aria-describedby="chat-hint"></textarea>

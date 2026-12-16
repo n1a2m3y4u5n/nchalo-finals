@@ -1,6 +1,6 @@
 // 어떻게 더 싸지나요: the explainer behind the home screen's list row. One worked example (1인 가격,
 // marked as an example), the lanes diagram with its three callouts, and the research numbers with
-// dataset IDs. Everything here used to sit on the v2 start screen.
+// dataset IDs. Everything here used to sit on the v2 start screen. A안 (#81): body-colour lede, 44px price, plain numbers.
 import { t, tt, getLang } from '../i18n.js';
 import { esc, won, wonHTML, pct } from '../format.js';
 import { ICON } from '../ui.js';
@@ -17,6 +17,17 @@ const SAMPLE_PRICE = {
     { name: '따릉이 1시간권', list: 1000, package: 0, funded_by: '제휴·정책 지원' },
     { name: '귀가 택시 잠실→마곡 (3인 동승)', list: 39000, package: 17000, funded_by: '동승 요금 분담' },
     { name: '서비스 이용료', list: 0, package: 1500, funded_by: '' },
+  ],
+};
+// The same lines in English (#75: the English page showed the Korean receipt).
+const SAMPLE_PRICE_EN = {
+  ...SAMPLE_PRICE,
+  breakdown: [
+    { name: 'Samjeon alley pub set (1 pax)', list: 22000, package: 17600, funded_by: 'Shop 20%' },
+    { name: 'Alley dessert café', list: 7000, package: 5600, funded_by: 'Shop 20%' },
+    { name: 'Seoul Bike (Ttareungyi), 1 hour', list: 1000, package: 0, funded_by: 'Partners & policy' },
+    { name: 'Shared taxi home, Jamsil → Magok (3 people)', list: 39000, package: 17000, funded_by: 'Shared fare' },
+    { name: 'Service fee', list: 0, package: 1500, funded_by: '' },
   ],
 };
 console.assert(SAMPLE_PRICE.breakdown.reduce((s, r) => s + r.list, 0) === SAMPLE_PRICE.list_total, 'sample list total');
@@ -57,7 +68,7 @@ const CALLOUTS = [
 
 export async function render(root) {
   const en = getLang() === 'en';
-  const p = SAMPLE_PRICE;
+  const p = en ? SAMPLE_PRICE_EN : SAMPLE_PRICE;
   const legs = en
     ? [['1st', 'Jamsil Sports Complex', 'show ends'], ['2nd', 'Samjeon alley pub, café', 'bike 10 min'], ['Home', 'Magok', '3 share a taxi']]
     : [['1차', '잠실종합운동장', '공연 끝'], ['2차', '삼전동 골목 주점·카페', '따릉이 10분'], ['귀가', '마곡', '3인 동승 택시']];
@@ -65,15 +76,13 @@ export async function render(root) {
   root.innerHTML = `
     <div class="how">
       <a class="back" href="#/start">${ICON.chevL}<span>${esc(t('nav.home'))}</span></a>
-      <header class="page-head" style="margin-top:4px"><div>
-        <h1>${esc(t('start.howTitle'))}</h1>
-        <p class="sub">${esc(t('brand.tagline'))}</p>
-      </div></header>
+      <h1 class="scr-h how-h1">${esc(t('start.howTitle'))}</h1>
+      <p class="how-lede">${esc(t('brand.tagline'))}</p>
 
       <section class="card" aria-labelledby="ex-h">
         <div class="card-head"><h2 id="ex-h">${esc(tt('잠실 공연 뒤, 1인 예시', 'After a Jamsil show, per person'))}</h2></div>
         <ol class="ex-route">${legs.map(([k, name, how]) => `<li><b>${esc(k)}</b><span>${esc(name)} <span class="how-h">· ${esc(how)}</span></span></li>`).join('')}</ol>
-        <div class="price">
+        <div class="price how-price">
           <p class="price-row"><span class="price-now num">${wonHTML(p.package_total)}</span><span class="price-list num"><span class="sr-only">${esc(t('pkg.list'))} </span><s>${esc(won(p.list_total))}</s></span></p>
           <p class="price-save num">${esc(tt(`${won(p.saving)} 아껴요`, `${won(p.saving)} less`))}<span class="rate">${esc(pct(p.saving_rate))}</span></p>
         </div>
@@ -83,7 +92,7 @@ export async function render(root) {
 
       <div class="card folds-card">
         <details class="fold">
-          <summary><span class="row-text"><span class="row-title">${esc(tt('항목별 가격', 'Each item'))}</span><span class="row-sub">${esc(tt('따로 살 때와 패키지 가격을 나란히 봐요', 'Bought separately next to the package price'))}</span></span>${ICON.chevD}</summary>
+          <summary><span class="row-text"><span class="row-title">${esc(tt('항목별 가격', 'Each item'))}</span><span class="row-sub num">${esc(tt(`따로 사면 ${won(p.list_total)}`, `Separately ${won(p.list_total)}`))}</span></span>${ICON.chevD}</summary>
           <div class="fold-body">${receiptHTML(p)}</div>
         </details>
       </div>
