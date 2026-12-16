@@ -257,5 +257,63 @@ class TestModes(unittest.TestCase):
             router.plan_packages({"area": "jamsil", "mode": "event", "event_id": "ev-nope"})
 
 
+class TestRideProbability(unittest.TestCase):
+    """ride_home.p_match·p_low·p_basis (#134): ml.ride_match 가 있을 때만 들어가고, 없거나 실패하면 생략."""
+
+    @classmethod
+    def setUpClass(cls):
+        alley_score.scored_alleys("jamsil")
+        ev = _event()
+        cls.req = {"area": "jamsil", "mode": "event", "event_id": ev["id"], "start": ev["end"],
+                   "duration_min": 180, "party_size": 2, "budget_per_person": 50000, "prefs": ["술"],
+                   "home": {"lat": 37.5600, "lng": 126.8250}, "gender": "F", "lang": "ko"}
+
+    def test_ride_probability_fields_added_when_ml_present(self):
+        seen = []
+
+        def fake(req):
+            seen.append(req)
+            return {"p_match": 0.31, "p_low": 0.2, "basis": "simulation", "model": "fake"}
+
+        with mock.patch.object(router, "_RIDE_MATCH", [fake]):
+            pk = router.plan_packages(self.req, k=2)
+        self.assertTrue(seen)
+        q = seen[0]
+        self.assertEqual((q["area"], q["gender"], q["party_size"]), ("jamsil", "F", 2))
+        self.assertEqual(q["home"], self.req["home"])
+        self.assertGreaterEqual(q["n_buyers"], 10)
+        self.assertGreater(q["end_window"], 0)
+        for p in pk:
+            r = p["ride_home"]
+            self.assertEqual((r["p_match"], r["p_low"], r["p_basis"]), (0.31, 0.2, "simulation"))
+
+    def test_ride_probability_omitted_when_ml_absent_or_failing_or_no_home(self):
+        def boom(req):
+            raise RuntimeError("x")
+
+        for fn in (None, boom, lambda r: {"error": {"code": "internal", "message": "x"}}):
+            with mock.patch.object(router, "_RIDE_MATCH", [fn]):
+                for p in router.plan_packages(self.req, k=2):
+                    self.assertFalse({"p_match", "p_low", "p_basis"} & set(p["ride_home"]))
+        with mock.patch.object(router, "_RIDE_MATCH", [lambda r: {"p_match": 0.5, "p_low": 0.4, "basis": "simulation"}]):
+            for p in router.plan_packages(dict(self.req, home=None), k=2):
+                self.assertNotIn("p_match", p["ride_home"])   # 귀가지가 없으면 확률도 없다
+
+    def test_ride_probability_real_model_if_available(self):
+        try:
+            import ml  # noqa: F401
+            has = callable(getattr(ml, "ride_match", None))
+        except Exception:
+            has = False
+        if not has:
+            self.skipTest("ml.ride_match 없음")
+        with mock.patch.object(router, "_RIDE_MATCH", []):
+            pk = router.plan_packages(self.req, k=2)
+        for p in pk:
+            r = p["ride_home"]
+            self.assertTrue(0.0 <= r["p_low"] <= r["p_match"] <= 1.0)
+            self.assertEqual(r["p_basis"], "simulation")
+
+
 if __name__ == "__main__":
     unittest.main()
