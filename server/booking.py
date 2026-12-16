@@ -382,6 +382,10 @@ def shift_to_departure(pkg: dict, depart_at: str | None) -> dict:
             s["eta"] = iso(parse_t(s["eta"]) + delta)
         stops.append(s)
     out["stops"] = stops
+    h = pkg.get("home")
+    if isinstance(h, dict) and h.get("arrive_iso") and parse_t(h["arrive_iso"]):
+        t = parse_t(h["arrive_iso"]) + delta
+        out["home"] = {**h, "arrive": t.strftime("%H:%M"), "arrive_iso": iso(t)}
     # home_plan.leave_by 는 막차에서 거꾸로 잡은 마감이라 출발이 늦어져도 그대로 둔다(#68 검토).
     # 늦어진 마지막 정거장이 그 마감을 넘기면 화면이 경고하도록 표시만 한다.
     hp = pkg.get("home_plan")
@@ -431,6 +435,21 @@ def origin_of(pkg: dict) -> dict:
     return out
 
 
+def home_of(pkg: dict) -> dict | None:
+    """귀가 도착지 {name, arrive(HH:MM), arrive_iso}. 계획의 'home' 정거장(귀가 동네를 입력했을 때만 생긴다)에서 그대로 가져오고,
+    없으면 None(지어내지 않는다)."""
+    for s in reversed(pkg.get("stops") or []):
+        if isinstance(s, dict) and s.get("kind") == "home":
+            try:
+                t = parse_t(s.get("arrive"))
+            except (TypeError, ValueError):
+                t = None
+            if not s.get("name") or not t:
+                return None
+            return {"name": s["name"], "arrive": t.astimezone(KST).strftime("%H:%M"), "arrive_iso": iso(t)}
+    return None
+
+
 def snapshot_package(store: Store, event_id: str, pkg: dict, party: int) -> tuple[dict, dict]:
     """예약에 남길 패키지 요약과 가격. 가격은 서버가 plan 결과로 다시 계산한다(1인 가격 × 인원)."""
     stops = []
@@ -449,6 +468,9 @@ def snapshot_package(store: Store, event_id: str, pkg: dict, party: int) -> tupl
     snap = {"package_id": pkg.get("id"), "title": pkg.get("title_ko") or pkg.get("title"), "area": pkg.get("area"),
             "stops": stops, "ride_home": pkg.get("ride_home"), "home_plan": pkg.get("home_plan"),
             "after_last_train": pkg.get("after_last_train"), **origin_of(pkg)}
+    home = home_of(pkg)
+    if home:
+        snap["home"] = home
     return snap, price
 
 
@@ -1019,4 +1041,55 @@ def shift_demo_times(obj: Any, events: list, demo_end: str) -> Any:
                 return x
         return x
 
-    return walk(obj)
+    return _sync_last_train(walk(obj))
+
+
+def _hm(iso_s: Any) -> str | None:
+    try:
+        t = parse_t(iso_s) if isinstance(iso_s, str) else None
+    except ValueError:
+        return None
+    return t.astimezone(KST).strftime("%H:%M") if t else None
+
+
+def _sync_home_plan(hp: dict) -> tuple[dict, str | None]:
+    """home_plan 한 개의 막차 표시 문자열을 detail.last_train_iso 에서 다시 만든다. (고친 사본, 막차 HH:MM)."""
+    hp = dict(hp)
+    det = hp.get("detail") if isinstance(hp.get("detail"), dict) else None
+    hm = _hm(det.get("last_train_iso")) if det else None
+    if det and hm:
+        hp["detail"] = {**det, "last_train": hm}
+        if hp.get("last_train") is not None:
+            hp["last_train"] = hm
+    fb = hp.get("fallback")
+    fhm = _hm(fb.get("last_train_iso")) if isinstance(fb, dict) else None
+    if fhm:
+        hp["fallback"] = {**fb, "last_train": fhm}
+    return hp, hm
+
+
+def _sync_last_train(obj: Any) -> Any:
+    """시각을 옮기면 ISO 문자열만 움직이고 'HH:MM' 표시 문자열은 그대로라 서로 어긋난다(예: last_train "23:59" vs
+    last_train_iso 19:06). 표시 문자열을 같은 ISO 에서 다시 만든다. 대상은 home_plan(과 detail·fallback),
+    ride_home.home_plan, 귀가 구간(지하철)의 last_train, ride_home.last_train.time 이다."""
+    if isinstance(obj, list):
+        return [_sync_last_train(x) for x in obj]
+    if not isinstance(obj, dict):
+        return obj
+    out = dict(obj)
+    hm = None
+    if isinstance(out.get("home_plan"), dict):
+        out["home_plan"], hm = _sync_home_plan(out["home_plan"])
+    ride = out.get("ride_home")
+    if isinstance(ride, dict):
+        ride = dict(ride)
+        if isinstance(ride.get("home_plan"), dict):
+            ride["home_plan"], rhm = _sync_home_plan(ride["home_plan"])
+            hm = hm or rhm
+        if hm and isinstance(ride.get("last_train"), dict) and ride["last_train"].get("time") is not None:
+            ride["last_train"] = {**ride["last_train"], "time": hm}
+        out["ride_home"] = ride
+    if hm and isinstance(out.get("legs"), list):
+        out["legs"] = [{**leg, "last_train": hm} if isinstance(leg, dict) and leg.get("mode") == "subway"
+                       and leg.get("last_train") is not None else leg for leg in out["legs"]]
+    return out
