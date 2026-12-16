@@ -19,10 +19,10 @@ export class ApiError extends Error {
 const CACHEABLE = new Set(['/api/external/events', '/api/areas', '/api/alleys', '/api/events', '/api/models', '/api/sources', '/api/places', '/api/trash-hotspots', '/api/external/weather', '/api/external/subway']);
 const cache = new Map();
 
-async function http(method, path, { body, form, timeout = 30000 } = {}) {
+async function http(method, path, { body, form, headers, timeout = 30000 } = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
-  const init = { method, headers: { Accept: 'application/json' }, signal: ctrl.signal };
+  const init = { method, headers: { Accept: 'application/json', ...(headers || {}) }, signal: ctrl.signal };
   if (form) init.body = form;
   else if (body !== undefined) { init.body = JSON.stringify(body); init.headers['Content-Type'] = 'application/json'; }
   let res;
@@ -280,7 +280,7 @@ function route(area, a, b, mode = 'walk') {
 
 export const api = {
   get: (path) => call('GET', path),
-  post: (path, body) => call('POST', path, { body }),
+  post: (path, body, headers) => call('POST', path, { body, headers }),
   upload: (path, form) => (MOCK ? mockCall('POST', path, null) : http('POST', path, { form, timeout: 45000 })),
   optional,
   events,
