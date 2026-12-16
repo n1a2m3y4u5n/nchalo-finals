@@ -135,8 +135,13 @@ function barSummary(req) {
   const homeName = h ? (en ? h.en : h.ko).replace(/\s*\(.*\)$/, '') : (req.home_name || (req.home && req.home.name) || null);
   const b = Number(req.budget_per_person) || 0;
   const budget = b && !en && b % 10000 === 0 ? `${b / 10000}만 원` : (b ? won(b) : null);
+  // 영어는 같은 말이 길어(떠 있는 바 132px에서 "2 people · per pe…"로 잘림, #75) 짧게: "2 · ₩50k pp · to Magok"
+  if (en) {
+    const k = b && b % 1000 === 0 ? `₩${(b / 1000).toLocaleString('en-US')}k` : budget;
+    return [req.party_size || null, k ? `${k} pp` : null, homeName ? `to ${homeName}` : null].filter(Boolean).join(' · ');
+  }
   return [req.party_size ? people(req.party_size) : null, budget ? `${t('common.person')} ${budget}` : null,
-    homeName ? tt(`${homeName} 귀가`, `home: ${homeName}`) : null].filter(Boolean).join(' · ');
+    homeName ? `${homeName} 귀가` : null].filter(Boolean).join(' · ');
 }
 
 const KIND_KO = { dessert: '디저트', cafe: '카페', bar: '주점', pub: '주점', restaurant: '식당', food: '식당', bakery: '빵집' };

@@ -18,6 +18,24 @@ function category(line) {
   return 'other';
 }
 
+const isFee = (r) => !(Number(r.list) || 0) && (Number(r.package) || 0) > 0;
+
+/**
+ * Who pays for a line's discount, as shown. The API writes it in Korean ("가게 20%", "동승 요금 분담"); in English
+ * the same category label as the funding bar, with the share when there is one ("Alley shop discount 20%", #75).
+ */
+export function funderText(r) {
+  if (!r || !r.funded_by) return '';
+  if (getLang() !== 'en' || !/[가-힣]/.test(r.funded_by)) return r.funded_by;
+  const share = r.funded_by.match(/(\d+(?:\.\d+)?)\s*%/);
+  return `${CAT_LABEL.en[category(r)]}${share ? ` ${share[1]}%` : ''}`;
+}
+
+/** A receipt line's name: the service fee line comes from the API in Korean, so English shows "Service fee" (#75). */
+export function lineName(r) {
+  return getLang() === 'en' && isFee(r) && /[가-힣]/.test(r.name || '') ? CAT_LABEL.en.fee : (r.name || '');
+}
+
 /** Group the per-line saving (list − package) by who pays for it. Service fees come out negative. */
 export function fundingParts(price) {
   const rows = (price && price.breakdown) || [];
@@ -27,7 +45,7 @@ export function fundingParts(price) {
     const pkg = Number(r.package) || 0;
     const diff = list - pkg;
     if (diff === 0) continue;
-    const cat = diff < 0 && list === 0 && pkg > 0 ? 'fee' : category(r);
+    const cat = diff < 0 && isFee(r) ? 'fee' : category(r);
     sums.set(cat, (sums.get(cat) || 0) + diff);
   }
   const lang = getLang();
@@ -134,7 +152,7 @@ export function receiptHTML(price) {
     <caption class="sr-only">${esc(t('detail.price'))}</caption>
     <thead><tr><th scope="col">${esc(t('detail.item'))}</th><th scope="col" class="num">${esc(t('detail.listPrice'))}</th><th scope="col" class="num">${esc(t('detail.pkgPrice'))}</th></tr></thead>
     <tbody>${rows.filter((r) => r.list || r.package).map((r) => `<tr>
-      <th scope="row">${esc(r.name)}${r.funded_by ? `<small>${esc(r.funded_by)}</small>` : ''}</th>
+      <th scope="row">${esc(lineName(r))}${r.funded_by ? `<small>${esc(funderText(r))}</small>` : ''}</th>
       <td class="num">${r.list ? `<s>${esc(won(r.list))}</s>` : '<span class="dash">—</span>'}</td>
       <td class="num">${r.package ? esc(won(r.package)) : (en ? 'incl.' : '포함')}</td></tr>`).join('')}</tbody>
     <tfoot><tr><th scope="row">${esc(t('detail.total'))}</th><td class="num"><s>${esc(won(price.list_total))}</s></td><td class="num"><b>${esc(won(price.package_total))}</b></td></tr></tfoot>

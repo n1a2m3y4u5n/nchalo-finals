@@ -27,7 +27,7 @@ const view = document.getElementById('view');
 // 문서 제목은 화면의 h1을 따른다. 화면 안에서 h1만 바뀌어도(거점 로그인 → 오늘 화면 등) 맞춘다(#74, WCAG 2.4.2).
 function syncTitle() {
   const h1 = view.querySelector('h1');
-  const want = h1 ? `${h1.textContent.trim()} · N차로` : 'N차로';
+  const want = h1 ? `${h1.textContent.trim()} · ${t('brand.name')}` : t('brand.name');
   if (document.title !== want) document.title = want;
 }
 new MutationObserver(syncTitle).observe(view, { childList: true, subtree: true, characterData: true });

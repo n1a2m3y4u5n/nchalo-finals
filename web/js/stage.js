@@ -11,11 +11,11 @@ export const KSPO = { lat: 37.5199, lng: 127.1272, name: 'KSPO DOME' };
 
 /** Stations around Olympic Park and Jamsil (public timetable coordinates). */
 export const STATIONS = [
-  { name: '한성백제역', lat: 37.51651, lng: 127.11615 },
-  { name: '올림픽공원역', lat: 37.51628, lng: 127.13069 },
-  { name: '몽촌토성역', lat: 37.51722, lng: 127.11267 },
-  { name: '방이역', lat: 37.50867, lng: 127.12614 },
-  { name: '잠실역', lat: 37.51332, lng: 127.10013 },
+  { name: '한성백제역', en: 'Hanseongbaekje Stn.', lat: 37.51651, lng: 127.11615 },
+  { name: '올림픽공원역', en: 'Olympic Park Stn.', lat: 37.51628, lng: 127.13069 },
+  { name: '몽촌토성역', en: 'Mongchontoseong Stn.', lat: 37.51722, lng: 127.11267 },
+  { name: '방이역', en: 'Bangi Stn.', lat: 37.50867, lng: 127.12614 },
+  { name: '잠실역', en: 'Jamsil Stn.', lat: 37.51332, lng: 127.10013 },
 ];
 
 /**
