@@ -118,3 +118,37 @@ def test_sync_last_train_unit():
     assert out["ride_home"]["last_train"]["time"] == "19:06" and out["legs"][0]["last_train"] == "19:06"
     none = {"home_plan": {"last_train": None, "detail": None}}
     assert _sync_last_train(none)["home_plan"]["last_train"] is None
+
+
+def test_demo_shift_patches_times_in_explain_text(app):
+    """설명 문장의 막차·마감 시각도 구조화 필드와 같은 ISO 에서 나온 값이어야 한다(#149). 반딧불이 운행 시간은 그대로."""
+    d = demo(app)
+    plan = client(app).post("/api/plan", json={"area": "jamsil", "mode": "event", "event_id": d["event_id"],
+                                               "party_size": 1, "home": HOME}).json()
+    seen = 0
+    for p in plan["packages"]:
+        hp = p["home_plan"]
+        if hp.get("mode") != "subway":
+            continue
+        seen += 1
+        det = hp["detail"]
+        line = next(x for x in p["explain"] if x.startswith("막차 가드레일"))
+        assert f"{hp['station']}역 {det['last_train_iso'][11:16]}" in line, line
+        assert f"{hp['leave_by'][11:16]}까지 마지막 가게" in line, line
+        assert any("반딧불이버스(23:20~05:30" in x for x in p["explain"])
+    assert seen
+
+
+def test_shift_clock_text_unit():
+    from server.booking import shift_demo_times
+    events = [{"id": "ev-001", "end": "2026-12-15T21:00:00+09:00"}]
+    pkgs = [{"home_plan": {"last_train": "23:59", "leave_by": "2026-12-15T23:22:00+09:00",
+                           "detail": {"last_train": "23:59", "last_train_iso": "2026-12-15T23:59:40+09:00"}},
+             "explain": ["막차는 한성백제역 23:59. 23:22까지 마지막 가게를 나서요", "반딧불이버스(23:20~05:30, 3,000원)"],
+             "dispersion": {"why": "23:22 한성백제역에서 마무리", "plan": {"end_times": ["23:15"]}}}]
+    out = shift_demo_times(pkgs, events, "2026-12-16T18:20:10+09:00")[0]    # 21:00 -> 18:20:10 (delta -2:39:50)
+    assert out["home_plan"]["last_train"] == "21:19"                        # ISO 23:59:40 - 2:39:50 = 21:19:50
+    assert out["explain"][0] == "막차는 한성백제역 21:19. 20:42까지 마지막 가게를 나서요"
+    assert out["explain"][1] == "반딧불이버스(23:20~05:30, 3,000원)"
+    assert out["dispersion"]["why"] == "20:42 한성백제역에서 마무리"
+    assert out["dispersion"]["plan"]["end_times"] == ["20:35"]
