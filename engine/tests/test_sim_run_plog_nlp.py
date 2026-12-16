@@ -402,6 +402,21 @@ class TestNLP(unittest.TestCase):
         r = nlp.parse_request("Night view in Yeouido for 2 people, 40,000 KRW per person", self.NOW)
         self.assertEqual((r["area"], r["mode"], r["lang"], r["budget_per_person"]), ("yeouido", "foreign", "en", 40000))
 
+    def test_home_destination_not_event_area(self):
+        for text in ("마곡 귀가", "마곡까지 막차 타고 갈래요", "마곡으로 갈래요", "마곡 가는 막차 알려줘"):
+            r = nlp.parse_request(text, {"area": "yeouido", **self.NOW})
+            self.assertEqual(r["home"]["name"], "마곡", text)
+            self.assertNotIn("area", r["parsed"]["matched"], text)
+            self.assertEqual(r["parsed"]["area_source"], "default")
+        r = nlp.parse_request("여의도 불꽃 끝나고 마곡까지 막차 타고 갈래요", self.NOW)
+        self.assertEqual((r["area"], r["home"]["name"]), ("yeouido", "마곡"))
+        r = nlp.parse_request("I live in Gangnam, night view in Yeouido", self.NOW)
+        self.assertEqual(r["home_name"], "강남구")
+
+    def test_eval_set_no_regression(self):
+        from engine import nlp_eval
+        self.assertGreaterEqual(nlp_eval.run()["case_accuracy"], 0.61)
+
     def test_router_accepts_parsed(self):
         from engine import router
         r = nlp.parse_request("잠실 콘서트 끝나고 둘이서 3시간 1인 5만원 마곡 귀가", self.NOW)

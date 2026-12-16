@@ -1,0 +1,223 @@
+"""학습형 취향 모델 (기획안 4-5 마, 식 3, 이슈 #106). 표준 라이브러리만 쓴다.
+
+    P(관객 u 가 거점 i 를 좋아함) = σ(β_i + (w + φ_u)·z_i)
+
+- z_i: 거점 특징. 서버가 이미 가진 패키지 필드(poi_kind, list_price, potential, alley_type)로 만든다(features()).
+- w: 공통 선호. 학습할 자료가 없어 0으로 고정한다.
+- φ_u ~ N(μ, diag(1/q)): 개인 취향. 등록 취향(술·카페·조용 등)에서 사전평균을 정하고, 선택과 후기로 갱신한다.
+- β_i ~ N(m, 1/q): 거점 효과. 사전 N(0, 1). 후기가 적으면 0(평균) 근처에 머문다(베이지안 축소).
+
+갱신은 정규 근사 대각 뉴턴 한 번이다(정식 사후분포가 아니다).
+- 후기(모델 B): 방문한 거점에 "좋았어요/별로예요". 로지스틱 우도. φ_u 와 β_i 를 함께 갱신.
+- 코스 선택(모델 A): 노출된 코스들과 "고르지 않음"(효용 0) 중 하나를 고른 다항 로짓. φ_u 만 갱신.
+  코스 특징은 그 코스 거점 특징의 평균이다. 코스를 골랐다고 그 안의 거점을 모두 좋아했다고 보지 않는다.
+
+순위(rank): 앞 두 자리는 평균 점수. 세 번째 자리만 탐색한다.
+- "thompson": φ_u·β 를 한 번 뽑아 남은 후보 중 최고. 시연용. 노출 확률은 기록하지 않는다(propensity=None).
+- "uniform": 남은 적격 후보 m 개 중 균등 추첨. 시범 로그용. propensity=1/m 을 돌려준다.
+
+할 수 없는 것: 선택 자료가 0건이라 추천 정확도 향상은 주장할 수 없다. 보여 줄 수 있는 것은
+"선택·후기가 다음 추천을 바꾼다"는 학습 절차의 작동까지다.
+"""
+from __future__ import annotations
+
+import copy
+import math
+import random
+
+MODEL_VERSION = "pref-0.2"
+KINDS = ("restaurant", "bar", "cafe", "dessert", "spot")
+FEATURES = KINDS + ("price", "hidden", "market")
+# 조용함은 실측이 없어 특징에서 뺐다. 업종의 결정적 함수라 업종 원핫과 겹쳐 대각 갱신이 이중 반영된다(#107 검토).
+PRICE_SCALE = 30000.0  # 1인 정가 3만 원을 1로
+# 등록 취향 → 개인 취향 사전평균. engine/router.py PREF_KINDS 와 같은 어휘(술·디저트·카페·맛집·노포·야경·산책·조용).
+PREF_PRIOR = {
+    "술": {"bar": 1.0},
+    "디저트": {"dessert": 1.0},
+    "카페": {"cafe": 1.0},
+    "맛집": {"restaurant": 1.0},
+    "노포": {"restaurant": 0.5, "market": 0.5},
+    "야경": {"spot": 1.0},
+    "산책": {"spot": 1.0},
+    "조용": {"cafe": 0.5, "dessert": 0.5, "spot": 0.5, "bar": -0.5},  # 업종 사전평균에만 넣는다
+}
+PRIOR_PRECISION = 1.0       # 개인 취향 사전 정밀도(σ₀ = 1)
+ITEM_PRIOR_PRECISION = 1.0  # 거점 효과 사전 정밀도
+
+
+class PreferenceError(ValueError):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def _sig(x: float) -> float:
+    return 1 / (1 + math.exp(-x)) if x >= 0 else math.exp(x) / (1 + math.exp(x))
+
+
+def features(item: dict) -> dict[str, float] | None:
+    """거점 하나의 특징 z. poi_kind 가 없는 행(역·귀가 등)은 None."""
+    kind = item.get("poi_kind")
+    if kind not in KINDS:
+        return None
+    z = {k: (1.0 if k == kind else 0.0) for k in KINDS}
+    z["price"] = min(1.0, max(0.0, float(item.get("list_price") or 0) / PRICE_SCALE))
+    z["hidden"] = min(1.0, max(0.0, float(item.get("potential") or 0) / 100))
+    z["market"] = 1.0 if item.get("alley_type") in ("전통시장", "골목상권") else 0.0
+    return z
+
+
+def new_user(prefs: list[str] | None = None) -> dict:
+    """등록 취향으로 시작하는 개인 상태. 모르는 취향 단어는 무시한다."""
+    mu = {f: 0.0 for f in FEATURES}
+    for p in prefs or []:
+        for f, v in PREF_PRIOR.get(p, {}).items():
+            mu[f] += v
+    return {"model_version": MODEL_VERSION, "prefs": list(prefs or []), "mu": mu,
+            "q": {f: PRIOR_PRECISION for f in FEATURES}, "n_choices": 0, "n_reviews": 0}
+
+
+def new_item() -> dict:
+    return {"m": 0.0, "q": ITEM_PRIOR_PRECISION, "n": 0}
+
+
+def _key(item: dict) -> str:
+    return str(item.get("id") or item.get("ref") or item.get("poi_id") or item.get("name") or "")  # 패키지 stop 은 ref
+
+
+def _beta(items_state: dict | None, item: dict, draw: tuple[random.Random, dict] | None = None) -> float:
+    """평균 β, 또는 draw=(난수, 표본표)면 거점별 표본. 한 번의 rank 안에서 같은 거점은 같은 표본을 쓴다."""
+    st = (items_state or {}).get(_key(item)) or new_item()
+    if not draw:
+        return st["m"]
+    R, cache = draw
+    if _key(item) not in cache:
+        cache[_key(item)] = R.gauss(st["m"], 1 / math.sqrt(st["q"]))
+    return cache[_key(item)]
+
+
+def _dot(phi: dict, z: dict) -> float:
+    return sum(phi[f] * z[f] for f in FEATURES)
+
+
+def item_prob(user: dict, item: dict, items_state: dict | None = None) -> float | None:
+    """평균 계수로 본 '좋아할 확률' σ(β_i + φ·z_i)."""
+    z = features(item)
+    return None if z is None else _sig(_beta(items_state, item) + _dot(user["mu"], z))
+
+
+def _course_parts(course: dict) -> list[tuple[dict, dict]]:
+    return [(it, z) for it in course.get("items") or [] if (z := features(it)) is not None]
+
+
+def _course_score(course: dict, phi: dict, items_state: dict | None, draw: tuple | None = None) -> float:
+    parts = _course_parts(course)
+    if not parts:
+        return 0.0
+    return sum(_sig(_beta(items_state, it, draw) + _dot(phi, z)) for it, z in parts) / len(parts)
+
+
+def rank(user: dict, courses: list[dict], items_state: dict | None = None, *, k: int = 3,
+         explore: str | None = "thompson", seed: int | None = None) -> dict:
+    """코스 순위. 앞 k−1 자리는 평균 점수, 마지막 자리는 탐색(explore=None 이면 평균 점수)."""
+    if not courses:
+        raise PreferenceError("bad_request", "courses 가 비었다")
+    if not isinstance(k, int) or k < 1:
+        raise PreferenceError("bad_request", "k 는 1 이상 정수")
+    mean = [_course_score(c, user["mu"], items_state) for c in courses]
+    by_mean = sorted(range(len(courses)), key=lambda i: -mean[i])
+    k = min(k, len(courses))
+    order = by_mean[:k - 1] if explore else by_mean[:k]
+    out = {"model_version": MODEL_VERSION, "scores": [round(s, 4) for s in mean], "explore": None}
+    if explore:
+        rest = [i for i in by_mean if i not in order]
+        if rest:
+            R = random.Random(seed)
+            if explore == "uniform":
+                pick, prop = R.choice(rest), 1 / len(rest)
+            elif explore == "thompson":
+                phi = {f: R.gauss(user["mu"][f], 1 / math.sqrt(user["q"][f])) for f in FEATURES}
+                draw = (R, {})
+                sampled = {i: _course_score(courses[i], phi, items_state, draw) for i in rest}
+                pick, prop = max(rest, key=lambda i: sampled[i]), None
+            else:
+                raise PreferenceError("bad_request", f"모르는 explore: {explore}")
+            order.append(pick)
+            out["explore"] = {"slot": len(order) - 1, "method": explore, "course": pick,
+                              "eligible": len(rest), "propensity": prop}
+    out["order"] = order
+    out["ids"] = [courses[i].get("id", i) for i in order]
+    return out
+
+
+def _step(user: dict, g: dict, h: dict) -> dict:
+    """대각 뉴턴 한 번: q ← q + h, μ ← μ + g / q."""
+    u = copy.deepcopy(user)
+    for f in FEATURES:
+        u["q"][f] += h[f]
+        u["mu"][f] += g[f] / u["q"][f]
+    return u
+
+
+def update_choice(user: dict, courses: list[dict], chosen: int | None) -> dict:
+    """노출된 코스들 중 chosen 번을 골랐다(None = 고르지 않음). 다항 로짓 한 번 갱신한 새 상태."""
+    if chosen is not None and not 0 <= chosen < len(courses):
+        raise PreferenceError("bad_request", "chosen 이 노출된 코스 범위 밖이다")
+    X = []
+    for c in courses:
+        parts = _course_parts(c)
+        X.append({f: (sum(z[f] for _, z in parts) / len(parts) if parts else 0.0) for f in FEATURES})
+    util = [0.0] + [_dot(user["mu"], x) for x in X]      # 0번 = 고르지 않음(효용 0, 특징 0)
+    top = max(util)
+    w = [math.exp(v - top) for v in util]
+    p = [v / sum(w) for v in w]
+    ex = {f: sum(p[j + 1] * X[j][f] for j in range(len(X))) for f in FEATURES}
+    ex2 = {f: sum(p[j + 1] * X[j][f] ** 2 for j in range(len(X))) for f in FEATURES}
+    xy = X[chosen] if chosen is not None else {f: 0.0 for f in FEATURES}
+    g = {f: xy[f] - ex[f] for f in FEATURES}
+    h = {f: max(0.0, ex2[f] - ex[f] ** 2) for f in FEATURES}
+    u = _step(user, g, h)
+    u["n_choices"] += 1
+    return u
+
+
+def update_review(user: dict, items_state: dict | None, item: dict, liked: bool) -> tuple[dict, dict]:
+    """방문한 거점 후기 하나로 개인 취향과 거점 효과를 갱신한 (새 개인 상태, 새 거점 상태표)."""
+    z = features(item)
+    if z is None:
+        raise PreferenceError("bad_request", "poi_kind 가 없는 행에는 후기를 붙이지 않는다")
+    states = copy.deepcopy(items_state or {})
+    st = states.get(_key(item)) or new_item()
+    p = _sig(st["m"] + _dot(user["mu"], z))
+    r = (1.0 if liked else 0.0) - p
+    u = _step(user, {f: r * z[f] for f in FEATURES}, {f: p * (1 - p) * z[f] ** 2 for f in FEATURES})
+    u["n_reviews"] += 1
+    q_new = st["q"] + p * (1 - p)
+    states[_key(item)] = {"m": st["m"] + r / q_new, "q": q_new, "n": st["n"] + 1}
+    return u, states
+
+
+def prefer(request: dict) -> dict:
+    """서버용 단일 진입점. op: new_user | rank | choice | review. 예외 대신 {"error": {...}}."""
+    try:
+        op = request.get("op")
+        if op == "new_user":
+            return {"user": new_user(request.get("prefs"))}
+        user = request.get("user") or new_user(request.get("prefs"))
+        if op == "rank":
+            return rank(user, request["courses"], request.get("items_state"), k=request.get("k", 3),
+                        explore=request.get("explore", "thompson"), seed=request.get("seed"))
+        if op == "choice":
+            return {"user": update_choice(user, request["courses"], request.get("chosen"))}
+        if op == "review":
+            if not isinstance(request.get("liked"), bool):
+                raise PreferenceError("bad_request", "liked 는 true/false")
+            u, states = update_review(user, request.get("items_state"), request["item"], request["liked"])
+            return {"user": u, "items_state": states}
+        raise PreferenceError("bad_request", f"모르는 op: {op}")
+    except PreferenceError as e:
+        return {"error": {"code": e.code, "message": str(e)}}
+    except (KeyError, TypeError, ValueError, AttributeError) as e:
+        return {"error": {"code": "bad_request", "message": f"요청 형식 오류: {e}"}}
+    except Exception as e:  # 호출한 쪽은 error 키만 본다
+        return {"error": {"code": "internal", "message": f"{type(e).__name__}: {e}"}}
