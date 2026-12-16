@@ -1,7 +1,7 @@
 // 오늘 운영 (주최사, contracts/api.md 3절). GET /api/organizer/live 를 15초마다 부른다.
-// A안 (#72): 실제 지도(공연장, 구역 출구, 역, 거점별 체크인 수) + 옆(폰은 아래) 판:
-// 역 앞 최대 대기 숫자 -> 숫자 세 칸(예약, 체크인, 출발 배정) -> "퇴장 배정 실행" -> 출발 순서(구역별 시각) -> 시연 도구.
-// 그 아래 역 앞 대기 예측 그래프, 거점 목록(PIN). 운영자 코드로 로그인해야 보인다.
+// Figma 96:897 (#178): 왼쪽 메뉴·상단 바(제목 + 행사 고르기)는 dashboard.js 가 그리고, 여기서는 내용 영역을 그린다.
+// 지도 카드(핵심 숫자 띠: 공연 끝·관객·예약·체크인 + 지도) 옆에 "퇴장 진행" 판(단계, 구역별/시간순 출발, 출발 시각 보내기).
+// 그 아래 역 앞 대기 예측 그래프, 거점 목록(PIN), 시연 도구. 운영자 코드로 로그인해야 보인다.
 import { esc, num, L, hm, skelKpis, skel, emptyHTML, errorHTML, ensureLib } from './shared.js';
 import { lineChart, destroyAll } from '../../charts.js';
 import { isLocal, orgLogin, orgLive, orgDepartures, demoReset, demoAdvance, listShops, prefSeed, prefParty } from '../../booking.js';
@@ -55,7 +55,7 @@ function venueOf(d, gates) {
   return d.event && d.event.is_demo ? KSPO : null;
 }
 
-export async function mount(el) {
+export async function mount(el, ctx = {}) {
   const charts = [];
   let alive = true;
   let timer = null;
@@ -67,18 +67,23 @@ export async function mount(el) {
   let layer = null;
   let frameKey = '';
   let drawKey = '';
+  let tab = 'sec'; // 퇴장 목록: sec 구역별, time 시간순
   const geo = new Map(); // shop_id -> {lat, lng}
   let geoWait = null;
-  el.innerHTML = `<div class="cx-vh ops-vh"><div class="ops-vh-row"><h2 tabindex="-1">${esc(L('오늘 운영', 'Tonight'))}</h2><span data-role="picker"></span></div><p class="cx-q" data-role="answer">${skel(18)}</p></div><div data-role="strip"></div><div data-role="msg" aria-live="polite"></div><div data-role="body">${skelKpis(4)}</div>`;
+  // 행사 고르기는 상단 바(ctx.top)에 둔다. 상단 바가 없으면 이 화면 맨 위에 둔다.
+  if (ctx.top) ctx.top.innerHTML = '<span data-role="picker"></span>';
+  el.innerHTML = `<div class="ops-vh"><h2 class="sr-only" tabindex="-1">${esc(L('오늘 운영', 'Tonight'))}</h2><p class="sr-only" data-role="answer" aria-live="polite"></p>${ctx.top ? '' : '<span data-role="picker"></span>'}</div><div data-role="strip"></div><div data-role="msg" aria-live="polite"></div><div data-role="body">${skelKpis(4)}</div>`;
   const $ = (s) => el.querySelector(s);
+  const pickBox = () => (ctx.top || el).querySelector('[data-role="picker"]');
   const body = $('[data-role="body"]');
-  const answer = (t) => { $('[data-role="answer"]').textContent = t; };
+  /** 행사 이름·종료 시각 한 줄은 화면 읽기용(상단 바 드롭다운과 같은 내용). 로그인·준비 안내처럼 보여야 할 때만 show. */
+  const answer = (t, show = false) => { const a = $('[data-role="answer"]'); a.textContent = t; a.className = show ? 'ops-ans' : 'sr-only'; body.classList.toggle('ops-state', show); };
   const say = (html) => { $('[data-role="msg"]').innerHTML = html; };
   const dropMap = () => { if (map) { try { map.remove(); } catch (_) { /* 이미 떨어짐 */ } } map = null; layer = null; frameKey = ''; drawKey = ''; };
   const stop = () => { clearInterval(timer); timer = null; destroyAll(charts); chartKey = ''; dropMap(); };
 
   if (await isLocal()) {
-    answer(L('실제 서버에서만 볼 수 있어요.', 'Available on the live server only.'));
+    answer(L('실제 서버에서만 볼 수 있어요.', 'Available on the live server only.'), true);
     body.innerHTML = emptyHTML(L('오늘 운영은 예약을 서버에 기록할 때만 동작해요. 목 데이터에서는 관객·거점 화면만 볼 수 있어요.', 'This screen needs bookings recorded on the server. Mock mode covers the visitor and shop screens only.'));
     return () => {};
   }
@@ -86,7 +91,7 @@ export async function mount(el) {
   // ---------------------------------------------------------------- 로그인, 시연 준비
   function drawLogin() {
     stop();
-    answer(L('운영자 코드로 들어와 주세요.', 'Sign in with the operator code.'));
+    answer(L('운영자 코드로 들어와 주세요.', 'Sign in with the operator code.'), true);
     body.innerHTML = `<form class="cx-bar" data-role="login"><label class="cx-field">${esc(L('운영자 코드', 'Operator code'))}<input class="cx-input" name="code" type="password" autocomplete="off" required style="width:14em"></label><button type="submit" class="cx-btn">${esc(L('들어가기', 'Sign in'))}</button></form>`;
     body.querySelector('form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -95,7 +100,7 @@ export async function mount(el) {
   }
   function drawSetup() {
     stop();
-    answer(L('시연 행사가 아직 없어요.', 'There is no demo event yet.'));
+    answer(L('시연 행사가 아직 없어요.', 'There is no demo event yet.'), true);
     body.innerHTML = `<div class="cx-empty"><p>${esc(L('시연 행사를 만들면 가상 가게와 함께 "지금부터 20분 뒤 종료"로 준비돼요.', 'Creating the demo event sets it to end 20 minutes from now, with its virtual shops.'))}</p><p style="margin-top:12px"><button type="button" class="cx-btn" data-act="reset">${esc(L('시연 행사 만들기', 'Create the demo event'))}</button></p></div>`;
     body.querySelector('[data-act="reset"]').addEventListener('click', (e) => act(e.currentTarget, doReset));
   }
@@ -127,38 +132,58 @@ export async function mount(el) {
   // ---------------------------------------------------------------- 그리기
   function frame() {
     dropMap();
+    body.classList.remove('ops-state');
     body.innerHTML = `
-      <div class="ops-a">
-        <div class="ops-map" data-role="map" aria-label="${esc(L('오늘 운영 지도: 공연장, 구역 출구, 역 앞 대기, 거점 체크인. 같은 숫자가 옆과 아래 목록에 있어요.', 'Tonight map: venue, section exits, station queue, check-ins. The same numbers are in the lists beside and below.'))}"></div>
-        <div class="ops-side">
-          <section class="ops-hero" aria-labelledby="op-peak-h">
-            <h3 class="ops-k" id="op-peak-h">${esc(L('역 앞 최대 대기 예측', 'Peak queue outside the station'))}</h3>
-            <p class="ops-big num" data-role="peak"></p>
-            <p class="ops-when" data-role="peak-when"></p>
-          </section>
-          <dl class="ops-nums" data-role="kpis" aria-label="${esc(L('오늘 숫자', 'Tonight in numbers'))}"></dl>
-          <button type="button" class="btn btn-primary btn-cta btn-block ops-go" data-act="depart">${esc(L('퇴장 배정 실행', 'Assign departures'))}</button>
-          <p class="ops-hint" data-role="dep-take"></p>
-          <section class="ops-sec" aria-labelledby="op-dep-h">
-            <h3 class="ops-h" id="op-dep-h">${esc(L('출발 순서', 'Departure order'))}</h3>
-            <div data-role="dep"></div>
-          </section>
-          <div data-role="demo"></div>
-        </div>
-        <section class="ops-sec ops-q" aria-labelledby="op-q-h">
-          <h3 class="ops-h" id="op-q-h">${esc(L('역 앞 대기 예측', 'Forecast queue outside the station'))}</h3>
-          <div data-role="q">${skel(240)}</div>
-          <p class="caption ops-cap" data-role="q-take"></p>
+      <div class="ops-top">
+        <section class="ops-card ops-mapcard" aria-label="${esc(L('핵심 숫자와 지도', 'Key numbers and map'))}">
+          <dl class="ops-keys" data-role="kpis" aria-label="${esc(L('오늘 숫자', 'Tonight in numbers'))}"></dl>
+          <div class="ops-map" data-role="map" aria-label="${esc(L('오늘 운영 지도: 공연장, 구역 출구, 역 앞 대기, 거점 체크인. 같은 숫자가 옆과 아래 목록에 있어요.', 'Tonight map: venue, section exits, station queue, check-ins. The same numbers are in the lists beside and below.'))}"></div>
+        </section>
+        <section class="ops-card ops-exit" aria-labelledby="op-exit-h">
+          <div class="ops-exit-top"><h3 id="op-exit-h">${esc(L('퇴장 진행', 'Exit progress'))}</h3><span class="num" data-role="asof"></span></div>
+          <ol class="ops-steps" data-role="steps"></ol>
+          <p class="ops-msg" data-role="exit-msg"></p>
+          <p class="ops-peak" data-role="peak"></p>
+          <div class="ops-tabs" role="tablist" aria-label="${esc(L('출발 목록 정렬', 'Departure list order'))}">
+            <button type="button" role="tab" data-tab="sec" id="op-tab-sec" aria-controls="op-dep" aria-selected="true">${esc(L('구역별 퇴장', 'By exit'))}</button>
+            <button type="button" role="tab" data-tab="time" id="op-tab-time" aria-controls="op-dep" aria-selected="false" tabindex="-1">${esc(L('시간순', 'By time'))}</button>
+          </div>
+          <div id="op-dep" role="tabpanel" data-role="dep"></div>
+          <div class="ops-fill"></div>
+          <div class="ops-btns">
+            <button type="button" class="btn btn-primary btn-cta btn-block" data-act="depart"></button>
+            <p class="ops-hint" data-role="dep-take"></p>
+            <div class="ops-adv" data-role="adv"></div>
+          </div>
         </section>
       </div>
-      <section class="ops-sec ops-wide" aria-labelledby="op-shop-h">
+      <section class="ops-card ops-q" aria-labelledby="op-q-h">
+        <h3 class="ops-h" id="op-q-h">${esc(L('역 앞 대기 예측', 'Forecast queue outside the station'))}</h3>
+        <div data-role="q">${skel(240)}</div>
+        <p class="ops-cap" data-role="q-take"></p>
+      </section>
+      <section class="ops-card ops-wide" aria-labelledby="op-shop-h">
         <h3 class="ops-h" id="op-shop-h">${esc(L('거점', 'Shops'))} <span class="ops-h-n num" data-role="shop-take"></span></h3>
         <div data-role="shops"></div>
-      </section>`;
+      </section>
+      <div class="ops-low" data-role="demo"></div>`;
     body.querySelector('[data-act="depart"]').addEventListener('click', (e) => act(e.currentTarget, async () => {
       const r = await orgDepartures(eventId);
-      return L(`예약 ${num(r.assigned)}건에 출발 시각을 배정했어요.`, `Assigned departure times to ${num(r.assigned)} bookings.`);
+      return L(`예약 ${num(r.assigned)}팀에 출발 시각을 배정했어요.`, `Assigned departure times to ${num(r.assigned)} bookings.`);
     }));
+    const tabs = [...body.querySelectorAll('.ops-tabs [role="tab"]')];
+    tabs.forEach((t) => t.addEventListener('click', () => {
+      tab = t.dataset.tab;
+      tabs.forEach((x) => { x.setAttribute('aria-selected', String(x === t)); x.tabIndex = x === t ? 0 : -1; });
+      if (last) drawDep(last);
+    }));
+    body.querySelector('.ops-tabs').addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      e.preventDefault();
+      const n = tabs.find((x) => x !== document.activeElement) || tabs[0];
+      n.focus();
+      n.click();
+    });
     map = stageMap($('[data-role="map"]'), { zoom: 14 });
     layer = map ? window.L.layerGroup().addTo(map) : null;
   }
@@ -293,6 +318,41 @@ export async function mount(el) {
   }
 
   let last = null;
+  const isNumber = (n) => typeof n === 'number' && Number.isFinite(n);
+  const asOf = (d) => Date.parse(d.server_time || '') || Date.now();
+
+  /** 단계 선: 공연 끝 -> 퇴장 -> 역 정점(예측 최대 대기 시각). 지난 단계는 체크, 지금 단계는 파란 숫자. */
+  function drawSteps(d, peak, waves, assigned) {
+    const end = Date.parse(d.event.end_time);
+    const now = asOf(d);
+    const peakAt = peak ? Date.parse(peak.t) : NaN;
+    const stage = !(now >= end) ? 0 : isNumber(peakAt) && now >= peakAt ? 2 : 1;
+    const range = assigned && waves.length ? `${hm(waves[0].at)}–${hm(waves[waves.length - 1].at)}` : L('배정 전', 'Not assigned');
+    const steps = [
+      [L('공연 끝', 'Show ends'), hm(d.event.end_time)],
+      [L('퇴장', 'Exit'), range],
+      [L('역 정점', 'Station peak'), peak ? hm(peak.t) : '—'],
+    ];
+    const ol = $('[data-role="steps"]');
+    ol.style.setProperty('--p', String(stage / 2));
+    ol.innerHTML = steps.map(([t, sub], i) => `<li class="${i < stage ? 'done' : i === stage ? 'on' : ''}"${i === stage ? ' aria-current="step"' : ''}><span class="ops-sd">${i < stage ? '<i class="ops-ck"></i><span class="sr-only">' + esc(L('끝남', 'Done')) + '</span>' : i + 1}</span><span class="ops-sn"><b>${esc(t)}</b><span class="num">${esc(sub)}</span></span></li>`).join('');
+    return { end, now, stage };
+  }
+
+  /** 구역별(구역 이름순) 또는 시간순 출발 목록. */
+  function drawDep(d) {
+    const { list: waves, next, now } = wavesOf(d);
+    const rows = d.departures.assigned && waves.length ? (tab === 'sec' ? [...waves].sort((x, y) => String(x.id).localeCompare(String(y.id))) : waves) : [];
+    $('[data-role="dep"]').innerHTML = rows.length
+      ? `<ol class="ops-waves">${rows.map((w) => {
+        const past = Date.parse(w.at) <= now;
+        const st = past ? L('출발함', 'Left') : w === next ? L('다음', 'Next') : '';
+        const ct = w.count ? L(`예약 ${num(w.count)}팀`, `${num(w.count)} bookings`) : L('예약 없음', 'No bookings');
+        return `<li class="${past ? 'past' : w === next ? 'next' : ''}"><span class="ops-bd" aria-hidden="true">${esc(w.id)}</span><span class="ops-nm">${esc(L(`${w.id}구역 출구`, `Exit ${w.id}`))}</span><span class="ops-ct num">${esc(st ? `${st} · ${ct}` : ct)}</span><b class="ops-tm num">${esc(hm(w.at))}</b></li>`;
+      }).join('')}</ol>`
+      : `<p class="ops-empty">${esc(L('아직 배정한 출발이 없어요.', 'No departures assigned yet.'))}</p>`;
+  }
+
   function draw(d) {
     if (!$('[data-role="kpis"]')) frame();
     last = d;
@@ -303,31 +363,33 @@ export async function mount(el) {
     const pts = (fc && fc.points) || [];
     const peak = pts.reduce((a, p) => (!a || p.queue_people > a.queue_people ? p : a), null);
     const active = (bk.confirmed || 0) + (bk.checked_in_any || 0);
-    $('[data-role="peak"]').innerHTML = peak
-      ? `<b>${esc(num(Math.round(peak.queue_people)))}</b><small>${esc(L('명', ''))}</small>`
-      : `<span>${esc(L('아직 예측이 없어요', 'No forecast yet'))}</span>`;
-    // 관객 전원이 이 역 한 곳으로 온다는 가정의 값이다. 실측 역 승차로 잡으면 개찰 대기는 거의 0이다(ml/README.md, #108).
-    $('[data-role="peak-when"]').textContent = peak ? L(`${hm(peak.t)} · ${fc.station}역 · 관객 전원이 이 역으로 온다고 가정`, `${hm(peak.t)} · ${fc.station} · assumes every attendee uses this station`) : '';
-    const cell = (k, v, unit, cls = '') => `<div class="${cls}"><dt>${esc(k)}</dt><dd><b class="num">${esc(num(v))}</b><small>${esc(unit)}</small></dd></div>`;
+    // 핵심 숫자 띠: 서버가 준 값만. 관객 수가 없는 행사는 그 칸을 뺀다.
+    const cell = (k, v, unit, cls = '') => `<div class="${cls}"><dt>${esc(k)}</dt><dd><b class="num">${esc(v)}</b>${unit ? `<small>${esc(unit)}</small>` : ''}</dd></div>`;
     $('[data-role="kpis"]').innerHTML = [
-      cell(L('예약', 'Bookings'), active, L('건', '')),
-      cell(L('체크인', 'Checked in'), bk.checked_in_any || 0, L('건', '')),
-      cell(L('출발 배정', 'Departures'), dep.assigned, L('건', ''), dep.unassigned ? 'todo' : ''),
+      cell(L('공연 끝', 'Show ends'), hm(ev.end_time), '', 'key'),
+      isNumber(ev.attendance) ? cell(L('관객', 'Attendance'), num(ev.attendance), L('명', '')) : '',
+      cell(L('예약', 'Bookings'), num(active), L('팀', '')),
+      cell(L('체크인', 'Checked in'), num(bk.checked_in_any || 0), L('팀', '')),
     ].join('');
+    const { list: waves, next, assigned } = wavesOf(d);
+    const { end, now } = drawSteps(d, peak, waves, assigned);
+    $('[data-role="asof"]').textContent = L(`${hm(new Date(now).toISOString())} 기준`, `as of ${hm(new Date(now).toISOString())}`);
+    $('[data-role="exit-msg"]').textContent = !(now >= end)
+      ? L(`${hm(ev.end_time)}에 공연이 끝나요.`, `The show ends at ${hm(ev.end_time)}.`)
+      : !assigned ? L('공연이 끝났어요. 퇴장 배정을 하면 관객에게 출발 시각이 가요.', 'The show is over. Assign departures to send visitors their times.')
+        : next ? L(`공연이 끝났어요. ${next.id}구역 출구가 ${hm(next.at)}에 나가요.`, `The show is over. Exit ${next.id} leaves at ${hm(next.at)}.`)
+          : L('공연이 끝났어요. 모든 구역이 출발했어요.', 'The show is over. Every exit has left.');
+    $('[data-role="peak"]').innerHTML = peak
+      ? L(`역 앞 최대 대기 예측 <b class="num">${esc(num(Math.round(peak.queue_people)))}명</b> · ${esc(hm(peak.t))} · ${esc(fc.station)}역`, `Peak queue forecast <b class="num">${esc(num(Math.round(peak.queue_people)))}</b> · ${esc(hm(peak.t))} · ${esc(fc.station)}`)
+      : esc(L('역 앞 대기 예측이 아직 없어요.', 'No station queue forecast yet.'));
     const go = $('[data-act="depart"]');
-    if (go) go.textContent = dep.assigned ? L('퇴장 다시 배정', 'Assign again') : L('퇴장 배정 실행', 'Assign departures');
+    if (go) go.textContent = dep.assigned ? L('퇴장 다시 배정', 'Assign again') : active ? L(`${num(active)}팀에 출발 시각 보내기`, `Send departure times to ${num(active)} bookings`) : L('퇴장 배정 실행', 'Assign departures');
     $('[data-role="dep-take"]').textContent = dep.assigned
-      ? (dep.unassigned ? L(`새 예약 ${num(dep.unassigned)}건이 아직 배정 전이에요. 다시 배정하면 지금 예약 기준으로 덮어써요.`, `${num(dep.unassigned)} new bookings are not assigned. Assigning again overwrites with the current bookings.`) : L('다시 배정하면 지금 예약 기준으로 덮어써요.', 'Assigning again overwrites with the current bookings.'))
+      ? (dep.unassigned ? L(`새 예약 ${num(dep.unassigned)}팀이 아직 배정 전이에요. 다시 배정하면 지금 예약 기준으로 덮어써요.`, `${num(dep.unassigned)} new bookings are not assigned. Assigning again overwrites with the current bookings.`) : L('다시 배정하면 지금 예약 기준으로 덮어써요.', 'Assigning again overwrites with the current bookings.'))
       : L('실행하면 관객 화면에 출발 시각과 출구가 떠요.', 'Visitors see their departure time and exit once you run it.');
-    const { list: waves, next, now } = wavesOf(d);
-    $('[data-role="dep"]').innerHTML = dep.assigned && waves.length
-      ? `<ol class="ops-waves">${waves.map((w) => {
-        const past = Date.parse(w.at) <= now;
-        const st = past ? L('출발함', 'Left') : w === next ? L('다음', 'Next') : '';
-        return `<li class="${past ? 'past' : w === next ? 'next' : ''}"><b class="num ow-t">${esc(hm(w.at))}</b><span class="row-text"><span class="row-title">${esc(L(`${w.id}구역 출구`, `Exit ${w.id}`))}</span><span class="row-sub num">${esc(w.count ? L(`예약 ${num(w.count)}건`, `${num(w.count)} bookings`) : L('예약 없음', 'No bookings'))}</span></span>${st ? `<span class="ow-st">${esc(st)}</span>` : ''}</li>`;
-      }).join('')}</ol>`
-      : `<p class="ops-empty">${esc(L('아직 배정한 출발이 없어요.', 'No departures assigned yet.'))}</p>`;
-    $('[data-role="q-take"]').textContent = fc ? `${fc.station}${L('역', ' Stn')} · ${fc.source === 'ml' ? L('예측 모델(베이스라인) 값', 'baseline model') : L('규칙 기반 계산 값', 'rule-based estimate')}${L('이에요. 실측이 아니에요.', '. Not a measurement.')}` : '';
+    drawDep(d);
+    // 역 앞 대기는 관객 전원이 이 역 한 곳으로 온다는 가정의 값이다. 실측 역 승차로 잡으면 개찰 대기는 거의 0이다(ml/README.md, #108).
+    $('[data-role="q-take"]').textContent = fc ? `${fc.station}${L('역', ' Stn')} · ${fc.source === 'ml' ? L('예측 모델(베이스라인) 값', 'baseline model') : L('규칙 기반 계산 값', 'rule-based estimate')}${L('이에요. 관객 전원이 이 역으로 온다고 가정한 값이라 실측이 아니에요.', '. Assumes every attendee uses this station; not a measurement.')}` : '';
     drawChart(fc);
     const inAll = shops.reduce((a, s) => a + s.checked_in, 0);
     $('[data-role="shop-take"]').textContent = L(`${num(shops.length)}곳 · 체크인 ${num(inAll)}건`, `${num(shops.length)} · ${num(inAll)} check-ins`);
@@ -336,24 +398,26 @@ export async function mount(el) {
           <b class="num os-n${s.checked_in ? '' : ' zero'}">${esc(num(s.checked_in))}<small>/${esc(num(s.expected))}</small></b>
           <span class="row-text"><span class="row-title">${esc(String(s.name || '').replace(VIRTUAL, ''))}</span><span class="row-sub num">PIN ${esc(s.pin)}</span></span>
           ${s.closed_at ? `<span class="os-st">${esc(L(`${hm(s.closed_at)} 마감`, `closed ${hm(s.closed_at)}`))}</span>` : ''}</li>`).join('')}</ul>
-        ${shops.some((s) => VIRTUAL.test(s.name || '')) ? `<p class="caption ops-cap">${esc(L('왼쪽 숫자는 체크인한 예약 / 올 예약이에요. 시연용 가상 거점이에요.', 'Left: checked-in / expected bookings. These are sample shops for the demo.'))}</p>` : `<p class="caption ops-cap">${esc(L('왼쪽 숫자는 체크인한 예약 / 올 예약이에요.', 'Left: checked-in / expected bookings.'))}</p>`}`
+        ${shops.some((s) => VIRTUAL.test(s.name || '')) ? `<p class="ops-cap">${esc(L('왼쪽 숫자는 체크인한 예약 / 올 예약이에요. 시연용 가상 거점이에요.', 'Left: checked-in / expected bookings. These are sample shops for the demo.'))}</p>` : `<p class="ops-cap">${esc(L('왼쪽 숫자는 체크인한 예약 / 올 예약이에요.', 'Left: checked-in / expected bookings.'))}</p>`}`
       : `<p class="ops-empty">${esc(L('이 행사에 가게가 없어요.', 'This event has no shops.'))}</p>`;
     drawMap(d);
     const demo = $('[data-role="demo"]');
-    if (!ev.is_demo) { demo.innerHTML = ''; return; }
+    const adv = $('[data-role="adv"]');
+    if (!ev.is_demo) { demo.innerHTML = ''; adv.innerHTML = ''; return; }
     if (!demo.firstChild) {
-      demo.innerHTML = `<section class="ops-sec ops-demo" aria-labelledby="op-demo-h"><h3 class="ops-h" id="op-demo-h">${esc(L('시연 도구', 'Demo tools'))}</h3>
-        <div class="ops-tools"><button type="button" class="btn btn-secondary btn-block" data-act="end">${esc(L('시간 당기기: 지금 공연 종료', 'Skip ahead: end the show now'))}</button><button type="button" class="btn btn-secondary btn-block" data-act="go">${esc(L('시간 당기기: 지금 첫 출발', 'Skip ahead: first departure now'))}</button><button type="button" class="btn btn-secondary btn-block" data-act="reset">${esc(L('시연 초기화', 'Reset the demo'))}</button></div></section>
-        <section class="ops-sec ops-demo" aria-labelledby="op-pref-h"><h3 class="ops-h" id="op-pref-h">${esc(L('취향 시연(가상)', 'Preference demo (virtual)'))}</h3>
+      adv.innerHTML = `<button type="button" class="btn btn-secondary btn-cta btn-block" data-act="end">${esc(L('시간 당기기: 지금 공연 종료', 'Skip ahead: end the show now'))}</button><button type="button" class="btn btn-secondary btn-cta btn-block" data-act="go">${esc(L('시간 당기기: 지금 첫 출발', 'Skip ahead: first departure now'))}</button>`;
+      demo.innerHTML = `<section class="ops-card ops-demo" aria-labelledby="op-demo-h"><h3 class="ops-h" id="op-demo-h">${esc(L('시연 도구', 'Demo tools'))}</h3>
+        <div class="ops-tools"><button type="button" class="btn btn-secondary btn-block" data-act="reset">${esc(L('시연 초기화', 'Reset the demo'))}</button></div></section>
+        <section class="ops-card ops-demo" aria-labelledby="op-pref-h"><h3 class="ops-h" id="op-pref-h">${esc(L('취향 시연(가상)', 'Preference demo (virtual)'))}</h3>
         <div class="ops-tools"><button type="button" class="btn btn-secondary btn-block" data-act="pref-seed">${esc(L('가상 일행 만들기', 'Create virtual parties'))}</button>
         <button type="button" class="btn btn-secondary btn-block" data-act="pref-dessert">${esc(L('디저트 일행으로 보기', 'View as the dessert party'))}</button>
         <button type="button" class="btn btn-secondary btn-block" data-act="pref-pub">${esc(L('술집 일행으로 보기', 'View as the pub party'))}</button>
         <button type="button" class="btn btn-secondary btn-block" data-act="pref-new">${esc(L('새 일행으로 보기', 'View as a new party'))}</button></div>
         <p class="ops-hint" data-role="pref-now" role="status">${esc(L('모두 가상 데이터예요. 일행을 고른 뒤 관객 화면에서 같은 문장으로 다시 찾아 보세요.', 'All virtual data. Pick a party, then search the same sentence in the audience view.'))}</p>
         <a class="btn-text" href="#/start">${esc(L('관객 화면 열기', 'Open the audience view'))}</a></section>`;
-      const adv = (to) => async () => { const r = await demoAdvance(to); return L(`종료 ${hm(r.end_time)}${r.first_depart_at ? `, 첫 출발 ${hm(r.first_depart_at)}` : ''}로 당겼어요.`, `Moved: ends ${hm(r.end_time)}${r.first_depart_at ? `, first departure ${hm(r.first_depart_at)}` : ''}.`); };
-      demo.querySelector('[data-act="end"]').addEventListener('click', (e) => act(e.currentTarget, adv('end')));
-      demo.querySelector('[data-act="go"]').addEventListener('click', (e) => act(e.currentTarget, adv('depart')));
+      const go2 = (to) => async () => { const r = await demoAdvance(to); return L(`종료 ${hm(r.end_time)}${r.first_depart_at ? `, 첫 출발 ${hm(r.first_depart_at)}` : ''}로 당겼어요.`, `Moved: ends ${hm(r.end_time)}${r.first_depart_at ? `, first departure ${hm(r.first_depart_at)}` : ''}.`); };
+      adv.querySelector('[data-act="end"]').addEventListener('click', (e) => act(e.currentTarget, go2('end')));
+      adv.querySelector('[data-act="go"]').addEventListener('click', (e) => act(e.currentTarget, go2('depart')));
       demo.querySelector('[data-act="reset"]').addEventListener('click', (e) => askReset(e.currentTarget));
       const now = demo.querySelector('[data-role="pref-now"]');
       demo.querySelector('[data-act="pref-seed"]').addEventListener('click', (e) => act(e.currentTarget, async () => { await prefSeed(); now.textContent = L('가상 일행 3팀(디저트·술집·새 일행)을 만들었어요.', 'Created 3 virtual parties (dessert, pub, new).'); return L('가상 일행을 만들었어요.', 'Virtual parties created.'); }));
@@ -369,7 +433,7 @@ export async function mount(el) {
       if (!alive) return;
       if (err.code === 'forbidden') drawLogin();
       else if (err.code === 'not_found') drawSetup();
-      else if (first) { stop(); body.innerHTML = errorHTML(err); body.querySelector('[data-retry]')?.addEventListener('click', boot); }
+      else if (first) { stop(); body.classList.add('ops-state'); body.innerHTML = errorHTML(err); body.querySelector('[data-retry]')?.addEventListener('click', boot); }
     }
   }
   /** 행사 목록(드롭다운)을 불러와 고른 행사를 정한다. 목록을 못 받아도 시연 행사 ID로 계속한다(주최사 로그인 필요는 로그인 화면으로). */
@@ -379,7 +443,7 @@ export async function mount(el) {
     orgArea = r.area;
     const id = pickEvent(r.events, r.defaultId);
     if (id) eventId = id;
-    const box = $('[data-role="picker"]');
+    const box = pickBox();
     box.innerHTML = pickerHTML(r.events, eventId);
     const sel = box.querySelector('select');
     if (sel) sel.addEventListener('change', () => switchTo(sel.value));
@@ -399,16 +463,17 @@ export async function mount(el) {
   async function boot() {
     try { await fetchEvents(); } catch (err) {
       if (err.code === 'forbidden') { drawLogin(); return; }
-      $('[data-role="picker"]').innerHTML = ''; // 목록이 없으면 시연 행사 하나로 간다
+      pickBox().innerHTML = ''; // 목록이 없으면 시연 행사 하나로 간다
     }
     if (alive) start();
   }
   function start() {
     stop();
+    body.classList.remove('ops-state');
     body.innerHTML = skelKpis(4);
     timer = setInterval(() => { if (!document.hidden) load(); }, POLL_MS);
     load(true);
   }
   boot();
-  return () => { alive = false; stop(); closeSheet(); };
+  return () => { alive = false; stop(); closeSheet(); if (ctx.top) ctx.top.innerHTML = ''; };
 }

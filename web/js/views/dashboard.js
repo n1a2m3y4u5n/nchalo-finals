@@ -95,28 +95,46 @@ export async function render(root) {
   let alive = true;
   const offs = [];
 
+  const menu = SECTIONS.flatMap((s) => s.views);
   root.innerHTML = `
-    <div class="cx" data-console>
-      <header class="cx-head">
-        <div>
-          <h1>${esc(L('정책·상권 콘솔', 'Policy & commerce console'))}</h1>
-          <p class="cx-lede">${esc(L('행사 밤 인파, 골목 매출, 할인 예산을 서울 8.20 야간경제 계획의 지표로 봐요.', 'Event-night crowds, alley sales and discount budgets, measured against Seoul’s 8.20 night-economy plan.'))}</p>
+    <div class="cx cx-app" data-console>
+      <aside class="cx-side" aria-label="${esc(L('콘솔 메뉴', 'Console menu'))}">
+        <h1 class="cx-side-t">${esc(L('정책·상권 콘솔', 'Policy & commerce console'))}</h1>
+        <label class="cx-find"><span class="sr-only">${esc(L('메뉴 찾기', 'Find a menu'))}</span><i class="cx-find-i" aria-hidden="true"></i><input type="search" class="cx-find-in" data-role="find" placeholder="${esc(L('메뉴 찾기', 'Find a menu'))}" autocomplete="off"></label>
+        <nav class="cx-menu" data-role="menu" aria-label="${esc(L('콘솔 화면', 'Console views'))}">
+          ${menu.map((v) => `<a class="cx-mi" href="#/dashboard/${v}" data-view="${v}"><i class="cx-ico" data-ico="${v}" aria-hidden="true"></i><span>${esc(VIEWS[v].label())}</span></a>`).join('')}
+        </nav>
+        <p class="cx-find-none" data-role="find-none" hidden>${esc(L('찾는 메뉴가 없어요.', 'No matching menu.'))}</p>
+        <div class="cx-user"><span class="cx-avatar" aria-hidden="true">${esc(L('주', 'O'))}</span><span>${esc(L('주최사 (가상)', 'Organizer (virtual)'))}</span></div>
+      </aside>
+      <div class="cx-main">
+        <header class="cx-head">
+          <div>
+            <h1>${esc(L('정책·상권 콘솔', 'Policy & commerce console'))}</h1>
+            <p class="cx-lede">${esc(L('행사 밤 인파, 골목 매출, 할인 예산을 서울 8.20 야간경제 계획의 지표로 봐요.', 'Event-night crowds, alley sales and discount budgets, measured against Seoul’s 8.20 night-economy plan.'))}</p>
+          </div>
+        </header>
+        <div class="cx-tabs" role="tablist" aria-label="${esc(L('콘솔 섹션', 'Console sections'))}" data-role="tabs">
+          ${SECTIONS.map((s) => `<a href="#/dashboard/${s.views[0]}" role="tab" id="cx-tab-${s.id}" aria-controls="cx-panel" aria-selected="false" tabindex="-1" data-sec="${s.id}">${esc(s.label())}</a>`).join('')}
+        </div>
+        <div class="cx-top" data-role="top">
+          <p class="cx-top-t" data-role="top-title"></p>
+          <div class="cx-top-slot" data-role="top-slot"></div>
+          <div class="cx-head-ctl" data-role="area-ctl">
+            <span class="sr-only" id="cx-area-lb">${esc(L('지역', 'Area'))}</span>
+            ${seg({ role: 'area', labelledby: 'cx-area-lb', options: Object.keys(AREA_NAMES).map((id) => [id, areaName(id)]), value: area })}
+          </div>
+        </div>
+        <div class="cx-body">
           <p class="cx-mode" data-role="mode" ${MOCK ? '' : 'hidden'}>${MOCK ? `<b>${esc(L('목 데이터', 'Mock data'))}</b><span>${esc(L('엔진으로 미리 계산해 저장한 결과를 보여 줘요.', 'Showing engine results saved in advance.'))}</span><a href="${esc(mockHref(false))}">${esc(L('실제 서버로 보기', 'Use the live server'))}</a>` : ''}</p>
+          <div id="cx-panel" role="tabpanel" data-role="panel" tabindex="-1">
+            <div class="cx-views" role="tablist" data-role="views" hidden></div>
+            <div id="cx-view" data-role="view"></div>
+          </div>
+          <div class="sr-only" aria-live="polite" data-role="announce"></div>
+          ${legendLine()}
         </div>
-        <div class="cx-head-ctl">
-          <span class="sr-only" id="cx-area-lb">${esc(L('지역', 'Area'))}</span>
-          ${seg({ role: 'area', labelledby: 'cx-area-lb', options: Object.keys(AREA_NAMES).map((id) => [id, areaName(id)]), value: area })}
-        </div>
-      </header>
-      <div class="cx-tabs" role="tablist" aria-label="${esc(L('콘솔 섹션', 'Console sections'))}" data-role="tabs">
-        ${SECTIONS.map((s) => `<a href="#/dashboard/${s.views[0]}" role="tab" id="cx-tab-${s.id}" aria-controls="cx-panel" aria-selected="false" tabindex="-1" data-sec="${s.id}">${esc(s.label())}</a>`).join('')}
       </div>
-      <div id="cx-panel" role="tabpanel" data-role="panel" tabindex="-1">
-        <div class="cx-views" role="tablist" data-role="views" hidden></div>
-        <div id="cx-view" data-role="view"></div>
-      </div>
-      <div class="sr-only" aria-live="polite" data-role="announce"></div>
-      ${legendLine()}
     </div>`;
 
   const cx = root.querySelector('[data-console]');
@@ -124,6 +142,9 @@ export async function render(root) {
   const tabsEl = cx.querySelector('[data-role="tabs"]');
   const viewsEl = cx.querySelector('[data-role="views"]');
   const panel = cx.querySelector('[data-role="panel"]');
+  const menuEl = cx.querySelector('[data-role="menu"]');
+  const topSlot = cx.querySelector('[data-role="top-slot"]');
+  const topEl = cx.querySelector('[data-role="top"]');
   offs.push(bindTips(cx));
 
   function markNav() {
@@ -136,6 +157,11 @@ export async function render(root) {
       if (on) a.setAttribute('href', `#/dashboard/${view}`);
     });
     panel.setAttribute('aria-labelledby', `cx-tab-${sec.id}`);
+    menuEl.querySelectorAll('.cx-mi').forEach((a) => { if (a.dataset.view === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    cx.querySelector('[data-role="top-title"]').textContent = VIEWS[view].label();
+    cx.querySelector('[data-role="area-ctl"]').hidden = view === 'ops'; // 오늘 운영은 행사 자체가 지역을 정한다
+    topEl.dataset.view = view;
+    slot.classList.toggle('cx-pane', view !== 'ops'); // 분석 화면은 데스크톱에서 흰 판 하나에 담는다
     if (sec.views.length > 1) {
       viewsEl.hidden = false;
       viewsEl.setAttribute('aria-label', `${sec.label()} ${L('보기', 'views')}`);
@@ -174,6 +200,7 @@ export async function render(root) {
     hideTip();
     if (typeof viewCleanup === 'function') { try { viewCleanup(); } catch (e) { console.warn(e); } }
     viewCleanup = null;
+    topSlot.innerHTML = '';
     slot.innerHTML = '<span class="cx-skel" style="height:32px;width:36%" aria-hidden="true"></span><div class="cx-skel-kpis" style="margin-top:20px" aria-hidden="true"><span class="cx-skel"></span><span class="cx-skel"></span><span class="cx-skel"></span><span class="cx-skel"></span></div>';
     const def = VIEWS[view];
     let mod;
@@ -189,6 +216,7 @@ export async function render(root) {
     const ctx = {
       area,
       areaName: areaName(area),
+      top: topSlot,
       goto: (id) => mount(id, { push: true, focus: true }),
       note: showModeNote,
     };
@@ -206,7 +234,8 @@ export async function render(root) {
     if (focus && my === mountSeq) {
       const h = slot.querySelector('h2');
       if (h) h.focus({ preventScroll: true });
-      const top = tabsEl.getBoundingClientRect().top + window.scrollY - 72;
+      const anchor = tabsEl.offsetParent ? tabsEl : topEl; // 데스크톱은 탭 대신 왼쪽 메뉴라 상단 바 기준
+      const top = anchor.getBoundingClientRect().top + window.scrollY - 72;
       if (window.scrollY > top) window.scrollTo({ top, behavior: 'instant' in window ? 'instant' : 'auto' });
     }
   }
@@ -219,7 +248,7 @@ export async function render(root) {
     if (!id) return;
     e.preventDefault();
     if (a.dataset.sec) id = lastOf[a.dataset.sec] || BY_ID[a.dataset.sec].views[0];
-    const fromTab = a.getAttribute('role') === 'tab';
+    const fromTab = a.getAttribute('role') === 'tab' || !!a.closest('.cx-side');
     if (id !== view) mount(id, { push: true, focus: !fromTab });
   };
   cx.addEventListener('click', onClick);
@@ -228,6 +257,19 @@ export async function render(root) {
     if (id !== view) mount(id, { push: true });
   };
   tabKeys(tabsEl, openTab);
+  // 메뉴 찾기: 글자가 들어간 메뉴만 남긴다. Enter는 첫 번째 남은 메뉴를 연다.
+  const findIn = cx.querySelector('[data-role="find"]');
+  const findNone = cx.querySelector('[data-role="find-none"]');
+  const visibleItems = () => [...menuEl.querySelectorAll('.cx-mi:not([hidden])')];
+  findIn.addEventListener('input', () => {
+    const q = findIn.value.trim().toLowerCase();
+    menuEl.querySelectorAll('.cx-mi').forEach((a) => { a.hidden = !!q && !a.textContent.toLowerCase().includes(q); });
+    findNone.hidden = visibleItems().length > 0;
+  });
+  findIn.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { const a = visibleItems()[0]; if (a) { e.preventDefault(); a.click(); } }
+    if (e.key === 'Escape' && findIn.value) { findIn.value = ''; findIn.dispatchEvent(new Event('input')); }
+  });
   tabKeys(viewsEl, openTab);
   offs.push(onSeg(cx.querySelector('[data-role="area"]'), (v) => {
     area = v;
