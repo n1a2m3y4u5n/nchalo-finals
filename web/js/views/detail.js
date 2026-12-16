@@ -155,11 +155,11 @@ export async function render(root, { params }) {
   root.innerHTML = `
     <div class="scr scr-dt">
       <div class="stage stage-dt">
-        <div class="stage-el" data-role="map" aria-label="${esc(tt('이 패키지 동선 지도', 'Map of this route'))}" aria-describedby="map-alt"></div>
         <div class="float-bar">
           <a class="fb-back" href="#/packages" aria-label="${esc(tt('패키지 목록으로', 'Back to packages'))}">${ICON.chevL}</a>
           <span class="fb-t num">${first ? esc(`${dateLabel(first.depart || first.arrive)} ${spanText(pkg)}`) : ''}</span>
         </div>
+        <div class="stage-el" data-role="map" aria-label="${esc(tt('이 패키지 동선 지도', 'Map of this route'))}" aria-describedby="map-alt"></div>
       </div>
       <div class="panel">
         <span class="grab" aria-hidden="true"></span>

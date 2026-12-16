@@ -86,7 +86,7 @@
 /* ------------------------------------------------------------------ section tabs (4) */
 .cx-tabs { display: flex; gap: var(--nc-space-6); border-bottom: 1px solid var(--cx-border); margin-bottom: var(--nc-space-6); overflow-x: auto; scrollbar-width: none; }
 .cx-tabs::-webkit-scrollbar { display: none; }
-.cx-tabs [role="tab"] { position: relative; display: inline-flex; align-items: center; min-height: 52px; padding: 0 2px; flex: none;
+.cx-tabs [role="tab"] { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 52px; padding: 0 2px; flex: none;
   font-size: var(--nc-fs-m); font-weight: 600; color: var(--cx-muted); text-decoration: none; white-space: nowrap; border-radius: var(--cx-r-s) var(--cx-r-s) 0 0; }
 .cx-tabs [role="tab"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: transparent; }
 .cx-tabs [role="tab"]:hover { color: var(--cx-text); }
@@ -191,7 +191,7 @@ a.cx-kpi:hover .v { color: var(--cx-accent-ink); }
 
 /* "표로 보기" and other small disclosures inside a card */
 details.cx-twin { margin-top: var(--nc-space-3); }
-details.cx-twin > summary { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; font-size: var(--nc-fs-cap); color: var(--cx-muted); list-style: none; }
+details.cx-twin > summary { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-size: var(--nc-fs-cap); color: var(--cx-muted); list-style: none; }
 details.cx-twin > summary::-webkit-details-marker { display: none; }
 details.cx-twin > summary::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); margin-left: 4px; transition: transform .15s; }
 details.cx-twin[open] > summary::after { transform: rotate(45deg); }
@@ -233,7 +233,7 @@ details.cx-twin[open] > summary { margin-bottom: var(--nc-space-2); }
 .cx-seg { display: inline-flex; padding: 4px; gap: 2px; background: var(--cx-surface-2); border-radius: 12px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .cx-seg::-webkit-scrollbar { display: none; }
 .cx-seg button { appearance: none; flex: none; border: 0; background: transparent; color: var(--cx-muted); font: inherit; font-size: var(--nc-fs-s); font-weight: 500;
-  padding: 0 14px; min-height: 36px; border-radius: 9px; cursor: pointer; white-space: nowrap; }
+  padding: 0 14px; min-height: 44px; border-radius: 9px; cursor: pointer; white-space: nowrap; }
 .cx-seg button:hover { color: var(--cx-text); }
 .cx-seg button[aria-checked="true"] { background: var(--cx-surface); color: var(--cx-accent-ink); font-weight: 700; box-shadow: 0 0 0 1px var(--cx-border); }
 .cx-seg button:focus-visible { outline-offset: -2px; }

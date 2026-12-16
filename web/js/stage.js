@@ -18,6 +18,24 @@ export const STATIONS = [
   { name: '잠실역', lat: 37.51332, lng: 127.10013 },
 ];
 
+/**
+ * 그림 역할과 이름표를 지도 칸에서 지도 판(타일·선·표시)으로 옮긴다(#74). 지도 칸 전체가 그림이면 그 안의 OSM 출처
+ * 링크를 화면 읽기가 읽지 못한다(axe nested-interactive). 옮기면 출처는 그림 밖 평범한 링크가 된다.
+ * 화면이 나중에 지도 칸의 이름표를 바꿔도(주최사 지도: 대기 인원·체크인 수) 그림 쪽으로 옮긴다.
+ */
+function imageOnPane(map, el) {
+  const pane = map.getPane('mapPane');
+  const move = () => {
+    for (const a of ['role', 'aria-label', 'aria-describedby']) {
+      if (el.hasAttribute(a)) { pane.setAttribute(a, el.getAttribute(a)); el.removeAttribute(a); }
+    }
+  };
+  move();
+  const mo = new MutationObserver(move);
+  mo.observe(el, { attributes: true, attributeFilter: ['role', 'aria-label', 'aria-describedby'] });
+  map.on('unload', () => mo.disconnect());
+}
+
 export function stageMap(el, { center = [KSPO.lat, KSPO.lng], zoom = 15 } = {}) {
   el.classList.add('stage-map');
   if (!leafletReady()) { mapOff(el); return null; }
@@ -42,6 +60,7 @@ export function stageMap(el, { center = [KSPO.lat, KSPO.lng], zoom = 15 } = {}) 
     ro.observe(el);
     map.on('unload', () => ro.disconnect());
   }
+  imageOnPane(map, el);
   return map;
 }
 
@@ -131,12 +150,14 @@ export function line(map, pts, cls = 'rt') {
   return L.polyline(pts, { className: cls, weight: 5, interactive: false }).addTo(map);
 }
 
+const reducedMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
 /** Fit points into the visible part of the map (the panel covers the bottom `under` px). */
 export function frame(map, pts, { top = 96, under = 40, side = 40, maxZoom = 16 } = {}) {
   if (!map || !pts.length) return;
   const L = window.L;
   const b = L.latLngBounds(pts);
-  const o = { paddingTopLeft: [side, top], paddingBottomRight: [side, under], maxZoom };
+  const o = { paddingTopLeft: [side, top], paddingBottomRight: [side, under], maxZoom, animate: !reducedMotion() };
   map.fitBounds(b, o);
   setTimeout(() => { try { map.invalidateSize(); map.fitBounds(b, o); declutter(map); } catch (_) { /* removed */ } }, 180);
 }

@@ -154,7 +154,8 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
     all.push([s.lat, s.lng]);
     const label = `${s.order}. ${s.name}`;
     const n = s.kind === 'home' ? 'H' : s.order;
-    L.marker([s.lat, s.lng], { icon: stopIcon(n, s.kind, offsets[i]), keyboard: true, title: label, alt: label })
+    // 지도는 role="img"인 판이고 같은 정거장이 아래 목록에 있어 Tab 자리에서 뺀다(#74). 누르면 여전히 말풍선이 뜬다.
+    L.marker([s.lat, s.lng], { icon: stopIcon(n, s.kind, offsets[i]), keyboard: false, title: label, alt: label })
       .bindPopup(`<h4>${esc(label)}</h4><p class="num">${hm(s.arrive)}${s.kind !== 'home' ? ` – ${hm(s.depart)}` : ''}</p>${s.item ? `<p>${esc(s.item.name)} · <b>${esc(won(s.item.package))}</b></p>` : ''}`)
       .addTo(group);
   });
