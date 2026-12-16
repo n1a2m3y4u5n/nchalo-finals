@@ -1,4 +1,4 @@
-import { getLang } from './i18n.js';
+import { getLang, tt } from './i18n.js';
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 /** Escape any API-provided text before it goes into innerHTML. */
@@ -17,6 +17,13 @@ export function won(n, { sign = false } = {}) {
   const abs = Math.abs(Math.round(n)).toLocaleString('ko-KR');
   const pre = n < 0 ? '−' : (sign && n > 0 ? '+' : '');
   return getLang() === 'en' ? `${pre}₩${abs}` : `${pre}${abs}원`;
+}
+
+/** 동승 성사 가능성(모의 구매자 기준, #170). p_match가 없으면 ''. 5% 미만은 '5% 미만'. */
+export function matchChance(r) {
+  if (!r || !isNum(r.p_match)) return '';
+  const n = Math.round(r.p_match * 100);
+  return n < 5 ? tt('동승 성사 가능성 5% 미만 (모의)', 'Shared-ride chance under 5% (simulated)') : tt(`동승 성사 가능성 약 ${n}% (모의)`, `Shared-ride chance about ${n}% (simulated)`);
 }
 
 export function pct(r, digits = 0) {

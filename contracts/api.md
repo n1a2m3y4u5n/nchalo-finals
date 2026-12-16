@@ -23,6 +23,11 @@
 ### `POST /api/plan` (기존, 응답에 필드 추가)
 - 응답에 `plan_id`가 추가되고, 각 패키지의 `id`가 `package_id`로 쓰인다. 서버는 이 결과를 2시간 보관한다.
 - 응답: `{"plan_id": "p_…", "request": {…}, "packages": [{"id": "pkg-…", …기존 필드}], "preference": {…} | null}`
+- `packages[].ride_home`(귀가지를 보냈을 때)에 선택 필드 세 개가 더해진다(#170). 귀가지가 없거나 `ml.ride_match`를 못 불러오면 세 필드 모두 생략한다.
+  - `p_match`: 0~1. 같은 밤 모의 구매자 풀에서 내 일행이 동승 조로 묶일 확률. 모의 구매자 기준 값이며 실측 성사율이 아니다(해외 실증 9.8~20.8%).
+  - `p_low`: 0~1. 보정 하한(`p_match` 이하).
+  - `p_basis`: 항상 `"simulation"`.
+  - 화면은 `p_match`가 있을 때만 "동승 성사 가능성 약 N% (모의)"로 보여 주고, 성사되지 않으면 막차·택시 안내로 간다고 밝힌다. 없으면 기존 문구를 유지한다. `/api/packages`와 Booking의 `package.ride_home`에도 같은 필드가 실린다.
 - `preference`(#127, 추가 필드): 취향 모델(`ml.prefer`)이 순서를 바꿨는지. 모델이 없으면 `null`, 실패하면 `applied: false`이고 엔진 원래 순서 그대로다.
   `{"model_version": "pref-0.2", "applied": true, "explore_slot": 2 | null, "order_changed": true, "request_id": "p_…"}` 또는 `{"model_version", "applied": false, "explore_slot": null, "reason": "…"}`
 

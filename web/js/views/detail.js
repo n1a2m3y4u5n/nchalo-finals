@@ -4,7 +4,7 @@
 import { t, tt, getLang } from '../i18n.js';
 import { api, MOCK } from '../api.js';
 import { getState, setState, findPackage } from '../state.js';
-import { esc, won, wonHTML, hm, dateLabel, mins, km, pct, people } from '../format.js';
+import { esc, won, wonHTML, hm, dateLabel, mins, km, pct, people, matchChance } from '../format.js';
 import { levelFromIndex, levelLabel, tag, emptyBlock, errorBlock, skeleton, toast, ICON, MODE_ICON, legLabel, tipHTML, homePlan, homePlanHTML, spanText, soldOutHTML, seatsLeftText, closeSheet } from '../ui.js';
 import { receiptHTML, fundBarHTML, offPeak, OFFPEAK_TIP, offPeakNone, OFFPEAK_NONE, funderText } from '../price.js';
 import { stageMap } from '../stage.js';
@@ -106,6 +106,7 @@ export function rideHTML(pkg) {
       <div><dt>${esc(tt('아끼는 돈', 'You save'))}</dt><dd class="num">${saved > 0 ? `${wonHTML(saved)} <small>${esc(pct(r.saving_rate ?? saved / r.fare_solo))}</small>` : '<span class="dash">—</span>'}</dd></div>
     </dl>
     ${lastTrain}
+    ${matchChance(r) ? `<p class="note">${esc(matchChance(r))}${esc(tt('. 모의 구매자 기준 값이고 실제 성사율이 아니에요. 성사되지 않으면 막차 또는 혼자 타는 택시로 안내해요.', '. Based on simulated buyers, not an observed rate. If no group forms, we guide you to the last train or a solo taxi.'))}</p>` : ''}
     <p class="note">${esc(tt('같은 성별·실명 인증 동승이 기본이고, 목적지는 서로 공개돼요. 그룹이 깨지면 막차·심야버스·따릉이 대안을 안내해요.', 'Same-gender, ID-verified sharing by default; destinations are shown to each other. If the group falls apart we suggest the last train, night bus or a bike.'))}${r.driver_premium ? ` ${esc(tt(`요금은 합승 미터요금에 기사 몫 ${Math.round(r.driver_premium * 100)}%를 얹어 거리 비례로 나눈 추정이에요. 심야할증을 반영했어요.`, `The fare is an estimate: the shared meter fare plus a ${Math.round(r.driver_premium * 100)}% driver share, split by distance, late-night surcharge included.`))}` : ''}</p>`;
 }
 
