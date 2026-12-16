@@ -1055,24 +1055,81 @@ def demo_events(store: Store, events: list) -> list[dict]:
     return out
 
 
+_CLOCK = _re.compile(r"(?<![\d:])([01]\d|2[0-3]):([0-5]\d)(?![\d:])")
+_TEXT_KEYS = {"explain", "why", "why_en", "end_times"}   # 시각이 문장·표시 문자열로 박혀 있는 필드
+_FIXED_HOURS = ("반딧불이", "Bandi")                     # 운행 시간이 정해진 안내(23:20~05:30)는 옮기지 않는다
+
+
+def _clock_map(obj: Any, delta: dt.timedelta) -> dict[str, str]:
+    """막차(last_train_iso)·귀가 마감(leave_by) ISO 에서 '옛 HH:MM → 옮긴 HH:MM' 표를 만든다. 초 단위까지 ISO 와 맞추려는 것이다.
+    같은 옛 HH:MM 이 서로 다른 값으로 옮겨지면(초가 다른 경우) 그 항목은 뺀다(아래 delta 계산으로 대신한다)."""
+    out: dict[str, str | None] = {}
+
+    def add(v: Any) -> None:
+        if not isinstance(v, str):
+            return
+        try:
+            t = parse_t(v)
+        except ValueError:
+            return
+        if not t:
+            return
+        a, b = t.astimezone(KST).strftime("%H:%M"), (t + delta).astimezone(KST).strftime("%H:%M")
+        out[a] = b if out.get(a, b) == b else None
+
+    def scan(x: Any) -> None:
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k in ("last_train_iso", "leave_by"):
+                    add(v)
+                else:
+                    scan(v)
+        elif isinstance(x, list):
+            for v in x:
+                scan(v)
+
+    scan(obj)
+    return {a: b for a, b in out.items() if b}
+
+
+def _shift_clock_text(s: str, delta: dt.timedelta, cmap: dict[str, str]) -> str:
+    """문장 속 HH:MM 을 같은 만큼 옮긴다. 막차·마감처럼 ISO 가 있는 시각은 표(cmap)를 먼저 쓴다."""
+    if any(w in s for w in _FIXED_HOURS):
+        return s
+
+    def sub(m: "_re.Match[str]") -> str:
+        hm = m.group(0)
+        if hm in cmap:
+            return cmap[hm]
+        return (dt.datetime(2000, 1, 1, int(m.group(1)), int(m.group(2))) + delta).strftime("%H:%M")
+
+    return _CLOCK.sub(sub, s)
+
+
 def shift_demo_times(obj: Any, events: list, demo_end: str) -> Any:
-    """기준 행사(ev-001) 날짜로 계산된 패키지의 모든 시각을 (시연 종료 - 기준 종료)만큼 옮긴다."""
+    """기준 행사(ev-001) 날짜로 계산된 패키지의 모든 시각을 (시연 종료 - 기준 종료)만큼 옮긴다.
+    ISO 필드뿐 아니라 설명 문장(explain·dispersion.why·why_en)과 end_times 속 'HH:MM'도 같은 만큼 옮겨 구조화 필드와 맞춘다.
+    반딧불이버스처럼 운행 시간이 정해진 안내는 그대로 둔다."""
     base = _base_event(events)
     b_end, d_end = parse_t((base or {}).get("end")), parse_t(demo_end)
     if not b_end or not d_end:
         return obj
     delta = d_end - b_end
+    cmap = _clock_map(obj, delta)
 
-    def walk(x: Any) -> Any:
+    def walk(x: Any, text: bool = False) -> Any:
         if isinstance(x, dict):
-            return {k: walk(v) for k, v in x.items()}
+            return {k: walk(v, k in _TEXT_KEYS) for k, v in x.items()}
         if isinstance(x, list):
-            return [walk(v) for v in x]
-        if isinstance(x, str) and _ISO.match(x):
-            try:
-                return (dt.datetime.fromisoformat(x) + delta).isoformat()
-            except ValueError:
-                return x
+            return [walk(v, text) for v in x]
+        if isinstance(x, str):
+            if _ISO.match(x):
+                try:
+                    return (dt.datetime.fromisoformat(x) + delta).isoformat()
+                except ValueError:
+                    return x
+            if text:
+                return _shift_clock_text(x, delta, cmap)
         return x
 
     return _sync_last_train(walk(obj))
