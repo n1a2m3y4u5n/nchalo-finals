@@ -116,7 +116,22 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false } = {})
     }
     items[i] = { r, halo, line, pins, bubble, path };
   });
+  let current = selected;
+  /** 같은 자리(화면에서 25px 안)에 겹친 핀은 하나만 보인다. 고른 동선, 그다음 순위 순으로 남긴다. */
+  function dedupePins() {
+    if (!map._loaded) return;
+    const seen = [];
+    const order = items.map((_, i) => i).filter((i) => items[i]).sort((a, b) => (a === current ? -1 : b === current ? 1 : a - b));
+    order.forEach((i) => items[i].pins.forEach((p) => {
+      const c = map.latLngToContainerPoint(p.getLatLng());
+      const dup = seen.some((q) => Math.hypot(q.x - c.x, q.y - c.y) < 25);
+      const el = p.getElement();
+      if (el) el.classList.toggle('is-dup', dup);
+      if (!dup) seen.push(c);
+    }));
+  }
   function select(sel) {
+    current = sel;
     items.forEach((it, i) => {
       const on = i === sel;
       const dim = sel >= 0 && !on;
@@ -126,6 +141,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false } = {})
       if (it.bubble) it.bubble.setZIndexOffset(on ? 900 : 800);
     });
     if (sel >= 0 && items[sel]) { items[sel].halo.bringToFront(); items[sel].line.bringToFront(); }
+    dedupePins();
   }
   function sync(route) {
     items.forEach((it) => {
@@ -135,12 +151,14 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false } = {})
       it.line.setLatLngs(it.path);
       if (it.bubble) it.bubble.setLatLng(along(it.path, [0.5, 0.62, 0.42][routes.indexOf(it.r) % 3]));
     });
+    dedupePins();
   }
+  map.on('moveend', dedupePins);
   select(selected);
   return {
     layer, select, sync,
     points: () => [...items.flatMap((it) => it.path), ...items.flatMap((it) => it.r.pins.map((p) => [p.lat, p.lng]))],
-    remove: () => layer.remove(),
+    remove: () => { map.off('moveend', dedupePins); layer.remove(); },
   };
 }
 
