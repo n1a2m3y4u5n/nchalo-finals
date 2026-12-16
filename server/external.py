@@ -1085,6 +1085,7 @@ class ServerDeps:
     check_image_pixels: Callable[[bytes], tuple[int, int] | None]
     allowed_image_types: set[str]
     round_up_10min: Callable[[dt.datetime], dt.datetime]
+    booking_store: Any = None                 # 예약 저장소(시연 행사 규칙 #62·#83). register_booking_routes 뒤에 채운다
 
 
 def register_external_routes(app: FastAPI, deps: ServerDeps, service: ExternalService | None = None) -> None:

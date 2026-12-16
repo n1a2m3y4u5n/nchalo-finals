@@ -30,6 +30,7 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from .ai_budget import AiBudget
+from .demo_event import demo_signature, plan_with_demo, prefer_demo_event
 from .errors import ApiError
 from .external import ExternalService, ServerDeps, _TTL
 from .guards import UPLOAD_MAX_BYTES, RateLimitConfig, TokenBucketLimiter, event_mode, request_client
@@ -249,19 +250,21 @@ class AiService:
         return resp
 
     # ------------------------------------------------------------------ 컨시어지
-    def concierge_key(self, body: ConciergeRequest) -> str:
+    def concierge_key(self, body: ConciergeRequest, demo_sig: str = "") -> str:
+        # demo_sig: 시연 행사가 초기화·시간 당기기로 바뀌면 지난 응답(옛 시각의 패키지)을 다시 쓰지 않는다(#83)
         raw = json.dumps({"m": [[m.role, m.content] for m in body.messages], "a": body.area, "l": body.lang,
-                          "model": self.model, "effort": self.effort}, ensure_ascii=False, separators=(",", ":"))
+                          "model": self.model, "effort": self.effort, "e": body.event_id, "d": demo_sig},
+                         ensure_ascii=False, separators=(",", ":"))
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
     def concierge(self, deps: ServerDeps, external: ExternalService, body: ConciergeRequest,
                   client: str | tuple[str, str]) -> dict:
-        ctx = ToolCtx(deps=deps, external=external, lang=body.lang, area=body.area)
+        ctx = ToolCtx(deps=deps, external=external, lang=body.lang, area=body.area, event_id=body.event_id)
         if body.area:
             deps.ensure_area(body.area)
         if not self.enabled():
             return rule_concierge(ctx, body, "no_key")
-        ckey = self.concierge_key(body)
+        ckey = self.concierge_key(body, demo_signature(deps.st, deps.booking_store))
         if self.concierge_ttl > 0:
             hit, cached = self.concierge_cache.get(ckey, self.clock)
             if hit:  # 같은 대화는 10분 동안 Claude 를 다시 부르지 않는다(AI 버킷·예산도 쓰지 않음)
@@ -428,6 +431,7 @@ class ToolCtx:
     area: str | None = None
     packages: list | None = None
     plan_request: dict | None = None
+    event_id: str | None = None        # 관객이 고른 행사(#95). 없으면 시연 행사 우선(#62)
 
 
 @dataclass
@@ -505,6 +509,11 @@ def compact_package(p: dict) -> dict:
 def default_start(ctx: ToolCtx, req: dict) -> str:
     """/api/plan 과 같은 규칙: 행사 모드면 행사 종료 시각, 아니면 현재 시각(10분 올림)."""
     if req.get("mode") == "event" and req.get("event_id"):
+        store = ctx.deps.booking_store
+        if str(req["event_id"]).startswith("demo-") and store is not None:
+            row = store.one("SELECT end_time FROM events WHERE id=?", (req["event_id"],))
+            if row is not None:
+                return row["end_time"]
         for e in ctx.deps.st.store.get("events", []) or []:
             if isinstance(e, dict) and e.get("id") == req["event_id"] and e.get("end"):
                 return e["end"]
@@ -549,6 +558,7 @@ def _t_parse(ctx: ToolCtx, inp: dict) -> Any:
         ctx.deps.ensure_area(area)
         defaults["area"] = area
     req = ctx.deps.st.engine.call("nlp", "parse_request", text[:1000], defaults)
+    req = prefer_demo_event(ctx.deps.st, ctx.deps.booking_store, req, text, ctx.event_id)  # /api/parse 와 같은 규칙(#83)
     if isinstance(req, dict):
         req = ({k: v for k, v in req.items() if k not in ("parsed", "use_llm")}
                | {"matched": (req.get("parsed") or {}).get("matched")})
@@ -558,7 +568,7 @@ def _t_parse(ctx: ToolCtx, inp: dict) -> Any:
 def _t_plan(ctx: ToolCtx, inp: dict) -> Any:
     k = max(1, min(3, int(inp.get("k") or 3)))
     req = plan_request_from(ctx, inp)
-    packages = ctx.deps.st.engine.call("router", "plan_packages", req, k=k)
+    packages, _ = plan_with_demo(ctx.deps.st, ctx.deps.booking_store, req, k)  # 시연 행사는 기준 행사로 계산·시각 이동
     if not isinstance(packages, list):
         raise ToolInputError("엔진이 패키지 목록을 돌려주지 않았습니다.")
     ctx.packages, ctx.plan_request = packages, req
@@ -921,6 +931,7 @@ def rule_concierge(ctx: ToolCtx, body: ConciergeRequest, reason: str, tool_calls
             if body.area:
                 defaults["area"] = body.area
             parsed = deps.st.engine.call("nlp", "parse_request", text, defaults)
+            parsed = prefer_demo_event(deps.st, deps.booking_store, parsed, text, ctx.event_id)  # #83
             calls.append({"name": "parse_request", "input_summary": summarize_input({"text": text}), "ok": True, "ms": 0})
             try:
                 req = plan_request_from(ctx, parsed if isinstance(parsed, dict) else {})
@@ -929,7 +940,7 @@ def rule_concierge(ctx: ToolCtx, body: ConciergeRequest, reason: str, tool_calls
                 req.setdefault("area", body.area or "jamsil")
                 req.setdefault("start", default_start(ctx, req))
             t0 = time.monotonic()
-            packages = deps.st.engine.call("router", "plan_packages", req, k=3)
+            packages, _ = plan_with_demo(deps.st, deps.booking_store, req, 3)
             calls.append({"name": "plan_packages", "input_summary": summarize_input(
                 {k: req.get(k) for k in ("area", "mode", "event_id", "party_size", "budget_per_person")}),
                 "ok": True, "ms": int((time.monotonic() - t0) * 1000)})

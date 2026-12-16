@@ -41,6 +41,7 @@ from .external import ServerDeps, register_external_routes  # noqa: E402  (O9, S
 from .history import register_history_routes  # noqa: E402  (수집 이력·예측 성적, collector/)
 from .booking import DEMO_EVENT_BASE, demo_events, register_booking_routes, remember_plan, session_id, shift_demo_times, virtualize_names  # noqa: E402  (본선 예약 흐름)
 from . import multi_event  # noqa: E402  (행사 여러 개: 오늘 밤 목록·같은 밤 합산 #95)
+from .demo_event import plan_with_demo, prefer_demo_event  # noqa: E402  (시연 행사 규칙 #62·#83)
 from .preference import register_preference_routes  # noqa: E402  (취향 모델 연결, #127)
 from .jsonutil import KoreanJSONResponse, ok  # noqa: E402
 from .realtime import CODE_RE, RealtimeService  # noqa: E402
@@ -511,40 +512,17 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
     @app.post("/api/parse")
     def parse(body: ParseRequest):
         out = st.engine.call("nlp", "parse_request", body.text, body.defaults)
-        return ok(prefer_demo_event(out, body.text))
-
-    def prefer_demo_event(out, text: str):
-        """시연 행사가 있으면, 문장이 다른 행사 이름을 콕 집지 않은 한 시연 행사를 고른다(#62).
-        규칙 파서는 '공연'이라는 말만 보고 오늘 실제 공연을 고르기 때문에 시연이 엉뚱한 행사로 흘러간다."""
-        if not isinstance(out, dict) or out.get("mode") != "event":
-            return out
-        demos = demo_events(booking_store, st.store.get("events") or [])
-        if not demos:
-            return out
-        demo = demos[0]
-        picked = next((e for e in st.store.get("events") or [] if isinstance(e, dict) and e.get("id") == out.get("event_id")), None)
-        title = str((picked or {}).get("title") or "")
-        words = [w for w in re.split(r"[\s\[\]()·,'\"]+", title) if len(w) >= 2 and w not in ("공연", "콘서트", "행사", "특별", "1일차", "2일차")]
-        if picked and any(w in (text or "") for w in words):
-            return out
-        matched = dict((out.get("parsed") or {}).get("matched") or {})
-        if "event_id" in matched:
-            matched["event_id"] = demo["id"]
-        return {**out, "event_id": demo["id"], "start": demo.get("end") or out.get("start"), "area": demo.get("area") or out.get("area"),
-                "parsed": {**(out.get("parsed") or {}), "matched": matched}}
+        return ok(prefer_demo_event(st, booking_store, out, body.text))
 
     @app.post("/api/plan")
     def plan(body: PlanRequest, request: Request, k: int = Query(3, ge=1, le=5)):
         ensure_area(st, body.area)
         req = body.model_dump()
-        engine_req = req
-        demo = None
-        if (req.get("event_id") or "").startswith("demo-"):  # 시연 행사: 기준 행사로 계산하고 시연 시각을 쓴다
-            demo = booking_store.one("SELECT * FROM events WHERE id=?", (req["event_id"],))
-            if demo is None:
+        if (req.get("event_id") or "").startswith("demo-") and not req.get("start"):  # 시연 행사: 시연 시각을 쓴다
+            row = booking_store.one("SELECT end_time FROM events WHERE id=?", (req["event_id"],))
+            if row is None:
                 raise ApiError(404, "시연 행사를 찾을 수 없습니다.", {"code": "not_found"})
-            req["start"] = req.get("start") or demo["end_time"]
-            engine_req = {**req, "event_id": DEMO_EVENT_BASE}
+            req["start"] = row["end_time"]
         if not req.get("start"):
             start = None
             if req.get("mode") == "event" and req.get("event_id"):
@@ -553,9 +531,8 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
                         start = e["end"]
                         break
             req["start"] = start or round_up_10min(now_kst()).isoformat()
-        packages = st.engine.call("router", "plan_packages", engine_req if demo is not None else req, k=k)
-        if demo is not None:  # 기준 행사 일정으로 계산된 시각을 시연 종료 시각 기준으로 옮긴다(#40)
-            packages = shift_demo_times(packages, st.store.get("events") or [], demo["end_time"])
+        # 시연 행사는 기준 행사로 계산하고 시각을 시연 종료 시각으로 옮긴다(#40). #83: 컨시어지도 같은 함수를 쓴다
+        packages, _demo = plan_with_demo(st, booking_store, req, k)
         packages = virtualize_names(packages, body.lang)  # 실제 상호 대신 가상 거점 이름(#51)
         # 취향 모델(ml.prefer)이 있으면 엔진이 만든 후보 안에서 순서만 바꾼다. 없으면 preference=null, 순서 그대로(#127)
         ranked = preference.rank_packages(session_id(booking_store, request), req, packages, k)
@@ -641,6 +618,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
     register_v2_routes(app, deps)  # SPEC-v2 §3: linger·frontier·externality·exit-waves·bench·route
     register_history_routes(app)  # /api/history·forecast-score·collection → nchalo-collector.internal
     booking_store = register_booking_routes(app, deps)  # 본선: 예약·QR·체크인·주최사·시연 (contracts/api.md)
+    deps.booking_store = booking_store  # 컨시어지가 /api/parse 와 같은 시연 행사 규칙을 쓴다(#83)
     preference = register_preference_routes(app, deps, booking_store)  # 취향 모델 연결·가상 일행 시연 (#127)
 
     # ---------------------------------------------------------------- 그 밖
