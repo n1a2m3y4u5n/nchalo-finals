@@ -1268,6 +1268,37 @@ def _dispatch(pkg: dict, buyers: list[dict], win: tuple, extra_groups=None, extr
             "cap": cap, "per_slot": per_slot, "travel": travel}
 
 
+_RIDE_MATCH: list = []   # ml.ride_match 를 처음 한 번만 찾는다(찾은 함수 또는 None). 테스트가 비워 다시 찾을 수 있다
+
+
+def _ride_match_fn():
+    """ml.ride_match(#134)를 늦게 불러온다. 없거나 import 가 실패하면 None → ride_home 에 확률 필드를 넣지 않는다."""
+    if not _RIDE_MATCH:
+        try:
+            import ml  # type: ignore
+            fn = getattr(ml, "ride_match", None)
+            _RIDE_MATCH.append(fn if callable(fn) else None)
+        except Exception:
+            _RIDE_MATCH.append(None)
+    return _RIDE_MATCH[0]
+
+
+def ride_probability(area: str, home: dict, gender, party_size: int, n_buyers: int, width_min: float) -> dict:
+    """동승 성사 확률 필드(p_match, p_low, p_basis). 모의 구매자 기준 확률이다(실측 아님). 계산할 수 없으면 빈 dict."""
+    fn = _ride_match_fn()
+    if fn is None:
+        return {}
+    try:
+        r = fn({"area": area, "home": {"lat": home["lat"], "lng": home["lng"]}, "gender": gender or "U",
+                "party_size": max(1, min(int(party_size or 1), 4)), "n_buyers": max(1, int(n_buyers)),
+                "end_window": max(1.0, float(width_min))})
+    except Exception:
+        return {}
+    if not isinstance(r, dict) or "p_match" not in r:
+        return {}
+    return {"p_match": r["p_match"], "p_low": r.get("p_low"), "p_basis": r.get("basis", "simulation")}
+
+
 def assign_dispersion(packages: list[dict], n_buyers: int, user: dict | None = None, seed: int = 7) -> list[dict]:
     """귀가 그룹 우선 역산 배정. 각 패키지에 dispersion·ride_home 을 채우고 요청자 슬롯으로 시간표를 다시 만든다.
 
@@ -1389,6 +1420,8 @@ def assign_dispersion(packages: list[dict], n_buyers: int, user: dict | None = N
                     "driver_premium": my_group.get("driver_premium"), "needs_gender": needs_gender}
             fs, fe = ride["fare_solo"] or 0, ride["fare_each"] or 0
             ride["saving_rate"] = round(1 - fe / fs, 3) if fs else 0.0
+            ride.update(ride_probability(area, home, (user or {}).get("gender"), ps, per_pkg,
+                                         geo.minutes_between(win[0], win[1])))
         else:
             ride = {"group_size": 0, "vehicle": None, "depart": last["depart"], "fare_solo": None, "fare_each": None,
                     "needs_gender": needs_gender, "end_alley": last.get("alley_name") or last.get("name"),
