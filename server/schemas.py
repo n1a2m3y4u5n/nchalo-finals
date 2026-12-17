@@ -149,6 +149,9 @@ class ConciergeRequest(BaseModel):
     lang: Lang = "ko"
     event_id: str | None = Field(None, max_length=100)  # 관객이 '내 공연'으로 고른 행사(없으면 #62 규칙: 시연 행사 우선)
     mode: Literal["event", "daily", "running", "foreign"] | None = None  # 앱이 이미 아는 이용 방식(있으면 공연 여부를 묻지 않는다, #224)
+    # 여행 중 도움(#276): 내 예약 id(이 세션의 예약만)와 현재 위치. 있으면 일정 설명·남은 일정 제안·이동 수단 비교 도구가 켜진다
+    booking_id: str | None = Field(None, max_length=100)
+    position: LatLng | None = None
 
     @field_validator("messages")
     @classmethod
@@ -209,6 +212,47 @@ class PlacesCard(TypedDict):  # type="places": list_alleys 결과(최대 5곳). 
 class SourcesCard(TypedDict):  # type="sources": 웹 검색 출처(제목·주소만, 최대 5건)
     type: Literal["sources"]
     items: list[dict]  # {title, url}
+
+
+class ReplanOption(TypedDict, total=False):  # replan 카드의 안 하나. 적용되지 않는 제안이다(#276)
+    label: str
+    changes: list[dict]              # [{from: 원래 가게 | None(추가), to: 새 가게}]
+    stops: list[CardStop]            # 남은 일정 전체(새 시각)
+    arrive_home: str | None          # "HH:MM"
+    last_train_margin_min: int | None  # 역 도착 뒤 막차까지 남는 분(택시 귀가면 None)
+    approx: bool
+    last_train: str | None
+    station: str | None
+    leave_by: str | None             # 막차를 타려면 마지막 가게를 나서야 하는 시각
+    buffer_ok: bool | None           # 막차 30분 전 도착 규칙을 지키는지
+    home_mode: str                   # subway | taxi
+    home_fare_won: int | None
+
+
+class ReplanCard(TypedDict):  # type="replan": 남은 일정 대안 최대 2개
+    type: Literal["replan"]
+    advisory: bool                   # 항상 true: 서버는 일정을 바꾸지 않는다
+    options: list[ReplanOption]
+    current: dict                    # 원래 남은 일정의 arrive_home·last_train_margin_min·last_train·station
+    notes: list[str]
+
+
+class ModeItem(TypedDict, total=False):
+    mode: str                        # walk | bike | subway | bus | taxi
+    minutes: int
+    approx: bool
+    fare_won: int
+    arrive: str                      # "HH:MM"
+    last_train_margin_min: int
+    last_train: str
+    last_train_ok: bool
+    note: str
+
+
+class ModesCard(TypedDict):  # type="modes": 지금 위치 → 다음 곳(또는 집) 이동 수단별 소요 시간
+    type: Literal["modes"]
+    to: str | None
+    items: list[ModeItem]
 
 
 class DescribeAlleyRequest(BaseModel):

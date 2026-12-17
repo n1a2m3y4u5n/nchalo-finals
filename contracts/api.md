@@ -38,6 +38,10 @@
 ### `POST /api/concierge` (기존, 응답에 필드 추가)
 패키지를 돌려줄 때 `plan_id`가 함께 온다. 예약은 `/api/plan`과 같은 방식으로 한다.
 
+여행 중 도움(#276, 선택 요청 필드): `{"booking_id": "b_…", "position": {"lat","lng"}}`. `booking_id`는 이 세션의 예약만 쓸 수 있다(남의 예약·없는 예약은 404, 세션 없음은 401). 있으면 일정 설명(`get_my_itinerary`)·남은 일정 제안(`replan_remaining`)·이동 수단 비교(`compare_modes`) 도구가 켜지고 계획(`plan_packages`)과 조건 질문은 꺼진다. `position`을 생략하면 마지막 체크인 거점, 그것도 없으면 출발지 좌표를 쓴다. 이 답은 캐시하지 않는다. 응답 `cards`에 두 종류가 더 생긴다. 서버는 예약을 바꾸지 않는다(참고용 제안).
+- `{"type":"replan","advisory":true,"options":[{"label","changes":[{"from","to"}],"stops":[{name,kind,lat,lng,time}],"arrive_home","last_train_margin_min","approx","last_train"?,"station"?,"leave_by"?,"buffer_ok"?,"home_mode"?,"home_fare_won"?}],"current":{arrive_home,last_train_margin_min,last_train,station},"notes":[…]}` 안은 최대 2개이고 모두 막차를 탈 수 있는 안이다. `changes[].from`이 `null`이면 추가. `last_train_margin_min`은 역 도착 뒤 막차까지 남는 분(택시 귀가면 `null`).
+- `{"type":"modes","to","items":[{"mode":"walk|bike|subway|bus|taxi","minutes","approx","fare_won"?,"arrive"?,"last_train_margin_min"?,"last_train"?,"last_train_ok"?,"note"?}]}` 빠른 순. ODsay·카카오 길찾기가 되면 `approx:false`, 아니면 거리 근사. 따릉이는 대여소 위치만 알아 항상 근사.
+
 ### `GET /api/plans/{plan_id}`
 보관한 plan 다시 받기(패키지 상세 주소 공유, 새로고침 대비).
 - 응답: `{"plan_id", "request", "packages", "expires_at"}`

@@ -251,6 +251,16 @@ def require_session(store: Store, request: Request) -> str:
     return sid
 
 
+def owned_booking(store: Store, request: Request, booking_id: str) -> sqlite3.Row:
+    """이 세션의 예약만(다른 사람 예약이면 404). 컨시어지 여행 중 도움(#276)도 같은 검사를 쓴다."""
+    sid = require_session(store, request)
+    b = store.one("SELECT b.* FROM bookings b JOIN booking_sessions s ON s.booking_id=b.id "
+                  "WHERE b.id=? AND s.session_id=?", (booking_id, sid))
+    if not b:
+        raise err(404, "not_found", "예약을 찾을 수 없습니다.")
+    return b
+
+
 def require_shop(store: Store, request: Request) -> sqlite3.Row:
     ref = auth_ref(store, request, "shop", SHOP_COOKIE)
     shop = store.one("SELECT * FROM shops WHERE id=?", (ref,)) if ref else None
@@ -654,12 +664,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         return ok(booking_doc(store, b, public_base(request)), status_code=201 if created else 200)
 
     def my_booking(request: Request, booking_id: str) -> sqlite3.Row:
-        sid = require_session(store, request)
-        b = store.one("SELECT b.* FROM bookings b JOIN booking_sessions s ON s.booking_id=b.id "
-                      "WHERE b.id=? AND s.session_id=?", (booking_id, sid))
-        if not b:
-            raise err(404, "not_found", "예약을 찾을 수 없습니다.")
-        return b
+        return owned_booking(store, request, booking_id)
 
     @app.post("/api/bookings/{booking_id}/pay")
     def pay(booking_id: str, request: Request, body: PayBody | None = None):
