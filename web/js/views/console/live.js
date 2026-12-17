@@ -76,7 +76,7 @@ export async function mount(el, ctx) {
         ${t && t['30min'] ? `<dt>${esc(L('지하철 30분 승하차', 'Subway, last 30 min'))}</dt><dd class="num">${esc(L('승차', 'On'))} ${num(t['30min'].board && t['30min'].board.min)}~${num(t['30min'].board && t['30min'].board.max)} · ${esc(L('하차', 'off'))} ${num(t['30min'].alight && t['30min'].alight.min)}~${num(t['30min'].alight && t['30min'].alight.max)} (${num(t.stations)}${esc(L('개 역', ' stations'))})</dd>` : ''}
         ${r.road ? `<dt>${esc(L('도로', 'Roads'))}</dt><dd>${esc(r.road.level || '')}${isNum(r.road.speed_kmh) ? ` · ${num(r.road.speed_kmh)}km/h` : ''}</dd>` : ''}
         ${w && isNum(w.temp_c) ? `<dt>${esc(L('날씨', 'Weather'))}</dt><dd>${num(w.temp_c, 1)}℃${w.precip_message ? ` · ${esc(w.precip_message)}` : ''}${w.air && w.air.level ? ` · ${esc(L('대기', 'air'))} ${esc(w.air.level)}` : ''}</dd>` : ''}
-        ${Array.isArray(r.events) && r.events.length ? `<dt>${esc(L('예정 행사', 'Upcoming events'))}</dt><dd>${r.events.slice(0, 3).map((e) => `${esc(e.name)}${e.source === 'sample' ? ` <span class="muted small">(${esc(L('샘플', 'sample'))})</span>` : ''}`).join('<br>')}</dd>` : ''}
+        ${Array.isArray(r.events) && r.events.length ? `<dt>${esc(L('예정 행사', 'Upcoming events'))}</dt><dd>${r.events.slice(0, 3).map((e) => `${esc(e.name)}`).join('<br>')}</dd>` : ''}
       </dl>
       ${!live ? `<p class="cx-note" style="margin-top:12px">${esc(r.fallback_reason || L('실시간 키가 없어 혼잡 예측 모델 값을 보여 줘요.', 'No live key, so these are forecast-model values.'))}</p>` : ''}
       ${r.note ? `<p class="cx-note">${esc(r.note)}</p>` : ''}

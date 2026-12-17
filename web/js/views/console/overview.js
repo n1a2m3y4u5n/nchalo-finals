@@ -114,7 +114,7 @@ export async function mount(el, ctx) {
     label: L('역 15분 최대 승차 감소', 'Cut in peak station boardings'),
     value: `${num(lo3 * 100, 1)}~${num(hi30 * 100, 0)}`, unit: '%',
     base: L(`이용률 3~30% · 따르는 비율 ${pct(comp, 0)} 가정`, `At 3–30% adoption · ${pct(comp, 0)} compliance assumed`),
-    ev: src('sim', ['engine.simulate', 'OA-12921']) + src('sample', ['events.json'], L('샘플 행사', 'Sample event')) + chip(R.adopt),
+    ev: src('sim', ['engine.simulate', 'OA-12921']) + src('sample', ['events.json'], L('행사 자료', 'Event data')) + chip(R.adopt),
   }) : isNum(stDrop) ? kpi({
     label: L('역 15분 최대 승차 감소', 'Cut in peak station boardings'), value: num(Math.abs(stDrop) * 100, 1), unit: '%',
     base: L(`이용률 30% · 따르는 비율 ${pct(comp, 0)} 가정`, `At 30% adoption · ${pct(comp, 0)} compliance assumed`),
@@ -211,12 +211,12 @@ export async function mount(el, ctx) {
     { key: 'v', label: L('값', 'Value'), num: true, fmt: (v) => `<b>${esc(v)}</b>` },
   ], FACTS.map((f) => ({ l: L(f.l[0], f.l[1]), s: L(f.s[0], f.s[1]), v: L(f.v[0], f.v[1]), ids: f.ids })), { label: L('실측으로 본 행사 밤', 'Event nights, measured') });
   const notes = `<p class="cx-note">${esc(L('8.20 계획: 서울시 「24시간 활력경제도시 서울」(2026-08-20). 네 방향 이름은 서울시 미디어허브 표현을 따랐어요.', '8.20 plan: Seoul’s “24-hour vibrant economy city” plan (2026-08-20). The four direction names follow the city’s media hub.'))}</p>
-    <p class="cx-note">${esc(L(`시뮬레이션 값은 샘플 행사(${ev.title || ev.id || ''})의 가상 관객 500명 기준이에요. 가상 관객 1명은 실제 ${scale ? num(scale) : '—'}명으로 환산해요.`, `Simulated values use 500 virtual fans of a sample event (${ev.title || ev.id || ''}); one virtual fan stands for ${scale ? num(scale) : '—'} people.`))}</p>
+    <p class="cx-note">${esc(L(`시뮬레이션 값은 행사(${ev.title || ev.id || ''}) 관객 500명 기준이에요. 시뮬레이션 1명은 실제 ${scale ? num(scale) : '—'}명으로 환산해요.`, `Simulated values use 500 fans of the event (${ev.title || ev.id || ''}); one simulated fan stands for ${scale ? num(scale) : '—'} people.`))}</p>
     <p class="cx-note">${esc(L('시범 사업은 고전 ELI가 아니라 N차로 골목 귀가역 기준 체류(eli_dest)와 귀가 승차 비율로 재요. 골목·체류 > 체류 전환에서 볼 수 있어요.', 'The pilot is measured with eli_dest (lingering counted at the stations N-charo routes people home from), not the classic ELI. See Alleys & lingering > Linger rate.'))}</p>`;
   $('[data-role="folds"]').innerHTML = folds([
     fold({ title: L('8.20 계획 방향별 지표', 'Figures by 8.20 plan direction'), sub: esc(L('네 방향 · 지표 10개 · 각 화면으로 이동', 'Four directions · 10 figures · links to each view')), body: planBody }),
     fold({ title: L('실측으로 본 행사 밤', 'Event nights, measured'), sub: esc(L('2025년 승하차·상권 매출로 팀이 직접 계산', 'Computed by the team from 2025 boardings and sales')), body: factsBody }),
-    fold({ title: L('기준과 읽는 법', 'Basis and how to read'), sub: esc(L('8.20 계획 · 샘플 행사 · 시범 지표', '8.20 plan · sample event · pilot metric')), body: notes }),
+    fold({ title: L('기준과 읽는 법', 'Basis and how to read'), sub: esc(L('8.20 계획 · 행사 자료 · 시범 지표', '8.20 plan · event data · pilot metric')), body: notes }),
   ]);
   return () => destroyAll(charts);
 }

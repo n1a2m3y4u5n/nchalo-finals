@@ -57,8 +57,13 @@
   --nc-route-7: #1b2a4a;
   --nc-route-8: #e09b00;
 
+  /* radius scale (12/16/24): sm = inputs, steppers, small tiles; m = buttons, cards; lg = sheets, map cards, big panels.
+   * Pills and circles (999px, 50%) and the 2-6px bars/chips stay as shapes, not corners. */
+  --nc-radius-sm: 12px;
+  --nc-radius-m: 16px;
+  --nc-radius-lg: 24px;
+  /* legacy names, read only by console.css (organizer console is outside the audience scale) */
   --nc-radius-s: 8px;
-  --nc-radius-m: 16px;  /* buttons, inputs, cards */
   --nc-radius-l: 18px;
   --nc-radius-sheet: 26px;
 
@@ -89,19 +94,23 @@
   --nc-pressed: rgba(25, 31, 40, 0.05);
   --nc-fill-hover: #1747d1;
 
-  /* type scale (px) */
+  /* type scale (px): 28/32 titles, 20 section titles, 16 body, 15 captions (floor). Nothing below 15. */
   --nc-fs-cap: 15px;    /* captions, meta, footnotes (floor) */
-  --nc-fs-s: 16px;      /* body, list subtitles */
-  --nc-fs-m: 17px;      /* list titles, buttons */
+  --nc-fs-s: 16px;      /* body, list titles, buttons, inputs */
   --nc-fs-l: 20px;      /* section titles */
-  --nc-fs-xl: 24px;     /* screen titles */
-  --nc-fs-2xl: 32px;    /* first-screen headline, prices */
+  --nc-fs-title: 28px;  /* screen titles: 28 on the phone, 32 from 1024px (see the media query below) */
+  --nc-fs-figure: 28px; /* amounts and times inside cards (fixed, does not grow on desktop) */
+  --nc-fs-2xl: 32px;    /* prices, first-screen headline */
   --nc-fs-3xl: 44px;    /* key numbers */
   --nc-fs-hero: 56px;   /* departure time */
+  /* legacy sizes, read only by console.css */
+  --nc-fs-m: 17px;
+  --nc-fs-xl: 24px;
   --nc-track-tight: -0.025em;
 
-  --nc-btn-h: 56px;
-  --nc-control-h: 52px;
+  --nc-btn-h: 56px;     /* primary button */
+  --nc-btn-h-2: 48px;   /* secondary button */
+  --nc-control-h: 48px; /* inputs, steppers */
   --nc-topbar-h: 56px;
   --nc-tabbar-h: 64px;
   --nc-page-max: 1120px;
@@ -119,4 +128,8 @@
   --nc-ease-in: cubic-bezier(0.4, 0, 1, 1);
   --nc-ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
   --nc-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@media (min-width: 1024px) {
+  :root { --nc-fs-title: 32px; }
 }

@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from server.main import create_app  # noqa: E402
 
 HANGUL = re.compile(r"[가-힣]")
-SKIP_KEYS = {"name_ko", "title_ko"}  # 원문 보존용 필드(이름은 그대로)
+SKIP_KEYS = {"name_ko", "title_ko", "real_place"}  # 원문 보존용 필드, 실제 가게(고유명사·인허가 업종)는 한글 그대로
 
 
 def hangul_paths(o, path=""):
@@ -55,10 +55,10 @@ def test_plan_en_has_no_hangul(app):
     pk = en["packages"][0]
     assert pk["title"] == pk["title_en"] and HANGUL.search(pk["title_ko"])
     shops = [s["name"] for s in pk["stops"] if s.get("kind") == "alley"]
-    assert shops and all(n.endswith("(virtual)") for n in shops)
+    assert shops and all(n and "virtual" not in n.lower() for n in shops)
     assert pk["stops"][-1]["name"] == "Magok Station"
     assert pk["ride_home"]["direction"] in ("West", "East", "North", "South", "Northwest", "Northeast", "Southwest", "Southeast")
-    assert all(s.get("virtual") for s in pk["stops"] if s.get("kind") == "alley")
+    assert not any(s.get("virtual") for s in pk["stops"] if s.get("kind") == "alley")
 
 
 def test_plan_ko_unchanged(app):
@@ -66,9 +66,9 @@ def test_plan_ko_unchanged(app):
     ko = _plan(c, "ko")
     pk = ko["packages"][0]
     shops = [s["name"] for s in pk["stops"] if s.get("kind") == "alley"]
-    assert shops and all(n.endswith("호(가상)") for n in shops)
+    assert shops and all(n and "가상" not in n for n in shops)
     assert HANGUL.search(pk["title"]) and pk["ride_home"]["direction"].endswith("쪽")
-    assert pk["assumptions"][0].startswith("가격")
+    assert not any("가정치" in a for a in pk["assumptions"])
 
 
 def test_booking_en_title_and_home(app):
@@ -84,15 +84,15 @@ def test_booking_en_title_and_home(app):
     assert got, "예약 가능한 패키지가 없다"
     assert hangul_paths(got["package"]) == []
     assert got["package"]["home"]["name"] == "Magok Station"
-    assert got["package"]["stops"][0]["name"].endswith("(virtual)")
+    assert "virtual" not in got["package"]["stops"][0]["name"].lower()
 
 
 def test_shop_name_en_unit():
     from server.booking import shop_name
     s = {"alley_name": "한성백제역 3번", "poi_kind": "restaurant", "ref": "x1"}
     en, ko = shop_name(s, "en"), shop_name(s)
-    assert not HANGUL.search(en) and en.endswith("(virtual)") and "Exit 3" in en
-    assert ko.endswith("호(가상)")
+    assert not HANGUL.search(en) and "virtual" not in en and "Exit 3" in en
+    assert ko.endswith("호") and "가상" not in ko
     assert en.split("#")[1].split()[0] == ko.split()[-1][:2]
 
 

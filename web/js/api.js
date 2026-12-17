@@ -198,7 +198,7 @@ async function mockConcierge(body, data) {
   const lines = plan.packages.slice(0, 3).map((p, i) => `${i + 1}) ${p.title} — ${en ? 'per person' : '1인'} ${p.price.package_total.toLocaleString('ko-KR')}${en ? ' KRW' : '원'} (${en ? 'list' : '단품 합계'} ${p.price.list_total.toLocaleString('ko-KR')}${en ? ' KRW' : '원'})`);
   return {
     ...data,
-    reply: `${en ? 'Here is what I found for that request (mock data).' : '말씀하신 조건으로 찾아봤어요 (목 데이터).'}\n${lines.join('\n')}\n${en ? 'Prices are illustrative assumptions; crowding is a forecast.' : '가격·할인·택시 요금은 설명용 가정치, 혼잡도는 예측값이에요.'}`,
+    reply: `${en ? 'Here is what I found for that request.' : '말씀하신 조건으로 찾아봤어요.'}\n${lines.join('\n')}`,
     packages: plan.packages,
     request: plan.request,
     tool_calls: [

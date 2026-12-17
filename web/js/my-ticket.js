@@ -80,7 +80,7 @@ export function leadHTML(b, st) {
   const live = b.status === 'confirmed' || b.status === 'in_progress';
   const d = b.departure;
   const pay = `<a class="btn btn-primary btn-cta btn-block" href="#/book/${encodeURIComponent(b.package.package_id)}/pay/${encodeURIComponent(b.booking_id)}">${esc(tt('결제하기', 'Pay now'))}</a>`;
-  if (b.status === 'pending_payment') return `<p class="tk-msg">${esc(tt('가상 결제를 마치면 QR이 나와요.', 'Finish the virtual payment to get your QR.'))}</p>${pay}`;
+  if (b.status === 'pending_payment') return `<p class="tk-msg">${esc(tt('결제를 마치면 QR이 나와요.', 'Finish the payment to get your QR.'))}</p>${pay}`;
   if (live && !d) return `<p class="tk-msg">${esc(tt('공연이 끝나기 전에 주최 측이 출발 시각과 출구를 정해 여기에 띄워요.', 'Before the show ends, the organiser sets your time and exit here.'))}</p>`;
   if (live && d) return `<p class="tk-msg" data-tick="msg">${esc(fixJosa(d.message))}</p>`;
   return `<p class="tk-state">${esc(st.label)}</p>`;

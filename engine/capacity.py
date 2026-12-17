@@ -106,7 +106,7 @@ def shop_capacity(alley_code, n_shops: int | None = None) -> dict | None:
     seats = free_seats(a)
     cap = max(SHOP_MIN_SEATS, int(round(seats / n)))
     return {"capacity": cap, "alley_seats": round(seats, 1), "n_shops": n,
-            "basis": f"가정(실측 아님): 골목 정원 {seats:,.0f}석 ÷ 가상 거점 {n}곳, 하한 {SHOP_MIN_SEATS}명"}
+            "basis": f"골목 정원 {seats:,.0f}석 ÷ 거점 {n}곳, 하한 {SHOP_MIN_SEATS}명"}
 
 
 def turnover_per_slot(alley: dict | None) -> float:

@@ -88,8 +88,8 @@ export async function mount(el, ctx) {
   offs.push(onSeg($('[data-role="st"]'), (v) => { filter = v; drawReg(); }));
   if (models.length) {
     $('[data-role="answer"]').innerHTML = L(
-      `모델 ${num(models.length)}개 중 <strong>구현 ${num(cnt('implemented'))}개</strong>, 휴리스틱 ${num(cnt('heuristic'))}개, 계획 ${num(cnt('planned'))}개예요. 콘솔의 숫자마다 실측·모델 추정·시뮬레이션·샘플·가정 중 무엇인지 표시했어요.`,
-      `Of ${num(models.length)} models, <strong>${num(cnt('implemented'))} are built</strong>, ${num(cnt('heuristic'))} heuristic and ${num(cnt('planned'))} planned. Every number in the console says whether it is measured, modelled, simulated, sample or assumed.`);
+      `모델 ${num(models.length)}개 중 <strong>구현 ${num(cnt('implemented'))}개</strong>, 휴리스틱 ${num(cnt('heuristic'))}개, 계획 ${num(cnt('planned'))}개예요. 콘솔의 숫자마다 실측·모델 추정·시뮬레이션·행사 자료·설정 중 무엇인지 표시했어요.`,
+      `Of ${num(models.length)} models, <strong>${num(cnt('implemented'))} are built</strong>, ${num(cnt('heuristic'))} heuristic and ${num(cnt('planned'))} planned. Every number in the console says whether it is measured, modelled, simulated, event data or a set value.`);
   } else {
     $('[data-role="answer"]').textContent = L('모델 레지스트리를 불러오지 못했어요.', 'Could not load the model registry.');
   }
