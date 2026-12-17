@@ -25,6 +25,18 @@ async function getPackage(id) {
 
 const ordinal = (i) => (getLang() === 'en' ? `${i}${['th', 'st', 'nd', 'rd'][i] || 'th'}` : `${i}차`);
 
+// Real shop behind a virtual stop (server field real_place; absent on tickets/bookings). One quiet line, no badge.
+function realPlaceHTML(s) {
+  const r = s.real_place;
+  if (!r || !r.name) return '';
+  const line = [r.name, r.category].filter(Boolean).join(' · ');
+  const url = typeof r.place_url === 'string' && /^https?:\/\//.test(r.place_url) ? r.place_url : '';
+  const tail = url
+    ? `<a class="tl-real-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(tt('카카오맵에서 영업시간·리뷰 보기', 'See hours and reviews on Kakao Map'))}</a>`
+    : (r.source === 'license' ? `<span>${esc(tt('밤 영업 여부 확인 필요', 'Check that it is open at night'))}</span>` : '');
+  return `<p class="tl-real">${esc(tt('실제 가게', 'Real shop'))}: ${esc(line)} · ${esc(tt('제휴 아님', 'not affiliated'))}${tail ? `<br>${tail}` : ''}</p>`;
+}
+
 export function timelineHTML(pkg, alleyByCode) {
   const en = getLang() === 'en';
   const legsFrom = new Map((pkg.legs || []).map((l) => [l.from, l]));
@@ -48,6 +60,7 @@ export function timelineHTML(pkg, alleyByCode) {
       <div class="tl-body">
         <p class="tl-name"><span class="tl-ord">${esc(step)}</span> ${esc(s.name)}</p>
         ${meta.length ? `<p class="tl-meta num">${esc(meta.join(' · '))}</p>` : ''}
+        ${realPlaceHTML(s)}
         ${item ? `<p class="tl-item"><span>${esc(item.name)}</span>${item.list ? `<s class="num">${esc(won(item.list))}</s>` : ''}<b class="num">${item.package ? esc(won(item.package)) : (en ? 'included' : '포함')}</b>${item.funded_by ? `<span class="who">${esc(funderText(item))}</span>` : ''}</p>` : ''}
       </div></li>`;
     const bikeNote = leg && leg.mode === 'bike' && leg.bike_from ? tt(`${leg.bike_from} 대여소 → ${leg.bike_to}`, `dock ${leg.bike_from} → ${leg.bike_to}`) : '';
