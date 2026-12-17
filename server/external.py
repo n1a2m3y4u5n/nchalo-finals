@@ -8,7 +8,7 @@
   `_kto_items`, `_subway_items`)에 가둬 두었다. 형식이 바뀌면 그 함수만 고친다.
 
 어댑터
-① KOPIS 공연목록·공연상세·시설상세·예매상황판   KOPIS_API_KEY        → /api/external/events
+① 공연 목록 서울시 문화행사 정보(server/culture.py) SEOUL_API_KEY → /api/external/events (KOPIS 는 사업자등록이 필요해 `KOPIS_LIVE=1` 일 때만)
 ② 기상청 단기예보(공공데이터포털 15084084)          DATA_GO_KR_KEY       → /api/external/weather
 ③ 한국관광공사 관광지 집중률 예측                   DATA_GO_KR_KEY       → /api/external/crowd
 ④ 서울시 지하철 실시간 도착정보                     SEOUL_SUBWAY_API_KEY → /api/external/subway (30초 캐시)
@@ -373,9 +373,12 @@ class ExternalService:
         return {
             "keys": has,  # 값은 절대 넣지 않는다
             "adapters": {
-                "kopis": {"enabled": has["KOPIS_API_KEY"], "key": "KOPIS_API_KEY", "used_by": "/api/external/events",
-                          "notes": ["공연목록(pblprfr) 형식·결과 코드는 공식 문서로 확인",
+                "kopis": {"enabled": self.kopis_live(), "key": "KOPIS_API_KEY", "used_by": "/api/external/events",
+                          "notes": ["사업자등록이 있어야 키를 받아 기본 꺼짐(KOPIS_LIVE=1 일 때만 사용)",
+                                    "공연목록(pblprfr) 형식·결과 코드는 공식 문서로 확인",
                                     KOPIS_UNCONFIRMED, KOPIS_FILL_NOTE]},
+                "culture": {"enabled": has["SEOUL_API_KEY"], "key": "SEOUL_API_KEY", "used_by": "/api/external/events",
+                            "dataset": "OA-15486 서울시 문화행사 정보(culturalEventInfo)", "cache_ttl_sec": 6 * 3600},
                 "kma": {"enabled": has["DATA_GO_KR_KEY"], "key": "DATA_GO_KR_KEY", "used_by": "/api/external/weather",
                         "dataset": "공공데이터포털 15084084"},
                 "kto": {"enabled": has["DATA_GO_KR_KEY"], "key": "DATA_GO_KR_KEY", "used_by": "/api/external/crowd"},
@@ -548,9 +551,16 @@ class ExternalService:
         """예매상황판(boxoffice). XML <boxofs><boxof>…</boxof></boxofs>, area=11(서울). 필드 이름은 문서 미확인."""
         return self._kopis_get("boxoffice", {"ststype": ststype, "date": date, "area": "11"}, "boxof")
 
+    def kopis_live(self) -> bool:
+        """KOPIS 를 실시간 출처로 쓰는지. 키가 있어도 KOPIS_LIVE=1 이 아니면 서울시 문화행사 정보(culture.py)를 쓴다."""
+        return (self.key("KOPIS_LIVE") or "").lower() in ("1", "true", "yes") and self.key("KOPIS_API_KEY") is not None
+
     def events(self, area: str, sample_events: list[dict], now: dt.datetime | None = None, days: int = 14,
                places: list[dict] | None = None) -> dict:
         now = (now or now_kst()).astimezone(KST)
+        if not self.kopis_live():
+            from . import culture  # culture 가 이 모듈을 import 하므로 여기서 늦게 부른다
+            return culture.events(self, area, sample_events, now, places)
         days = max(1, min(days, KOPIS_MAX_DAYS))
         sample = [e for e in sample_events if isinstance(e, dict) and e.get("area") == area]
         base = {"area": area, "events": sample, "sample_count": len(sample), "kopis": [], "kopis_events": [],
