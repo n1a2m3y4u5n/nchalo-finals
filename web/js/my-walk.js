@@ -236,8 +236,10 @@ export function mountWalk(el, b) {
     let line2 = '';
     if (hp && hp.mode === 'subway' && m.train) {
       const stn = /역$/.test(hp.station) ? hp.station : tt(`${hp.station}역`, `${hp.station} Stn`);
-      const left = untilText(m.train.at - now);
+      // 공연 날이 오늘이 아니면(시연·미리 보기) 남은 시간 대신 막차 시각만 보인다 — "막차까지 61시간" 방지
+      const left = m.train.at - now <= 12 * 60 * MIN ? untilText(m.train.at - now) : '';
       if (left) line1 = tt(`${stn} 막차까지 ${left}`, `${left} to the last train at ${stn}`);
+      else if (m.train.at > now) line1 = tt(`${stn} 막차 ${hm(new Date(m.train.at).toISOString())}`, `Last train at ${stn} ${hm(new Date(m.train.at).toISOString())}`);
     } else if (m.train && m.train.taxi) line1 = tt(`동승 택시 ${hm(new Date(m.train.at).toISOString())} 출발`, `Shared taxi leaves ${hm(new Date(m.train.at).toISOString())}`);
     let trHTML = '';
     if (transit) {

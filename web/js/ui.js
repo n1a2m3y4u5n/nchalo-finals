@@ -90,7 +90,9 @@ export function skeleton(kind = 'list', n = 3) {
 
 /** Error block rendered inside the panel that failed, with a retry and, in live mode, a way into mock mode. */
 export function errorBlock(el, err, retry) {
-  const detail = err && err.detail ? (typeof err.detail === 'string' ? err.detail : (err.detail.reason || err.detail.file || '')) : '';
+  // 연결 실패·시간 초과는 브라우저 원문("Failed to fetch")을 보이지 않는다
+  const raw = err && (err.kind === 'network' || err.kind === 'timeout');
+  const detail = !raw && err && err.detail ? (typeof err.detail === 'string' ? err.detail : (err.detail.reason || err.detail.file || '')) : '';
   const offerMock = !MOCK && err && (err.kind === 'network' || [404, 502, 503, 504].includes(err.status));
   el.innerHTML = `
     <div class="state-error" role="alert">

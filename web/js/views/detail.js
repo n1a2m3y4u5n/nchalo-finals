@@ -58,7 +58,7 @@ export function timelineHTML(pkg, alleyByCode) {
       <span class="tl-time num">${esc(time)}${s.kind !== 'home' && s.order !== 1 ? `<small>~${esc(hm(s.depart))}</small>` : ''}</span>
       <span class="tl-node" aria-hidden="true">${s.kind === 'home' ? '' : esc(s.order)}</span>
       <div class="tl-body">
-        <p class="tl-name"><span class="tl-ord">${esc(step)}</span> ${esc(s.name)}</p>
+        <p class="tl-name"><span class="tl-ord">${esc(step)}</span>${String(s.name || '').toLowerCase() === String(step).toLowerCase() ? '' : ` ${esc(s.name)}`}</p>
         ${meta.length ? `<p class="tl-meta num">${esc(meta.join(' · '))}</p>` : ''}
         ${realPlaceHTML(s)}
         ${item ? `<p class="tl-item"><span>${esc(item.name)}</span>${item.list ? `<s class="num">${esc(won(item.list))}</s>` : ''}<b class="num">${item.package ? esc(won(item.package)) : (en ? 'included' : '포함')}</b>${item.funded_by ? `<span class="who">${esc(funderText(item))}</span>` : ''}</p>` : ''}
