@@ -193,7 +193,7 @@ export async function render(root, { params }) {
         <div class="dt-folds">
           ${foldHTML('price', t('detail.price'), esc(tt(`따로 사면 ${won(price.list_total)} · 할인 ${won(disc)}`, `Separately ${won(price.list_total)} · ${won(disc)} off`)),
             `${receiptHTML(price)}${fundBarHTML(price)}${offPeakHTML(pkg)}<p class="caption">${esc(tt('가격·할인율은 설명용 예시예요.', 'Prices and discount rates are examples.'))}</p>`)}
-          ${pkg.dispersion ? foldHTML('lanes', t('detail.dispersion'), esc(tt('구매자끼리 시간 나누기', 'Buyers split the times')),
+          ${pkg.dispersion && pkg.mode !== 'daily' ? foldHTML('lanes', t('detail.dispersion'), esc(tt('구매자끼리 시간 나누기', 'Buyers split the times')),
             `<p class="finding">${esc(tt('중간은 흩어지고, 끝은 모여요.', 'The middle spreads out, the end comes together.'))}</p><div data-role="lanes"></div>${why ? `<p class="why">${esc(why)}</p>` : ''}`) : ''}
           ${(pkg.explain || []).length ? foldHTML('why', t('detail.explain'), esc(tt(`근거 ${pkg.explain.length}가지`, `${pkg.explain.length} reasons`)),
             `<ul class="explain">${pkg.explain.map((x) => `<li><span>${esc(x)}</span></li>`).join('')}</ul>${(pkg.assumptions || []).length ? `<p class="caption">${esc(pkg.assumptions.join(' · '))}</p>` : ''}`) : ''}

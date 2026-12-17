@@ -10,18 +10,18 @@ import { esc, won, wonHTML } from '../format.js';
 import { errorBlock, ICON, rideSummary, spanText } from '../ui.js';
 import { shortTitle } from './packages.js';
 import { stages, enter } from '../motion.js';
-import { DEFAULT_FORM, conditionRows, formFromRequest, isConfirmPhrase, openConditions, requestFromForm } from '../conditions.js';
+import { DEFAULT_FORM, conditionRows, formFromRequest, isConfirmPhrase, openConditions, requestFromForm, showIntent } from '../conditions.js';
 
 const AI_TIMEOUT_MS = 8000;
 
 const SUGGEST = [
   'KSPO DOME 콘서트 끝나고 둘이서, 1인 5만원, 마곡 귀가', // no date: lands on today's demo event (#59)
-  '오늘 밤 석촌호수 5km 러닝, 끝나고 가볍게 먹을 곳',
+  '공연은 안 보고 그냥 놀러 왔어요. 둘이서 1인 3만원',
   '잠실역 막차 몇 시야?',
 ];
 const SUGGEST_EN = [
   'Two of us after the KSPO DOME concert, 50,000 won each, home to Magok',
-  'A 5 km run around Seokchon Lake tonight, then a light bite',
+  'No show tonight, just out for fun. Two of us, 30,000 won each',
   'When is the last train from Jamsil?',
 ];
 
@@ -52,7 +52,7 @@ function canReuse(meta) {
 
 function confirmHTML(m, i, events) {
   const meta = m.meta;
-  const rows = conditionRows(meta.form, meta.request);
+  const rows = conditionRows(meta.form, meta.request, { events, packages: canReuse(meta) ? meta.packages : null });
   return `<li class="msg msg-confirm"><section class="confirm" aria-labelledby="cf-h-${i}">
     <h3 class="cf-h" id="cf-h-${i}">${esc(tt('이 조건으로 동선을 만들까요?', 'Plan with these details?'))}</h3>
     <dl class="cf-rows">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
@@ -117,8 +117,8 @@ export async function render(root) {
   const live = (s) => { const el = $('[data-role="live"]'); if (el) el.textContent = s; };
 
   const welcome = { role: 'assistant', content: tt(
-    '오늘 밤 계획을 편하게 말해 주세요. 인원, 1인 예산, 시간, 귀가 동네를 알려 주시면 조건을 정리해 드려요.',
-    'Tell me about tonight: group size, budget per person, hours and where you head home. I will sum up the details.',
+    '오늘 밤 계획을 편하게 말해 주세요. 인원, 1인 예산, 시간, 귀가 동네를 알려 주시면 조건을 정리해 드려요. 공연 없이 놀러 오셨어도 괜찮아요.',
+    'Tell me about tonight: group size, budget per person, hours and where you head home. I will sum up the details. No show tonight is fine too.',
   ), meta: {} };
 
   // 확인 카드는 가장 최근에 조건을 알아들은 AI 답 하나에만 붙는다
@@ -143,11 +143,16 @@ export async function render(root) {
     if (last) last.scrollIntoView({ block: 'end', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 
-  /** 읽은 요청 → 카드용 조건. 어느 공연인지는 홈 "내 공연 줄"에서 고른 것을 쓴다. */
+  /** 읽은 요청 → 카드용 조건. 공연 여부는 대화에서 말한 것 > 러닝·외국인 요청 > 홈에서 고른 것 순서로 정한다. */
   function resolveForm(req) {
     const home = { ...DEFAULT_FORM, ...(getState().form || {}) };
     const form = formFromRequest(req, home);
+    let said = null;
+    chat.forEach((m) => { if (m.role === 'user') said = showIntent(m.content) || said; });
+    form.mode = said || (['running', 'foreign'].includes(req && req.mode) ? req.mode : home.mode);
     if (form.mode === 'event') form.event_id = home.event_id || (req && req.event_id) || null;
+    else form.event_id = null;
+    if (said && said !== home.mode) setState({ form: { ...home, mode: form.mode, event_id: form.mode === 'event' ? form.event_id : home.event_id } }); // 홈 위 줄도 같이 바뀐다
     return form;
   }
 
@@ -155,7 +160,10 @@ export async function render(root) {
     if (!(await hasEndpoint('/api/concierge'))) return null;
     const messages = chat.map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content })).slice(-12);
     const f = getState().form || {};
-    return withTimeout(api.post('/api/concierge', { messages, area: 'jamsil', lang: getLang(), event_id: f.event_id || null }), AI_TIMEOUT_MS);
+    let said = null;
+    chat.forEach((m) => { if (m.role === 'user') said = showIntent(m.content) || said; });
+    const daily = (said || f.mode) === 'daily';
+    return withTimeout(api.post('/api/concierge', { messages, area: 'jamsil', lang: getLang(), event_id: !daily && f.event_id ? f.event_id : null }), AI_TIMEOUT_MS);
   }
 
   async function send(text) {
