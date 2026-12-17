@@ -2,16 +2,12 @@
 .my { --my-night: #1b2a4a; --my-glow: #ffc940; --tk-bg: var(--nc-surface-2); }
 body.my-ticket { background: var(--tk-bg, #f2f4f6); }
 .my { padding: 0 16px; min-height: 100dvh; background: #f2f4f6; }
-@media (max-width: 1023px) { .my { margin: 0 calc(-1 * var(--gutter)); } }
+@media (max-width: 1023px) { .my { margin: 0 calc(-1 * var(--gutter)); padding-top: 16px; } }
 .tk-col { display: grid; gap: 12px; max-width: 430px; margin: 0 auto; padding-bottom: 24px; }
 .tk-col > * { min-width: 0; }
 .my .bk-find { margin-top: 12px; }
 
-.tk-bar { position: relative; display: flex; align-items: center; justify-content: center; height: 64px; padding-top: env(safe-area-inset-top); max-width: 430px; margin: 0 auto; }
-.tk-x { position: absolute; left: 0; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--nc-surface); color: var(--nc-text); box-shadow: 0 1px 2px rgba(25, 31, 40, 0.05), 0 4px 12px rgba(25, 31, 40, 0.06); }
-.tk-x .ico { width: 22px; height: 22px; stroke-width: 2.2; }
-.tk-title { font-size: 17px; font-weight: 700; color: var(--nc-text); }
-@media (min-width: 1024px) { .tk-bar { display: none; } .my { padding-top: 40px; padding-bottom: 64px; } }
+@media (min-width: 1024px) { .my { padding-top: 40px; padding-bottom: 64px; } }
 
 .tk-wrap { display: grid; gap: 12px; min-width: 0; }
 .tk-lead:empty { display: none; }
@@ -103,9 +99,10 @@ body.my-ticket { background: var(--tk-bg, #f2f4f6); }
 /* 이동 중 (Figma 93:799): 전체 높이 지도 + 길 안내 띠 + 하나로 합친 아래 시트. 하단 탭은 숨긴다. */
 body.my-walk { background: var(--nc-surface); }
 body.my-walk .tabbar { display: none; }
+@media (max-width: 1023px) { body.my-walk .topbar { display: none; } } /* 이동 중 휴대폰: 지도가 화면을 다 쓴다 */
 body.my-walk .canvas { padding-bottom: 0; }
 .my.is-walk { min-height: 0; padding: 0; background: none; }
-.is-walk .tk-bar, .is-walk [data-role="list"], .is-walk [data-role="find"], .is-walk .notice { display: none; }
+.is-walk [data-role="list"], .is-walk [data-role="find"], .is-walk .notice { display: none; }
 .is-walk .tk-col { display: block; max-width: none; padding: 0; }
 .wk { position: relative; height: 100dvh; overflow: hidden; background: #eceef1; }
 @media (min-width: 1024px) { .wk { height: calc(100dvh - var(--app-top)); } }

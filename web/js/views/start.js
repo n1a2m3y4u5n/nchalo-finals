@@ -8,7 +8,6 @@ import { esc, won, dateLabel, hm, people, dayKey } from '../format.js';
 import { stageMap, frame, distM, KSPO, STATIONS } from '../stage.js';
 import { routeColor, inkOn, venuePin, drawRoutes, loadSampleRoutes, pointsOf } from '../routes-map.js';
 import { stages } from '../motion.js';
-import { homeBarHTML, bindHomeBar } from '../home-bar.js';
 import { shortTitle } from './packages.js';
 import { errorBlock, ICON, modeLabel, openSheet, closeSheet, congestionPill, levelFromIndex, levelLabel, levelRank, tag } from '../ui.js';
 
@@ -74,7 +73,6 @@ export async function render(root) {
 
   root.innerHTML = `
   <div class="scr scr-home">
-    ${homeBarHTML()}
     <div class="stage stage-home">
       <div class="stage-el" data-role="map" aria-label="${esc(tt('공연장에서 갈 수 있는 동선 지도', 'Map of routes from the venue'))}"></div>
     </div>
@@ -118,7 +116,6 @@ export async function render(root) {
       ${MOCK ? `<p class="caption home-foot">${esc(t('common.mockNotice'))}</p>` : ''}
     </div>
   </div>`;
-  bindHomeBar(root);
 
   const $ = (sel) => root.querySelector(sel);
   const q = $('#q');

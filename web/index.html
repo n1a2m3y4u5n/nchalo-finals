@@ -30,11 +30,12 @@
 <body>
   <a class="skip" href="#view" data-i18n="common.skip">본문으로 건너뛰기</a>
   <div class="shell">
-    <!-- one top bar: phone 56px (logo, area, console, menu); desktop 64px adds the four sections inline -->
+    <!-- one top bar for every audience screen (the home ticket-logo bar): phone = [back] logo ... menu; desktop adds the four sections inline -->
     <header class="topbar">
       <div class="topbar-in">
+        <a class="tb-back" data-role="topback" href="#/start" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
         <a class="brand" href="#/start" aria-label="N차로 홈" data-i18n-aria="brand.home">
-          <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path class="mark-lanes" d="M4 16c4 0 4.5-8 9-8h2c4.5 0 5 8 9 8M4 16h20M4 16c4 0 4.5 8 9 8h2c4.5 0 5-8 9-8"/><path class="mark-trunk" d="M24 16h4.5"/><circle class="mark-dot" cx="4" cy="16" r="2.6"/></svg>
+          <img class="mark" src="assets/logo-ticket.svg" alt="" width="36" height="24">
           <span class="brand-name" data-i18n="brand.name">N차로</span>
         </a>
         <span class="scope" data-i18n="common.scope">잠실·송파</span>

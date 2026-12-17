@@ -1,11 +1,8 @@
 /* 예약 확인·결제 (#/book/...): Figma 64:119 이식안. 왼쪽 단계 카드 + 오른쪽 요약 카드, 폰에서는 한 줄로 쌓는다.
  * 카드 그림자는 Figma elev/card. 글자는 Pretendard 그대로. */
 .bx { --bx-elev: 0 4px 12px rgba(25, 31, 40, 0.06), 0 1px 2px rgba(25, 31, 40, 0.05); max-width: 1040px; margin: 0 auto; }
-.bx-head { display: flex; align-items: center; gap: 16px; margin: 0 0 20px; }
+.bx-head { display: flex; align-items: center; gap: 16px; margin: 8px 0 20px; }
 .bx-head h1 { font-size: 24px; line-height: 1.3; }
-.bx-back { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--nc-surface-2); color: var(--nc-text); }
-.bx-back:hover { background: color-mix(in srgb, var(--nc-surface-2) 88%, var(--nc-text)); }
-.bx-back .ico { width: 22px; height: 22px; stroke-width: 2; }
 
 .bx-grid { display: flex; flex-direction: column; gap: 16px; }
 .bx-left { display: contents; }

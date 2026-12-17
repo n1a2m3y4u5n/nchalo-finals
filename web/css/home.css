@@ -1,17 +1,5 @@
 /* 홈 확정안 (Figma 79:431 ①, 96:698 ①-1, 98:791 ②, 98:952 ③). 한 화면에 큰 덩어리는 밤 남색 판 하나, 노랑(glow)은 작은 강조만. */
 
-/* 맨 위 줄: 휴대폰에서만. 넓은 화면은 위쪽 공통 바를 쓴다 */
-.home-bar {
-  position: relative; z-index: 4; display: flex; align-items: center; justify-content: space-between; min-height: 60px;
-  margin: 0 calc(-1 * var(--gutter)); padding: calc(env(safe-area-inset-top) + 8px) 12px 8px var(--gutter);
-  background: var(--nc-surface); border-bottom: 1px solid var(--nc-border);
-}
-.hb-brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: var(--nc-text); text-decoration: none; font-size: 30px; font-weight: 700; letter-spacing: -0.03em; }
-.hb-brand img { display: block; width: 36px; height: 24px; }
-.hb-menu { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 22px; background: transparent; color: var(--nc-text); }
-.hb-menu svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-@media (min-width: 1024px) { .home-bar { display: none; } }
-
 /* 아래 칸이 지도 위로 44px 겹치는 만큼 밤 남색 판이 올라온다. 맨 아래 탭 바 자리까지 바탕을 깐다 */
 body[data-route="start"].staged .canvas, body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 .panel-home {
@@ -169,7 +157,6 @@ ul.cmp .cmp-row .pp { flex: none; font-size: 17px; }
 @media (max-width: 1023px) {
   /* 휴대폰: 문장 줄 → 지도 카드 → 목록 순서. 판의 자식들을 격자에 바로 올린다 */
   .scr-home2 { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; row-gap: 16px; margin: 0 calc(-1 * var(--gutter)); padding-bottom: calc(var(--nc-tabbar-h) + 32px + env(safe-area-inset-bottom)); }
-  .scr-home2 > .home-bar { margin: 0 0 -4px; order: 0; }
   .scr-home2 > .panel-home { display: contents; }
   .scr-home2 .said { order: 1; margin: 12px 16px 0; }
   .scr-home2 > .stage {
@@ -204,17 +191,9 @@ ul.cmp .cmp-row .pp { flex: none; font-size: 17px; }
 .px-ord li.mv span { font-weight: 700; }
 .px-note, .px-none { margin: 8px 0 0; font-size: 15px; line-height: 1.55; color: var(--nc-text-sub); }
 
-/* 패키지 고르기 (Figma 63:841): 위는 실제 보행 경로 지도 + 뒤로 버튼, 아래는 동선을 고르는 시트(고른 동선 카드, 나머지 줄, 인원 줄, 예약 단추) */
+/* 패키지 고르기 (Figma 63:841): 위는 실제 보행 경로 지도(뒤로·메뉴는 위쪽 공통 바), 아래는 동선을 고르는 시트(고른 동선 카드, 나머지 줄, 인원 줄, 예약 단추) */
 body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 .scr-pk2 .stage-pk2 .leaflet-control-attribution { margin-bottom: 28px !important; }
-.pk2-btn {
-  position: absolute; z-index: 2; top: 52px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px;
-  background: var(--nc-surface); color: var(--nc-text); box-shadow: 0 8px 24px rgba(25, 31, 40, 0.1); cursor: pointer;
-}
-.pk2-back { left: 16px; }
-.pk2-menu { right: 16px; }
-.pk2-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.pk2-btn:focus-visible { outline: 3px solid var(--nc-focus); outline-offset: 2px; }
 .panel-pk2 .said { display: none; }
 .ps-head { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 10px 16px 14px; border-bottom: 1px solid var(--nc-border); }
 .ps-grab { display: block; width: 36px; height: 5px; border-radius: 3px; background: var(--nc-border-strong); }
@@ -283,10 +262,8 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
     background: var(--nc-surface); box-shadow: 0 -4px 16px rgba(25, 31, 40, 0.08);
   }
   .scr-pk2 .stage.is-off { height: auto; }
-  .scr-pk2 .stage.is-off .pk2-btn { position: static; margin: 52px 16px 0; }
 }
 @media (min-width: 1024px) {
-  .pk2-btn { display: none; }
   .panel-pk2 { padding: 0 0 24px; }
   .panel-pk2 .said { display: flex; margin: 32px 40px 24px; }
   .ps-head { align-items: flex-start; padding: 0 40px 14px; border-bottom: 0; }
