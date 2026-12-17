@@ -210,6 +210,8 @@ def attach_real_places(packages: Any) -> Any:
         stops = []
         for s in p["stops"]:
             rp = found.get(str(s.get("ref"))) if isinstance(s, dict) and s.get("kind") == "alley" else None
-            stops.append({**s, "real_place": rp} if rp else s)
+            # review_url: 카카오 장소 링크(있을 때만). 화면의 "카카오맵 리뷰 보기" 버튼용이고 리뷰 본문은 다루지 않는다
+            stops.append({**s, "real_place": rp, **({"review_url": rp["place_url"]} if rp.get("place_url") else {})}
+                         if rp else s)
         out.append({**p, "stops": stops})
     return out

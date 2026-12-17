@@ -2,7 +2,7 @@
 
 - 카드는 선택 필드다(`cards` 가 없거나 비어 있어도 옛 화면은 reply·packages 로 그대로 동작한다).
 - 카드마다 `type` 이 있고, 원본 덤프를 싣지 않는다(좌표·이름·시각 몇 개만). 웹 검색은 제목과 주소만 싣는다.
-- 종류: plan · last_train · weather · places · sources · replan · modes(여행 중 도움, #276). 모양은 server/schemas.py 의 *Card TypedDict 참고.
+- 종류: plan · last_train · weather · places · sources · replan · modes(여행 중 도움, #276) · tonight(첫 턴 오늘 밤 요약, #275, server/tonight.py). 모양은 server/schemas.py 의 *Card TypedDict 참고.
 """
 from __future__ import annotations
 
@@ -40,6 +40,25 @@ def _short(v: Any, n: int = TITLE_MAX) -> str | None:
 
 
 # ------------------------------------------------------------------ plan
+def review_url_of(row: Any) -> str | None:
+    """가게 정보(real_place 또는 그것을 품은 정류장)의 카카오맵 장소 링크. http(s) 만, 없으면 None.
+    화면이 "카카오맵 리뷰 보기" 버튼에 쓴다. 리뷰 본문은 가져오지도 저장하지도 않는다."""
+    if not isinstance(row, dict):
+        return None
+    rp = row.get("real_place") if isinstance(row.get("real_place"), dict) else row
+    url = str(row.get("review_url") or rp.get("review_url") or rp.get("place_url") or "").strip()
+    return url if url.lower().startswith(("http://", "https://")) and len(url) <= 500 else None
+
+
+def _stop_card(s: dict) -> dict:
+    out = {"name": _short(s.get("name")), "kind": s.get("kind"), "lat": _num(s.get("lat")),
+           "lng": _num(s.get("lng")), "time": _hhmm(s.get("arrive"))}
+    url = review_url_of(s)
+    if url:  # 있을 때만(옛 화면·시험이 보던 모양은 그대로)
+        out["review_url"] = url
+    return out
+
+
 def plan_cards(packages: Any, request: Any, lang: str = "ko") -> list[dict]:
     """패키지 목록 → plan 카드(패키지마다 하나). 응답에 실리는 최종 packages(가상 이름 적용 뒤)로 만든다."""
     if not isinstance(packages, list):
@@ -53,9 +72,7 @@ def plan_cards(packages: Any, request: Any, lang: str = "ko") -> list[dict]:
     for i, p in enumerate(packages[:MAX_PLAN_CARDS]):
         if not isinstance(p, dict):
             continue
-        stops = [{"name": _short(s.get("name")), "kind": s.get("kind"), "lat": _num(s.get("lat")),
-                  "lng": _num(s.get("lng")), "time": _hhmm(s.get("arrive"))}
-                 for s in p.get("stops") or [] if isinstance(s, dict)]
+        stops = [_stop_card(s) for s in p.get("stops") or [] if isinstance(s, dict)]
         price = p.get("price") if isinstance(p.get("price"), dict) else {}
         title = (p.get("title") if lang == "ko" else (p.get("title_en") or p.get("title")))
         out.append({"type": "plan", "package_id": p.get("id"), "index": i, "title": _short(title), "stops": stops,
@@ -119,8 +136,11 @@ def places_card(rows: Any, area: str | None = None) -> dict | None:
     for a in rows or []:
         if not isinstance(a, dict) or _num(a.get("lat")) is None or _num(a.get("lng")) is None:
             continue
-        items.append({"name": _short(a.get("name")), "category": a.get("type"), "lat": _num(a["lat"]),
-                      "lng": _num(a["lng"]), "code": a.get("code")})
+        item = {"name": _short(a.get("name")), "category": a.get("type"), "lat": _num(a["lat"]),
+                "lng": _num(a["lng"]), "code": a.get("code")}
+        if review_url_of(a):
+            item["review_url"] = review_url_of(a)
+        items.append(item)
         if len(items) >= MAX_PLACES:
             break
     return {"type": "places", "area": area, "items": items} if items else None

@@ -152,6 +152,10 @@ class ConciergeRequest(BaseModel):
     # 여행 중 도움(#276): 내 예약 id(이 세션의 예약만)와 현재 위치. 있으면 일정 설명·남은 일정 제안·이동 수단 비교 도구가 켜진다
     booking_id: str | None = Field(None, max_length=100)
     position: LatLng | None = None
+    # 홈 탑승권에서 이미 아는 값(선택, #275). 있으면 귀가지를 다시 묻지 않고, 첫 턴에 "오늘 밤" 카드가 막차를 계산한다.
+    home: LatLng | None = None
+    home_name: str | None = Field(None, max_length=40)
+    arrive_by: str | None = Field(None, max_length=40, description="귀가 도착 희망 시각(HH:MM 또는 ISO 8601)")
 
     @field_validator("messages")
     @classmethod
@@ -171,6 +175,7 @@ class CardStop(TypedDict):
     lat: float | None
     lng: float | None
     time: str | None  # "HH:MM"
+    # + review_url(선택): 카카오맵 장소 링크(real_place.place_url). 있을 때만 키가 있다 → "카카오맵 리뷰 보기"
 
 
 class PlanCard(TypedDict):  # type="plan": 패키지마다 하나(최대 3), 화면에 나가는 최종 packages 기준
@@ -203,10 +208,18 @@ class WeatherCard(TypedDict):  # type="weather": 예보를 못 받았으면 카�
     indoor_recommended: bool | None
 
 
+class TonightCard(TypedDict):  # type="tonight": 첫 턴(조건을 아직 묻는 중)에 한 번. 아는 것이 하나도 없으면 카드 없음(#275)
+    type: Literal["tonight"]
+    event: dict | None       # {name, end(ISO)} | None
+    weather: dict | None     # {kind: rain|snow|cold|heat, label, t(ISO), temp_c, feels_c} | None (경보가 있을 때만)
+    last_train: dict | None  # {station, line, direction, time("HH:MM")} | None (귀가지를 알 때만)
+    crowd: dict | None       # {level: low|normal|busy|crowded, label} | None (행사장 주변, 행사 종료 무렵 예측)
+
+
 class PlacesCard(TypedDict):  # type="places": list_alleys 결과(최대 5곳). distance_m·url 은 아직 없다
     type: Literal["places"]
     area: str | None
-    items: list[dict]  # {name, category, lat, lng, code}
+    items: list[dict]  # {name, category, lat, lng, code} (+ review_url: 카카오맵 장소 링크, 있을 때만)
 
 
 class SourcesCard(TypedDict):  # type="sources": 웹 검색 출처(제목·주소만, 최대 5건)
