@@ -1037,6 +1037,8 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
     elif lr0 and lr0["leave_by"] < q["t0"] + timedelta(minutes=LATE_MIN_WINDOW):
         late_reason = f"시작({geo.hhmm(q['t0'])}) 직후 막차 가드레일 시각({geo.hhmm(lr0['leave_by'])})이 지나 막차 귀가가 어려움"
     ctx.guard = late_reason is None
+    if plan_extras.no_guard(q):         # 자차·택시 귀가는 막차 가드레일 없음(#232)
+        ctx.guard, late_reason = False, None
     for i in range(k):
         theme = THEMES[i % len(THEMES)]
         extra = None
