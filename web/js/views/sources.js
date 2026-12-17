@@ -36,10 +36,10 @@ export async function render(root) {
         <section class="card" aria-labelledby="lab-h">
           <div class="card-head"><h2 id="lab-h">${esc(tt('화면에 붙는 말', 'Labels on screen'))}</h2></div>
           <dl class="label-rules">
-            <div><dt>${tag('assumed')}</dt><dd>${esc(tt('설명용 가격·할인율·택시 요금', 'Illustrative prices, discounts and fares'))}</dd></div>
+            <div><dt>${tag('assumed')}</dt><dd>${esc(tt('가격·할인율·택시 요금 설정값', 'Set prices, discounts and fares'))}</dd></div>
             <div><dt>${tag('forecast')}</dt><dd>${esc(tt('실측이 아닌 모델 예측', 'A model forecast, not a live reading'))}</dd></div>
             <div><dt>${tag('sim')}</dt><dd>${esc(tt('분산 시뮬레이터나 혼잡 모델이 만든 값', 'Values from the dispersion simulator or the congestion model'))}</dd></div>
-            <div><dt>${tag('sample')}</dt><dd>${esc(tt('공연 일정 키가 없을 때 쓰는 가상의 행사 일정', 'Made-up event dates used while there is no showtime key'))}</dd></div>
+            <div><dt>${tag('sample')}</dt><dd>${esc(tt('공연 일정 키가 없을 때 쓰는 저장된 행사 일정', 'Stored event dates used while there is no showtime key'))}</dd></div>
             <div><dt>${tag('timetable')}</dt><dd>${esc(tt('실시간 도착정보 대신 저장된 시간표', 'Stored timetable instead of live arrivals'))}</dd></div>
             <div><dt>${tag('approx')}</dt><dd>${esc(tt('실제 길이 아닌 직선이나 근사 경로', 'A straight or approximate path, not the real street'))}</dd></div>
             <div><dt><span class="tag tag-rule">${esc(t('chat.fallback'))}</span></dt><dd>${esc(tt('계산 엔진으로 만든 답', 'An answer from the calculation engine'))}</dd></div>

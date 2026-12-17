@@ -76,7 +76,6 @@ export async function render(root) {
 
   root.innerHTML = `
     <div class="how">
-      <a class="back" href="#/start">${ICON.chevL}<span>${esc(t('nav.home'))}</span></a>
       <h1 class="scr-h how-h1">${esc(t('start.howTitle'))}</h1>
       <p class="how-lede">${esc(t('brand.tagline'))}</p>
 

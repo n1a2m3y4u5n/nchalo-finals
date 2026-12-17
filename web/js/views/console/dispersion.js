@@ -13,7 +13,7 @@ const CALIBRATION = { 'fitted-2023-25': ['2023~25 승하차로 보정', 'fitted 
 function metricsDef() {
   return [
     { id: 'ride_match_rate', short: L('조 편성률(전체)', 'Grouping (all)'), label: L('동승 조 편성률 (전체 관객, 모의)', 'Ride grouping rate (all fans, simulated)'), fmt: (v) => pct(v, 1), better: 'high', unit: 'rate' },
-    { id: 'match_rate_requesters', short: L('조 편성률(구매자)', 'Grouping (buyers)'), label: L('동승 조 편성률 (가상 구매자, 모의)', 'Ride grouping rate (simulated buyers)'), fmt: (v) => pct(v, 0), better: 'high', unit: 'rate' },
+    { id: 'match_rate_requesters', short: L('조 편성률(구매자)', 'Grouping (buyers)'), label: L('동승 조 편성률 (구매자)', 'Ride grouping rate (buyers)'), fmt: (v) => pct(v, 0), better: 'high', unit: 'rate' },
     { id: 'avg_saving_won', short: L('1인 절감', 'Saving'), label: L('1인 평균 절감', 'Average saving per person'), fmt: (v) => won(v), better: 'high' },
     { id: 'station_peak_15min', short: L('역 피크', 'Station peak'), label: L('역 15분 최대 승차', 'Peak 15-min station boardings'), fmt: (v) => num(v), better: 'low', agents: true },
     { id: 'alley_gini', short: L('지니', 'Gini'), label: L('골목 방문 지니 (낮을수록 고르게)', 'Alley-visit Gini (lower is more even)'), fmt: (v) => (isNum(v) ? v.toFixed(3) : '—'), better: 'low' },
@@ -37,10 +37,10 @@ export async function mount(el, ctx) {
   el.innerHTML = `
     ${viewHead(L('분산 시뮬레이션', 'Dispersion simulation'))}
     <div class="cx-bar" role="group" aria-label="${esc(L('시뮬레이션 조건', 'Simulation settings'))}">
-      <label class="cx-field">${esc(L('행사 (샘플)', 'Event (sample)'))}<select class="cx-select" data-role="ev"><option>${esc(L('불러오는 중…', 'Loading…'))}</option></select></label>
+      <label class="cx-field">${esc(L('행사', 'Event'))}<select class="cx-select" data-role="ev"><option>${esc(L('불러오는 중…', 'Loading…'))}</option></select></label>
       <div class="cx-field"><span id="ds-comp-l">${esc(L('따르는 비율 (가정)', 'Compliance (assumed)'))}</span>${seg({ role: 'comp', labelledby: 'ds-comp-l', options: COMPLIANCE, value: compliance })}</div>
       <div style="display:flex;flex-wrap:nowrap;align-items:flex-end;gap:12px;flex:1 1 auto">
-        <label class="cx-field">${esc(L('가상 관객 수', 'Virtual fans'))}<select class="cx-select" data-role="n">${[200, 500, 1000].map((n) => `<option value="${n}"${n === 500 ? ' selected' : ''}>${num(n)}${esc(L('명', ''))}</option>`).join('')}</select></label>
+        <label class="cx-field">${esc(L('관객 수', 'Fans'))}<select class="cx-select" data-role="n">${[200, 500, 1000].map((n) => `<option value="${n}"${n === 500 ? ' selected' : ''}>${num(n)}${esc(L('명', ''))}</option>`).join('')}</select></label>
         <button type="button" class="cx-btn" data-role="run">${esc(L('다시 계산', 'Recalculate'))}</button>
       </div>
       <p class="cx-params" data-role="params"></p>
@@ -60,7 +60,7 @@ export async function mount(el, ctx) {
         <div class="cx-keys" style="margin-top:12px"><span><i style="--k:var(--cx-c1)"></i>${esc(L('시드 5개 평균', 'Mean of 5 seeds'))}</span><span><i class="band" style="--k:var(--cx-c1)"></i>${esc(L('최소~최대', 'Min–max'))}</span></div>
         <div class="cx-pair">
           <div><p class="cx-sub-h">${esc(L('행사장 역 15분 최대 승차 감소', 'Cut in peak 15-min venue-station boardings'))}</p><div data-role="ad1">${skel(200)}</div></div>
-          <div><p class="cx-sub-h">${esc(L('가상 구매자 귀가 동승 조 편성률 (모의, 실제 탑승 아님)', 'Ride-home grouping rate for simulated buyers (not actual rides)'))}</p><div data-role="ad2">${skel(200)}</div></div>
+          <div><p class="cx-sub-h">${esc(L('구매자 귀가 동승 조 편성률', 'Ride-home grouping rate for buyers'))}</p><div data-role="ad2">${skel(200)}</div></div>
         </div>
         <div data-role="ad-tb"></div>
         <p class="cx-note">${esc(L('가로 = 패키지 이용률(관객 중 구매 비율)과 그때 구매자 수. 따르는 비율은 75% 가정.', 'x = adoption rate (share of the audience buying a package) and the number of buyers. Compliance assumed 75%.'))}</p>
@@ -116,7 +116,7 @@ export async function mount(el, ctx) {
       kpi({ label: L('귀가 동승 조 편성률 (전체 관객, 모의)', 'Ride-home grouping (all fans, simulated)'), value: num((n.ride_match_rate || 0) * 100, 0), unit: '%',
         delta: delta(b.ride_match_rate, n.ride_match_rate, { rate: true, d: 0 }), base: `${L('기존', 'Today')} ${pct(b.ride_match_rate, 0)} · ${condS()}`, ev }),
       kpi({ label: L('패키지 이용자 1인 절감', 'Saving per package user'), value: isEn() ? `₩${num(n.avg_saving_won)}` : num(n.avg_saving_won), unit: L('원', ''),
-        base: `${L('구매자', 'Buyers')} ${num(buyers)}${L('명(가상)', ' (virtual)')} · ${condS()}`,
+        base: `${L('구매자', 'Buyers')} ${num(buyers)}${L('명', '')} · ${condS()}`,
         ev: src('sim', ['engine.pricing']) + src('assumed', [], L('가게 할인율·택시 요금 규칙', 'Shop discounts, taxi fare rules')) + viaChip(simEnv) }),
     ]);
     $('[data-role="kpi-note"]').innerHTML = `${esc(L(`이용률 ${pct(adoptOf(), 0)}는 가정이에요. 시범 규모(1~5%)에서는 효과가 몇 % 수준이에요.`, `${pct(adoptOf(), 0)} adoption is an assumption. At pilot scale (1–5%) the effect is a few percent.`))} <button type="button" data-role="to-adoption">${esc(L('이용률별 효과 보기', 'See effect by adoption'))}</button>`;
@@ -143,7 +143,7 @@ export async function mount(el, ctx) {
         <dt>${esc(L('이용률 (구매율)', 'Adoption'))}</dt><dd class="num">${pct(p.adoption, 0)}</dd>
         <dt>${esc(L('따르는 비율', 'Compliance'))}</dt><dd>${isNum(p.compliance) ? `${pct(p.compliance, 0)} ${esc(L('가정', 'assumed'))}${isNum(p.compliance_realized) ? ` · ${esc(L('실현', 'realised'))} ${pct(p.compliance_realized, 0)}` : ''}` : '—'}${p.compliance_assumption ? `<br><span class="small muted">${esc(p.compliance_assumption)}</span>` : ''}</dd>
         <dt>${esc(L('보정', 'Calibration'))}</dt><dd>${esc(cal)}</dd>
-        <dt>${esc(L('가상 관객', 'Virtual fans'))}</dt><dd class="num">${num(p.n_users)}${esc(L('명', ''))}${scale() ? ` · ${esc(L(`1명 = 실제 ${num(scale())}명`, `1 = ${num(scale())} people`))}` : ''}</dd>
+        <dt>${esc(L('관객', 'Fans'))}</dt><dd class="num">${num(p.n_users)}${esc(L('명', ''))}${scale() ? ` · ${esc(L(`1명 = 실제 ${num(scale())}명`, `1 = ${num(scale())} people`))}` : ''}</dd>
         <dt>${esc(L('시드', 'Seed'))}</dt><dd class="num">${esc(p.seed ?? '—')}</dd>
         <dt>${esc(L('기존 시나리오 근처 잔류', 'Baseline stay-nearby share'))}</dt><dd class="num">${pct(p.drop_share_baseline, 0)}</dd>
         ${p.venue_station ? `<dt>${esc(L('행사장 역', 'Venue station'))}</dt><dd>${esc(p.venue_station)}</dd>` : ''}
@@ -259,12 +259,12 @@ export async function mount(el, ctx) {
     destroyAll(charts.filter((c) => c.$cx === 'ad'));
     charts.splice(0, charts.length, ...charts.filter((c) => c.$cx !== 'ad'));
     await draw($('[data-role="ad1"]'), st, stLo, stHi, L('역 15분 최대 승차 감소율', 'Cut in peak station boardings'));
-    await draw($('[data-role="ad2"]'), mb, mbLo, mbHi, L('가상 구매자 동승 조 편성률', 'Ride grouping rate, simulated buyers'));
+    await draw($('[data-role="ad2"]'), mb, mbLo, mbHi, L('구매자 동승 조 편성률', 'Ride grouping rate, buyers'));
     $('[data-role="ad-tb"]').innerHTML = twin(L('표로 보기', 'Show as table'), table([
       { key: 'a', label: L('이용률', 'Adoption'), num: true, fmt: (v) => `${num(v * 100)}%` }, { key: 'b', label: L('구매자(명)', 'Buyers'), num: true, fmt: (v) => num(v) },
       { key: 's', label: L('역 피크 감소', 'Station peak cut'), num: true, fmt: (v, r) => `${pct(v, 1)} <span class="muted">(${pct(r.sl, 1)}~${pct(r.sh, 1)})</span>` },
       { key: 'x', label: L('출구 광장 감소', 'Plaza peak cut'), num: true, fmt: (v) => pct(v, 1) },
-      { key: 'm', label: L('조 편성률(가상 구매자)', 'Grouping rate (simulated buyers)'), num: true, fmt: (v, r) => `${pct(v, 0)} <span class="muted">(${pct(r.ml, 0)}~${pct(r.mh, 0)})</span>` },
+      { key: 'm', label: L('조 편성률(구매자)', 'Grouping rate (buyers)'), num: true, fmt: (v, r) => `${pct(v, 0)} <span class="muted">(${pct(r.ml, 0)}~${pct(r.mh, 0)})</span>` },
       { key: 'w', label: L('1인 절감', 'Saving'), num: true, fmt: (v) => esc(won(v)) },
     ], rows.map((r, i) => ({ a: r.adoption, b: r.buyers_people, s: st[i], sl: stLo[i], sh: stHi[i], x: red(r.anchor_peak_pct), m: mb[i], ml: mbLo[i], mh: mbHi[i], w: r.avg_saving_won && r.avg_saving_won.mean })), { label: L('이용률별 효과 표', 'Effect by adoption rate') }));
   }
@@ -282,7 +282,7 @@ export async function mount(el, ctx) {
       sim = simParts(simEnv.data);
       ['kpis', 'tl', 'bars'].forEach((k) => $(`[data-role="${k}"]`).classList.remove('cx-stale'));
       if (!sim) { $('[data-role="kpis"]').innerHTML = emptyHTML(L('시뮬레이션 결과 형식을 읽지 못했어요.', 'Could not read the simulation result.')); return; }
-      $('[data-role="tl-src"]').innerHTML = srcs(src('sim', ['engine.simulate']), src('sample', ['events.json'], L('샘플 행사', 'Sample event')), viaChip(simEnv));
+      $('[data-role="tl-src"]').innerHTML = srcs(src('sim', ['engine.simulate']), src('sample', ['events.json'], L('행사 자료', 'Event data')), viaChip(simEnv));
       drawKpis();
       await Promise.all([drawTimeline(), drawBars()]);
       const d = sim.delta;
@@ -290,8 +290,8 @@ export async function mount(el, ctx) {
       const an = isNum(d.anchor_peak_pct) ? d.anchor_peak_pct : null;
       const ad = pct(adoptOf(), 0);
       $('[data-role="answer"]').innerHTML = L(
-        `샘플 행사에서 관객의 ${ad}가 N차로 동선을 따르면 행사장 역 피크가 <strong>${st !== null ? pct(Math.abs(st), 1) : '—'}</strong>, 출구 광장 피크가 <strong>${an !== null ? pct(Math.abs(an), 1) : '—'}</strong> 줄어요. 효과는 이용률에 거의 비례해요(시뮬레이션).`,
-        `If ${ad} of a sample event’s fans follow N-charo routes, the venue-station peak falls <strong>${st !== null ? pct(Math.abs(st), 1) : '—'}</strong> and the exit-plaza peak <strong>${an !== null ? pct(Math.abs(an), 1) : '—'}</strong>. The effect scales almost with adoption (simulation).`);
+        `행사에서 관객의 ${ad}가 N차로 동선을 따르면 행사장 역 피크가 <strong>${st !== null ? pct(Math.abs(st), 1) : '—'}</strong>, 출구 광장 피크가 <strong>${an !== null ? pct(Math.abs(an), 1) : '—'}</strong> 줄어요. 효과는 이용률에 거의 비례해요(시뮬레이션).`,
+        `If ${ad} of an event’s fans follow N-charo routes, the venue-station peak falls <strong>${st !== null ? pct(Math.abs(st), 1) : '—'}</strong> and the exit-plaza peak <strong>${an !== null ? pct(Math.abs(an), 1) : '—'}</strong>. The effect scales almost with adoption (simulation).`);
     } catch (err) {
       ['kpis', 'tl', 'bars'].forEach((k) => $(`[data-role="${k}"]`).classList.remove('cx-stale'));
       $('[data-role="kpis"]').innerHTML = errorHTML(err, { retry: false });
@@ -329,8 +329,8 @@ export async function mount(el, ctx) {
     const bAdopt = isNum(bp.params.adoption) ? bp.params.adoption : 0.3;
     $('[data-role="bench-src"]').innerHTML = srcs(src('sim', ['engine.bench'], L(`이용률 ${pct(bAdopt, 0)}`, `${pct(bAdopt, 0)} adoption`)), viaChip(env));
     $('[data-role="bench-q"]').textContent = L(
-      `같은 시뮬레이터·이용자·패키지에서 배정 방식만 바꿨어요. ${bp.title ? `「${bp.title}」, ` : ''}가상 관객 ${num(bp.params.n_users)}명, 이용률 ${pct(bAdopt, 0)}, 시드 ${num(nSeeds)}개. 점 = 평균, 선 = ±1 표준편차, 작은 점 = 시드별 값.${same ? ' 선택한 행사의 결과가 없어 기본 행사 결과를 보여 줘요.' : ''}${env.data && env.data.capped ? ' 서버 계산 한도로 시드 수를 줄였어요.' : ''}`,
-      `Same simulator, users and packages; only the assignment changes. ${bp.title ? `“${bp.title}”, ` : ''}${num(bp.params.n_users)} virtual fans, ${pct(bAdopt, 0)} adoption, ${num(nSeeds)} seeds. Dot = mean, line = ±1 SD, small dots = each seed.${same ? ' No result for the selected event, so the default event is shown.' : ''}${env.data && env.data.capped ? ' Seeds were reduced by the server limit.' : ''}`);
+      `같은 시뮬레이터·이용자·패키지에서 배정 방식만 바꿨어요. ${bp.title ? `「${bp.title}」, ` : ''}관객 ${num(bp.params.n_users)}명, 이용률 ${pct(bAdopt, 0)}, 시드 ${num(nSeeds)}개. 점 = 평균, 선 = ±1 표준편차, 작은 점 = 시드별 값.${same ? ' 선택한 행사의 결과가 없어 기본 행사 결과를 보여 줘요.' : ''}${env.data && env.data.capped ? ' 서버 계산 한도로 시드 수를 줄였어요.' : ''}`,
+      `Same simulator, users and packages; only the assignment changes. ${bp.title ? `“${bp.title}”, ` : ''}${num(bp.params.n_users)} fans, ${pct(bAdopt, 0)} adoption, ${num(nSeeds)} seeds. Dot = mean, line = ±1 SD, small dots = each seed.${same ? ' No result for the selected event, so the default event is shown.' : ''}${env.data && env.data.capped ? ' Seeds were reduced by the server limit.' : ''}`);
     offs.splice(0).forEach((f) => f());
     const perSeed = (s, m) => bp.perSeed.map((r) => r[s] && r[s][m]).filter(isNum);
     const sc = scale();
