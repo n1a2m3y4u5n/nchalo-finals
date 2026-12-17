@@ -9,7 +9,8 @@ import { qrSvg } from '../qr.js';
 import { api } from '../api.js';
 import { isWalking, walkHTML, mountWalk } from '../my-walk.js';
 import { moveView } from '../my-move.js';
-import { aiPillHTML, mountAi } from '../my-move-ai.js';import { reviewsHTML, bindReviews, reviewsAvailable } from '../pref.js';
+import { aiPillHTML, mountAi } from '../my-move-ai.js';
+import { reviewsHTML, bindReviews, reviewsAvailable } from '../pref.js';
 import { ordinal, leftText, ticketHTML, leadHTML, metaCardsHTML, legCardHTML } from '../my-ticket.js';
 import { tickScan, tick as tickText } from '../motion.js';
 
