@@ -219,8 +219,10 @@ def weather_alert(w: Any) -> dict | None:
 
 
 def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, event_id: str | None = None,
-               mode: str | None = None, weather: dict | None = None) -> SlotState:
-    """대화 전체(사용자 말)를 읽어 슬롯 상태를 만든다. 엔진이 없으면 ApiError 를 그대로 올린다."""
+               mode: str | None = None, weather: dict | None = None, home: dict | None = None,
+               home_name: str | None = None) -> SlotState:
+    """대화 전체(사용자 말)를 읽어 슬롯 상태를 만든다. 엔진이 없으면 ApiError 를 그대로 올린다.
+    home·home_name: 앱(홈 탑승권)이 이미 아는 귀가지(#275). 있으면 home 슬롯은 묻지 않는다(말로 바꾸면 그 말을 따른다)."""
     users: list[tuple[str, bool]] = []  # (사용자 말, 바로 앞에 AI 질문이 있었나)
     prev = ""
     for r, c in (_text(m) for m in messages):
@@ -240,6 +242,13 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
     elif event_id or mode == "event":
         filled["show"] = "event"
         fields.update({"mode": "event", "event_id": event_id})
+
+    if home or home_name:
+        if home:
+            fields["home"] = {"lat": home["lat"], "lng": home["lng"]}
+        fields["home_name"] = home_name or (home or {}).get("name") or None
+        fields["home_mode"] = "transit"
+        filled["home"] = {"name": fields["home_name"], "mode": "transit"}
 
     def needed(s: str) -> bool:
         if s == "indoor":
@@ -266,7 +275,7 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
         # ---- indoor (날씨가 나쁠 때)
         if expected == "indoor" and (INDOOR_NO_RE.search(text) or WAIVE_RE.search(text)) and not re.search(r"실내\s*위주", text):
             filled["indoor"] = fields["indoor"] = False
-        elif re.search(r"실내\s*(?:위주|로|에서)|indoors|mostly inside", text, re.I) or (
+        elif re.search(r"실내\s*(?:위주|로|에서|코스)|indoors|mostly inside", text, re.I) or (
                 expected == "indoor" and (INDOOR_YES_RE.search(text) or YES_ANSWER_RE.match(text))):
             filled["indoor"] = fields["indoor"] = True
 

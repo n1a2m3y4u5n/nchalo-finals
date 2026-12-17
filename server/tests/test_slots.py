@@ -122,9 +122,12 @@ def test_rule_fallback_six_turns_reach_plan(app):
     outs = talk(app, ["오늘 밤 놀 거 추천해줘", "공연 없이 놀아요", "둘이요", "5만원", "8시부터 3시간", "마곡, 지하철", "고기에 술 한잔"])
     asked = [o["ask"]["slot"] for o in outs[:-1]]
     assert asked == ["show", "party", "budget", "time", "home", "prefs"]
-    for o in outs[:-1]:
+    for i, o in enumerate(outs[:-1]):
         assert o["packages"] is None and o["request"] is None
-        assert o["reply"].startswith(o["ask"]["question"][:10])
+        if i == 0:  # 첫 턴은 오프닝 인사가 앞에 붙는다(#275). 질문은 문장 끝에 그대로
+            assert o["reply"] == "안녕하세요, 오늘 밤 계획을 같이 짜 볼게요. " + o["ask"]["question"]
+        else:
+            assert o["reply"].startswith(o["ask"]["question"][:10])
     assert "'알아서'" in outs[0]["reply"]  # 첫 질문에만 '알아서'라고 해도 된다는 말
     last = outs[-1]
     assert "ask" not in last and len(last["packages"]) == 3
@@ -153,7 +156,7 @@ def test_rule_fallback_complete_first_message_plans(app):
 def test_rule_fallback_english_question(app):
     b = TestClient(app).post("/api/concierge", json={"messages": [{"role": "user", "content": "plan my night"}],
                                                      "lang": "en"}).json()
-    assert b["ask"]["slot"] == "show" and b["reply"].startswith("Are you going out after a show")
+    assert b["ask"]["slot"] == "show" and b["reply"].startswith("Hi, let's plan tonight together. Are you going out after a show")
 
 
 # ---------------------------------------------------------------- 날씨 선제 제안·귀가 수단
@@ -172,7 +175,7 @@ def test_bad_weather_asks_indoor_first(app):
                       "마곡, 대중교통", "조용한 카페"])
     first = outs[0]
     assert first["ask"]["slot"] == "indoor" and first["ask"]["options"] == ["실내 위주로", "상관없어요"]
-    assert first["reply"].startswith("오늘 밤 9시쯤 비 예보가 있어요. 실내 위주로 짤까요?")
+    assert first["reply"].startswith("안녕하세요, 오늘 밤 계획을 같이 짜 볼게요. 오늘 밤 9시쯤 비 예보가 있어요. 실내 위주로 짤까요?")
     assert outs[1]["ask"]["slot"] == "show"
     assert [o["ask"]["slot"] for o in outs[2:4]] == ["home", "prefs"]
     assert outs[-1]["packages"] and outs[-1]["request"]["indoor"] is True

@@ -48,7 +48,10 @@ from .external import ExternalService, ServerDeps, _TTL
 from .guards import UPLOAD_MAX_BYTES, RateLimitConfig, TokenBucketLimiter, event_mode, request_client
 from .jsonutil import ok, to_jsonable
 from . import trip as trip_mod
+from .reviews import REVIEW_BLOCK
 from .slots import INDOOR_OPTIONS, SlotState, question_for, slot_state, waived_clause, weather_alert
+from .tonight import (OPENING_BLOCK, is_opening, opener_text, opening_context, starter_suggestions, tonight_card,
+                      venue_name)
 from .schemas import (ConciergeRequest, DescribeAlleyRequest, PlanRequest, PloggingMeta,
                       normalize_iso, now_iso, now_kst)
 
@@ -286,7 +289,9 @@ class AiService:
     def concierge_key(self, body: ConciergeRequest, demo_sig: str = "") -> str:
         # demo_sig: 시연 행사가 초기화·시간 당기기로 바뀌면 지난 응답(옛 시각의 패키지)을 다시 쓰지 않는다(#83)
         raw = json.dumps({"m": [[m.role, m.content] for m in body.messages], "a": body.area, "l": body.lang,
-                          "model": self.model, "effort": self.effort, "e": body.event_id, "d": demo_sig},
+                          "model": self.model, "effort": self.effort, "e": body.event_id, "d": demo_sig,
+                          "h": body.home.model_dump() if body.home else None, "hn": body.home_name,
+                          "ab": body.arrive_by},
                          ensure_ascii=False, separators=(",", ":"))
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
@@ -317,7 +322,11 @@ class AiService:
         elif state is not None:
             ctx.slot_req = state.req
         by_name = {t.name: t for t in tools}
-        messages = to_api_messages(body, context_block(deps, body, state, trip))
+        opening = is_opening(body, state)  # 첫 턴이고 아직 물어볼 조건이 남음(#275)
+        card = tonight_card(deps, body, state) if opening else None
+        starters = starter_suggestions(card, state, body) if opening else []
+        extra = opening_context(card, starters, body, state) if opening else ""
+        messages = to_api_messages(body, context_block(deps, body, state, trip, extra))
         tool_calls: list[dict] = []
         served = self.model
         text = ""
@@ -371,9 +380,9 @@ class AiService:
                                   sources=(found_src, cited_src))
         out = {"reply": text, "packages": ctx.packages, "request": ctx.plan_request, "tool_calls": tool_calls,
                "model": served, "fallback": False, "lang": body.lang, "stop_reason": stop_reason,
-               "cards": ctx.cards + _src_cards(found_src, cited_src)}
+               "cards": ([card] if card else []) + ctx.cards + _src_cards(found_src, cited_src)}
         if state is not None and state.missing:  # 아직 묻는 중: 확인 카드가 뜨지 않게 계획을 싣지 않는다
-            out.update({"packages": None, "request": None, "ask": ask_of(state, body.lang)})
+            out.update({"packages": None, "request": None, "ask": ask_of(state, body.lang, starters)})
         if use_cache:
             self.concierge_cache.put(ckey, out, self.concierge_ttl, self.clock)
         return {**out, "cached": False}
@@ -912,7 +921,9 @@ def available_trip_tools(deps: ServerDeps) -> list[Tool]:
 
 def system_blocks(trip: Any) -> list[dict]:
     """시스템 프롬프트. 여행 중 도움 블록(trip_mod.TRIP_SYSTEM)은 예약 맥락이 있을 때만 따로 덧붙인다."""
-    blocks = [{"type": "text", "text": CONCIERGE_SYSTEM, "cache_control": {"type": "ephemeral"}}]
+    blocks = [{"type": "text", "text": CONCIERGE_SYSTEM, "cache_control": {"type": "ephemeral"}},
+              # 첫 턴 오프닝·가게 리뷰 요약(#275): 기본 프롬프트와 따로 둔 블록(server/tonight.py·reviews.py)
+              {"type": "text", "text": OPENING_BLOCK + REVIEW_BLOCK, "cache_control": {"type": "ephemeral"}}]
     if trip is not None:
         blocks.append({"type": "text", "text": trip_mod.TRIP_SYSTEM, "cache_control": {"type": "ephemeral"}})
     return blocks
@@ -993,20 +1004,29 @@ def conversation_slots(deps: ServerDeps, external: ExternalService, body: Concie
     """대화 전체에서 조건 슬롯을 읽는다(#224). 엔진 파서가 없거나 실패하면 None(슬롯 없이 예전처럼)."""
     try:
         return slot_state(deps, body.messages, area=body.area, event_id=body.event_id, mode=body.mode,
-                          weather=tonight_weather(deps, external, body.area))
+                          weather=tonight_weather(deps, external, body.area), **known_home(body))
     except ApiError:
         return None
 
 
-def ask_of(state: SlotState, lang: str) -> dict:
+def known_home(body: ConciergeRequest) -> dict:
+    """앱(홈 탑승권)이 보낸 귀가지 → slot_state 인자(#275)."""
+    return {"home": body.home.model_dump() if body.home else None, "home_name": body.home_name}
+
+
+def ask_of(state: SlotState, lang: str, suggestions: list[str] | None = None) -> dict:
     out = {"slot": state.next_slot, "question": question_for(state, lang), "missing": list(state.missing)}
     if state.next_slot == "indoor":  # 빠른 답 후보
         out["options"] = INDOOR_OPTIONS.get(lang, INDOOR_OPTIONS["en"])
         out["weather"] = state.weather
+    if suggestions:  # 첫 턴 시작 제안(#275): 따로 빠른 답이 없는 질문이면 options 로도 낸다
+        out["suggestions"] = list(suggestions)
+        out.setdefault("options", list(suggestions))
     return out
 
 
-def context_block(deps: ServerDeps, body: ConciergeRequest, state: SlotState | None = None, trip: Any = None) -> str:
+def context_block(deps: ServerDeps, body: ConciergeRequest, state: SlotState | None = None, trip: Any = None,
+                  extra: str = "") -> str:
     names = area_names(deps)
     sel = f"{body.area} ({names.get(body.area, body.area)})" if body.area else "none (infer from the request or ask)"
     areas = ", ".join(f"{k}={v}" for k, v in names.items()) or "jamsil, mapo, yeouido"
@@ -1028,7 +1048,7 @@ def context_block(deps: ServerDeps, body: ConciergeRequest, state: SlotState | N
             out += f"slots_missing: none\ncollected_request: {req}\n"
     if trip is not None:
         out += trip_mod.context_text(trip) + "\n"
-    return out + "</context>"
+    return out + extra + "</context>"
 
 
 def to_api_messages(body: ConciergeRequest, context: str) -> list[dict]:
@@ -1126,10 +1146,16 @@ def rule_concierge(ctx: ToolCtx, body: ConciergeRequest, reason: str, tool_calls
         if packages is None:
             text = body.messages[-1].content
             state = slot_state(deps, body.messages, area=body.area, event_id=ctx.event_id, mode=body.mode,
-                               weather=tonight_weather(deps, ctx.external, body.area))
+                               weather=tonight_weather(deps, ctx.external, body.area), **known_home(body))
             calls.append({"name": "parse_request", "input_summary": summarize_input({"text": text}), "ok": True, "ms": 0})
             note = waived_clause(state.waived_now, body.lang)
             if state.missing:
+                if is_opening(body, state):  # 첫 턴 오프닝(#275): 아는 것 -> 오늘 밤 요약 카드 -> 시작 제안 -> 질문 하나
+                    card = tonight_card(deps, body, state)
+                    ask = ask_of(state, body.lang, starter_suggestions(card, state, body))
+                    reply = opener_text(card, state, body, ask["question"], note, venue_name(deps, body, state))
+                    return {**out, "reply": reply, "packages": None, "request": None, "ask": ask,
+                            "tool_calls": calls, "cards": ([card] if card else []) + out["cards"]}
                 ask = ask_of(state, body.lang)
                 reply = f"{note} {ask['question']}".strip()
                 return {**out, "reply": reply, "packages": None, "request": None, "ask": ask, "tool_calls": calls}
