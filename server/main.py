@@ -42,6 +42,7 @@ from .history import register_history_routes  # noqa: E402  (수집 이력·예�
 from .booking import DEMO_EVENT_BASE, demo_events, register_booking_routes, remember_plan, session_id, shift_demo_times, virtualize_names  # noqa: E402  (본선 예약 흐름)
 from . import multi_event  # noqa: E402  (행사 여러 개: 오늘 밤 목록·같은 밤 합산 #95)
 from .places import attach_real_places  # noqa: E402  (실제 가게 참고 정보, 상세 응답 전용)
+from .live_hooks import install as install_live_hooks  # noqa: E402  (#230)
 from .demo_event import plan_with_demo, prefer_demo_event  # noqa: E402  (시연 행사 규칙 #62·#83)
 from .preference import register_preference_routes  # noqa: E402  (취향 모델 연결, #127)
 from .jsonutil import KoreanJSONResponse, ok  # noqa: E402
@@ -516,8 +517,11 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
 
     @app.post("/api/plan")
     def plan(body: PlanRequest, request: Request, k: int = Query(3, ge=1, le=5)):
-        ensure_area(st, body.area)
         req = body.model_dump()
+        if body.area == "auto":  # 서울 어디서나(#226): 3개 지역 안이면 그 지역, 밖이면 임시 지역 기본 모드
+            req = st.engine.call("anywhere", "resolve", req)
+        else:
+            ensure_area(st, body.area)
         if (req.get("event_id") or "").startswith("demo-") and not req.get("start"):  # 시연 행사: 시연 시각을 쓴다
             row = booking_store.one("SELECT end_time FROM events WHERE id=?", (req["event_id"],))
             if row is None:
@@ -533,13 +537,17 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
             req["start"] = start or round_up_10min(now_kst()).isoformat()
         # 시연 행사는 기준 행사로 계산하고 시각을 시연 종료 시각으로 옮긴다(#40). #83: 컨시어지도 같은 함수를 쓴다
         packages, _demo = plan_with_demo(st, booking_store, req, k)
-        packages = virtualize_names(packages, body.lang)  # 정거장 이름 다듬기: 실제 상호 그대로, 표식 없음(#51 → #225)
+        if req.get("analysis_scope") != "basic":  # 기본 모드는 카카오 실제 상호를 그대로 쓴다(#226)
+            packages = virtualize_names(packages, body.lang)  # 정거장 이름 다듬기: 실제 상호 그대로, 표식 없음(#51 → #225)
         # 취향 모델(ml.prefer)이 있으면 엔진이 만든 후보 안에서 순서만 바꾼다. 없으면 preference=null, 순서 그대로(#127)
         ranked = preference.rank_packages(session_id(booking_store, request), req, packages, k)
         packages = ranked.packages
         plan_id = remember_plan(booking_store, request, req, packages if isinstance(packages, list) else [])
         preference.record_exposure(ranked, plan_id)
         packages = attach_real_places(packages)  # 참고용 실제 가게(저장·예약에는 가지 않는다)
+        for p in packages if isinstance(packages, list) else []:
+            if isinstance(p, dict):
+                p.setdefault("analysis_scope", "core")
         return ok({"plan_id": plan_id, "request": req, "packages": packages, "preference": ranked.info})
 
     @app.post("/api/simulate")
@@ -615,6 +623,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
                       sniff_image=sniff_image, check_image_pixels=check_image_pixels,
                       allowed_image_types=ALLOWED_IMAGE_TYPES, round_up_10min=round_up_10min)
     register_external_routes(app, deps)
+    install_live_hooks(app, st)  # 엔진 자차·택시 길찾기·주차장, 실시간 지하철 (#230)
     register_ai_routes(app, deps)
     register_v2_routes(app, deps)  # SPEC-v2 §3: linger·frontier·externality·exit-waves·bench·route
     register_history_routes(app)  # /api/history·forecast-score·collection → nchalo-collector.internal
