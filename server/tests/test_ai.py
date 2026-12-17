@@ -221,6 +221,22 @@ class ConciergeTests(unittest.TestCase):
         self.assertIn("list_events", bad_res["content"])
         self.assertEqual(b["request"]["start_point"], {"lat": 37.5194, "lng": 127.1235, "name": "올림픽공원 (KSPO DOME)"})
 
+    def test_seoul_culture_showtime_is_plannable(self):
+        client = install(self.env, [
+            msg([tool_use("s1", "plan_packages", {"area": "jamsil", "mode": "event", "event_id": "scl-1a2b3c4d"})],
+                "tool_use"),
+            msg([text("공연 끝나고 갈 패키지예요")]),
+        ])
+        self.env.app.state.external.kopis_events["scl-1a2b3c4d"] = {
+            "id": "scl-1a2b3c4d", "title": "정기연주회", "venue_name": "롯데콘서트홀",
+            "start": "2026-12-12T19:30:00+09:00", "end": "2026-12-12T21:20:00+09:00", "lat": 37.5133, "lng": 127.1028,
+            "source": "seoul_culture"}
+        b = self.post().json()
+        res = client.messages.calls[1]["messages"][-1]["content"][0]
+        req = json.loads(res["content"])["request"]
+        self.assertEqual((req["mode"], req["start"]), ("daily", "2026-12-12T21:20:00+09:00"))
+        self.assertEqual(b["request"]["start_point"]["name"], "롯데콘서트홀")
+
     def test_engine_error_in_tool(self):
         client = install(self.env, [
             msg([tool_use("e", "plan_packages", {"area": "jamsil", "mode": "event", "event_id": "ev-missing"})],
