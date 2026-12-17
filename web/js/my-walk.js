@@ -243,7 +243,7 @@ export function mountWalk(el, b) {
       const stn = transit.from_station && transit.to_station ? `${stnName(transit.from_station)} → ${stnName(transit.to_station)}` : '';
       const wm = Math.round(transit.walk_min);
       trHTML = `<div class="wk-line wk-tr"><p data-tick="tr1"><b>${esc(tt(`대중교통 약 ${Math.round(transit.minutes)}분 (추정)`, `Transit ~${Math.round(transit.minutes)} min (est.)`))}</b></p>`
-        + `<p data-tick="tr2">${esc(stn ? tt(`걸어서 ${wm}분은 멀어요 · ${stn}`, `Walking ${wm} min is far · ${stn}`) : tt(`걸어서 ${wm}분은 멀어요`, `Walking ${wm} min is far`))}</p></div>`;
+        + `<p data-tick="tr2">${esc(stn ? tt(`도보 ${wm}분은 멀어요 · ${stn}`, `${wm} min on foot is far · ${stn}`) : tt(`도보 ${wm}분은 멀어요`, `${wm} min on foot is far`))}</p></div>`;
     }
     if (dest && dest.kind === 'home' && dest.at) line2 = tt(`${dest.full} ${hm(dest.at)} 도착`, `Arrive ${dest.full} ${hm(dest.at)}`);
     body.innerHTML = `<div class="wk-hero">
@@ -272,6 +272,8 @@ export function mountWalk(el, b) {
         walkCur = transit.minutes;
         const bt = el.querySelector('[data-role="wk-banner-text"]');
         if (bt) bt.textContent = tt(`${next.name}까지 대중교통 추천`, `Take transit to ${next.name}`);
+        const go = el.querySelector('.wk-go');
+        if (go) go.innerHTML = ICON.train;
       } else if (r && Number.isFinite(r.minutes)) walkCur = r.minutes;
       (r ? r.line : []).forEach((p) => pts.push(p));
       paint(); fit();
