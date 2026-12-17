@@ -106,15 +106,13 @@ export function chip(map, ll, text, { tone = '', side = 'r', dot = false } = {})
 
 const SIDES = ['r', 'l', 'b', 't'];
 /**
- * Labels must never cover each other, the marks, the floating bar or run off the map. In the order they were added
+ * Labels must never cover each other, the marks or run off the map. In the order they were added
  * (= priority), each label tries its own side first, then the others; a label with no free side is hidden.
  */
 export function declutter(map) {
   if (!map || !map._loaded) return;
   const box = map.getContainer().getBoundingClientRect();
-  const bar = map.getContainer().parentElement.querySelector('.float-bar');
   const taken = [];
-  if (bar) taken.push(bar.getBoundingClientRect());
   map.getContainer().querySelectorAll('.mk span, .stop-marker span, .rpin').forEach((el) => taken.push(el.getBoundingClientRect()));
   const hit = (r) => taken.some((q) => r.left < q.right + 4 && r.right > q.left - 4 && r.top < q.bottom + 4 && r.bottom > q.top - 4);
   const inside = (r) => r.left >= box.left + 4 && r.right <= box.right - 4 && r.top >= box.top + 4 && r.bottom <= box.bottom - 34;

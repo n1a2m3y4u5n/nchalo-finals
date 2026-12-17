@@ -1,0 +1,207 @@
+"""ODsay 대중교통 길찾기로 귀가 지하철·버스 구간을 실제 경로로 바꾼다 (#258, 계약 #230).
+
+엔진은 네트워크를 모르고 주입된 함수만 쓴다: set_fetcher(fn), fn((lat,lng), (lat,lng), depart_iso) →
+{"paths":[{total_min, fare_won, sections:[{mode, minutes, lines, start, end, stations, path}]}]} 또는 None
+(서버는 server/transit_route.search 를 꽂는다). 함수가 없으면 패키지를 바꾸지 않는다.
+
+- 귀가 지하철 구간(home_mode=transit, 마지막 가게 → 집): 지하철을 타는 경로 중 첫 지하철 승차 시각(출발 + 앞 구간)이
+  그 역의 귀가 방향 막차(homeplan 시간표 = 막차 판단의 기준) 전인 경로를 고르고, 그중 가장 빠른 것.
+  막차를 모르는 역의 경로는 그다음, 막차 뒤 승차 경로는 버린다. 고를 경로가 없거나 실패하면 근사 그대로(approx).
+  minutes = ODsay totalTime + 승강장 대기(live_transit.ASSUMED_WAIT_MIN) — 실시간 도착이 있으면 live_transit 이
+  이 대기를 실제 대기로 바꾼다. 요금(payment)은 가격의 '귀가 지하철' 항목에 넣는다.
+- 버스 구간(ROUTE_MIN_KM 넘는 가게 사이): 가장 빠른 경로, minutes = totalTime + BUS_WAIT_MIN. 다음 정류장 도착만 옮기고
+  출발은 그대로 둔다(머무는 시간이 늘거나 준다). 도착이 출발을 넘으면 뒤 정류장을 모두 미룬다.
+- 호출 예산: 한 번의 plan 요청에 서로 다른 구간 CALL_BUDGET 번까지(귀가 먼저, 그다음 먼 버스 구간). 같은 구간은 한 번만.
+"""
+from __future__ import annotations
+
+import re
+from datetime import timedelta
+from typing import Callable
+
+from . import carplan, data, geo, homeplan
+
+CALL_BUDGET = 3
+ROUTE_MIN_KM = 1.5
+BUS_WAIT_MIN = 5.0
+STATION_SEARCH_KM = 3.0
+
+_fetch: Callable | None = None
+
+
+def set_fetcher(fn: Callable | None = None) -> None:
+    global _fetch
+    _fetch = fn
+
+
+def _ll(p) -> tuple[float, float]:
+    return (round(float(p["lat"]), 3), round(float(p["lng"]), 3))
+
+
+def line_name(sec: dict) -> str:
+    n = str((sec.get("lines") or [""])[0] or "")
+    if sec.get("mode") == "subway":
+        return re.sub(r"^(수도권|서울)\s*", "", n) or "지하철"
+    return (n + "번") if n and n[-1].isdigit() else (n or "버스")
+
+
+def transfer_text(rides: list[dict]) -> str:
+    names = [line_name(s) for s in rides]
+    n = len(rides) - 1
+    return " → ".join(names) + (f" 환승 {n}회" if n > 0 else " 한 번에")
+
+
+def _station(area: str, name: str | None) -> dict | None:
+    key = re.sub(r"\(.*?\)|역$", "", str(name or "")).strip()
+    if not key:
+        return None
+    for s in data.subway(area, margin_km=STATION_SEARCH_KM) or []:
+        if re.sub(r"\(.*?\)|역$", "", str(s.get("name") or "")).strip() == key:
+            return s
+    return None
+
+
+def _last_train(area: str, st: dict, home, t_ref):
+    deps, _ = homeplan.station_departures(st, t_ref)
+    if not deps:
+        return None
+    return min(homeplan._home_dirs(st, deps, home), key=lambda x: x[1])[1]
+
+
+def pick_home_path(res: dict, area: str, t_dep, home) -> tuple[dict, dict] | None:
+    """(경로, {"station", "board": 승차 시각, "last_train": 막차|None, "safe": 막차 30분 전 승차}) 또는 None.
+
+    순위: 막차 BUFFER_MIN 전 승차(safe) → 막차 직전·막차 모름 → 각각 빠른 순. 막차 뒤 승차는 버린다."""
+    ranked = []
+    for i, p in enumerate((res or {}).get("paths") or []):
+        secs = p.get("sections") or []
+        k = next((j for j, s in enumerate(secs) if s.get("mode") == "subway"), None)
+        if k is None:
+            continue
+        board = t_dep + timedelta(minutes=sum(float(s.get("minutes") or 0) for s in secs[:k]))
+        st = _station(area, secs[k].get("start"))
+        last = _last_train(area, st, home, t_dep) if st else None
+        if last is not None and board > last:
+            continue                                   # 막차 뒤 승차
+        safe = last is not None and board <= last - timedelta(minutes=homeplan.BUFFER_MIN)
+        ranked.append(((0 if safe else 1, float(p["total_min"]), i), p,
+                       {"station": st, "board": board, "last_train": last, "safe": safe}))
+    if not ranked:
+        return None
+    _, p, meta = min(ranked, key=lambda x: x[0])
+    return p, meta
+
+
+def _summary(p: dict, a, b) -> dict:
+    secs = p.get("sections") or []
+    rides = [s for s in secs if s.get("mode") in ("subway", "bus")]
+    pts = [[float(a["lat"]), float(a["lng"])]]
+    for s in rides:
+        pts += [list(x) for x in s.get("path") or []]
+    pts.append([float(b["lat"]), float(b["lng"])])
+    segs = [{"mode": s["mode"], "minutes": s.get("minutes"),
+             **({"line": line_name(s), "from": s.get("start"), "to": s.get("end"), "stations": s.get("stations")}
+                if s["mode"] != "walk" else {})} for s in secs]
+    return {"routed": True, "source": "odsay", "approx": False, "route_minutes": p["total_min"],
+            "fare_won": int(p.get("fare_won") or 0), "transfers": max(0, len(rides) - 1),
+            "transfer_text": transfer_text(rides) if rides else None, "segments": segs, "path": pts}
+
+
+def apply(packages: list[dict], q: dict) -> list[dict]:
+    if _fetch is None:
+        return packages
+    home_mode = carplan.home_mode(q) == "transit"
+    jobs = []
+    for p in packages:
+        for lg in p.get("legs") or []:
+            a, b = p["stops"][lg["from"] - 1], p["stops"][lg["to"] - 1]
+            if lg.get("mode") == "subway" and b.get("kind") == "home" and home_mode:
+                jobs.append((0, 0.0, p, lg, a, b))
+            elif lg.get("mode") == "bus" and float(lg.get("distance_km") or 0) > ROUTE_MIN_KM:
+                jobs.append((1, -float(lg["distance_km"]), p, lg, a, b))
+    memo: dict = {}
+    left = CALL_BUDGET
+    for _, _, _, _, a, b in sorted(jobs, key=lambda j: j[:2]):
+        k = (_ll(a), _ll(b))
+        if k in memo or left <= 0:
+            continue
+        left -= 1
+        try:
+            memo[k] = _fetch(k[0], k[1], a.get("depart"))
+        except Exception:  # noqa: BLE001 - 길찾기 실패는 근사로
+            memo[k] = None
+    for p in packages:
+        for lg in list(p.get("legs") or []):
+            a, b = p["stops"][lg["from"] - 1], p["stops"][lg["to"] - 1]
+            res = memo.get((_ll(a), _ll(b)))
+            if not res:
+                continue
+            if lg.get("mode") == "subway" and b.get("kind") == "home" and home_mode:
+                _route_home(p, q, lg, a, b, res)
+            elif lg.get("mode") == "bus" and float(lg.get("distance_km") or 0) > ROUTE_MIN_KM:
+                _route_bus(p, lg, a, b, res)
+    return packages
+
+
+def _route_bus(pkg: dict, lg: dict, a: dict, b: dict, res: dict) -> None:
+    p = min(res["paths"], key=lambda x: float(x["total_min"]))
+    lg.update(_summary(p, a, b))
+    lg["minutes"] = round(float(p["total_min"]) + BUS_WAIT_MIN, 1)
+    arr = geo.parse_iso(a["depart"]) + timedelta(minutes=lg["minutes"])
+    b["arrive"] = geo.iso(arr)
+    late = geo.minutes_between(geo.parse_iso(b["depart"]), arr)
+    if late > 0:
+        for s in pkg["stops"][lg["to"] - 1:]:
+            for f in ("arrive", "depart"):
+                if s.get(f) and not (s is b and f == "arrive"):
+                    s[f] = geo.iso(geo.parse_iso(s[f]) + timedelta(minutes=late))
+
+
+def _route_home(pkg: dict, q: dict, lg: dict, a: dict, b: dict, res: dict) -> None:
+    from . import live_transit
+    home = q.get("home")
+    t_dep = geo.parse_iso(a["depart"])
+    got = pick_home_path(res, pkg["area"], t_dep, (home["lat"], home["lng"]) if home else None)
+    if got is None:
+        return
+    p, meta = got
+    secs = p["sections"]
+    k = next(j for j, s in enumerate(secs) if s["mode"] == "subway")
+    walk = round(sum(float(s.get("minutes") or 0) for s in secs[:k] if s["mode"] == "walk"), 1)
+    lg.update(_summary(p, a, b))
+    lg["minutes"] = round(float(p["total_min"]) + live_transit.ASSUMED_WAIT_MIN, 1)
+    lg["walk_min"] = walk
+    st = meta["station"]
+    hp = pkg.get("home_plan") or {}
+    km = sum(float(s.get("distance_m") or 0) for s in secs) / 1000.0
+    if km > 0:
+        lg["distance_km"] = round(km, 1)
+    if st is not None:
+        lg["station"] = st.get("name")
+    if meta["safe"]:                                   # 승차역 막차·leave_by 도 그 역 시간표로(homeplan 공식)
+        lg["last_train"] = geo.hhmm(meta["last_train"])
+        margin = int((hp.get("detail") or {}).get("transfer_margin_min") or 0)
+        leave = meta["last_train"] - timedelta(minutes=homeplan.BUFFER_MIN + margin + walk)
+        hp.update({"station": lg["station"], "last_train": lg["last_train"], "walk_min": walk,
+                   "leave_by": geo.iso(leave.replace(second=0, microsecond=0))})
+    route = {k2: lg[k2] for k2 in ("source", "transfers", "transfer_text", "fare_won", "route_minutes")}
+    hp["route"] = dict(route, board_station=lg.get("station"), board_at=geo.iso(meta["board"]),
+                       last_train_checked=bool(meta["safe"]))
+    b["arrive"] = b["depart"] = geo.iso(t_dep + timedelta(minutes=lg["minutes"]))
+    _fare(pkg, lg["fare_won"])
+    live_transit._note(pkg, f"귀가: {lg.get('station') or ''}역에서 {lg['transfer_text']}, 약 {lg['minutes']:.0f}분, "
+                            f"{lg['fare_won']:,}원(ODsay 경로)")
+
+
+def _fare(pkg: dict, won: int) -> None:
+    pr = pkg.get("price") or {}
+    item = next((x for x in pr.get("breakdown") or [] if str(x.get("name", "")).startswith(("귀가 지하철",
+                                                                                            "Subway home"))), None)
+    if item is None or won <= 0:
+        return
+    carplan._reprice(pkg, dict(item, list=won, package=won))
+    ex = list(pkg.get("explain") or [])
+    if ex and str(ex[-1]).startswith(("단품 합계", "Separately")):
+        tmp = {"explain": [ex[-1]], "price": pkg["price"]}
+        carplan._explain(tmp, [])
+        pkg["explain"] = ex[:-1] + tmp["explain"]

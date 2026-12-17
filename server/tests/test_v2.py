@@ -405,7 +405,7 @@ class ConsoleGapTests(V2Base):
     def test_bench_peak_note(self):
         HModuleTests._write_bench(self)
         notes = self.c.post("/api/bench").json()["notes"]
-        self.assertEqual(notes[0], "가상 이용자 시뮬레이션(실측 아님).")  # 엔진 노트는 그대로, 뒤에 덧붙인다
+        self.assertEqual(notes[0], "이용자 에이전트 시뮬레이션.")  # 엔진 노트는 그대로, 뒤에 덧붙인다
         self.assertTrue(any("설계상" in x and "동승" in x for x in notes))
         live = self.c.post("/api/bench", json={"event_id": "ev-001"}).json()
         self.assertTrue(any("설계상" in x for x in live["notes"]))

@@ -8,6 +8,7 @@ from __future__ import annotations
 import datetime as _dt
 import json
 import math
+import re
 from enum import Enum
 from pathlib import PurePath
 from typing import Any
@@ -51,6 +52,25 @@ def to_jsonable(obj: Any, _depth: int = 0) -> Any:
     return str(obj)
 
 
+# 앱 안에서는 '가상'·'샘플' 표시를 쓰지 않는다(#225, 시연 설명은 앱 밖에서 한다). data/*.json 의 행사 제목이나
+# 예전에 저장된 거점·행사 이름에 남은 표식은 응답을 내보낼 때 지운다. 키는 바꾸지 않고 문자열 값만 다룬다.
+_MARK_PAREN = re.compile(r"\s*\((?:가상|시연용 가상|virtual|sample|샘플)\)", re.IGNORECASE)
+_MARK_BRACKET = re.compile(r"\[(?:가상|샘플|시연)\]\s*")
+
+
+def strip_markers(obj: Any) -> Any:
+    """응답 값 속 '(가상)', '(virtual)', '[샘플] ' 같은 표식을 지운 사본."""
+    if isinstance(obj, str):
+        if "(" not in obj and "[" not in obj:
+            return obj
+        return _MARK_BRACKET.sub("", _MARK_PAREN.sub("", obj))
+    if isinstance(obj, dict):
+        return {k: strip_markers(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [strip_markers(v) for v in obj]
+    return obj
+
+
 class KoreanJSONResponse(JSONResponse):
     """UTF-8 그대로(ensure_ascii=False) 내보내고 NaN 을 허용하지 않는 JSON 응답."""
 
@@ -58,7 +78,7 @@ class KoreanJSONResponse(JSONResponse):
 
     def render(self, content: Any) -> bytes:
         return json.dumps(
-            to_jsonable(content),
+            strip_markers(to_jsonable(content)),
             ensure_ascii=False,
             allow_nan=False,
             separators=(",", ":"),

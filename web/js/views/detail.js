@@ -25,6 +25,18 @@ async function getPackage(id) {
 
 const ordinal = (i) => (getLang() === 'en' ? `${i}${['th', 'st', 'nd', 'rd'][i] || 'th'}` : `${i}차`);
 
+// Real shop details for a stop (server field real_place; absent on tickets/bookings). One quiet line, no badge.
+function realPlaceHTML(s) {
+  const r = s.real_place;
+  if (!r || !r.name) return '';
+  const line = [r.name, r.category].filter(Boolean).join(' · ');
+  const url = typeof r.place_url === 'string' && /^https?:\/\//.test(r.place_url) ? r.place_url : '';
+  const tail = url
+    ? `<a class="tl-real-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(tt('카카오맵에서 영업시간·리뷰 보기', 'See hours and reviews on Kakao Map'))}</a>`
+    : (r.source === 'license' ? `<span>${esc(tt('밤 영업 여부 확인 필요', 'Check that it is open at night'))}</span>` : '');
+  return `<p class="tl-real">${esc(tt('실제 가게', 'Real shop'))}: ${esc(line)} · ${esc(tt('제휴 아님', 'not affiliated'))}${tail ? `<br>${tail}` : ''}</p>`;
+}
+
 export function timelineHTML(pkg, alleyByCode) {
   const en = getLang() === 'en';
   const legsFrom = new Map((pkg.legs || []).map((l) => [l.from, l]));
@@ -46,8 +58,9 @@ export function timelineHTML(pkg, alleyByCode) {
       <span class="tl-time num">${esc(time)}${s.kind !== 'home' && s.order !== 1 ? `<small>~${esc(hm(s.depart))}</small>` : ''}</span>
       <span class="tl-node" aria-hidden="true">${s.kind === 'home' ? '' : esc(s.order)}</span>
       <div class="tl-body">
-        <p class="tl-name"><span class="tl-ord">${esc(step)}</span> ${esc(s.name)}</p>
+        <p class="tl-name"><span class="tl-ord">${esc(step)}</span>${String(s.name || '').toLowerCase() === String(step).toLowerCase() ? '' : ` ${esc(s.name)}`}</p>
         ${meta.length ? `<p class="tl-meta num">${esc(meta.join(' · '))}</p>` : ''}
+        ${realPlaceHTML(s)}
         ${item ? `<p class="tl-item"><span>${esc(item.name)}</span>${item.list ? `<s class="num">${esc(won(item.list))}</s>` : ''}<b class="num">${item.package ? esc(won(item.package)) : (en ? 'included' : '포함')}</b>${item.funded_by ? `<span class="who">${esc(funderText(item))}</span>` : ''}</p>` : ''}
       </div></li>`;
     const bikeNote = leg && leg.mode === 'bike' && leg.bike_from ? tt(`${leg.bike_from} 대여소 → ${leg.bike_to}`, `dock ${leg.bike_from} → ${leg.bike_to}`) : '';
@@ -129,12 +142,11 @@ function foldHTML(id, title, sub, body) {
 export async function render(root, { params }) {
   const id = decodeURIComponent(params[0] || '');
   const en = getLang() === 'en';
-  const back = `<a class="back" href="#/packages">${ICON.chevL}<span>${esc(tt('패키지', 'Packages'))}</span></a>`;
-  root.innerHTML = `${back}<div class="card">${skeleton('list', 5)}</div>`;
+  root.innerHTML = `<div class="card">${skeleton('list', 5)}</div>`;
   let pkg;
   try { pkg = await getPackage(id); } catch (err) { errorBlock(root, err, () => render(root, { params })); return; }
   if (!pkg) {
-    root.innerHTML = `${back}<header class="page-head"><div><h1>${esc(t('detail.notFound'))}</h1></div></header><div data-role="e"></div>`;
+    root.innerHTML = `<header class="page-head"><div><h1>${esc(t('detail.notFound'))}</h1></div></header><div data-role="e"></div>`;
     emptyBlock(root.querySelector('[data-role="e"]'), tt('이 링크의 패키지는 끝났거나 바뀌었어요', 'This package has ended or changed'), `<a class="btn btn-primary btn-cta" href="#/start">${esc(t('pkg.goStart'))}</a>`);
     return;
   }
@@ -156,18 +168,15 @@ export async function render(root, { params }) {
   root.innerHTML = `
     <div class="scr scr-dt">
       <div class="stage stage-dt">
-        <div class="float-bar">
-          <a class="fb-back" href="#/packages" aria-label="${esc(tt('패키지 목록으로', 'Back to packages'))}">${ICON.chevL}</a>
-          <span class="fb-t num">${first ? esc(`${dateLabel(first.depart || first.arrive)} ${spanText(pkg)}`) : ''}</span>
-        </div>
         <div class="stage-el" data-role="map" aria-label="${esc(tt('이 패키지 동선 지도', 'Map of this route'))}" aria-describedby="map-alt"></div>
       </div>
       <div class="panel">
         <span class="grab" aria-hidden="true"></span>
         <h1 class="panel-h" tabindex="-1">${esc(shortTitle(pkg))}</h1>
+        ${first ? `<p class="dt-when num">${esc(`${dateLabel(first.depart || first.arrive)} ${spanText(pkg)}`)}</p>` : ''}
         <p class="sr-only" id="map-alt">${esc(tt('지도에 그린 동선은 아래 동선 목록에 같은 순서와 번호로 적혀 있어요.', 'The route on the map is listed below with the same numbers.'))}</p>
         <div class="dt-price">
-          <p class="dt-now num"><span>${wonHTML(price.package_total)}</span><span class="dt-unit">${esc(tt('1인 · 예시 가격', 'each · example'))}</span></p>
+          <p class="dt-now num"><span>${wonHTML(price.package_total)}</span><span class="dt-unit">${esc(tt('1인', 'each'))}</span></p>
           ${saving > 0 ? `<p class="dt-save num">${esc(tt(`${won(saving)} 아껴요 (${pct(price.saving_rate)})`, `${won(saving)} less (${pct(price.saving_rate)})`))}<s><span class="sr-only">${esc(t('pkg.list'))} </span>${esc(won(price.list_total))}</s></p>` : ''}
         </div>
         ${soldOutHTML(pkg)}
@@ -183,8 +192,8 @@ export async function render(root, { params }) {
         </section>
         <div class="dt-folds">
           ${foldHTML('price', t('detail.price'), esc(tt(`따로 사면 ${won(price.list_total)} · 할인 ${won(disc)}`, `Separately ${won(price.list_total)} · ${won(disc)} off`)),
-            `${receiptHTML(price)}${fundBarHTML(price)}${offPeakHTML(pkg)}<p class="caption">${esc(tt('가격·할인율은 설명용 예시예요.', 'Prices and discount rates are examples.'))}</p>`)}
-          ${pkg.dispersion ? foldHTML('lanes', t('detail.dispersion'), esc(tt('구매자끼리 시간 나누기', 'Buyers split the times')),
+            `${receiptHTML(price)}${fundBarHTML(price)}${offPeakHTML(pkg)}`)}
+          ${pkg.dispersion && pkg.mode !== 'daily' ? foldHTML('lanes', t('detail.dispersion'), esc(tt('구매자끼리 시간 나누기', 'Buyers split the times')),
             `<p class="finding">${esc(tt('중간은 흩어지고, 끝은 모여요.', 'The middle spreads out, the end comes together.'))}</p><div data-role="lanes"></div>${why ? `<p class="why">${esc(why)}</p>` : ''}`) : ''}
           ${(pkg.explain || []).length ? foldHTML('why', t('detail.explain'), esc(tt(`근거 ${pkg.explain.length}가지`, `${pkg.explain.length} reasons`)),
             `<ul class="explain">${pkg.explain.map((x) => `<li><span>${esc(x)}</span></li>`).join('')}</ul>${(pkg.assumptions || []).length ? `<p class="caption">${esc(pkg.assumptions.join(' · '))}</p>` : ''}`) : ''}
@@ -215,7 +224,7 @@ export async function render(root, { params }) {
     });
   }
 
-  // booking: people and nickname, then the virtual payment (views/book.js)
+  // booking: people and nickname, then the payment (views/book.js)
   root.querySelectorAll('[data-role="buy"]').forEach((b) => b.addEventListener('click', () => { location.hash = `#/book/${encodeURIComponent(pkg.id)}`; }));
 
   // inline gender choice: re-plan, then reopen the package with the same theme

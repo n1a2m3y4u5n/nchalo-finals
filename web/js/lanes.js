@@ -129,8 +129,10 @@ export function lanesSVG(m, width = 340, { animate = false, callouts = false } =
     : (ride && ride.home_plan && ride.home_plan.mode === 'subway' && ride.home_plan.last_train
       ? (en ? `last train ${ride.home_plan.last_train} from ${ride.home_plan.station}` : `${ride.home_plan.station}역 막차 ${ride.home_plan.last_train}`)
       : (en ? 'Home' : '귀가'));
+  const homeName = m.home || (en ? 'Home' : '집');
+  const homeSub = homeLab && homeLab.toLowerCase() !== String(homeName).toLowerCase() ? homeLab : '';   // "Home Home" 중복 방지
   const homeNode = `<rect class="home" x="${tx - 7}" y="${homeY - 7}" width="14" height="14" rx="3"/>
-    <text class="tk-lab" x="${tx + 18}" y="${homeY + 1}"><tspan class="b">${esc(m.home || (en ? 'Home' : '집'))}</tspan><tspan dx="6">${esc(homeLab)}</tspan></text>`;
+    <text class="tk-lab" x="${tx + 18}" y="${homeY + 1}"><tspan class="b">${esc(homeName)}</tspan>${homeSub ? `<tspan dx="6">${esc(homeSub)}</tspan>` : ''}</text>`;
 
   const aria = en
     ? `${n} slots leave ${m.start.name}, take different orders through the stops and meet at ${m.meet} at ${hm(m.meetAt)}`

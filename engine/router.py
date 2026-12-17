@@ -19,7 +19,8 @@ import random
 import threading
 from datetime import timedelta
 
-from . import alley_score, capacity, congestion, data, dispersion, enlocal, evidence, geo, grouping, homeplan, pricing, textutil
+from . import alley_score, anywhere, capacity, congestion, data, dispersion, enlocal, evidence, geo, grouping, homeplan, pricing, textutil
+from . import plan_extras, weather_pref  # 실내 선호·자차·실시간 지하철(#230)
 
 MODES = ("event", "daily", "running", "foreign")
 DWELL = {"restaurant": 60, "bar": 70, "cafe": 35, "dessert": 35, "spot": 25}
@@ -87,6 +88,8 @@ def _pois_by_alley(area: str) -> dict:
         for v in idx.values():
             v.sort(key=lambda p: str(p.get("id")))
         return idx
+    if data.is_temp(area):                # 임시 지역(기본 모드): 가게가 바뀔 수 있어 캐시하지 않는다(수십 곳이라 빠름)
+        return build()
     return _cached(("pois", area, data.fingerprint("pois"), data.fingerprint("alleys")), build)
 
 
@@ -218,7 +221,9 @@ class _Ctx:
         self.events = data.events(self.area)
         self._cong: dict = {}
         self._legs: dict = {}
-        self.alleys = {str(a["code"]): a for a in alley_score.scored_alleys(self.area)}
+        self.basic = data.is_temp(self.area)   # 3개 지역 밖 기본 모드: 골목 점수·혼잡 예측 없이 카카오 가게 묶음만
+        self.alleys = {str(a["code"]): a for a in (data.alleys(self.area) if self.basic
+                                                    else alley_score.scored_alleys(self.area))}
         self.guard = True                 # 막차 가드레일(동승 미확정이면 막차 30분 전 역 도착)
         self.relax_last_train = False
         self._lr: dict = {}
@@ -235,6 +240,8 @@ class _Ctx:
         return self._lr[k]
 
     def cong(self, code: str, t) -> float:
+        if self.basic:
+            return 0.4                    # 기본 모드는 혼잡을 점수에 넣지 않는다(중립 값)
         k = (code, int(t.timestamp() // 600))
         v = self._cong.get(k)
         if v is None:
@@ -280,7 +287,7 @@ def _util(q, node, theme) -> float:
         u += 0.5
     if node.get("alley_type") in ("골목상권", "전통시장"):
         u += 0.2
-    return u
+    return u + weather_pref.util_adjust(q, node)
 
 
 def _poi_node(q, poi: dict, alley: dict | None, role: str = "poi") -> dict:
@@ -430,6 +437,8 @@ def _last_train(ctx: _Ctx, p, after):
 def _evaluate(ctx: _Ctx, route: list[dict], theme: dict, used: dict, depart0):
     q = ctx.q
     times, legs = _schedule(ctx, route, depart0)
+    if not plan_extras.route_ok(q, route, legs):
+        return None
     end = times[-1][1]
     if end > q["t_limit"] + timedelta(minutes=5):
         return None
@@ -575,6 +584,7 @@ def _daily_anchors(ctx: _Ctx) -> list[dict]:
             s -= 0.4
         n["score"] = s + 0.1 * (a.get("night_share_pct") or 0)
         out.append(n)
+    out = weather_pref.filter_anchors(q, out)
     out.sort(key=lambda n: (-n["score"], n["key"]))
     return out
 
@@ -640,7 +650,7 @@ def _materialize(ctx: _Ctx, route, times, legs, theme, idx: int, extra: dict | N
                  "party_size": q["party_size"], "budget": q["budget"], "prefs": q["prefs"],
                  "plogging": q["plogging"], "theme_id": theme["id"]},
         "simulated": True,
-        "assumptions": ["가격·할인율은 설명용 가정치", "혼잡도는 예측 모델 값(실측 아님)",
+        "assumptions": [
                         # hooks_walknet 가 설치되면 도보 구간은 routed=True (OSM 실제 보행 경로)
                         "도보 구간은 OpenStreetMap 실제 보행 경로 기준(시속 4.5km), 그 밖의 이동은 직선거리×1.3 근사"
                         if any(lg.get("routed") for lg in leg_rows) else "이동 시간은 직선거리×1.3 근사"],
@@ -744,14 +754,14 @@ def _with_pigouvian(pkg: dict) -> dict:
         ex.pop()
     rr = int(round(100 * float(quote.get("refund_rate") or 0.5)))
     ex.append(f"분산 보상 {won:,}원: 종료 직후 역·광장으로 몰리는 대신 이 동선을 타서 덜어 준 혼잡 비용"
-              f"(한계 외부비용 추정 {int(quote.get('relief_won') or 0):,}원)의 {rr}%를 돌려드려요 (역혼잡통행료, 가정치)"
+              f"(한계 외부비용 추정 {int(quote.get('relief_won') or 0):,}원)의 {rr}%를 돌려드려요 (역혼잡통행료)"
               if lang != "en" else
               f"Dispersal reward {won:,} KRW: {rr}% of the crowding cost you spare others by skipping the post-show rush "
-              f"(estimated marginal external cost {int(quote.get('relief_won') or 0):,} KRW; assumption-based)")
+              f"(estimated marginal external cost {int(quote.get('relief_won') or 0):,} KRW)")
     ex.append(f"단품 합계 {list_total:,}원 → 패키지 {package_total:,}원 "
-              f"({pkg['price']['saving_rate']*100:.0f}% 절감, 1인 기준·가정치 가격)" if lang != "en" else
+              f"({pkg['price']['saving_rate']*100:.0f}% 절감, 1인 기준)" if lang != "en" else
               f"Separately {list_total:,} KRW → package {package_total:,} KRW per person "
-              f"({pkg['price']['saving_rate']*100:.0f}% off, illustrative prices)")
+              f"({pkg['price']['saving_rate']*100:.0f}% off)")
     pkg["explain"] = ex
     if "OA-12921" not in (pkg.get("data_sources") or []):
         pkg["data_sources"] = list(pkg.get("data_sources") or []) + ["OA-12921"]
@@ -831,7 +841,7 @@ def _finalize(pkg: dict, ctx: _Ctx | None = None) -> dict:
     ride_for_price = None
     hp = pkg.get("home_plan") or ride.get("home_plan") or {}
     if hp.get("mode") == "subway":
-        items.append({"name": "귀가 지하철 (막차 가드레일, 기본요금 가정치)" if lang != "en" else "Subway home (base fare)",
+        items.append({"name": "귀가 지하철 (막차 가드레일)" if lang != "en" else "Subway home (base fare)",
                       "list": SUBWAY_FARE, "package": SUBWAY_FARE, "funded_by": ""})
     elif ride.get("fare_solo"):
         ride_for_price = {"fare_solo": ride["fare_solo"], "fare_each": ride["fare_each"],
@@ -841,7 +851,8 @@ def _finalize(pkg: dict, ctx: _Ctx | None = None) -> dict:
     pkg["price"]["per_person"] = True
     alleys = {}
     try:
-        alleys = {str(a["code"]): a for a in alley_score.scored_alleys(meta["area"])}
+        if not data.is_temp(meta["area"]):
+            alleys = {str(a["code"]): a for a in alley_score.scored_alleys(meta["area"])}
     except Exception:
         pass
     ex = []
@@ -921,9 +932,9 @@ def _finalize(pkg: dict, ctx: _Ctx | None = None) -> dict:
         ex.append(disp["why"] if lang != "en" else disp.get("why_en", disp["why"]))
     pr = pkg["price"]
     ex.append(f"단품 합계 {pr['list_total']:,}원 → 패키지 {pr['package_total']:,}원 "
-              f"({pr['saving_rate']*100:.0f}% 절감, 1인 기준·가정치 가격)" if lang != "en" else
+              f"({pr['saving_rate']*100:.0f}% 절감, 1인 기준)" if lang != "en" else
               f"Separately {pr['list_total']:,} KRW → package {pr['package_total']:,} KRW per person "
-              f"({pr['saving_rate']*100:.0f}% off, illustrative prices)")
+              f"({pr['saving_rate']*100:.0f}% off)")
     pkg["explain"] = ex
     files = ["places", "alleys", "pois", "hourly_profiles"]
     if any(lg.get("mode") == "bike" for lg in pkg["legs"]) or ride.get("last_train"):
@@ -988,8 +999,14 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
     """req -> Package 목록 (SPEC §5 스키마). 결정적(같은 req → 같은 결과).
 
     ledger: capacity.SeatLedger(행사 밤 골목 좌석 판매 장부). 주면 남은 좌석이 need(기본 = 일행 인원)보다 적은 골목·시간을
-    피하고(같은 구 다음 골목 → 이웃 구), 후보가 모두 차면 패키지에 sold_out_reason 을 붙인다. 없으면 빈 장부."""
+    피하고(같은 구 다음 골목 → 이웃 구), 후보가 모두 차면 패키지에 sold_out_reason 을 붙인다. 없으면 빈 장부.
+
+    area="auto" + center{lat,lng}(또는 place_query): 핵심 3개 지역 안이면 그 지역으로 기존과 똑같이, 밖이면 임시 지역에서
+    기본 모드(_plan_basic, 카카오 가게). 기본 모드로 만들 수 없으면 anywhere.PlanUnavailable(이유 code·message)."""
+    req = anywhere.resolve(req)
     q = _norm_req(req)
+    if data.is_temp(q["area"]):
+        return _plan_basic(q, req, k)
     ctx = _Ctx(q)
     ctx.ledger = ledger if ledger is not None else capacity.SeatLedger(q["area"])
     if getattr(ctx.ledger, "need", None):
@@ -1020,6 +1037,8 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
     elif lr0 and lr0["leave_by"] < q["t0"] + timedelta(minutes=LATE_MIN_WINDOW):
         late_reason = f"시작({geo.hhmm(q['t0'])}) 직후 막차 가드레일 시각({geo.hhmm(lr0['leave_by'])})이 지나 막차 귀가가 어려움"
     ctx.guard = late_reason is None
+    if plan_extras.no_guard(q):         # 자차·택시 귀가는 막차 가드레일 없음(#232)
+        ctx.guard, late_reason = False, None
     for i in range(k):
         theme = THEMES[i % len(THEMES)]
         extra = None
@@ -1094,8 +1113,13 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
                 used["_pois"].add(n["ref"])
     n_buyers = _default_buyers(q)
     user = {"home": q["home"], "gender": q["gender"], "party_size": q["party_size"], "home_name": q["home_name"]}
-    out = assign_dispersion(packages, n_buyers, user=user)
+    out = plan_extras.apply(assign_dispersion(packages, n_buyers, user=user), q)
     return enlocal.localize_packages(out) if q["lang"] == "en" else out
+
+
+def _plan_basic(q: dict, req: dict, k: int) -> list[dict]:
+    from . import basicplan            # basicplan 이 router 를 import 한다
+    return plan_extras.apply(basicplan.plan(q, req, k), q)   # 자차·택시·실시간 지하철도 같은 방식(#230)
 
 
 def _default_buyers(q) -> int:
@@ -1414,7 +1438,7 @@ def assign_dispersion(packages: list[dict], n_buyers: int, user: dict | None = N
                     "matched": bool(my_group.get("matched")), "detour_ratio": my_group.get("detour_ratio"),
                     "distance_km": round(dist, 1), "minutes": round(mins, 1),
                     "direction": _dir_ko(geo.bearing_deg(last, (home["lat"], home["lng"]))),
-                    "gender_rule": "같은 성별 중형" if my_group["vehicle"] == "중형" else "혼성·대형(6인승) — 요금 가정치",
+                    "gender_rule": "같은 성별 중형" if my_group["vehicle"] == "중형" else "혼성·대형(6인승)",
                     "fare_assumption": my_group["vehicle"] == "대형",
                     "fare_meter_total": my_group.get("fare_total"), "fare_charged_total": my_group.get("fare_charged"),
                     "driver_premium": my_group.get("driver_premium"), "needs_gender": needs_gender}
@@ -1461,7 +1485,7 @@ def assign_dispersion(packages: list[dict], n_buyers: int, user: dict | None = N
                 {"mode": "taxi_share", "desc": "동승 대기열 등록(같은 방향 구매자가 생기면 알림)"},
                 {"mode": "night_bus", "desc": "N버스(심야버스) 2,500원, 노선별 10~40분 간격 — 노선은 정류장에서 확인"},
                 {"mode": "taxi_solo", "desc": "단독 택시", "fare_won": ride.get("fare_solo")},
-                {"mode": "large_taxi", "desc": "아는 일행 4명 이상이면 대형택시(요금 가정치)"}]
+                {"mode": "large_taxi", "desc": "아는 일행 4명 이상이면 대형택시"}]
         if mode == "subway" and ride.get("fare_solo"):
             ride["taxi_solo_won"] = ride["fare_solo"]
             ride["taxi_share_won"] = ride["fare_each"]

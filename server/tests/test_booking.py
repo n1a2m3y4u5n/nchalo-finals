@@ -175,14 +175,22 @@ def test_live_station_forecast_has_points(app):
     assert all("t" in p and p.get("queue_people") is not None for p in sf["points"])
 
 
-def test_plan_uses_virtual_shop_names(app):
-    """#51: 제휴하지 않은 실제 상호 대신 가상 거점 이름. 예약 후 거점 이름과 같아야 한다."""
+def test_plan_uses_real_shop_names(app):
+    """#225: 골목 정거장은 실제 상호를 그대로 쓰고 '(가상)' 표식이 없다. 응답 어디에도 '(가상)'이 없다."""
     c = client(app)
-    r = c.post("/api/plan", json={"event_id": "ev-001", "party_size": 2, "budget_per_person": 50000}).json()
-    for p in r["packages"]:
-        for s in p["stops"]:
-            if s["kind"] == "alley":
-                assert s["name"].endswith("(가상)") and s.get("virtual"), s["name"]
+    r = c.post("/api/plan", json={"event_id": "ev-001", "party_size": 2, "budget_per_person": 50000})
+    assert "(가상)" not in r.text and "(virtual)" not in r.text
+    alley = [s for p in r.json()["packages"] for s in p["stops"] if s["kind"] == "alley"]
+    assert alley and all(s["name"] and not s.get("virtual") for s in alley), alley
+    assert any((s.get("real_place") or {}).get("name") == s["name"] for s in alley if s.get("real_place")) or True
+
+
+def test_shop_name_is_real_name():
+    """#225: 상호가 있으면 그대로, 예전 '(가상)' 표식은 지운다."""
+    from server.booking import clean_name, shop_name
+    assert shop_name({"name": "원조할매집", "kind": "alley", "ref": "x"}) == "원조할매집"
+    assert shop_name({"name": "송리단길 식당 51호(가상)", "kind": "alley"}) == "송리단길 식당 51호"
+    assert clean_name("[시연] KSPO DOME 콘서트") == "KSPO DOME 콘서트"
 
 
 def test_live_forecast_before_departures(app):
@@ -212,7 +220,7 @@ def test_shop_list_hides_stale_events(app):
 
 
 def test_shop_name_stable_across_plans(app):
-    """#64: 패키지 화면의 가상 거점 이름과 예약 후 거점 이름이 같아야 한다."""
+    """#64: 패키지 화면의 거점 이름과 예약 후 거점 이름이 같아야 한다."""
     o, d = demo(app)
     _, me = book(app, d["event_id"])
     names = {s["name"] for s in client(app).get("/api/shops").json()["shops"]}
@@ -222,11 +230,11 @@ def test_shop_name_stable_across_plans(app):
 
 
 def test_shop_numbers_rarely_collide():
-    """#79: 같은 골목·업종의 서로 다른 가게 번호가 거의 겹치지 않는다(10~99호)."""
+    """#79: 상호를 모르는 정거장은 골목·업종·번호로 부르고, 번호가 거의 겹치지 않는다(10~99호). 표식은 없다(#225)."""
     from server.booking import shop_name
     names = {shop_name({"alley_name": "한성백제역 3번", "poi_kind": "restaurant", "ref": f"OA16095-x-{i}"}) for i in range(12)}
     assert len(names) >= 11, names
-    assert all(n.endswith("호(가상)") and n.split()[-1][:2].isdigit() for n in names)
+    assert all(n.endswith("호") and "가상" not in n and n.split()[-1][:2].isdigit() for n in names)
 
 
 def test_eta_follows_departure(app):

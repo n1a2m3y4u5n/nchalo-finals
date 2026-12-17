@@ -19,6 +19,8 @@ N차로: 같은 사람들 중 adoption(기본 30%)이 패키지를 산다. 라�
     그룹 시간창(+35분)·엇갈림 때문에 종료가 leave_by 를 넘으면 leave_by 에 골목을 떠난다(체류를 그 시각에 자름).
     행사 자체가 막차 이후에 끝나 가드레일이 불가능한 밤(late)은 그대로 두고 지표로 센다.
   나머지는 기존과 같은 난수로 같은 행동을 한다(공통 난수 → 차이만 비교).
+귀가 완료(clear_T50_min·clear_T90_min): 종료 뒤 관객 50%·90%가 행사장 1km 밖이거나 열차에 탄 시각(분).
+  역 승차 시각 = 역 도착 + 역별 15분 도착을 exitwave.queue_sim(역 처리용량)에 넣은 FIFO 대기. station_queue_max 는 역별 최대 줄(명).
 지표: anchor_peak(5분 단위 광장 인원 최대), station_peak_15min(역·15분 승차 최대), alley_visits, alley_gini,
   ride_match_rate(전체 대비 동승 성사 비율), avg_saving_won(동선을 따른 구매자 1인 평균 절감), timeline(5분),
   after_last_train_share(지하철로 귀가하는 따른 구매자 중 집 방향 막차 이후 승차 비율, late 밤 외에는 0),
@@ -102,7 +104,103 @@ def _fit_exit_draw(R: random.Random, fit: dict | None = None) -> float:
     return fit["d0_min"] + R.gammavariate(fit["k"], fit["theta_min"])
 
 
-def _metrics(agents, t_start, t_end, alley_codes, n_users) -> dict:
+CLEAR_KM = 1.0          # 행사장에서 이만큼 멀어지면 '빠져나감'으로 본다
+QUEUE_PRE_MIN = 60      # 역 대기열 계산 시작 = 지표 창 시작 − 60분(종료 전 퇴장 포함)
+QUEUE_POST_MIN = 120    # 마지막 역 도착 뒤 줄이 빠질 때까지 더 보는 시간(분)
+
+
+def _pct(vals: list[float], p: float):
+    """최근접 순위 분위수(분). 그 순위가 '못 빠져나감'(inf)이면 None."""
+    if not vals:
+        return None
+    v = sorted(vals)
+    x = v[max(0, min(len(v) - 1, int(-(-p * len(v) // 1)) - 1))]
+    return None if x == float("inf") else round(max(0.0, x), 1)
+
+
+def _fifo_wait(arrivals: list[float], served: list[float]) -> list:
+    """분 t 에 도착한 사람의 FIFO 대기(분). 끝까지 처리되지 못하면 None."""
+    n = len(arrivals)
+    ca, cs, a, s_ = [], [], 0.0, 0.0
+    for t in range(n):
+        a += arrivals[t]
+        s_ += served[t]
+        ca.append(a)
+        cs.append(s_)
+    out, j = [None] * n, 0
+    for t in range(n):
+        while j < n and cs[j] + 1e-6 < ca[t]:
+            j += 1
+        out[t] = (j - t) if j < n else None
+    return out
+
+
+def _station_queues(agents, t0, scale: float) -> tuple[dict, dict]:
+    """역별 15분 도착(에이전트 × scale 명)을 15분에 고르게 펴서 exitwave.queue_sim 에 넣는다.
+    → ({역: 최대 대기 인원}, {역: 분별 FIFO 대기 목록})."""
+    from . import exitwave
+    by_name = {s.get("name"): s for s in data.subway()}
+    bins: dict = {}
+    for a in agents:
+        if a.get("station_t") is not None and a.get("station") in by_name:
+            b = int(geo.minutes_between(t0, a["station_t"]) // 15)
+            if b >= 0:
+                bins.setdefault(a["station"], {}).setdefault(b, 0)
+                bins[a["station"]][b] += 1
+    qmax, waits = {}, {}
+    for name, bb in bins.items():
+        L = min(900, (max(bb) + 1) * 15 + QUEUE_POST_MIN)
+        arr = [0.0] * L
+        for b, n in bb.items():
+            for m in range(b * 15, min(L, b * 15 + 15)):
+                arr[m] += n * scale / 15.0
+        sim = exitwave.queue_sim(arr, exitwave.capacity_profile(by_name[name], t0, L)["net"])
+        qmax[name] = int(round(sim["queue_max"]))
+        waits[name] = _fifo_wait(arr, sim["served"])
+    return qmax, waits
+
+
+def _clear_metrics(agents, venue, t_event_end, t_start, scale: float) -> dict:
+    """귀가 완료: 사람마다 '행사장 1km 밖에 처음 닿거나 열차에 탄' 시각(종료 기준 분)의 50%·90% 분위.
+    - 역 승차 = 역 도착 + 그 역 FIFO 대기(_station_queues). 1km 밖 역은 도착 시각(그 전에 1km 를 넘었으므로 보수적).
+    - 1km 밖 골목에 들르면 그 골목 도착 시각. 동승(택시)은 마지막 골목을 떠나는 시각, 아무 데도 안 가면 광장 출발 시각.
+    - 막차 뒤라 끝내 못 타면 inf(분위가 거기 걸리면 None)."""
+    t0 = t_start - timedelta(minutes=QUEUE_PRE_MIN)
+    qmax, waits = _station_queues(agents, t0, scale)
+    by_name = {s.get("name"): s for s in data.subway()}
+    far_alley: dict = {}
+    mins = []
+    for a in agents:
+        c = []
+        for (code, s0, _) in a["alley_stays"]:
+            if code not in far_alley:
+                al = data.alley(code)
+                far_alley[code] = bool(al and al.get("lat") is not None and geo.dist_km(venue, al) > CLEAR_KM)
+            if far_alley[code]:
+                c.append(s0)
+                break
+        st_t, name = a.get("station_t"), a.get("station")
+        if st_t is not None:
+            st = by_name.get(name)
+            if st is not None and geo.dist_km(venue, st) > CLEAR_KM:
+                c.append(st_t)
+            else:
+                w = waits.get(name)
+                i = int(geo.minutes_between(t0, st_t))
+                wt = w[i] if w and 0 <= i < len(w) else 0
+                if wt is not None:
+                    c.append(st_t + timedelta(minutes=wt))
+        elif a.get("matched") and a["alley_stays"]:
+            c.append(a["alley_stays"][-1][2])
+        elif not a["alley_stays"]:
+            c.append(a["anchor"][1])
+        mins.append(geo.minutes_between(t_event_end, min(c)) if c else float("inf"))
+    return {"clear_T50_min": _pct(mins, 0.5), "clear_T90_min": _pct(mins, 0.9),
+            "clear_uncleared_share": round(sum(1 for m in mins if m == float("inf")) / len(mins), 4) if mins else 0.0,
+            "station_queue_max": dict(sorted(qmax.items(), key=lambda kv: -kv[1]))}
+
+
+def _metrics(agents, t_start, t_end, alley_codes, n_users, venue=None, t_event_end=None, scale: float = 1.0) -> dict:
     steps = int(geo.minutes_between(t_start, t_end) // STEP_MIN) + 1
     anchor = [0] * steps
     alleys = [0] * steps
@@ -160,6 +258,7 @@ def _metrics(agents, t_start, t_end, alley_codes, n_users) -> dict:
             "after_last_train_all_share": round(late_all / sub, 4) if sub else 0.0,
             "n_after_last_train": late_all,
             "n_retimed_last_train": retimed,
+            **(_clear_metrics(agents, venue, t_event_end or t_start, t_start, scale) if venue is not None else {}),
             "timeline": timeline}
 
 
@@ -475,8 +574,8 @@ def simulate(area: str, event_id: str | None, n_users: int = 500, seed: int = 7,
     codes = sorted(alley_set)
     t0 = t_end - timedelta(minutes=10)
     t1 = t_end + timedelta(minutes=240)
-    base = _metrics(base_agents, t0, t1, codes, n_users)
-    nch = _metrics(nch_agents, t0, t1, codes, n_users)
+    base = _metrics(base_agents, t0, t1, codes, n_users, venue=vpt, t_event_end=t_end, scale=scale)
+    nch = _metrics(nch_agents, t0, t1, codes, n_users, venue=vpt, t_event_end=t_end, scale=scale)
     gu_of = {str(a["code"]): a.get("district") for a in scored}
     for m in (base, nch):
         m["alley_visits"] = {c: n for c, n in m["alley_visits"].items() if n}
@@ -510,6 +609,9 @@ def simulate(area: str, event_id: str | None, n_users: int = 500, seed: int = 7,
     def pct(a, b):
         return round((b - a) / a, 3) if a else 0.0
 
+    def _dmin(a, b):
+        return None if a is None or b is None else round(b - a, 1)
+
     delta = {
         "anchor_peak": nch["anchor_peak"] - base["anchor_peak"],
         "anchor_peak_pct": pct(base["anchor_peak"], nch["anchor_peak"]),
@@ -523,6 +625,10 @@ def simulate(area: str, event_id: str | None, n_users: int = 500, seed: int = 7,
         "after_last_train_all_share": round(nch["after_last_train_all_share"] - base["after_last_train_all_share"], 4),
         "people_anchor_peak": int((nch["anchor_peak"] - base["anchor_peak"]) * scale),
         "people_station_peak_15min": int((nch["station_peak_15min"] - base["station_peak_15min"]) * scale),
+        "clear_T50_min": _dmin(base["clear_T50_min"], nch["clear_T50_min"]),
+        "clear_T90_min": _dmin(base["clear_T90_min"], nch["clear_T90_min"]),
+        "station_queue_max": {k: nch["station_queue_max"].get(k, 0) - base["station_queue_max"].get(k, 0)
+                              for k in sorted(set(base["station_queue_max"]) | set(nch["station_queue_max"]))},
     }
     names = {str(a["code"]): a.get("name") for a in scored}
     n_bp = len(parties)
@@ -563,7 +669,7 @@ def simulate(area: str, event_id: str | None, n_users: int = 500, seed: int = 7,
                        str(busiest["code"])) if busiest else None, "venue_station": st_venue["name"] if st_venue else None},
         "alley_names": {c: names.get(c) for c in codes},
         "simulated": True,
-        "notes": ["가상 이용자 시뮬레이션(실측 아님). 행사는 샘플 데이터.",
+        "notes": ["이용자 에이전트 시뮬레이션.",
                   base_note + f" {drop_share*100:.0f}%만 근처 상권에 들름(근거: 잠실 경기일 근처 잔류 약 3%, OA-12921).",
                   f"N차로: {adoption*100:.0f}%가 패키지 구매, 그중 {compliance*100:.0f}%(가정)가 배정을 따름 → "
                   "귀가 그룹 우선 역산 배정(종료 시각 엇갈림·순서 분산).",

@@ -25,12 +25,11 @@ export function pickEvent(events, defaultId) {
 }
 
 const TAG = /^\s*\[[^\]]*\]\s*/;
-const isVirtualName = (n) => /\((가상|시연)\)\s*$/.test(n);
-/** "[시연] KSPO DOME 콘서트" -> "KSPO DOME 콘서트 (가상)". 가상·시연 행사에는 (가상)을 붙인다. */
+/** 행사 이름. 앞뒤 표식("[시연]", "(가상)")은 떼고 붙이지 않는다(#225). */
 export function evName(e) {
   const raw = String(e.name || e.title || e.id || '');
   const base = raw.replace(TAG, '').trim();
-  return e.virtual && !isVirtualName(base) ? `${base} (가상)` : base;
+  return base.replace(/\s*\((?:가상|시연)\)\s*$/, '');
 }
 function monthDay(iso) {
   const d = new Date(iso);

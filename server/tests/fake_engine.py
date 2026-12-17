@@ -113,6 +113,20 @@ def parse_request(text, defaults=None):
            "budget_per_person": 50000, "prefs": [], "home": None, "gender": None, "lang": "ko"}
     if defaults:
         req.update(defaults)
+    # 컨시어지 조건 슬롯(#224)이 읽는 parsed.matched: 실제 파서처럼 문장에 있는 것만 적는다(아주 단순한 규칙)
+    matched = {}
+    if "콘서트" in text:
+        matched["mode"] = "event"
+    for word, key, val in (("둘이", "party_size", 2), ("만원", "budget_per_person", 50000),
+                           ("시간", "duration_min", 180), ("야경", "prefs", ["야경"])):
+        if word in text:
+            matched[key] = val
+    if "귀가" in text:
+        req["home"] = {"lat": 37.56, "lng": 126.825, "name": "마곡"}
+        req["home_name"] = matched["home"] = "마곡"
+    if "prefs" in matched:
+        req["prefs"] = matched["prefs"]
+    req["parsed"] = {"matched": matched}
     return req
 
 
