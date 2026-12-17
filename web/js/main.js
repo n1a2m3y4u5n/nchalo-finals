@@ -16,7 +16,7 @@ const ROUTES = [
   { re: /^\/my(?:\/(find))?$/, load: () => import('./views/my.js'), nav: 'my', libs: ['leaflet'], stage: true, back: () => ({ href: '#/start', label: tt('홈으로', 'Back to home'), phoneOnly: true }) },
   { re: /^\/shop(?:\/(scan))?$/, load: () => import('./views/shop.js'), nav: 'shop' },
   { re: /^\/checkin\/(.+)$/, load: () => import('./views/shop.js').then((m) => ({ render: m.renderCheckin })), nav: 'shop' },
-  { re: /^\/concierge$/, load: () => import('./views/concierge.js'), nav: 'concierge' },
+  { re: /^\/(?:concierge|chat)$/, load: () => import('./views/concierge.js'), nav: 'concierge', libs: ['leaflet'], css: ['css/chat.css'] }, // AI 대화(#282): 홈 'AI와 오늘 밤 정하기'도 여기로
   { re: /^\/run$/, load: () => import('./views/run.js'), nav: 'run', libs: ['leaflet'] },
   { re: /^\/dashboard(?:\/(.*))?$/, load: () => import('./views/dashboard.js'), nav: 'dashboard', libs: ['leaflet', 'chart'], css: ['css/console.css'], wide: true },
   { re: /^\/sources$/, load: () => import('./views/sources.js'), nav: 'sources' },

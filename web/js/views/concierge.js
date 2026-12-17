@@ -1,21 +1,25 @@
-// AI 상담 = 홈 밤 남색 판에서 시작하는 하나의 대화(아래 탭 "AI 상담"도 같은 상태).
-// POST /api/concierge {messages, area, lang, event_id} -> {reply, packages?, request?, plan_id?, tool_calls, model, fallback}.
-// 서버는 동선에 필요한 조건(공연 여부·인원·1인 예산·시간·귀가지·취향, 날씨가 나쁘면 실내 여부, 자차면 음주)을 하나씩 묻는다(#224).
-// 응답에 ask가 있으면(또는 request가 없으면) 보통 AI 답으로 그리고 카드는 띄우지 않는다.
-// 조건이 다 모여 request·packages가 오면 대화 안에 확인 카드를 띄운다. "이 조건으로 확정"(또는 "확정"·"이걸로 해줘"를 입력)하면
-// 받은 패키지(plan_id)를 그대로 쓰거나 /api/plan으로 계산해 #/packages로 간다.
-// /api/concierge 자체가 실패(네트워크 오류·25초 초과)했을 때만 지금까지의 말을 /api/parse로 읽는다. 빠진 조건이 있으면
-// 같은 질문 목록(ASK_Q, server/slots.py와 같은 문장)으로 다음 질문을 하고, 다 있으면 카드를 띄운다.
+// AI 대화 화면(Figma 확인 5, #282): 전체 화면 대화 + 진행 "n / 6" + 아래 입력칸.
+// POST /api/concierge {messages, area, lang, event_id, mode?} -> {reply, ask?, cards?, suggestions?, packages?, request?, plan_id?, ...}.
+// - 빈 대화로 들어오면 보이지 않는 첫 말을 보내 서버의 첫 턴(오늘 밤 카드·제안·첫 질문)을 받는다. 홈에서 보낸 말(pendingAsk)이 있으면 그 말로 시작.
+// - cards: tonight · places · sources · last_train · weather · plan 만 그리고, 모르는 type 은 조용히 건너뛴다(빠진 카드는 그리지 않는다).
+// - 질문(ask)에는 알약 빠른 답을 단다. 서버가 options 를 주면 그것을, 없으면 조건별 기본 답을 쓴다. 추천 하나는 연한 파랑.
+// - 조건이 다 모여 request·packages 가 오면 확인 카드("이 조건으로 확정")를 띄우고, 확정하면 #/packages 로 간다.
+// - /api/concierge 자체가 실패하면(네트워크·25초 초과) 지금까지의 말을 /api/parse 로 읽어 같은 질문을 이어 간다.
+// 홈의 "AI와 오늘 밤 정하기"는 location.hash = '#/concierge'(또는 '#/chat')로 연다. 첫 말을 넘기려면 setState({ pendingAsk: '…' }).
 import { t, tt, getLang } from '../i18n.js';
 import { api, hasEndpoint } from '../api.js';
 import { getState, setState } from '../state.js';
 import { esc, won, wonHTML } from '../format.js';
 import { errorBlock, ICON, rideSummary, spanText } from '../ui.js';
 import { shortTitle } from './packages.js';
+import { createMap, fit } from '../map.js';
 import { stages, enter } from '../motion.js';
-import { DEFAULT_FORM, conditionRows, formFromRequest, isConfirmPhrase, openConditions, requestFromForm, showIntent } from '../conditions.js';
+import { DEFAULT_FORM, conditionRows, formFromRequest, homeName, isConfirmPhrase, openConditions, requestFromForm, showIntent } from '../conditions.js';
 
-const AI_TIMEOUT_MS = 25000; // 실제 AI가 도구를 여러 번 부르면 8초를 넘기기 쉽다. 기다리는 동안 '입력 중' 표시가 계속 보인다
+const AI_TIMEOUT_MS = 25000;
+const STEPS = 6; // show · party · budget · time · home · prefs
+const A = 'assets/chat/';
+const img = (name, size, cls = '') => `<img class="ac-ico${cls ? ` ${cls}` : ''}" src="${A}${name}.svg" alt="" width="${size}" height="${size}">`;
 
 // 서버가 답하지 못할 때 화면이 직접 묻는 질문(server/slots.py QUESTIONS와 같은 문장, 같은 순서)
 const ASK_ORDER = ['show', 'party', 'budget', 'time', 'home', 'prefs'];
@@ -33,68 +37,189 @@ const ASK_Q = {
     "Last one: what are you in the mood for? Food, atmosphere or anything you can't eat, for example 'barbecue and a drink', 'a quiet cafe' or 'nothing spicy'."],
 };
 
-const SUGGEST = [
-  'KSPO DOME 콘서트 끝나고 둘이서, 1인 5만원, 마곡 귀가', // no date: lands on today's demo event (#59)
-  '공연은 안 보고 그냥 놀러 왔어요. 둘이서 1인 3만원',
-  '잠실역 막차 몇 시야?',
-];
-const SUGGEST_EN = [
-  'Two of us after the KSPO DOME concert, 50,000 won each, home to Magok',
-  'No show tonight, just out for fun. Two of us, 30,000 won each',
-  'When is the last train from Jamsil?',
-];
+// 조건별 기본 빠른 답 [한국어, 영어]. rec = 추천(연한 파랑) 위치
+const QUICK = {
+  show: { rec: 0, ko: ['공연 보고 나서요', '공연 없이 놀아요'], en: ['After the show', 'No show tonight'] },
+  party: { rec: 1, ko: ['혼자', '둘이', '서너 명', '다섯 명 이상'], en: ['Just me', 'Two of us', 'Three or four', 'Five or more'] },
+  budget: { rec: 1, ko: ['3만 원', '5만 원', '10만 원'], en: ['30,000 won', '50,000 won', '100,000 won'] },
+  time: { rec: 1, ko: ['2시간', '3시간', '4시간'], en: ['2 hours', '3 hours', '4 hours'] },
+  timeDaily: { rec: 0, ko: ['8시부터 3시간', '10시부터 2시간', '9시 반부터 4시간'], en: ['From 8 for 3 hours', 'From 10 for 2 hours', 'From 9:30 for 4 hours'] },
+  home: { rec: 0, ko: ['마곡, 대중교통', '홍대, 택시', '자차예요'], en: ['Magok by subway', 'Hongdae by taxi', 'I drove'] },
+  prefs: { rec: 0, ko: ['고기에 술 한잔', '조용한 술집', '디저트 카페'], en: ['Barbecue and a drink', 'A quiet bar', 'Dessert cafe'] },
+};
+// 첫 턴 제안이 서버에서 오지 않았을 때(서버 실패로 화면이 직접 물을 때만) 쓰는 기본 제안
+const OPENER = ['오늘 밤 계획을 같이 정해 줘', 'Help me plan tonight'];
+// 지하철 노선 색(서울 표준). 없으면 파랑
+const LINE_COLOR = { 1: '#0052a4', 2: '#00a84d', 3: '#ef7c1c', 4: '#00a5de', 5: '#996cac', 6: '#cd7c2f', 7: '#747f00', 8: '#e6186c', 9: '#bdb092' };
+
+const noVirtual = (s) => String(s ?? '').replace(/\s*[(（]가상[)）]/g, '').replace(/가상\s*/g, '');
+const isHttp = (u) => typeof u === 'string' && /^https?:\/\//i.test(u) && u.length <= 500;
+const hhmm = (v) => { const s = String(v || ''); const m = s.match(/(\d{1,2}):(\d{2})/); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : null; };
+const toMin = (v) => { const s = hhmm(v); if (!s) return null; const [h, m] = s.split(':').map(Number); return (h < 5 ? h + 24 : h) * 60 + m; };
+function spanKo(min) {
+  if (min == null || min < 0) return null;
+  const h = Math.floor(min / 60); const m = min % 60;
+  return tt(h ? `${h}시간${m ? ` ${m}분` : ''}` : `${m}분`, h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`);
+}
+const nowMin = () => { const d = new Date(); const h = d.getHours(); return (h < 5 ? h + 24 : h) * 60 + d.getMinutes(); };
+const label = (o) => (typeof o === 'string' ? o : (o && (o.label || o.text || o.title || o.value)) || '');
+const sendText = (o) => (typeof o === 'string' ? o : (o && (o.text || o.value || o.label || o.title)) || '');
 
 function pkgCard(p, msgIndex) {
   const saving = (p.price && Number(p.price.saving)) || 0;
-  return `<li class="chat-pkg">
-    <a href="#/package/${encodeURIComponent(p.id)}" data-open="${esc(p.id)}" data-msg="${msgIndex}">
-      <span class="cp-top"><span class="cp-title">${esc(shortTitle(p))}</span>${ICON.chevR}</span>
-      <span class="cp-price"><b class="num">${wonHTML(p.price.package_total)}</b><s class="num"><span class="sr-only">${esc(t('pkg.list'))} </span>${esc(won(p.price.list_total))}</s>${saving > 0 ? `<span class="cp-save num">${esc(tt(`${won(saving)} 아껴요`, `${won(saving)} less`))}</span>` : ''}</span>
-      <span class="cp-ride">${esc([spanText(p), rideSummary(p.ride_home)].filter(Boolean).join(' · '))}</span>
+  return `<li><a class="ac-pkg" href="#/package/${encodeURIComponent(p.id)}" data-open="${esc(p.id)}" data-msg="${msgIndex}">
+      <span class="ac-pkg-top"><span class="ac-pkg-t">${esc(noVirtual(shortTitle(p)))}</span>${img('chev-gray', 18)}</span>
+      <span class="ac-pkg-price"><b class="num">${wonHTML(p.price.package_total)}</b><s class="num"><span class="sr-only">${esc(t('pkg.list'))} </span>${esc(won(p.price.list_total))}</s>${saving > 0 ? `<span class="ac-pkg-save num">${esc(tt(`${won(saving)} 아껴요`, `${won(saving)} less`))}</span>` : ''}</span>
+      <span class="ac-pkg-sub">${esc(noVirtual([spanText(p), rideSummary(p.ride_home)].filter(Boolean).join(' · ')))}</span>
     </a></li>`;
 }
 
-/** Reply text as paragraphs. When cards show the packages, list lines that repeat them ("1) … 원") are dropped. */
-function replyLines(text, hasCards) {
-  const lines = String(text || '').split('\n').map((x) => x.trim()).filter(Boolean);
-  if (!hasCards) return lines;
-  const kept = lines.filter((x) => !(/^(?:\d[).]|[-•])\s/.test(x) && /(원|KRW|₩)/.test(x)));
-  return kept.length ? kept : lines;
+// ------------------------------------------------------------------ cards
+function weatherText(w) {
+  if (!w || typeof w !== 'object') return null;
+  if (w.summary || w.label || w.text) return w.summary || w.label || w.text;
+  if (Array.isArray(w.reasons) && w.reasons[0]) return w.reasons[0];
+  const f = w.flags || {};
+  const temp = typeof w.temp_c === 'number' ? tt(`${Math.round(w.temp_c)}도`, `${Math.round(w.temp_c)}°C`) : null;
+  if (f.rain || f.snow) return [f.snow ? tt('눈 예보', 'Snow expected') : tt('비 예보', 'Rain expected'), tt('실내가 좋아요', 'indoors is better')].join(', ');
+  if (f.severe_cold || f.cold) return [temp, tt('추워요, 실내가 좋아요', 'cold, indoors is better')].filter(Boolean).join(', ');
+  return temp ? tt(`${temp}, 걷기 괜찮아요`, `${temp}, fine for walking`) : null;
+}
+function trainText(lt, endMin) {
+  if (!lt || typeof lt !== 'object') return null;
+  const time = hhmm(lt.time);
+  if (!time) return lt.seconds != null ? tt(`${lt.station || ''} 막차 ${Math.max(1, Math.round(lt.seconds / 60))}분 뒤`, `Last train in ${Math.max(1, Math.round(lt.seconds / 60))} min`).trim() : null;
+  const where = lt.direction ? tt(`${lt.direction}행`, `to ${lt.direction}`) : (lt.station || '');
+  const left = endMin != null ? toMin(time) - endMin : null;
+  const spare = left != null && left > 0 ? tt(`, ${spanKo(left)} 여유`, `, ${spanKo(left)} to spare`) : '';
+  return `${where} ${time}${spare}`.trim();
+}
+function rowHTML(icon, k, v) {
+  return `<div class="ac-tn-row">${img(icon, 20)}<span class="ac-tn-k">${esc(k)}</span><span class="ac-tn-v">${esc(noVirtual(v))}</span></div>`;
+}
+function tonightCard(c) {
+  const ev = c.event && typeof c.event === 'object' ? c.event : {};
+  const end = hhmm(ev.end);
+  const from = [noVirtual(ev.name || ''), end ? tt(`${end} 끝`, `ends ${end}`) : ''].filter(Boolean).join(' ');
+  const home = (c.home && (c.home.name || c.home.label)) || c.home_name || homeName({ ...DEFAULT_FORM, ...(getState().form || {}) });
+  const to = home ? tt(`${noVirtual(home)} 집`, `home in ${noVirtual(home)}`) : '';
+  const rows = [];
+  const w = weatherText(c.weather);
+  if (w) rows.push(rowHTML('rain', tt('날씨', 'Weather'), w));
+  const lt = trainText(c.last_train, end ? toMin(end) : null);
+  if (lt) rows.push(rowHTML('train', tt('막차', 'Last train'), lt));
+  const crowd = c.crowd && (c.crowd.label || c.crowd.level);
+  if (crowd) rows.push(rowHTML('people', tt('근처', 'Nearby'), crowd));
+  if (!from && !rows.length) return '';
+  return `<section class="ac-card ac-tonight" aria-label="${esc(tt('오늘 밤 상황', 'Tonight at a glance'))}">
+    ${from ? `<p class="ac-tn-route"><span>${esc(from)}</span>${to ? `${img('chev-blue', 18)}<span>${esc(to)}</span>` : ''}</p>` : ''}
+    ${from && rows.length ? '<hr class="ac-tn-hr">' : ''}
+    ${rows.join('')}
+  </section>`;
+}
+function weatherCard(c) {
+  const w = weatherText(c);
+  return w ? `<section class="ac-card ac-tonight" aria-label="${esc(tt('날씨', 'Weather'))}">${rowHTML('rain', tt('날씨', 'Weather'), w)}</section>` : '';
+}
+function placesCard(c, key) {
+  const items = (Array.isArray(c.items) ? c.items : []).filter((x) => x && typeof x === 'object').slice(0, 5);
+  if (!items.length) return '';
+  const hasMap = items.some((x) => typeof x.lat === 'number' && typeof x.lng === 'number');
+  return `<section class="ac-card ac-places" aria-label="${esc(tt('찾은 곳', 'Places found'))}">
+    ${hasMap ? `<div class="ac-minimap" data-minimap="${esc(key)}" aria-hidden="true"></div>` : ''}
+    <ol class="ac-pl-list">${items.map((x, i) => {
+      const sub = [x.summary || x.note || x.desc, x.walk_min ? tt(`도보 ${x.walk_min}분`, `${x.walk_min} min walk`) : null, x.hours, x.category]
+        .filter((s) => typeof s === 'string' ? s.trim() : s).map(noVirtual).join(' · ');
+      const review = isHttp(x.review_url) ? x.review_url : null;
+      return `<li class="ac-pl"><span class="ac-pl-n num">${i + 1}</span><span class="ac-pl-b">
+        <span class="ac-pl-t">${esc(noVirtual(x.name || tt('이름 없는 곳', 'Unnamed place')))}</span>
+        ${sub ? `<span class="ac-pl-s">${esc(sub)}</span>` : ''}
+        ${review ? `<a class="ac-link" href="${esc(review)}" target="_blank" rel="noopener noreferrer">${esc(tt('카카오맵 리뷰 보기', 'Kakao Map reviews'))}</a>` : ''}
+      </span></li>`;
+    }).join('')}</ol>
+  </section>`;
+}
+function sourcesCard(c, key) {
+  const items = (Array.isArray(c.items) ? c.items : []).filter((x) => x && isHttp(x.url));
+  if (!items.length) return '';
+  const names = items.map((x) => { try { return x.title || new URL(x.url).hostname; } catch (_) { return x.title || x.url; } });
+  return `<div class="ac-src">
+    <p class="ac-src-line"><span class="ac-src-t">${esc(tt(`출처 ${items.length}곳: `, `${items.length} sources: `))}${esc(names.join(' · '))}</span>
+      <button type="button" class="ac-src-more" data-src="${esc(key)}" aria-expanded="false" aria-controls="src-${esc(key)}">${esc(tt('보기', 'Show'))}</button></p>
+    <ul class="ac-src-list" id="src-${esc(key)}" hidden>${items.map((x, i) => `<li><a class="ac-link" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(names[i])}</a></li>`).join('')}</ul>
+  </div>`;
+}
+function lastTrainCard(c) {
+  const time = hhmm(c.time);
+  const lineNo = String(c.line || '').match(/\d/);
+  const color = (lineNo && LINE_COLOR[lineNo[0]]) || '#1f5bff';
+  const lineName = c.line ? (/^\d+$/.test(String(c.line)) ? tt(`${c.line}호선`, `Line ${c.line}`) : String(c.line)) : null;
+  const title = [tt(`${c.station || ''} 막차 ${time || ''}`.replace(/\s+/g, ' ').trim(), `Last train ${c.station ? `at ${c.station} ` : ''}${time || ''}`.trim()), lineName].filter(Boolean).join(' · ');
+  let left = null;
+  if (time) { const d = toMin(time) - nowMin(); if (d > 0 && d < 12 * 60) left = tt(`${spanKo(d)} 남음`, `${spanKo(d)} left`); }
+  else if (c.seconds != null) left = tt(`${Math.max(1, Math.round(c.seconds / 60))}분 뒤 도착`, `arrives in ${Math.max(1, Math.round(c.seconds / 60))} min`);
+  const dir = c.direction ? tt(`${c.direction} 방면`, `towards ${c.direction}`) : null;
+  if (!time && !left) return '';
+  return `<section class="ac-card ac-train" aria-label="${esc(tt('막차', 'Last train'))}">
+    <span class="ac-train-dot num" style="background:${color}" aria-hidden="true">${esc(lineNo ? lineNo[0] : '')}</span>
+    <span class="ac-train-b"><span class="ac-train-t">${esc(title)}</span>
+      ${left || dir ? `<span class="ac-train-s">${left ? `<b>${esc(left)}</b>` : ''}${left && dir ? ' · ' : ''}${dir ? esc(dir) : ''}</span>` : ''}</span>
+  </section>`;
+}
+function planCard(c) {
+  const stops = (Array.isArray(c.stops) ? c.stops : []).filter((s) => s && s.name);
+  if (!stops.length && !c.title) return '';
+  return `<section class="ac-card ac-places" aria-label="${esc(tt('동선', 'Plan'))}">
+    ${c.title ? `<p class="ac-plan-h">${esc(noVirtual(c.title))}</p>` : ''}
+    <ol class="ac-pl-list">${stops.map((s, i) => `<li class="ac-pl"><span class="ac-pl-n num">${i + 1}</span><span class="ac-pl-b">
+      <span class="ac-pl-t">${esc(noVirtual(s.name))}</span>${s.time ? `<span class="ac-pl-s">${esc(hhmm(s.time) || s.time)}</span>` : ''}
+      ${isHttp(s.review_url) ? `<a class="ac-link" href="${esc(s.review_url)}" target="_blank" rel="noopener noreferrer">${esc(tt('카카오맵 리뷰 보기', 'Kakao Map reviews'))}</a>` : ''}</span></li>`).join('')}</ol>
+  </section>`;
+}
+/** 카드 하나 → HTML. 모르는 type 이나 모양이 깨진 카드는 빈 문자열(그리지 않음). */
+function cardHTML(c, key, hasPkgs) {
+  if (!c || typeof c !== 'object') return '';
+  try {
+    switch (c.type) {
+      case 'tonight': return tonightCard(c);
+      case 'weather': return weatherCard(c);
+      case 'places': return placesCard(c, key);
+      case 'sources': return sourcesCard(c, key);
+      case 'last_train': return lastTrainCard(c);
+      case 'plan': return hasPkgs ? '' : planCard(c); // 패키지 목록이 같이 오면 그쪽이 더 자세하다
+      default: return '';
+    }
+  } catch (e) { console.warn('card skipped', c.type, e); return ''; }
 }
 
-/** 패키지를 다시 계산하지 않고 AI가 이미 계산한 것을 쓸 수 있나: 조건을 고치지 않았고, plan_id가 있고, 공연 여부가 같을 때. */
-function canReuse(meta) {
-  const r = meta.request || {};
-  return !meta.edited && (meta.packages || []).length > 0 && !!meta.plan_id && r.mode === meta.form.mode
-    && (meta.form.mode !== 'event' || !r.event_id || !meta.form.event_id || r.event_id === meta.form.event_id);
+/** 응답 → 첫 턴 제안 줄(문장 또는 {label,text,recommended}). */
+function suggestionsOf(res) {
+  if (Array.isArray(res.suggestions) && res.suggestions.length) return res.suggestions;
+  const tn = (res.cards || []).find((c) => c && c.type === 'tonight');
+  if (tn && Array.isArray(tn.suggestions) && tn.suggestions.length) return tn.suggestions;
+  const a = res.ask;
+  if (a && Array.isArray(a.suggestions) && a.suggestions.length) return a.suggestions;
+  return null;
 }
 
-function confirmHTML(m, i, events) {
-  const meta = m.meta;
-  const rows = conditionRows(meta.form, meta.request, { events, packages: canReuse(meta) ? meta.packages : null });
-  return `<li class="msg msg-confirm"><section class="confirm" aria-labelledby="cf-h-${i}">
-    <h3 class="cf-h" id="cf-h-${i}">${esc(tt('이 조건으로 동선을 만들까요?', 'Plan with these details?'))}</h3>
-    <dl class="cf-rows">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-    <div class="cf-acts">
-      <button type="button" class="btn btn-primary btn-cta" data-confirm="${i}">${esc(tt('이 조건으로 확정', 'Confirm these details'))}</button>
-      <button type="button" class="btn btn-secondary" data-edit="${i}" aria-haspopup="dialog">${esc(tt('조건 고치기', 'Edit details'))}</button>
-    </div>
-    <p class="cf-status" role="status" aria-live="polite" data-cf-status="${i}"></p>
-  </section></li>`;
-}
-
-function messageHTML(m, i) {
-  if (m.role === 'user') {
-    return `<li class="msg msg-user"><p class="sr-only">${esc(tt('내 메시지', 'You said'))}</p><div class="bubble">${esc(m.content)}</div></li>`;
+/** 질문 → 알약 빠른 답 [{label, text, rec}]. */
+function quickReplies(ask, en) {
+  if (!ask) return [];
+  let opts = Array.isArray(ask.options) && ask.options.length ? ask.options : null;
+  let rec = -1;
+  if (opts) {
+    rec = opts.findIndex((o) => o && typeof o === 'object' && o.recommended);
+    if (rec < 0 && ask.recommended != null) rec = typeof ask.recommended === 'number' ? ask.recommended : opts.findIndex((o) => label(o) === ask.recommended);
+    if (rec < 0) rec = 0;
+  } else {
+    let key = ask.slot;
+    if (key === 'time' && /몇 시|start/i.test(ask.question || '')) key = 'timeDaily';
+    const q = QUICK[key];
+    if (!q) return [];
+    opts = en ? q.en : q.ko;
+    rec = q.rec;
   }
-  const meta = m.meta || {};
-  const pkgs = meta.packages || [];
-  return `<li class="msg msg-ai">
-    <p class="sr-only">${esc(tt('AI 답변', 'AI reply'))}</p>
-    <div class="bubble">
-      <div class="reply">${replyLines(m.content, pkgs.length > 0).map((x) => `<p>${esc(x)}</p>`).join('')}</div>
-      ${pkgs.length ? `<ol class="chat-pkgs" aria-label="${esc(tt('추천 패키지', 'Suggested packages'))}">${pkgs.slice(0, 3).map((p) => pkgCard(p, i)).join('')}</ol>` : ''}
-    </div></li>`;
+  return opts.slice(0, 6).map((o, i) => ({ label: label(o), text: sendText(o), rec: i === rec })).filter((o) => o.label);
 }
 
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Object.assign(new Error('timeout'), { kind: 'timeout' })), ms))]);
@@ -105,27 +230,31 @@ export async function render(root) {
   let chat = Array.isArray(st.chat) ? st.chat.slice() : [];
   let busy = false;
   let events = [];
+  const maps = [];
   const eventsReady = api.events('jamsil').then((xs) => { events = xs || []; }).catch(() => { events = []; });
 
-  const kbd = !window.matchMedia || matchMedia('(hover: hover) and (pointer: fine)').matches; // 휴대폰에는 Shift 키가 없다
+  const kbd = !window.matchMedia || matchMedia('(hover: hover) and (pointer: fine)').matches;
   root.innerHTML = `
-    <div class="chat">
-      <header class="chat-head">
-        <h1 class="scr-h">${esc(t('chat.title'))}</h1>
-        <button type="button" class="btn-text" data-role="reset">${esc(t('chat.reset'))}</button>
+    <div class="ac">
+      <header class="ac-head">
+        <div class="ac-head-in">
+          <button type="button" class="ac-x" data-role="close" aria-label="${esc(tt('대화 닫기', 'Close chat'))}">${ICON.close}</button>
+          <h1 class="ac-title">${esc(tt('오늘 밤 정하기', 'Plan tonight'))}</h1>
+          <p class="ac-step num" data-role="step" aria-live="polite"></p>
+        </div>
+        <div class="ac-bar" aria-hidden="true"><span data-role="bar"></span></div>
       </header>
-      <ol class="chat-log" data-role="log" aria-label="${esc(tt('대화', 'Conversation'))}"></ol>
+      <ol class="ac-log" data-role="log" aria-label="${esc(tt('대화', 'Conversation'))}"></ol>
       <p class="sr-only" data-role="live" aria-live="polite"></p>
-      <ul class="line-list chat-suggest" data-role="suggest" aria-label="${esc(tt('이렇게 물어볼 수 있어요', 'You can ask'))}">
-        ${(en ? SUGGEST_EN : SUGGEST).map((s, i) => `<li><button type="button" class="line-row" data-suggest="${i}"><span class="lr-t">${esc(s)}</span>${ICON.chevR}</button></li>`).join('')}
-      </ul>
-      <form class="composer" data-role="form" novalidate>
-        <label class="sr-only" for="chat-in">${esc(t('chat.inputLabel'))}</label>
-        <textarea id="chat-in" rows="1" maxlength="600" placeholder="${esc(tt('AI에게 말해 보세요', 'Talk to the AI'))}" enterkeyhint="send"${kbd ? ' aria-describedby="chat-hint"' : ''}></textarea>
-        <button type="submit" class="btn btn-primary send" data-role="send" aria-label="${esc(t('chat.send'))}">${ICON.send}</button>
-        ${kbd ? `<p class="sr-only" id="chat-hint">${esc(tt('Enter로 보내고 Shift+Enter로 줄을 바꿔요.', 'Enter sends, Shift+Enter adds a line.'))}</p>` : ''}
-      </form>
-      <div class="chat-err" data-role="err" aria-live="assertive"></div>
+      <div class="ac-err" data-role="err" aria-live="assertive"></div>
+      <div class="ac-dock">
+        <form class="ac-input" data-role="form" novalidate>
+          <label class="sr-only" for="chat-in">${esc(t('chat.inputLabel'))}</label>
+          <textarea id="chat-in" rows="1" maxlength="600" placeholder="${esc(tt('직접 말해도 돼요', 'Or just type here'))}" enterkeyhint="send"${kbd ? ' aria-describedby="chat-hint"' : ''}></textarea>
+          <button type="submit" class="ac-send" data-role="send" aria-label="${esc(t('chat.send'))}">${img('send', 20)}</button>
+          ${kbd ? `<p class="sr-only" id="chat-hint">${esc(tt('Enter로 보내고 Shift+Enter로 줄을 바꿔요.', 'Enter sends, Shift+Enter adds a line.'))}</p>` : ''}
+        </form>
+      </div>
     </div>`;
 
   const $ = (s) => root.querySelector(s);
@@ -134,19 +263,108 @@ export async function render(root) {
   const errEl = $('[data-role="err"]');
   const live = (s) => { const el = $('[data-role="live"]'); if (el) el.textContent = s; };
 
-  const welcome = { role: 'assistant', content: tt(
-    '오늘 밤 계획을 편하게 말해 주세요. 인원, 1인 예산, 시간, 귀가 동네를 알려 주시면 조건을 정리해 드려요. 공연 없이 놀러 오셨어도 괜찮아요.',
-    'Tell me about tonight: group size, budget per person, hours and where you head home. I will sum up the details. No show tonight is fine too.',
-  ), meta: {} };
-
-  // 확인 카드는 가장 최근에 조건을 알아들은 AI 답 하나에만 붙는다
   const confirmIdx = () => { for (let i = chat.length - 1; i >= 0; i -= 1) if (chat[i].role === 'assistant' && chat[i].meta && chat[i].meta.form) return i; return -1; };
-  const userText = () => chat.filter((m) => m.role === 'user' && !isConfirmPhrase(m.content)).map((m) => m.content).join('\n');
+  const lastAI = () => { for (let i = chat.length - 1; i >= 0; i -= 1) if (chat[i].role === 'assistant') return i; return -1; };
+  const userText = () => chat.filter((m) => m.role === 'user' && !m.hidden && !isConfirmPhrase(m.content)).map((m) => m.content).join('\n');
+
+  /** 진행: 마지막 질문의 남은 조건 수로 "n / 6". 조건이 다 모이면 6 / 6. */
+  function step() {
+    for (let i = chat.length - 1; i >= 0; i -= 1) {
+      const meta = chat[i].role === 'assistant' && chat[i].meta;
+      if (!meta) continue;
+      if (meta.form || (meta.packages && meta.packages.length)) return STEPS;
+      if (meta.ask && Array.isArray(meta.ask.missing)) return Math.max(1, Math.min(STEPS, STEPS - meta.ask.missing.length + 1));
+      if (meta.ask && meta.ask.slot && ASK_ORDER.includes(meta.ask.slot)) return ASK_ORDER.indexOf(meta.ask.slot) + 1;
+    }
+    return 1;
+  }
+  function drawStep() {
+    const n = step();
+    $('[data-role="step"]').innerHTML = `<span class="sr-only">${esc(tt('진행', 'Progress'))} </span>${n} / ${STEPS}`;
+    $('[data-role="bar"]').style.width = `${(n / STEPS) * 100}%`;
+  }
+
+  function confirmHTML(m, i) {
+    const meta = m.meta;
+    const rows = conditionRows(meta.form, meta.request, { events, packages: canReuse(meta) ? meta.packages : null });
+    return `<li class="ac-turn ac-confirm"><section class="ac-card" aria-labelledby="cf-h-${i}">
+      <h3 class="ac-cf-h" id="cf-h-${i}">${esc(tt('이 조건으로 동선을 만들까요?', 'Plan with these details?'))}</h3>
+      <dl class="ac-cf-rows">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(noVirtual(v))}</dd></div>`).join('')}</dl>
+      <div class="ac-cf-acts">
+        <button type="button" class="ac-btn ac-btn-primary" data-confirm="${i}">${esc(tt('이 조건으로 확정', 'Confirm these details'))}</button>
+        <button type="button" class="ac-btn ac-btn-gray" data-edit="${i}" aria-haspopup="dialog">${esc(tt('조건 고치기', 'Edit details'))}</button>
+      </div>
+      <p class="ac-cf-status" role="status" aria-live="polite" data-cf-status="${i}"></p>
+    </section></li>`;
+  }
+
+  function aiHTML(m, i, isLast) {
+    const meta = m.meta || {};
+    const pkgs = meta.packages || [];
+    const ask = meta.ask || null;
+    const sugg = isLast && Array.isArray(meta.suggestions) ? meta.suggestions : [];
+    const suggTitle = meta.suggestionsTitle || tt('오늘 같은 밤엔 이렇게 많이 가요.', 'On nights like this, people usually go for');
+    const q = ask && ask.question ? String(ask.question).trim() : '';
+    let lines = String(m.content || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    // 질문과 제안 제목은 카드 아래 제자리에 한 번만
+    if (q) lines = lines.filter((x) => x !== q && !q.includes(x));
+    if (sugg.length) lines = lines.filter((x) => x !== suggTitle);
+    if (pkgs.length) { const kept = lines.filter((x) => !(/^(?:\d[).]|[-•])\s/.test(x) && /(원|KRW|₩)/.test(x))); if (kept.length) lines = kept; }
+    const cards = (Array.isArray(meta.cards) ? meta.cards : []).map((c, k) => cardHTML(c, `${i}-${k}`, pkgs.length > 0)).filter(Boolean);
+    const quick = isLast ? quickReplies(ask, en) : [];
+    return `<li class="ac-turn ac-ai">
+      <p class="sr-only">${esc(tt('AI 답변', 'AI reply'))}</p>
+      ${lines.map((x) => `<p class="ac-say">${esc(noVirtual(x))}</p>`).join('')}
+      ${cards.join('')}
+      ${pkgs.length ? `<ol class="ac-pkgs" aria-label="${esc(tt('추천 패키지', 'Suggested packages'))}">${pkgs.slice(0, 3).map((p) => pkgCard(p, i)).join('')}</ol>` : ''}
+      ${sugg.length ? `<p class="ac-say">${esc(suggTitle)}</p>
+        <ul class="ac-sugg" aria-label="${esc(tt('먼저 제안하는 코스', 'Suggested plans'))}">${sugg.slice(0, 3).map((s, k) => {
+          const rec = (s && typeof s === 'object' && s.recommended) || (k === 0 && !sugg.some((x) => x && typeof x === 'object' && x.recommended));
+          return `<li><button type="button" class="ac-row${rec ? ' is-rec' : ''}" data-say="${esc(sendText(s))}"><span>${esc(noVirtual(label(s)))}</span>${img(rec ? 'chev-blue' : 'chev-gray', 18)}</button></li>`;
+        }).join('')}</ul>` : ''}
+      ${q ? `<p class="ac-say">${esc(noVirtual(q))}</p>` : ''}
+      ${quick.length ? `<div class="ac-pills" role="group" aria-label="${esc(tt('빠른 답', 'Quick replies'))}">
+        ${quick.map((o) => `<button type="button" class="ac-pill${o.rec ? ' is-rec' : ''}" data-say="${esc(o.text)}">${esc(noVirtual(o.label))}</button>`).join('')}
+        <button type="button" class="ac-pill is-out" data-role="type">${esc(tt('+ 직접 입력', '+ Type my own'))}</button>
+      </div>` : ''}
+    </li>`;
+  }
+
+  function userHTML(m) {
+    return `<li class="ac-turn ac-me"><p class="sr-only">${esc(tt('내 메시지', 'You said'))}</p><p class="ac-mine">${esc(m.content)}</p></li>`;
+  }
+
+  function drawMaps() {
+    while (maps.length) { try { maps.pop().remove(); } catch (_) { /* gone */ } }
+    log.querySelectorAll('[data-minimap]').forEach((el) => {
+      const [i, k] = el.dataset.minimap.split('-').map(Number);
+      const c = chat[i] && chat[i].meta && chat[i].meta.cards && chat[i].meta.cards[k];
+      if (!c || !window.L) { el.remove(); return; }
+      const pts = (c.items || []).slice(0, 5).map((x, n) => (typeof x.lat === 'number' && typeof x.lng === 'number' ? { n: n + 1, ll: [x.lat, x.lng] } : null)).filter(Boolean);
+      const map = createMap(el, { center: pts[0].ll, zoom: 15, interactive: false, label: tt('찾은 곳 지도', 'Map of places') });
+      if (!map) { el.remove(); return; }
+      const L = window.L;
+      pts.forEach((p) => L.marker(p.ll, { icon: L.divIcon({ className: 'ac-pin', html: `<span>${p.n}</span>`, iconSize: [28, 28], iconAnchor: [14, 14] }), keyboard: false, interactive: false }).addTo(map));
+      if (pts.length > 1) fit(map, L.latLngBounds(pts.map((p) => p.ll)), { padding: [20, 20], maxZoom: 16 });
+      maps.push(map);
+    });
+  }
 
   function draw() {
     const ci = confirmIdx();
-    log.innerHTML = [welcome, ...chat].map((m, k) => messageHTML(m, k - 1) + (k - 1 === ci && ci >= 0 ? confirmHTML(m, ci, events) : '')).join('');
-    $('[data-role="suggest"]').hidden = chat.length > 0;
+    const li = lastAI();
+    const out = [];
+    chat.forEach((m, i) => {
+      if (m.hidden) return;
+      out.push(m.role === 'user' ? userHTML(m) : aiHTML(m, i, i === li && !busy));
+      if (i === ci) out.push(confirmHTML(m, i));
+    });
+    if (chat.filter((m) => m.role === 'user' && !m.hidden).length >= 2) {
+      out.push(`<li class="ac-turn ac-reset"><button type="button" class="ac-textbtn" data-role="reset">${esc(tt('처음부터 다시', 'Start over'))}</button></li>`);
+    }
+    log.innerHTML = out.join('');
+    drawStep();
+    drawMaps();
   }
   eventsReady.then(() => { if (confirmIdx() >= 0) draw(); });
 
@@ -161,7 +379,6 @@ export async function render(root) {
     if (last) last.scrollIntoView({ block: 'end', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 
-  /** 읽은 요청 → 카드용 조건. 공연 여부는 대화에서 말한 것 > 러닝·외국인 요청 > 홈에서 고른 것 순서로 정한다. */
   function resolveForm(req) {
     const home = { ...DEFAULT_FORM, ...(getState().form || {}) };
     const form = formFromRequest(req, home);
@@ -170,13 +387,14 @@ export async function render(root) {
     form.mode = said || (['running', 'foreign'].includes(req && req.mode) ? req.mode : home.mode);
     if (form.mode === 'event') form.event_id = home.event_id || (req && req.event_id) || null;
     else form.event_id = null;
-    if (said && said !== home.mode) setState({ form: { ...home, mode: form.mode, event_id: form.mode === 'event' ? form.event_id : home.event_id } }); // 홈 위 줄도 같이 바뀐다
+    if (said && said !== home.mode) setState({ form: { ...home, mode: form.mode, event_id: form.mode === 'event' ? form.event_id : home.event_id } });
     return form;
   }
 
   async function askAI() {
     if (!(await hasEndpoint('/api/concierge'))) return null;
     const messages = chat.map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content })).slice(-12);
+    while (messages.length && messages[0].role !== 'user') messages.shift();
     const f = getState().form || {};
     let said = null;
     chat.forEach((m) => { if (m.role === 'user') said = showIntent(m.content) || said; });
@@ -184,7 +402,6 @@ export async function render(root) {
     return withTimeout(api.post('/api/concierge', { messages, area: 'jamsil', lang: getLang(), event_id: !daily && f.event_id ? f.event_id : null }), AI_TIMEOUT_MS);
   }
 
-  /** 서버가 답하지 못했을 때: /api/parse 결과와 지금까지 답한 질문으로 다음에 물을 조건을 고른다. 다 있으면 null. */
   function localAsk(parsed) {
     const m = (parsed && parsed.parsed && parsed.parsed.matched) || {};
     const f = getState().form || {};
@@ -200,16 +417,17 @@ export async function render(root) {
       show: !!(said || m.mode || (f.mode === 'event' && f.event_id)), party: !!m.party_size, budget: !!m.budget_per_person,
       time: !!m.duration_min && (!!m.time || event), home: !!m.home, prefs: !!m.prefs,
     };
-    const slot = ASK_ORDER.find((k) => !has[k] && !answered.has(k));
-    return slot ? { slot, question: tt(...ASK_Q[slot]) } : null;
+    const missing = ASK_ORDER.filter((k) => !has[k] && !answered.has(k));
+    const slot = missing[0];
+    return slot ? { slot, question: tt(...ASK_Q[slot]), missing } : null;
   }
 
-  async function send(text) {
+  async function send(text, { hidden = false } = {}) {
     const content = String(text || '').trim();
     if (!content || busy) return;
     errEl.innerHTML = '';
     const ci = confirmIdx();
-    if (ci >= 0 && isConfirmPhrase(content)) { // "확정" 같은 말은 AI를 거치지 않고 확정 단추와 같게
+    if (ci >= 0 && isConfirmPhrase(content)) {
       chat.push({ role: 'user', content });
       persist();
       draw();
@@ -217,56 +435,65 @@ export async function render(root) {
       return;
     }
     busy = true;
-    chat.push({ role: 'user', content });
+    chat.push({ role: 'user', content, ...(hidden ? { hidden: true } : {}) });
     draw();
     const pending = document.createElement('li');
-    pending.className = 'msg msg-ai pending';
-    pending.innerHTML = `<div class="bubble"><p class="typing"><span class="sr-only">${esc(t('chat.sending'))}</span><span class="sk sk-line" style="width:62%" aria-hidden="true"></span><span class="sk sk-line" style="width:40%" aria-hidden="true"></span></p>
-      <p class="pend-s" aria-hidden="true">${esc(tt('답을 만드는 중이에요', 'Writing your answer'))}<span data-role="stage"></span></p></div>`;
+    pending.className = 'ac-turn ac-ai ac-pending';
+    pending.innerHTML = `<p class="ac-say ac-wait"><span class="sr-only">${esc(t('chat.sending'))}</span><span aria-hidden="true">${esc(hidden ? tt('오늘 밤을 살펴보는 중이에요', 'Looking at tonight') : tt('답을 만드는 중이에요', 'Writing your answer'))}</span><span class="ac-wait-s" data-role="stage" aria-hidden="true"></span></p>`;
     log.appendChild(pending);
-    const stopStages = stages(pending.querySelector('[data-role="stage"]'), [tt('조건 읽는 중', 'Reading your conditions'), tt('동선 계산 중', 'Calculating routes'), tt('가격 맞추는 중', 'Fitting prices')]);
+    const stopStages = stages(pending.querySelector('[data-role="stage"]'), [tt('조건 읽는 중', 'Reading your conditions'), tt('날씨·막차 보는 중', 'Checking weather and trains'), tt('동선 계산 중', 'Calculating routes')]);
     scrollEnd();
     const sendBtn = $('[data-role="send"]');
     sendBtn.disabled = true;
     live(t('chat.sending'));
     try {
       let res = null;
-      try { res = await askAI(); } catch (_) { res = null; } // 실패·8초 초과는 아래 문장 읽기로
+      try { res = await askAI(); } catch (_) { res = null; }
       let msg;
       if (res && res.reply) {
-        // 서버가 답했다(AI든 규칙 기반이든). 아직 묻는 중(ask)이면 카드 없이 보통 답으로 그린다
         const planned = !res.ask && !!(res.request || (res.packages && res.packages.length));
         const req = planned ? (res.request || {}) : null;
-        msg = { role: 'assistant', content: res.reply, meta: { packages: planned ? res.packages || null : null, plan_id: res.plan_id || null, tool_calls: res.tool_calls || [], model: res.model || null, fallback: !!res.fallback, request: req, ask: res.ask || null, form: req ? resolveForm(req) : null } };
+        msg = { role: 'assistant', content: res.reply, meta: {
+          packages: planned ? res.packages || null : null, plan_id: res.plan_id || null, tool_calls: res.tool_calls || [], model: res.model || null,
+          fallback: !!res.fallback, request: req, ask: res.ask || null, form: req ? resolveForm(req) : null,
+          cards: Array.isArray(res.cards) ? res.cards : [], suggestions: suggestionsOf(res), suggestionsTitle: res.suggestions_title || null,
+        } };
       } else {
-        // 서버 실패(네트워크 오류·시간 초과): 지금까지 한 말 전체를 /api/parse로 읽어 빠진 조건은 같은 질문으로 묻고, 다 있으면 카드
-        const parsed = await api.post('/api/parse', { text: userText() });
+        const parsed = await api.post('/api/parse', { text: userText() || content });
         const ask = localAsk(parsed);
-        msg = ask ? { role: 'assistant', content: ask.question, meta: { packages: null, tool_calls: [], model: null, fallback: true, request: null, ask, form: null } }
+        msg = ask ? { role: 'assistant', content: ask.question, meta: { packages: null, tool_calls: [], model: null, fallback: true, request: null, ask, form: null, cards: [] } }
           : { role: 'assistant',
             content: tt('AI 답이 늦어 말씀을 바로 읽었어요. 아래 조건이 맞으면 확정해 주세요.', 'The AI was slow, so I read your message directly. Confirm below if it looks right.'),
-            meta: { packages: null, tool_calls: [], model: null, fallback: true, request: parsed || {}, form: resolveForm(parsed || {}) } };
+            meta: { packages: null, tool_calls: [], model: null, fallback: true, request: parsed || {}, form: resolveForm(parsed || {}), cards: [] } };
       }
       pending.remove();
       chat.push(msg);
       persist();
+      busy = false;
       await Promise.race([eventsReady, new Promise((ok) => setTimeout(ok, 1500))]);
       draw();
       scrollEnd();
-      const card = log.querySelector('.msg-confirm');
+      const card = log.querySelector('.ac-confirm');
       if (card && msg.meta.form) enter(card);
       live(`${tt('AI 답변', 'AI reply')}: ${String(msg.content || '').split('\n')[0].slice(0, 200)}${msg.meta.form ? tt(' 확인할 조건이 아래에 있어요.', ' Details to confirm are below.') : ''}`);
     } catch (err) {
       pending.remove();
       chat.pop();
-      input.value = content;
+      busy = false;
+      if (!hidden) input.value = content;
       draw();
-      errorBlock(errEl, err, () => { input.value = ''; send(content); });
+      errorBlock(errEl, err, () => { input.value = ''; send(content, { hidden }); });
     } finally {
       stopStages();
       busy = false;
       sendBtn.disabled = false;
     }
+  }
+
+  function canReuse(meta) {
+    const r = meta.request || {};
+    return !meta.edited && (meta.packages || []).length > 0 && !!meta.plan_id && r.mode === meta.form.mode
+      && (meta.form.mode !== 'event' || !r.event_id || !meta.form.event_id || r.event_id === meta.form.event_id);
   }
 
   async function confirm(i) {
@@ -281,7 +508,7 @@ export async function render(root) {
     try {
       let packages;
       let request;
-      if (canReuse(meta)) { // AI가 이미 계산한 패키지를 바로 쓴다(예약에 필요한 plan_id를 붙여서)
+      if (canReuse(meta)) {
         packages = meta.packages.map((p) => ({ ...p, plan_id: p.plan_id || meta.plan_id }));
         request = meta.request;
       } else {
@@ -303,11 +530,23 @@ export async function render(root) {
     }
   }
 
-  draw();
-  if (chat.length) scrollEnd();
+  function start() {
+    const first = getState().pendingAsk;
+    if (first) { setState({ pendingAsk: null }); send(first); return; }
+    if (!chat.length) send(tt(...OPENER), { hidden: true });
+  }
 
-  // opening a package from the chat makes its plan the current one, so back/compare work
   log.addEventListener('click', async (e) => {
+    const say = e.target.closest('[data-say]');
+    if (say) { send(say.dataset.say); return; }
+    if (e.target.closest('[data-role="type"]')) { input.focus(); return; }
+    if (e.target.closest('[data-role="reset"]')) { chat = []; persist(); draw(); start(); return; }
+    const src = e.target.closest('[data-src]');
+    if (src) {
+      const list = root.querySelector(`#src-${CSS.escape(src.dataset.src)}`);
+      if (list) { list.hidden = !list.hidden; src.setAttribute('aria-expanded', String(!list.hidden)); src.textContent = list.hidden ? tt('보기', 'Show') : tt('접기', 'Hide'); }
+      return;
+    }
     const c = e.target.closest('[data-confirm]');
     if (c) { confirm(Number(c.dataset.confirm)); return; }
     const ed = e.target.closest('[data-edit]');
@@ -330,6 +569,7 @@ export async function render(root) {
     if (m && m.meta && m.meta.packages) setState({ packages: m.meta.packages.map((p) => ({ ...p, plan_id: p.plan_id || m.meta.plan_id || null })), request: m.meta.request || getState().request });
   });
 
+  $('[data-role="close"]').addEventListener('click', () => { location.hash = '#/start'; });
   $('[data-role="form"]').addEventListener('submit', (e) => {
     e.preventDefault();
     const v = input.value;
@@ -342,10 +582,10 @@ export async function render(root) {
   });
   const autoSize = () => { input.style.height = 'auto'; input.style.height = `${Math.min(160, input.scrollHeight)}px`; };
   input.addEventListener('input', autoSize);
-  root.querySelectorAll('[data-suggest]').forEach((b) => b.addEventListener('click', () => send((en ? SUGGEST_EN : SUGGEST)[Number(b.dataset.suggest)])));
-  $('[data-role="reset"]').addEventListener('click', () => { chat = []; persist(); draw(); input.focus(); });
 
-  // 홈 밤 남색 판에서 보낸 첫 말: 바로 보낸다
-  const first = st.pendingAsk;
-  if (first) { setState({ pendingAsk: null }); send(first); }
+  draw();
+  if (chat.length) scrollEnd();
+  start();
+
+  return () => { while (maps.length) { try { maps.pop().remove(); } catch (_) { /* gone */ } } };
 }
