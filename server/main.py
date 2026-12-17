@@ -31,6 +31,7 @@ from starlette.concurrency import run_in_threadpool  # noqa: E402
 from starlette.responses import HTMLResponse  # noqa: E402
 
 from . import __version__  # noqa: E402
+from .clock import app_now  # noqa: E402  (앱 공용 시계)
 from .datastore import DataStore  # noqa: E402
 from .engine_bridge import EngineBridge  # noqa: E402
 from .errors import ApiError, EngineUnavailable, install_handlers  # noqa: E402
@@ -51,7 +52,7 @@ from .v2 import (add_people_scale, extra_models, install_walknet, merge_sources_
                  normalize_models, register_v2_routes, warm_walknet)
 from .schemas import (KST, GroupsRequest, ParseRequest, PlanRequest,  # noqa: E402
                       PloggingMeta, RunCourseRequest, SimulateRequest, normalize_iso,
-                      now_iso, now_kst)
+                      now_iso)
 
 # ES 모듈은 JavaScript MIME 이 아니면 브라우저가 거부한다. Windows 레지스트리 값에 기대지 않고 고정한다.
 for _type, _ext in (("text/javascript", ".js"), ("text/javascript", ".mjs"), ("text/css", ".css"),
@@ -170,7 +171,7 @@ def filter_area(rows: Any, area: str | None) -> list:
 
 def parse_when(when: str | None) -> str:
     if when is None:
-        return now_iso()
+        return app_now().isoformat()
     try:
         return normalize_iso(when)
     except ValueError as e:
@@ -287,7 +288,7 @@ def has_kt(sources: Any) -> bool:
 
 def simulated_realtime(st: AppState, code: str) -> dict:
     """SEOUL_API_KEY 가 없거나 호출이 실패하면 engine.congestion 예측으로 같은 모양의 요약을 만든다."""
-    now = now_iso()
+    now = app_now().isoformat()
     events = st.store.get("events", []) or []
     f = st.engine.call("congestion", "forecast", code, now, events)
     if not isinstance(f, dict):
@@ -441,7 +442,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
         다음 밤의 행사(tonight_basis=nearest_upcoming). 시연 행사 먼저, 그다음 종료 시각·id 순(#95)."""
         ensure_area(st, area)
         if when == "tonight":
-            return ok(multi_event.tonight(st, booking_store, area, dt.datetime.now(KST)))
+            return ok(multi_event.tonight(st, booking_store, area, app_now()))
         rows = filter_area(st.store.get("events"), area)
         demos = demo_events(booking_store, st.store.get("events") or [])  # 시연 행사가 있으면 맨 위에(#40)
         demos = [e for e in demos if not area or e.get("area") == area]
@@ -534,7 +535,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
                     if isinstance(e, dict) and e.get("id") == req["event_id"] and e.get("end"):
                         start = e["end"]
                         break
-            req["start"] = start or round_up_10min(now_kst()).isoformat()
+            req["start"] = start or round_up_10min(app_now()).isoformat()
         # 시연 행사는 기준 행사로 계산하고 시각을 시연 종료 시각으로 옮긴다(#40). #83: 컨시어지도 같은 함수를 쓴다
         packages, _demo = plan_with_demo(st, booking_store, req, k)
         if req.get("analysis_scope") != "basic":  # 기본 모드는 카카오 실제 상호를 그대로 쓴다(#226)

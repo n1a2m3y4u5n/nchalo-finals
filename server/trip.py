@@ -20,7 +20,7 @@ from fastapi import Request
 from .booking import booking_doc, owned_booking, parse_t, public_base
 from .cards import modes_card, replan_card
 from .errors import ApiError
-from .schemas import now_kst
+from .clock import app_now
 
 log = logging.getLogger("nchalo.server")
 
@@ -44,8 +44,8 @@ class TripInputError(Exception):
     """도구 입력·맥락 오류(위치 없음 등). ai.py 가 ToolInputError 로 바꿔 모델에게 알린다."""
 
 
-def _now() -> datetime:           # 테스트가 바꿔 끼운다
-    return now_kst()
+def _now() -> datetime:           # 앱 공용 시계(시연 시각이 있으면 그것, 없으면 실제 KST)
+    return app_now()
 
 
 @dataclass
