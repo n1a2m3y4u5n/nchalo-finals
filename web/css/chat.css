@@ -134,6 +134,8 @@ body[data-route="concierge"] {
 .ac-pkg-price s { color: var(--ac-sub); }
 .ac-pkg-save { color: var(--ac-blue-ink); font-weight: 700; }
 .ac-pkg-sub { font-size: 15px; color: var(--ac-sub2); }
+.ac-revs { list-style: none; margin: 6px 0 0; padding: 0 4px; display: grid; gap: 0; }
+.ac-revs li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; font-size: 15px; color: var(--ac-sub2); }
 
 /* 확인 카드 */
 .ac-confirm .ac-card { display: grid; gap: 16px; padding: 20px; }

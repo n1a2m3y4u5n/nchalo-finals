@@ -8,7 +8,7 @@
 // 홈의 "AI와 오늘 밤 정하기"는 location.hash = '#/concierge'(또는 '#/chat')로 연다. 첫 말을 넘기려면 setState({ pendingAsk: '…' }).
 import { t, tt, getLang } from '../i18n.js';
 import { api, hasEndpoint } from '../api.js';
-import { getState, setState } from '../state.js';
+import { getState, setState, HOMES } from '../state.js';
 import { esc, won, wonHTML } from '../format.js';
 import { errorBlock, ICON, rideSummary, spanText } from '../ui.js';
 import { shortTitle } from './packages.js';
@@ -71,7 +71,13 @@ function pkgCard(p, msgIndex) {
       <span class="ac-pkg-top"><span class="ac-pkg-t">${esc(noVirtual(shortTitle(p)))}</span>${img('chev-gray', 18)}</span>
       <span class="ac-pkg-price"><b class="num">${wonHTML(p.price.package_total)}</b><s class="num"><span class="sr-only">${esc(t('pkg.list'))} </span>${esc(won(p.price.list_total))}</s>${saving > 0 ? `<span class="ac-pkg-save num">${esc(tt(`${won(saving)} 아껴요`, `${won(saving)} less`))}</span>` : ''}</span>
       <span class="ac-pkg-sub">${esc(noVirtual([spanText(p), rideSummary(p.ride_home)].filter(Boolean).join(' · ')))}</span>
-    </a></li>`;
+    </a>${reviewLinks(p.stops)}</li>`;
+}
+
+/** 정류장 중 review_url(카카오 place_url)이 있는 곳: "가게 이름 · 카카오맵 리뷰 보기" 링크 줄(패키지 링크 밖에 둔다). */
+function reviewLinks(stops) {
+  const rows = (Array.isArray(stops) ? stops : []).filter((s) => s && isHttp(s.review_url)).slice(0, 4);
+  return rows.length ? `<ul class="ac-revs">${rows.map((s) => `<li><span>${esc(noVirtual(s.name || ''))}</span><a class="ac-link" href="${esc(s.review_url)}" target="_blank" rel="noopener noreferrer">${esc(tt('카카오맵 리뷰 보기', 'Kakao Map reviews'))}</a></li>`).join('')}</ul>` : '';
 }
 
 // ------------------------------------------------------------------ cards
@@ -220,6 +226,22 @@ function quickReplies(ask, en) {
     rec = q.rec;
   }
   return opts.slice(0, 6).map((o, i) => ({ label: label(o), text: sendText(o), rec: i === rec })).filter((o) => o.label);
+}
+
+/** 홈 탑승권이 이미 아는 값(#284): 귀가지 좌표·이름, 도착 희망 시각. 홈에서 고른 값이 있을 때만 보낸다(없으면 서버가 묻는다). */
+function ticketContext(f) {
+  const out = {};
+  if (f && f.home) {
+    const h = f.home === 'custom' ? f.customHome : HOMES.find((x) => x.id === f.home);
+    if (h && typeof h.lat === 'number' && typeof h.lng === 'number') {
+      out.home = { lat: h.lat, lng: h.lng };
+      const name = f.home === 'custom' ? h.name : homeName(f);
+      if (name) out.home_name = name;
+    }
+  }
+  const ab = (f && (f.arrive_by || f.arriveBy)) || getState().arrive_by;
+  if (typeof ab === 'string' && ab) out.arrive_by = ab;
+  return out;
 }
 
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Object.assign(new Error('timeout'), { kind: 'timeout' })), ms))]);
@@ -399,7 +421,8 @@ export async function render(root) {
     let said = null;
     chat.forEach((m) => { if (m.role === 'user') said = showIntent(m.content) || said; });
     const daily = (said || f.mode) === 'daily';
-    return withTimeout(api.post('/api/concierge', { messages, area: 'jamsil', lang: getLang(), event_id: !daily && f.event_id ? f.event_id : null }), AI_TIMEOUT_MS);
+    const body = { messages, area: 'jamsil', lang: getLang(), event_id: !daily && f.event_id ? f.event_id : null, ...ticketContext(f) };
+    return withTimeout(api.post('/api/concierge', body), AI_TIMEOUT_MS);
   }
 
   function localAsk(parsed) {
