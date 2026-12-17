@@ -137,11 +137,15 @@ function untilText(ms0) {
   return m >= 60 ? tt(`${Math.floor(m / 60)}시간 ${m % 60}분`, `${Math.floor(m / 60)} h ${m % 60} min`) : tt(`${m}분`, `${m} min`);
 }
 
+/** /api/route 의 선택 필드 transit(걸어서 30분 초과 구간): 분이 있을 때만 쓴다. 없으면 기존 걷기 화면 그대로. */
+export const transitOf = (r) => (r && r.transit && r.transit.recommended && Number.isFinite(r.transit.minutes) ? r.transit : null);
+const stnName = (s) => (/역$/.test(s.name) ? s.name : tt(`${s.name}역`, `${s.name} Stn`));
+
 export function walkHTML(b, extra = '') {
   const next = nextStop(b);
   return `<section class="wk" aria-label="${esc(tt('이동 중', 'On the way'))}">
     <div class="wk-map" data-role="wk-map" aria-label="${esc(tt('오늘 동선 지도', 'Map of tonight'))}"></div>
-    <div class="wk-banner" role="status"><span class="wk-go">${ICON.walk}</span><p>${esc(tt(`${next.name}까지 걷는 중`, `Walking to ${next.name}`))}</p></div>
+    <div class="wk-banner" role="status"><span class="wk-go">${ICON.walk}</span><p data-role="wk-banner-text">${esc(tt(`${next.name}까지 걷는 중`, `Walking to ${next.name}`))}</p></div>
     <div class="wk-sheet">
       <button type="button" class="wk-fab wk-close" data-walk-close aria-label="${esc(tt('닫고 티켓 보기', 'Close and show the ticket'))}">${ICON.close}</button>
       <button type="button" class="wk-fab wk-loc" data-walk-loc aria-label="${esc(tt('내 위치', 'My location'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg></button>
@@ -160,6 +164,7 @@ export function mountWalk(el, b) {
   const body = el.querySelector('[data-role="wk-body"]');
   const bar = { W: 342 };
   let walkCur = null;
+  let transit = null; // 걸어서 30분을 넘으면 서버가 주는 대중교통 제안(추정). 있으면 걷는 분 대신 이것을 보인다.
   const legs = new Map();
   let alive = true;
   const seen = new Map(); // 15초·20초 갱신에서 바뀐 값만 슬라이드하려고 지난 글자를 기억한다
@@ -207,7 +212,7 @@ export function mountWalk(el, b) {
   function countMin(el) {
     if (!el || walkCur == null) return;
     const to = Math.max(1, Math.round(walkCur));
-    if (!cu && !reduced()) {
+    if (!cu && !reduced() && !transit) {
       const dep = b.departure ? ms(b.departure.depart_at) : NaN;
       const plan = Math.round((ms(next.eta) - dep) / MIN);
       cu = Number.isFinite(plan) && plan > to && plan <= 90 ? { from: plan, to, t0: performance.now() } : { done: true };
@@ -233,11 +238,19 @@ export function mountWalk(el, b) {
       const left = untilText(m.train.at - now);
       if (left) line1 = tt(`${stn} 막차까지 ${left}`, `${left} to the last train at ${stn}`);
     } else if (m.train && m.train.taxi) line1 = tt(`동승 택시 ${hm(new Date(m.train.at).toISOString())} 출발`, `Shared taxi leaves ${hm(new Date(m.train.at).toISOString())}`);
+    let trHTML = '';
+    if (transit) {
+      const stn = transit.from_station && transit.to_station ? `${stnName(transit.from_station)} → ${stnName(transit.to_station)}` : '';
+      const wm = Math.round(transit.walk_min);
+      trHTML = `<div class="wk-line wk-tr"><p data-tick="tr1"><b>${esc(tt(`대중교통 약 ${Math.round(transit.minutes)}분 (추정)`, `Transit ~${Math.round(transit.minutes)} min (est.)`))}</b></p>`
+        + `<p data-tick="tr2">${esc(stn ? tt(`걸어서 ${wm}분은 멀어요 · ${stn}`, `Walking ${wm} min is far · ${stn}`) : tt(`걸어서 ${wm}분은 멀어요`, `Walking ${wm} min is far`))}</p></div>`;
+    }
     if (dest && dest.kind === 'home' && dest.at) line2 = tt(`${dest.full} ${hm(dest.at)} 도착`, `Arrive ${dest.full} ${hm(dest.at)}`);
     body.innerHTML = `<div class="wk-hero">
         ${walkCur != null ? `<p class="wk-min num" data-tick="min">${minHTML(Math.round(walkCur))}</p>` : ''}
-        <div class="wk-where"><p>${esc(tt(`${next.name}까지`, `To ${next.name}`))}</p><p class="num" data-tick="arr">${esc(tt(`${hm(arr)} 도착 예정`, `Arrive ${hm(arr)}`))}</p></div>
+        <div class="wk-where"><p>${esc(tt(`${next.name}까지`, `To ${next.name}`))}</p><p class="num" data-tick="arr">${esc(tt(`${hm(arr)} 도착 예정${transit ? ' (추정)' : ''}`, `Arrive ${hm(arr)}${transit ? ' (est.)' : ''}`))}</p></div>
       </div>
+      ${trHTML}
       <hr class="wk-hr">
       <div class="wk-bar" data-role="wk-bar" aria-hidden="true">${barHTML(m, bar.W)}</div>
       <ol class="sr-only">${m.segs.filter((s) => s.kind === 'stay').map((s) => `<li>${esc(hm(new Date(s.a).toISOString()))} ${esc(s.s.name)}</li>`).join('')}</ol>
@@ -254,7 +267,12 @@ export function mountWalk(el, b) {
   if (from) {
     api.route(area, from, next, 'walk').then((r) => {
       if (!alive) return;
-      if (r && Number.isFinite(r.minutes)) walkCur = r.minutes;
+      transit = transitOf(r);
+      if (transit) {
+        walkCur = transit.minutes;
+        const bt = el.querySelector('[data-role="wk-banner-text"]');
+        if (bt) bt.textContent = tt(`${next.name}까지 대중교통 추천`, `Take transit to ${next.name}`);
+      } else if (r && Number.isFinite(r.minutes)) walkCur = r.minutes;
       (r ? r.line : []).forEach((p) => pts.push(p));
       paint(); fit();
       // 틀을 맞춘 뒤에 그어야 그리는 중 확대가 없다
