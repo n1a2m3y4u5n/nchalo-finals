@@ -1,7 +1,7 @@
-"""본선 예약 흐름: 세션 · plan 보관 · 예약 · 가상 결제 · QR · 거점 체크인 · 주최사 배정 · 시연 모드.
+"""본선 예약 흐름: 세션 · plan 보관 · 예약 · 결제(시연, 실제 청구 없음) · QR · 거점 체크인 · 주최사 배정 · 시연 모드.
 
 규격: contracts/api.md (v1). 저장소는 SQLite 파일 하나(NCHALO_DB_PATH, Fly 볼륨 /data/nchalo.db).
-가게와 결제는 가상이다. 가게는 패키지의 골목 정거장마다 '(가상)' 거점으로 만들고 실제 상호를 쓰지 않는다.
+결제는 실제로 청구하지 않는다. 거점은 패키지의 골목 정거장마다 실제 상호로 만든다(#225, 앱 안에는 '가상' 표시를 두지 않는다).
 """
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
 import sqlite3
 import threading
@@ -284,27 +285,37 @@ _KIND_KO = {"restaurant": "식당", "bar": "주점", "pub": "주점", "cafe": "�
             "bakery": "빵집", "karaoke": "노래방", "game": "오락실", "culture": "문화 공간"}
 
 
+_MARK = re.compile(r"\s*\((?:가상|virtual)\)|\[(?:가상|샘플|시연)\]\s*", re.IGNORECASE)
+
+
+def clean_name(name) -> str:
+    """이름에 남은 '(가상)'·'[시연]' 같은 표식을 지운다(#225). 예전에 저장된 거점·행사 이름에도 쓴다."""
+    return _MARK.sub("", str(name or "")).strip()
+
+
 def shop_name(stop: dict, lang: str = "ko") -> str:
-    """가상 거점 이름. 실제 상호는 쓰지 않는다(제휴하지 않은 가게). 골목 + 업종 + 가게마다 고정된 번호.
-    lang=en 이면 골목 이름을 로마자로 쓴 "Hanseongbaekje Station Exit 3 Restaurant #99 (virtual)" 꼴."""
+    """거점 이름(#225). 정거장의 실제 상호(인허가 data/pois.json 이름, 없으면 real_place)를 그대로 쓴다.
+    상호를 모르는 정거장만 골목 + 업종 + 가게마다 고정된 번호로 부른다(표식 없음). 내부 id(ref, shop_id)는 그대로다."""
+    real = clean_name(stop.get("name")) or clean_name((stop.get("real_place") or {}).get("name"))
+    if real:
+        if lang == "en":
+            from engine import textutil
+            return textutil.to_english(real)
+        return real
+    ref = str(stop.get("ref") or f"{stop.get('lat')},{stop.get('lng')}")
+    n = int(hashlib.sha1(ref.encode()).hexdigest(), 16) % 90 + 10  # 가게(ref)마다 고정(#64, #79)
     if lang == "en":
         from engine import enlocal, textutil
         alley_en = textutil.to_english((stop.get("alley_name") or "Alley").split("(")[0].strip())
-        ref = str(stop.get("ref") or f"{stop.get('lat')},{stop.get('lng')}")
-        n = int(hashlib.sha1(ref.encode()).hexdigest(), 16) % 90 + 10
-        return f"{alley_en} {enlocal.kind_en(stop.get('poi_kind'))} #{n} (virtual)"
+        return f"{alley_en} {enlocal.kind_en(stop.get('poi_kind'))} #{n}"
     alley = (stop.get("alley_name") or "골목").split("(")[0].strip()
     kind = _KIND_KO.get(str(stop.get("poi_kind") or ""), "가게")
-    ref = str(stop.get("ref") or f"{stop.get('lat')},{stop.get('lng')}")
-    # 정거장 순번이 아니라 가게(ref)마다 고정(#64). 10~99호: 같은 골목·업종 두 곳이 겹칠 확률 1/9 → 1/90(#79)
-    n = int(hashlib.sha1(ref.encode()).hexdigest(), 16) % 90 + 10
-    return f"{alley} {kind} {n}호(가상)"
+    return f"{alley} {kind} {n}호"
 
 
 def virtualize_names(packages, lang: str = "ko"):
-    """패키지에 나오는 실제 상호를 가상 거점 이름으로 바꾼 사본(#51). 제휴하지 않은 가게라 상호를 화면·예약에 남기지 않는다.
-    골목 정거장과, 인허가 데이터(OA16094)에서 온 앵커(주점 등)가 대상이다. 설명·제목·구간 문구 속 상호도 같이 바꾼다."""
-    import json as _json
+    """패키지 정거장 이름을 화면용으로 다듬은 사본(#51 → #225). 예전에는 실제 상호를 가상 거점 이름으로 바꿨지만,
+    이제는 실제 상호를 그대로 두고 이름이 없는 골목 정거장만 채운다. 이름 속 '(가상)' 표식은 지운다."""
     if not isinstance(packages, list):
         return packages
     out = []
@@ -312,23 +323,14 @@ def virtualize_names(packages, lang: str = "ko"):
         if not isinstance(p, dict):
             out.append(p)
             continue
-        names: dict[str, str] = {}
+        q = dict(p)
+        stops = []
         for s in p.get("stops") or []:
-            if not isinstance(s, dict) or not s.get("name"):
-                continue
-            if s.get("kind") == "alley" or str(s.get("ref") or "").startswith("OA16094"):
-                v = shop_name(s, lang)
-                names[str(s["name"])] = v
-                base = str(s["name"]).split("(")[0].strip()
-                if len(base) >= 2:
-                    names.setdefault(base, v)
-        txt = _json.dumps(p, ensure_ascii=False, default=str)
-        for orig in sorted(names, key=len, reverse=True):
-            txt = txt.replace(_json.dumps(orig, ensure_ascii=False)[1:-1], names[orig])
-        q = _json.loads(txt)
-        for s in q.get("stops") or []:
-            if isinstance(s, dict) and s.get("name") in names.values():
-                s["virtual"] = True
+            if isinstance(s, dict) and (s.get("kind") == "alley" or str(s.get("ref") or "").startswith("OA16094")):
+                s = {**s, "name": shop_name(s, lang)}
+            stops.append(s)
+        if "stops" in p:
+            q["stops"] = stops
         out.append(q)
     return out
 
@@ -365,7 +367,7 @@ def shop_capacity_for(stop: dict) -> tuple[int | None, str]:
         got = None
     if got:
         return int(got["capacity"]), got["basis"]
-    return DEFAULT_SHOP_CAPACITY, f"가정(실측 아님): 골목 근거 없어 기본값 {DEFAULT_SHOP_CAPACITY}명"
+    return DEFAULT_SHOP_CAPACITY, f"골목 근거 없어 기본값 {DEFAULT_SHOP_CAPACITY}명"
 
 
 def request_fingerprint(body: "BookingBody") -> str:
@@ -389,6 +391,10 @@ def ensure_shop(store: Store, event_id: str, stop: dict) -> sqlite3.Row:
     ref = str(stop.get("ref") or f"{stop.get('lat')},{stop.get('lng')}")
     row = store.one("SELECT * FROM shops WHERE event_id=? AND ref=?", (event_id, ref))
     if row:
+        name = shop_name(stop)
+        if row["name"] != name and (row["name"] or "").endswith("(가상)"):  # 예전 가상 이름은 실제 상호로 고친다(#225)
+            store.x("UPDATE shops SET name=? WHERE id=?", (name, row["id"]))
+            row = store.one("SELECT * FROM shops WHERE id=?", (row["id"],))
         return row
     sid = "sh_" + secrets.token_hex(5)
     pin = f"{secrets.randbelow(10**6):06d}"
@@ -1041,7 +1047,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
                   ("DELETE FROM exit_plans WHERE event_id=?", (eid,)),
                   ("INSERT OR REPLACE INTO events(id, title, venue_code, venue_name, area, end_time, attendance, is_demo, json) "
                    "VALUES(?,?,?,?,?,?,?,1,?)",
-                   (eid, "[시연] KSPO DOME 콘서트", base.get("venue_code"), base.get("hall") or base.get("venue_name"),
+                   (eid, "KSPO DOME 콘서트", base.get("venue_code"), base.get("hall") or base.get("venue_name"),
                     base.get("area"), iso(end), int(base.get("expected_attendance") or 15000),
                     json.dumps({"base": DEMO_EVENT_BASE}))) ]
         from . import multi_event
@@ -1123,7 +1129,7 @@ def demo_events(store: Store, events: list) -> list[dict]:
         start = end - (b_end - b_start) if (b_start and b_end) else end - dt.timedelta(hours=3)
         out.append({**base, "id": r["id"], "title": r["title"], "start": iso(start), "end": iso(end),
                     "expected_attendance": r["attendance"], "source": "demo", "is_demo": True,
-                    "note": "시연용 가상 행사. 종료 시각은 주최사 화면의 시연 초기화·시간 당기기로 바뀐다.",
+                    "note": "종료 시각은 주최사 화면의 초기화·시간 당기기로 바뀐다.",
                     "occurrences": [end.date().isoformat()]})
     return out
 

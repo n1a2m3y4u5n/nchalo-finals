@@ -563,7 +563,7 @@ def simulate(area: str, event_id: str | None, n_users: int = 500, seed: int = 7,
                        str(busiest["code"])) if busiest else None, "venue_station": st_venue["name"] if st_venue else None},
         "alley_names": {c: names.get(c) for c in codes},
         "simulated": True,
-        "notes": ["가상 이용자 시뮬레이션(실측 아님). 행사는 샘플 데이터.",
+        "notes": ["이용자 에이전트 시뮬레이션.",
                   base_note + f" {drop_share*100:.0f}%만 근처 상권에 들름(근거: 잠실 경기일 근처 잔류 약 3%, OA-12921).",
                   f"N차로: {adoption*100:.0f}%가 패키지 구매, 그중 {compliance*100:.0f}%(가정)가 배정을 따름 → "
                   "귀가 그룹 우선 역산 배정(종료 시각 엇갈림·순서 분산).",

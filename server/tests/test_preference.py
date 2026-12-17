@@ -219,7 +219,7 @@ def test_demo_seed_orders_differ_per_party(app, stub):
     r = o.post("/api/demo/preference-seed")
     assert r.status_code == 200, r.text
     seed = r.json()
-    assert seed["virtual"] and all("(가상)" in p["label"] for p in seed["parties"])
+    assert seed["virtual"] and all("가상" not in p["label"] for p in seed["parties"])
     by = {p["key"]: p for p in seed["parties"]}
     assert by["dessert"]["n_choices"] >= 3 and by["dessert"]["n_reviews"] >= 3 and by["new"]["n_choices"] == 0
     assert stub.ops("choice") and stub.ops("review")                 # 기록은 실제 choice·review 호출로 만들었다
@@ -233,7 +233,7 @@ def test_demo_seed_orders_differ_per_party(app, stub):
         c.cookies.set("nc_sid", by[party]["session_id"])
         plan = c.post("/api/plan?k=3", json=plan_body(eid, **extra)).json()
         ex = c.get("/api/preference/explain").json()
-        assert ex["party"]["virtual"] and "(가상)" in ex["party"]["label"] and "정확도" in ex["note"]
+        assert ex["party"]["virtual"] and "가상" not in ex["party"]["label"] and "추천 순서" in ex["note"]
         return ids(plan), [x["id"] for x in ex["baseline_order"]], ex["changed"]
 
     differ = 0

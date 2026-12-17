@@ -112,7 +112,7 @@ def run_benchmark(area="jamsil", event_id="ev-002", n_users=500, seeds=None):
     if event_id == "ev-nope":
         raise KeyError(f"알 수 없는 행사 id: {event_id}")
     return {"params": params, "summary": {"gfbr": {"ride_match_rate": {"mean": 0.211, "sd": 0.02}}},
-            "notes": ["가상 이용자 시뮬레이션(실측 아님)."], "cached": params == BENCH_DEFAULT}
+            "notes": ["이용자 에이전트 시뮬레이션."], "cached": params == BENCH_DEFAULT}
 
 
 # ---------------------------------------------------------------- hooks_walknet
