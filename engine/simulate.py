@@ -21,6 +21,7 @@ N차로: 같은 사람들 중 adoption(기본 30%)이 패키지를 산다. 라�
   나머지는 기존과 같은 난수로 같은 행동을 한다(공통 난수 → 차이만 비교).
 귀가 완료(clear_T50_min·clear_T90_min): 종료 뒤 관객 50%·90%가 행사장 1km 밖이거나 열차에 탄 시각(분).
   역 승차 시각 = 역 도착 + 역별 15분 도착을 exitwave.queue_sim(역 처리용량)에 넣은 FIFO 대기. station_queue_max 는 역별 최대 줄(명).
+  station_queue_series 는 줄이 생긴 역의 종료 기준 1분 간격 대기 인원 [{min, queue}].
 지표: anchor_peak(5분 단위 광장 인원 최대), station_peak_15min(역·15분 승차 최대), alley_visits, alley_gini,
   ride_match_rate(전체 대비 동승 성사 비율), avg_saving_won(동선을 따른 구매자 1인 평균 절감), timeline(5분),
   after_last_train_share(지하철로 귀가하는 따른 구매자 중 집 방향 막차 이후 승차 비율, late 밤 외에는 0),
@@ -104,6 +105,40 @@ def _fit_exit_draw(R: random.Random, fit: dict | None = None) -> float:
     return fit["d0_min"] + R.gammavariate(fit["k"], fit["theta_min"])
 
 
+def exit_quantile(calibration: str = "fitted-concert", q: float = 0.9) -> float:
+    """개찰 시각 분포(FITS[calibration])의 q 분위(종료 기준 분, 소수 1자리). 실측 귀가 T90 과 견줄 때 쓴다
+    (pipeline/compare_dispersal_labels.py engine_quantile 과 같은 계산: 이른 퇴장은 음수, 나머지는 d0 + 감마)."""
+    import math
+    fit = FITS[calibration]
+    q = float(min(max(q, 0.0), 1.0))
+    p = fit["p_early"]
+    if q <= p:
+        return round(-fit["early_min"] * (1 - q / p), 1)
+    target = (q - p) / (1 - p)
+    k, th = fit["k"], fit["theta_min"]
+
+    def cdf(x: float) -> float:          # 정칙화 하불완전 감마(급수)
+        if x <= 0:
+            return 0.0
+        z = x / th
+        term = s_ = 1.0 / k
+        n = 1
+        while term > 1e-12 * s_ and n < 2000:
+            term *= z / (k + n)
+            s_ += term
+            n += 1
+        return s_ * math.exp(-z + k * math.log(z) - math.lgamma(k))
+
+    lo, hi = 0.0, 600.0
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        if cdf(mid) < target:
+            lo = mid
+        else:
+            hi = mid
+    return round(fit["d0_min"] + (lo + hi) / 2, 1)
+
+
 CLEAR_KM = 1.0          # 행사장에서 이만큼 멀어지면 '빠져나감'으로 본다
 QUEUE_PRE_MIN = 60      # 역 대기열 계산 시작 = 지표 창 시작 − 60분(종료 전 퇴장 포함)
 QUEUE_POST_MIN = 120    # 마지막 역 도착 뒤 줄이 빠질 때까지 더 보는 시간(분)
@@ -135,9 +170,9 @@ def _fifo_wait(arrivals: list[float], served: list[float]) -> list:
     return out
 
 
-def _station_queues(agents, t0, scale: float) -> tuple[dict, dict]:
+def _station_queues(agents, t0, scale: float) -> tuple[dict, dict, dict]:
     """역별 15분 도착(에이전트 × scale 명)을 15분에 고르게 펴서 exitwave.queue_sim 에 넣는다.
-    → ({역: 최대 대기 인원}, {역: 분별 FIFO 대기 목록})."""
+    → ({역: 최대 대기 인원}, {역: 분별 FIFO 대기 목록}, {역: 분별 대기 인원 Q(t0 기준)})."""
     from . import exitwave
     by_name = {s.get("name"): s for s in data.subway()}
     bins: dict = {}
@@ -147,7 +182,7 @@ def _station_queues(agents, t0, scale: float) -> tuple[dict, dict]:
             if b >= 0:
                 bins.setdefault(a["station"], {}).setdefault(b, 0)
                 bins[a["station"]][b] += 1
-    qmax, waits = {}, {}
+    qmax, waits, series = {}, {}, {}
     for name, bb in bins.items():
         L = min(900, (max(bb) + 1) * 15 + QUEUE_POST_MIN)
         arr = [0.0] * L
@@ -157,7 +192,24 @@ def _station_queues(agents, t0, scale: float) -> tuple[dict, dict]:
         sim = exitwave.queue_sim(arr, exitwave.capacity_profile(by_name[name], t0, L)["net"])
         qmax[name] = int(round(sim["queue_max"]))
         waits[name] = _fifo_wait(arr, sim["served"])
-    return qmax, waits
+        series[name] = sim["Q"]
+    return qmax, waits, series
+
+
+QUEUE_SERIES_STEP = 1   # station_queue_series 간격(분). 1분이라 최대 줄(station_queue_max)이 곡선에 그대로 찍힌다
+
+
+def _queue_series(Q: list[float], offset_min: float) -> list[dict]:
+    """분별 대기 Q(t0 기준)를 종료 기준 분으로 옮겨 QUEUE_SERIES_STEP 간격 [{min, queue}] 로. 종료 10분 전부터 줄이 빠진 뒤 10분까지."""
+    last = max((i for i, q in enumerate(Q) if q > 0.5), default=-1)
+    lo = max(0, int(-offset_min) - 10)
+    hi = min(len(Q) - 1, max(lo, last + 10))
+    out = []
+    for i in range(lo, hi + 1):
+        m = int(round(i + offset_min))
+        if m % QUEUE_SERIES_STEP == 0:
+            out.append({"min": m, "queue": int(round(Q[i]))})
+    return out
 
 
 def _clear_metrics(agents, venue, t_event_end, t_start, scale: float) -> dict:
@@ -166,7 +218,7 @@ def _clear_metrics(agents, venue, t_event_end, t_start, scale: float) -> dict:
     - 1km 밖 골목에 들르면 그 골목 도착 시각. 동승(택시)은 마지막 골목을 떠나는 시각, 아무 데도 안 가면 광장 출발 시각.
     - 막차 뒤라 끝내 못 타면 inf(분위가 거기 걸리면 None)."""
     t0 = t_start - timedelta(minutes=QUEUE_PRE_MIN)
-    qmax, waits = _station_queues(agents, t0, scale)
+    qmax, waits, series = _station_queues(agents, t0, scale)
     by_name = {s.get("name"): s for s in data.subway()}
     far_alley: dict = {}
     mins = []
@@ -197,7 +249,10 @@ def _clear_metrics(agents, venue, t_event_end, t_start, scale: float) -> dict:
         mins.append(geo.minutes_between(t_event_end, min(c)) if c else float("inf"))
     return {"clear_T50_min": _pct(mins, 0.5), "clear_T90_min": _pct(mins, 0.9),
             "clear_uncleared_share": round(sum(1 for m in mins if m == float("inf")) / len(mins), 4) if mins else 0.0,
-            "station_queue_max": dict(sorted(qmax.items(), key=lambda kv: -kv[1]))}
+            "station_queue_max": dict(sorted(qmax.items(), key=lambda kv: -kv[1])),
+            # 줄이 생긴 역만: 종료 기준 분별 대기 인원(1분 간격). 콘솔 '시간에 따른 역 앞 줄' 그래프용
+            "station_queue_series": {n: _queue_series(series[n], geo.minutes_between(t_event_end, t0))
+                                     for n, q in qmax.items() if q > 0}}
 
 
 def _metrics(agents, t_start, t_end, alley_codes, n_users, venue=None, t_event_end=None, scale: float = 1.0) -> dict:
