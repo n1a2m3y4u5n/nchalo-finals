@@ -2,11 +2,11 @@
 
 route_ok(q, route, legs): 동선 후보 거르기(실내 선호, 자차·술 안 마심이면 주점 제외). False 면 그 동선을 버린다.
 no_guard(q): 자차·택시 귀가면 막차 가드레일을 두지 않는다.
-apply(packages, q): 완성된 패키지에 선택 기능 결과(실내 택시 구간, 자차·대리·택시 귀가)를 붙인다. 요청 필드가 기본값이면 패키지를 바꾸지 않는다.
+apply(packages, q): 완성된 패키지에 선택 기능 결과(실내 택시 구간, 자차·대리·택시 귀가, 실시간 지하철 대기)를 붙인다. 요청 필드가 기본값이면 패키지를 바꾸지 않는다.
 """
 from __future__ import annotations
 
-from . import carplan, weather_pref
+from . import carplan, live_transit, weather_pref
 
 
 def route_ok(q: dict, route: list[dict], legs: list[dict]) -> bool:
@@ -22,4 +22,4 @@ def apply(packages: list[dict], q: dict) -> list[dict]:
         for p in packages:
             p.setdefault("meta", {}).update({"indoor": True, "walk_cap_m": weather_pref.WALK_CAP_M})
             weather_pref.ride_short_hops(p)
-    return [carplan.apply(p, q) for p in packages]
+    return [live_transit.apply(carplan.apply(p, q), q) for p in packages]
