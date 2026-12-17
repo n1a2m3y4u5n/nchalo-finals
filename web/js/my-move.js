@@ -117,7 +117,7 @@ export function nightModel(v, phase, walkCur, legs, now) {
       let leave = Math.max(t, Number.isFinite(eta) ? eta - w * MIN : t);
       if (phase.kind === 'stay' && k === 0) leave = Math.max(leave, now); // 머무는 시간이 지났으면 지금 나가는 것으로
       segs.push({ a: t, b: leave, kind: 'stay', s });
-      if (w) segs.push({ a: leave, b: leave + w * MIN, kind: 'walk', to: nx, min: w });
+      if (w) segs.push({ a: leave, b: leave + w * MIN, kind: 'walk', to: nx, min: Math.max(1, Math.round(w)) });
       t = Math.max(Number.isFinite(eta) ? eta : 0, leave + w * MIN);
     } else {
       let leave = null;
