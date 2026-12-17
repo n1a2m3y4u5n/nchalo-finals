@@ -533,11 +533,11 @@ def plan_request_from(ctx: ToolCtx, raw: dict) -> dict:
         raise ToolInputError("; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()[:5])) from None
     ctx.deps.ensure_area(req["area"])
     ev_id = str(req.get("event_id") or "")
-    if ev_id.startswith("kopis-"):
-        # KOPIS 회차는 엔진 행사 목록(events.json)에 없다 → 공연 종료 시각·공연장 위치에서 시작하는 데일리 계획
+    if ev_id.startswith(("kopis-", "scl-")):
+        # KOPIS·서울시 문화행사(scl-) 회차는 엔진 행사 목록(events.json)에 없다 → 공연 종료 시각·공연장 위치에서 시작하는 데일리 계획
         ev = ctx.external.kopis_events.get(ev_id)
         if ev is None:
-            raise ToolInputError(f"KOPIS 회차를 찾을 수 없습니다: {ev_id}. 먼저 list_events 로 회차를 확인하세요.")
+            raise ToolInputError(f"공연 회차를 찾을 수 없습니다: {ev_id}. 먼저 list_events 로 회차를 확인하세요.")
         req.update({"mode": "daily", "event_id": None, "start": req.get("start") or ev["end"],
                     "kopis_event": {k: ev.get(k) for k in ("id", "title", "venue_name", "start", "end", "source")}})
         if ev.get("lat") is not None and ev.get("lng") is not None:
