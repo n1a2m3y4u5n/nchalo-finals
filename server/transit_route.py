@@ -8,6 +8,9 @@
   startX/startY/endX/endY, lane[name|busNo, subwayCode], passStopList.stations[x,y,stationName]).
 - 오류는 `error`(객체 또는 목록, code·msg|message)로 온다 → None(엔진이 근사로 계산).
 - 3초 제한, 캐시: 좌표 소수 3자리 + 출발 10분 단위로 30분, 실패는 5분. 키는 로그·예외·응답에 남기지 않는다.
+- 한도 보호(차단기): 하루 호출 상한(ODSAY_DAILY_LIMIT, 기본 900) · 한도/인증 오류(HTTP 429·401·403, 코드에
+  limit·quota·exceed·auth·key) → 자정(KST)까지 · 인증 오류 1시간 · 연속 실패 3번 → 10분 동안 호출하지 않는다.
+  막힌 동안 search() 는 None 을 돌려주고, 엔진은 지금처럼 시간표·거리 근사(approx)로 계산한다.
 """
 from __future__ import annotations
 
@@ -18,8 +21,9 @@ import re
 import threading
 import time
 import urllib.parse
+import urllib.error
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 log = logging.getLogger("nchalo.server")
@@ -32,8 +36,17 @@ FAIL_TTL_S = 5 * 60
 BUCKET_MIN = 10
 MAX_PATHS = 5
 
+DAILY_LIMIT = 900
+STREAK_MAX = 3
+STREAK_BREAK_S = 10 * 60
+AUTH_BREAK_S = 60 * 60
+KST = timezone(timedelta(hours=9))
+_QUOTA = re.compile(r"limit|quota|exceed|over|429", re.I)
+_AUTH = re.compile(r"auth|key|401|403", re.I)
+
 _lock = threading.Lock()
 _cache: dict[Any, tuple[float, Any]] = {}
+_state: dict[str, Any] = {"day": None, "calls": 0, "streak": 0, "until": 0.0, "reason": None}
 
 
 class OdsayError(Exception):
@@ -43,6 +56,62 @@ class OdsayError(Exception):
 def clear_cache() -> None:
     with _lock:
         _cache.clear()
+        _state.update(day=None, calls=0, streak=0, until=0.0, reason=None)
+
+
+def _limit() -> int:
+    try:
+        return max(0, int(os.environ.get("ODSAY_DAILY_LIMIT") or DAILY_LIMIT))
+    except ValueError:
+        return DAILY_LIMIT
+
+
+def _next_midnight(now: float) -> float:
+    d = datetime.fromtimestamp(now, KST).date() + timedelta(days=1)
+    return datetime(d.year, d.month, d.day, tzinfo=KST).timestamp()
+
+
+def _admit(now: float) -> bool:
+    """호출해도 되는지(잠금 안에서). 날짜가 바뀌면 하루 호출 수를 비운다."""
+    day = datetime.fromtimestamp(now, KST).date().isoformat()
+    if _state["day"] != day:
+        _state.update(day=day, calls=0)
+        if _state["reason"] in ("quota", "daily_limit"):
+            _state.update(until=0.0, reason=None)
+    if _state["until"] > now:
+        return False
+    if _state["calls"] >= _limit():
+        _state.update(until=_next_midnight(now), reason="daily_limit")
+        log.warning("odsay: 하루 호출 상한 %d 도달 → 자정까지 근사 경로", _limit())
+        return False
+    _state["calls"] += 1
+    return True
+
+
+def _trip(reason: str, now: float) -> None:
+    until = _next_midnight(now) if reason == "quota" else now + (AUTH_BREAK_S if reason == "auth" else STREAK_BREAK_S)
+    _state.update(until=until, reason=reason, streak=0)
+    log.warning("odsay: 호출 중단(%s) → %s 까지 근사 경로", reason,
+                datetime.fromtimestamp(until, KST).strftime("%m-%d %H:%M"))
+
+
+def _classify(code: str) -> str | None:
+    if _QUOTA.search(code):
+        return "quota"
+    if _AUTH.search(code):
+        return "auth"
+    return None
+
+
+def status() -> dict:
+    """운영 화면용 상태(키 값은 없다)."""
+    now = time.time()
+    with _lock:
+        blocked = _state["until"] > now
+        return {"enabled": bool(_key()), "calls_today": _state["calls"], "daily_limit": _limit(),
+                "blocked": blocked, "blocked_reason": _state["reason"] if blocked else None,
+                "blocked_until": datetime.fromtimestamp(_state["until"], KST).isoformat() if blocked else None,
+                "fallback": "시간표·거리 근사(approx)"}
 
 
 def _key() -> str:
@@ -81,15 +150,42 @@ def search(origin, dest, depart=None) -> dict | None:
         hit = _cache.get(ck)
         if hit and hit[0] > now:
             return hit[1]
-    val = None
+    with _lock:
+        if not _admit(time.time()):
+            return None   # 막힘: 캐시에 실패로 남기지 않는다(풀리면 바로 다시 묻는다)
+    val, hard = None, False
     try:
         url = build_url(ck[1][1], ck[1][0], ck[2][1], ck[2][0], key)
         ref = (os.environ.get("ODSAY_REFERER") or DEFAULT_REFERER).strip()
         val = parse(_http_get(url, {"Referer": ref}, TIMEOUT_S))
+        with _lock:
+            _state["streak"] = 0
     except OdsayError as e:
         log.warning("odsay: 오류 응답 (%s)", e)
+        kind = _classify(str(e))
+        with _lock:
+            if kind:
+                _trip(kind, time.time())
+            else:
+                _state["streak"] = 0   # 결과 없음 같은 정상 오류는 연속 실패로 세지 않는다
+    except urllib.error.HTTPError as e:
+        log.warning("odsay: HTTP %s", e.code)
+        kind = "quota" if e.code == 429 else "auth" if e.code in (401, 403) else None
+        hard = True
+        with _lock:
+            if kind:
+                _trip(kind, time.time())
+            else:
+                _state["streak"] += 1
     except Exception as e:  # noqa: BLE001 - URL(키)이 새지 않게 예외 종류만 남긴다
         log.warning("odsay: 조회 실패 (%s)", type(e).__name__)
+        hard = True
+        with _lock:
+            _state["streak"] += 1
+    if hard:
+        with _lock:
+            if _state["streak"] >= STREAK_MAX:
+                _trip("streak", time.time())
     with _lock:
         _cache[ck] = (time.monotonic() + (TTL_S if val else FAIL_TTL_S), val)
     return val

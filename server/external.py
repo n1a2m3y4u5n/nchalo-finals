@@ -387,6 +387,7 @@ class ExternalService:
                 "subway": {"enabled": has["SEOUL_SUBWAY_API_KEY"], "key": "SEOUL_SUBWAY_API_KEY",
                            "used_by": "/api/external/subway", "cache_ttl_sec": SUBWAY_TTL},
                 "citydata": {"enabled": has["SEOUL_API_KEY"], "key": "SEOUL_API_KEY", "used_by": "/api/realtime/{code}"},
+                "odsay": {**_odsay_status(), "key": "ODSAY_API_KEY", "used_by": "/api/plan 귀가 경로"},
             },
             "cache_ttl_sec": self.ttl,
             "timeout_sec": self.timeout,
@@ -1152,3 +1153,8 @@ def register_external_routes(app: FastAPI, deps: ServerDeps, service: ExternalSe
             hit = night_momentum(area, alleys, reference if isinstance(reference, list) else None, limit=limit)
             st.cache.put(key, hit, ttl=3600)
         return ok(hit)
+
+
+def _odsay_status() -> dict:
+    from . import transit_route
+    return transit_route.status()
