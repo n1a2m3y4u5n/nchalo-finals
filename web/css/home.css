@@ -36,19 +36,24 @@ body[data-route="start"].staged .canvas, body[data-route="packages"].staged .can
 .slab-h { margin: 0; font-size: var(--nc-fs-title); line-height: 36px; font-weight: 700; letter-spacing: -0.02em; color: #fff; }
 .slab-h label { cursor: text; }
 .slab .ask { display: grid; gap: 16px; }
-.slab-well {
-  display: block; width: 100%; min-height: 92px; padding: 18px; border: 0; border-radius: var(--nc-radius-m); resize: none; background: var(--nc-surface);
-  color: var(--nc-text); font: inherit; font-size: var(--nc-fs-l); line-height: 28px; font-weight: 500;
+/* 한 줄 말 걸기: 흰 칸 안에 글과 보내기 단추. 보내면 AI 상담으로 이어진다 */
+.slab-say {
+  display: flex; align-items: flex-end; gap: 8px; min-height: 60px; padding: 8px 8px 8px 18px; border-radius: var(--nc-radius-m); background: var(--nc-surface);
 }
-.slab-well::placeholder { color: var(--nc-text-muted); font-weight: 500; }
-.slab-well:focus-visible { outline: 3px solid var(--nc-glow); outline-offset: 2px; }
-.slab-parsed { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: var(--nc-fs-cap); line-height: 1.5; color: rgba(255, 255, 255, 0.82); }
-.slab-parsed[hidden] { display: none; }
-.slab-parsed p { margin: 0; min-width: 0; }
-.slab-parsed b { color: #fff; }
-.slab-link { flex: none; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--nc-glow); font: inherit; font-size: var(--nc-fs-cap); font-weight: 700; cursor: pointer; }
-.slab .status { margin: 0; font-size: var(--nc-fs-cap); color: rgba(255, 255, 255, 0.82); }
-.slab .status:empty { display: none; }
+.slab-say:focus-within { outline: 3px solid var(--nc-glow); outline-offset: 2px; }
+.slab-say textarea {
+  flex: 1; min-width: 0; min-height: 44px; max-height: 140px; padding: 10px 0; border: 0; background: transparent; resize: none;
+  color: var(--nc-text); font: inherit; font-size: var(--nc-fs-s); line-height: 24px; font-weight: 500;
+}
+.slab-say textarea::placeholder { color: var(--nc-text-muted); font-weight: 500; }
+.slab-say textarea:focus-visible { outline: none; }
+.slab-send {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: var(--nc-accent); color: #fff; cursor: pointer; transition: transform var(--nc-dur-1);
+}
+.slab-send:active { transform: scale(0.97); }
+.slab-send:focus-visible { outline: 3px solid var(--nc-glow); outline-offset: 2px; }
+.slab-send .ico { width: 22px; height: 22px; }
 .slab-foot {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; margin: -8px 0 -12px; padding: 0;
   border: 0; background: none; color: #fff; font: inherit; font-size: var(--nc-fs-cap); font-weight: 500; text-align: left; cursor: pointer;
