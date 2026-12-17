@@ -864,6 +864,21 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
             raise err(422, "event_not_in_area", "이 주최사 지역의 행사가 아닙니다.", area=org_area(), event_area=ev.get("area"))
         return ev
 
+    def exit_forecast(ev: dict) -> dict | None:
+        """행사장 역 21~23시 초과 승차 총량 예측과 80·90% 구간(ml.exit_total, #196·#274). 학습한 4곳만, 없으면 None."""
+        try:
+            from ml.exit_total import exit_total  # type: ignore
+            from engine.linger import is_holiday
+            end = ev.get("end")
+            d = (dt.datetime.fromisoformat(end).astimezone(KST) if end else now()).date()
+            r = exit_total(str(ev.get("venue_code") or ""), d.isoformat(), holiday=is_holiday(d))
+        except Exception:  # noqa: BLE001 - 모델이 없어도 콘솔은 돈다
+            return None
+        if not isinstance(r, dict) or "error" in r:
+            return None
+        return {**r, "date": d.isoformat(),
+                "note": "전날 기준(요일·시즌·공휴일만 보고 낸 값). 실제 밤마다 차이가 커서 80% 구간을 함께 본다."}
+
     def concurrent_of(ev: dict) -> list[dict]:
         from . import multi_event
         return multi_event.concurrent_for(st, store, ev)
@@ -1002,6 +1017,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
             "departures": {"assigned": len(deps_rows), "unassigned": max(0, active - len(deps_rows)),
                            "by_section": sorted(by.values(), key=lambda x: x["depart_at"] or "")},
             "station_forecast": station_forecast(ev, fc_plan, [c for c in conc if c["counted"]]),
+            "exit_forecast": exit_forecast(ev),
             "concurrent_events": multi_event.public_concurrent(conc),
             "exit_plan": summarize_plan(plan),
             # 배정 전에는 미리보기 계획의 구역을 준다: "퇴장 배정 실행" 전에도 출구가 지도에 보인다(#88)

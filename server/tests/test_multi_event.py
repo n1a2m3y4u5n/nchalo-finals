@@ -232,3 +232,12 @@ def test_engine_concurrent_is_time_aligned():
 
     near, far = peak("2026-12-16T22:10:00+09:00"), peak("2026-12-16T23:05:00+09:00")
     assert near > far
+
+
+def test_live_has_exit_forecast_with_interval(app):
+    """#274: 귀가 총량 예측(ml.exit_total)과 80·90% 구간. 학습하지 않은 장소는 None."""
+    c, d = demo(app)
+    b = c.get("/api/organizer/live?event_id=ev-002").json()   # POI109 잠실종합운동장
+    f = b["exit_forecast"]
+    assert f and f["model"] == "exit-total-0.1" and f["stage"] == "day_before"
+    assert f["lo80"] <= f["total"] <= f["hi80"] and f["lo90"] <= f["lo80"]

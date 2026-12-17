@@ -311,7 +311,9 @@ class TestRealLinger(unittest.TestCase):
         v = L.model_card()["forecaster"]["validation"]["annual"]
         lg = next(m for k, m in v.items() if k.startswith("logit"))
         bl = v["baseline_weekday_season_freq_2024"]
-        p = L.event_probability("POI109", "2026-07-15")      # 7일 밖 = 연간
+        from unittest import mock
+        with mock.patch.object(L, "_hier_forecast", return_value=None):   # 계층 모델(#274)이 없을 때의 경로
+            p = L.event_probability("POI109", "2026-07-15")      # 7일 밖 = 연간
         self.assertEqual(p["horizon"], "annual")
         if bl["auc"] >= lg["auc"] and bl["brier"] <= lg["brier"]:
             self.assertEqual(p["model"], L.BASELINE_ID)
