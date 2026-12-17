@@ -74,10 +74,37 @@ def models() -> list[dict]:
         {"id": "nlp-rule-ko-v1", "name": "자연어 요청 파서", "module": "engine.nlp",
          "purpose": "인원·예산·시간·지역·모드·귀가 동네·취향 추출(ANTHROPIC_API_KEY 있으면 LLM 보강)",
          "type": "규칙 기반(+선택적 LLM)", "status": "implemented", "inputs": []},
+        # ---- ml/ (담당: 백진원) 진입점. 서버·엔진은 함수 이름으로만 부르고 내부는 읽지 않는다(contracts/).
+        # wired: 지금 요청 경로에서 실제로 부르는지, wired_at: 부르는 곳. 없거나 실패하면 각 호출부가 기능을 끈다.
+        {"id": "ml-predict", "name": "역 앞 대기 인원 예측", "module": "ml.predict",
+         "purpose": ("행사 종료 후 역 앞 대기 인원 5분 간격(1분 유체 대기열 + 실측 개찰 분포). 대기 인원 실측이 없어 "
+                     "오차는 모르고, p10·p90 은 도착 ±30% 민감도다"),
+         "type": "유체 대기열 + 감마 개찰 분포(baseline-0.3)", "status": "heuristic",
+         "inputs": ["OA-12921", "OA-21285"], "wired": True,
+         "wired_at": "server/booking.py station_forecast (주최사 역 예측, 실패하면 퇴장 계획 대기열로 대신)"},
+        {"id": "ml-prefer", "name": "학습형 취향 순위", "module": "ml.prefer",
+         "purpose": ("엔진이 만든 후보 안에서 순서만 바꾼다(앞 두 자리 평균 점수, 세 번째 자리 탐색). "
+                     "선택·후기 실측이 0건이라 추천 정확도 향상은 주장하지 않는다"),
+         "type": "베이지안 로지스틱(정규 근사 갱신)", "status": "implemented", "inputs": [], "wired": True,
+         "wired_at": "server/main.py /api/plan (server/preference.rank_packages)"},
+        {"id": "ml-ride-match", "name": "동승 성사 확률", "module": "ml.ride_match",
+         "purpose": "귀가지·성별·일행·구매자 수·종료 창으로 같은 밤 동승 조가 생길 확률(모의 구매자 라벨, 실측 아님)",
+         "type": "로지스틱 회귀 + isotonic 보정", "status": "implemented", "inputs": ["OA-22300"], "wired": True,
+         "wired_at": "engine/router.py ride_probability (ride_home.p_match·p_low)"},
+        {"id": "ml-correct", "name": "서울시 인구 예측 보정", "module": "ml.correct",
+         "purpose": ("자체 수집 짝(서울시 예측 ↔ 이후 관측)의 로그 편향을 계층 축소해 보정. 검증 기간에 서울시 예측보다 "
+                     "나아지지 않아 모델 파일 use=false 이고, 어느 요청 경로에서도 부르지 않는다(학습됨·미연결)"),
+         "type": "계층 축소 로그 편향 보정", "status": "implemented", "inputs": ["OA-21285"], "wired": False,
+         "wired_at": None},
         {"id": "plogging-cnn", "name": "봉투 채움 이미지 분류기", "purpose": "수거 사진으로 학습한 CNN으로 v0 대체",
          "type": "이미지 분류", "status": "planned", "inputs": []},
-        {"id": "realtime-reorder", "name": "실시간 혼잡 기반 순서 재조정", "purpose": "OA-21285 실시간 값이 예측과 다르면 순서 변경 제안",
-         "type": "온라인 재최적화", "status": "planned", "inputs": ["OA-21285"]},
-        {"id": "station-demand-gbm", "name": "행사일 역 승차 예측", "purpose": "OA-12921 일별 승하차로 행사일 피크 학습",
-         "type": "LightGBM 회귀", "status": "planned", "inputs": ["OA-12921", "OA-15486"]},
+        {"id": "realtime-reorder", "name": "실시간 혼잡 기반 순서 재조정", "module": None,
+         "purpose": ("계획(코드 없음): OA-21285 실시간 값이 예측과 다르면 순서 변경 제안. 실시간 수집기(collector)는 "
+                     "돌고 있지만 이 값으로 패키지 순서를 다시 짜는 경로는 아직 없다"),
+         "type": "온라인 재최적화", "status": "planned", "inputs": ["OA-21285"], "wired": False, "wired_at": None},
+        {"id": "station-demand-gbm", "name": "행사일 역 승차 예측(GBM)", "module": None,
+         "purpose": ("계획(코드 없음): OA-12921 일별 승하차로 행사일 피크를 학습해 ml-predict 의 도착 총량을 바꾼다. "
+                     "지금 역 예측은 ml-predict(유체 대기열 + 감마 분포)다"),
+         "type": "LightGBM 회귀", "status": "planned", "inputs": ["OA-12921", "OA-15486"], "wired": False,
+         "wired_at": None},
     ]
