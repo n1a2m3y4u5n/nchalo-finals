@@ -92,7 +92,7 @@ def judgment(**over):
     return msg([text(json.dumps(base, ensure_ascii=False))])
 
 
-USER_MSG = [{"role": "user", "content": "잠실 콘서트 끝나고 둘이서 3시간 1인 5만원"}]
+USER_MSG = [{"role": "user", "content": "잠실 콘서트 끝나고 둘이서 3시간 1인 5만원, 마곡 귀가, 야경 보고 싶어"}]  # 조건 6개 모두(#224)
 
 
 # ---------------------------------------------------------------- 컨시어지
@@ -248,6 +248,37 @@ class ConciergeTests(unittest.TestCase):
         self.assertTrue(res["is_error"])
         self.assertIn("ValueError", res["content"])
 
+    def test_missing_slots_ask_without_planning(self):
+        """#224: 조건이 덜 모이면 plan_packages 를 주지 않고, 빈 슬롯 목록을 context 로 넘기고, ask 를 돌려준다."""
+        client = install(self.env, [msg([thinking(), text("몇 분이서 가시나요? '혼자', '둘이', '4명'처럼 알려 주세요.")])])
+        b = self.c.post("/api/concierge", json={"messages": [{"role": "user", "content": "잠실 콘서트 끝나고"}],
+                                                "area": "jamsil"}).json()
+        self.assertFalse(b["fallback"])
+        self.assertIsNone(b["packages"])
+        self.assertIsNone(b["request"])
+        self.assertEqual(b["ask"]["slot"], "party")
+        self.assertEqual(b["ask"]["missing"], ["party", "budget", "time", "home", "prefs"])
+        call = client.messages.calls[0]
+        self.assertNotIn("plan_packages", [t["name"] for t in call["tools"]])
+        ctx = call["messages"][-1]["content"][0]["text"]
+        self.assertIn("slots_missing: party, budget, time, home, prefs", ctx)
+        self.assertIn("next_slot: party", ctx)
+        self.assertIn("collect before planning", call["system"][0]["text"].lower())
+        self.assertNotIn("illustrative assumptions", call["system"][0]["text"])
+
+    def test_complete_slots_offer_plan_and_fill_fields(self):
+        client = install(self.env, [
+            msg([tool_use("t1", "plan_packages", {"area": "jamsil", "mode": "event"})], "tool_use"),
+            msg([text("추천 패키지예요.")]),
+        ])
+        b = self.post(area="jamsil").json()
+        self.assertNotIn("ask", b)
+        self.assertEqual(len(b["packages"]), 3)
+        self.assertIn("plan_packages", [t["name"] for t in client.messages.calls[0]["tools"]])
+        self.assertIn("slots_missing: none", client.messages.calls[0]["messages"][-1]["content"][0]["text"])
+        self.assertEqual(b["request"]["home_name"], "마곡")  # 모델이 빠뜨린 조건은 대화에서 모은 값으로
+        self.assertEqual(b["request"]["home_mode"], "transit")
+
     def test_refusal_falls_back(self):
         install(self.env, [msg([], "refusal")])
         b = self.post().json()
@@ -278,16 +309,16 @@ class ConciergeTests(unittest.TestCase):
         b = r.json()
         self.assertEqual((b["fallback"], b["model"], b["fallback_reason"]), (True, "rule-based", "no_key"))
         self.assertIn("요청을 이렇게 이해했어요", b["reply"])
-        self.assertIn("가정치", b["reply"])
+        self.assertNotIn("가정치", b["reply"])  # 앱 안에서는 가정치·샘플 고지를 붙이지 않는다
         self.assertEqual(len(b["packages"]), 3)
         self.assertEqual([t["name"] for t in b["tool_calls"]], ["parse_request", "plan_packages"])
         self.assertEqual(fake_engine.CALLS["router.plan_packages"], 1)
         en = self.post(lang="en").json()
         self.assertIn("Here's what I understood", en["reply"])
-        self.assertIn("sample data", en["reply"])
+        self.assertNotIn("sample data", en["reply"])
         self.assertEqual(en["request"]["lang"], "en")
         for lang, needle in (("ja", "サンプル"), ("zh", "示例")):
-            self.assertIn(needle, self.post(lang=lang).json()["reply"])
+            self.assertNotIn(needle, self.post(lang=lang).json()["reply"])
 
     def test_no_key_without_engine(self):
         env = Env(drop=("router", "nlp"))
@@ -399,7 +430,7 @@ class AiLimitTests(unittest.TestCase):
             self.assertFalse(first["fallback"])
             second = env.client.post("/api/concierge", json=ask(2)).json()
             self.assertEqual((second["fallback"], second["fallback_reason"]), (True, "budget_exhausted"))
-            self.assertTrue(second["packages"])  # 규칙 기반 대체는 그대로 패키지를 준다
+            self.assertTrue(second["ask"]["question"])  # 조건이 덜 모이면 규칙 기반도 다음 질문을 한다(#224)
             self.assertEqual(len(client.messages.calls), 1)
             desc = env.client.post("/api/ai/describe-alley", json={"code": "3110001", "lang": "ko"}).json()
             self.assertEqual(desc.get("fallback_reason"), "budget_exhausted")

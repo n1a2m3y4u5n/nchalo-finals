@@ -1,8 +1,11 @@
 // AI 상담 = 홈 밤 남색 판에서 시작하는 하나의 대화(아래 탭 "AI 상담"도 같은 상태).
 // POST /api/concierge {messages, area, lang, event_id} -> {reply, packages?, request?, plan_id?, tool_calls, model, fallback}.
-// AI가 계획할 만큼 알아들으면(request·packages가 오면) 대화 안에 확인 카드를 띄운다: 공연 여부·인원·1인 예산·시간·귀가지·취향,
-// "이 조건으로 확정"(또는 "확정"·"이걸로 해줘"를 입력)하면 받은 패키지(plan_id)를 그대로 쓰거나 /api/plan으로 계산해 #/packages로 간다.
-// /api/concierge가 실패·8초 초과·규칙 기반(fallback)이면 지금까지의 말을 /api/parse로 읽어 같은 카드를 띄운다(언제나 패키지까지 갈 수 있게).
+// 서버는 동선에 필요한 조건(공연 여부·인원·1인 예산·시간·귀가지·취향, 날씨가 나쁘면 실내 여부, 자차면 음주)을 하나씩 묻는다(#224).
+// 응답에 ask가 있으면(또는 request가 없으면) 보통 AI 답으로 그리고 카드는 띄우지 않는다.
+// 조건이 다 모여 request·packages가 오면 대화 안에 확인 카드를 띄운다. "이 조건으로 확정"(또는 "확정"·"이걸로 해줘"를 입력)하면
+// 받은 패키지(plan_id)를 그대로 쓰거나 /api/plan으로 계산해 #/packages로 간다.
+// /api/concierge 자체가 실패(네트워크 오류·25초 초과)했을 때만 지금까지의 말을 /api/parse로 읽는다. 빠진 조건이 있으면
+// 같은 질문 목록(ASK_Q, server/slots.py와 같은 문장)으로 다음 질문을 하고, 다 있으면 카드를 띄운다.
 import { t, tt, getLang } from '../i18n.js';
 import { api, hasEndpoint } from '../api.js';
 import { getState, setState } from '../state.js';
@@ -12,7 +15,23 @@ import { shortTitle } from './packages.js';
 import { stages, enter } from '../motion.js';
 import { DEFAULT_FORM, conditionRows, formFromRequest, isConfirmPhrase, openConditions, requestFromForm, showIntent } from '../conditions.js';
 
-const AI_TIMEOUT_MS = 8000;
+const AI_TIMEOUT_MS = 25000; // 실제 AI가 도구를 여러 번 부르면 8초를 넘기기 쉽다. 기다리는 동안 '입력 중' 표시가 계속 보인다
+
+// 서버가 답하지 못할 때 화면이 직접 묻는 질문(server/slots.py QUESTIONS와 같은 문장, 같은 순서)
+const ASK_ORDER = ['show', 'party', 'budget', 'time', 'home', 'prefs'];
+const ASK_Q = {
+  show: ["오늘 공연이나 경기를 보고 나서 노시나요, 아니면 공연 없이 노시나요? '잠실 콘서트 끝나고', '야구 보고 나서', '공연 없이 퇴근 후'처럼 말씀해 주세요.",
+    "Are you going out after a show or game tonight, or with no show? For example 'after the concert in Jamsil', 'after the baseball game' or 'no show, after work'."],
+  party: ["몇 분이서 가시나요? '혼자', '둘이', '4명'처럼 알려 주세요.", "How many of you are going? For example 'just me', 'two of us' or '4 people'."],
+  budget: ["1인 예산은 어느 정도로 잡을까요? '3만 원', '5만 원', '10만 원'처럼 알려 주세요.",
+    "What budget per person should I plan for? For example '30,000 won', '50,000 won' or '100,000 won'."],
+  time: ["몇 시에 시작해서 얼마나 노실 건가요? '8시부터 3시간', '10시부터 2시간', '9시 반부터 4시간'처럼 알려 주세요.",
+    "When do you want to start, and for how long? For example 'from 8 for 3 hours', 'from 10 for 2 hours' or 'from 9:30 for 4 hours'."],
+  home: ["끝나고 어디로, 어떻게 돌아가시나요? 막차 시간을 맞추는 데 필요해요. '마곡, 대중교통', '홍대, 택시', '자차'처럼 알려 주세요.",
+    "Where are you heading home afterwards, and how? I need it to time the last train. For example 'Magok by subway', 'Hongdae by taxi' or 'I drove'."],
+  prefs: ["마지막으로 취향을 알려 주세요. 먹고 싶은 것, 분위기, 못 먹는 것을 '고기에 술 한잔', '조용한 카페', '매운 건 못 먹어요'처럼 말씀해 주세요.",
+    "Last one: what are you in the mood for? Food, atmosphere or anything you can't eat, for example 'barbecue and a drink', 'a quiet cafe' or 'nothing spicy'."],
+};
 
 const SUGGEST = [
   'KSPO DOME 콘서트 끝나고 둘이서, 1인 5만원, 마곡 귀가', // no date: lands on today's demo event (#59)
@@ -73,7 +92,6 @@ function messageHTML(m, i) {
   return `<li class="msg msg-ai">
     <p class="sr-only">${esc(tt('AI 답변', 'AI reply'))}</p>
     <div class="bubble">
-      ${meta.fallback ? `<p class="msg-meta"><span class="msg-rule" title="${esc(tt('계산 엔진으로 답했어요', 'Answered by the calculation engine'))}">${esc(t('chat.fallback'))}</span></p>` : ''}
       <div class="reply">${replyLines(m.content, pkgs.length > 0).map((x) => `<p>${esc(x)}</p>`).join('')}</div>
       ${pkgs.length ? `<ol class="chat-pkgs" aria-label="${esc(tt('추천 패키지', 'Suggested packages'))}">${pkgs.slice(0, 3).map((p) => pkgCard(p, i)).join('')}</ol>` : ''}
     </div></li>`;
@@ -166,6 +184,26 @@ export async function render(root) {
     return withTimeout(api.post('/api/concierge', { messages, area: 'jamsil', lang: getLang(), event_id: !daily && f.event_id ? f.event_id : null }), AI_TIMEOUT_MS);
   }
 
+  /** 서버가 답하지 못했을 때: /api/parse 결과와 지금까지 답한 질문으로 다음에 물을 조건을 고른다. 다 있으면 null. */
+  function localAsk(parsed) {
+    const m = (parsed && parsed.parsed && parsed.parsed.matched) || {};
+    const f = getState().form || {};
+    let said = null;
+    chat.forEach((c) => { if (c.role === 'user') said = showIntent(c.content) || said; });
+    const answered = new Set();
+    chat.forEach((c, i) => {
+      const s = c.role === 'assistant' && c.meta && c.meta.ask && c.meta.ask.slot;
+      if (s && chat[i + 1] && chat[i + 1].role === 'user') answered.add(s);
+    });
+    const event = said === 'event' || m.mode === 'event' || (!said && f.mode === 'event' && !!f.event_id);
+    const has = {
+      show: !!(said || m.mode || (f.mode === 'event' && f.event_id)), party: !!m.party_size, budget: !!m.budget_per_person,
+      time: !!m.duration_min && (!!m.time || event), home: !!m.home, prefs: !!m.prefs,
+    };
+    const slot = ASK_ORDER.find((k) => !has[k] && !answered.has(k));
+    return slot ? { slot, question: tt(...ASK_Q[slot]) } : null;
+  }
+
   async function send(text) {
     const content = String(text || '').trim();
     if (!content || busy) return;
@@ -195,18 +233,19 @@ export async function render(root) {
       let res = null;
       try { res = await askAI(); } catch (_) { res = null; } // 실패·8초 초과는 아래 문장 읽기로
       let msg;
-      if (res && !res.fallback && res.reply) {
-        const req = res.request || (res.packages && res.packages.length ? {} : null);
-        msg = { role: 'assistant', content: res.reply, meta: { packages: res.packages || null, plan_id: res.plan_id || null, tool_calls: res.tool_calls || [], model: res.model || null, fallback: false, request: res.request || null, form: req ? resolveForm(req) : null } };
+      if (res && res.reply) {
+        // 서버가 답했다(AI든 규칙 기반이든). 아직 묻는 중(ask)이면 카드 없이 보통 답으로 그린다
+        const planned = !res.ask && !!(res.request || (res.packages && res.packages.length));
+        const req = planned ? (res.request || {}) : null;
+        msg = { role: 'assistant', content: res.reply, meta: { packages: planned ? res.packages || null : null, plan_id: res.plan_id || null, tool_calls: res.tool_calls || [], model: res.model || null, fallback: !!res.fallback, request: req, ask: res.ask || null, form: req ? resolveForm(req) : null } };
       } else {
-        // 대체: 지금까지 한 말 전체를 /api/parse로 읽어 같은 확인 카드를 띄운다(엔진 규칙 답은 마지막 말만 읽으므로 쓰지 않는다)
-        let parsed = null;
-        try { parsed = await api.post('/api/parse', { text: userText() }); } catch (e) { if (!res) throw e; }
-        const req = parsed || res.request || {};
-        msg = { role: 'assistant',
-          content: res ? tt('말씀을 이렇게 이해했어요. 아래 조건이 맞으면 확정해 주세요.', 'Here is what I understood. Confirm below if it looks right.')
-            : tt('AI 답이 늦어 말씀을 바로 읽었어요. 아래 조건이 맞으면 확정해 주세요.', 'The AI was slow, so I read your message directly. Confirm below if it looks right.'),
-          meta: { packages: null, tool_calls: (res && res.tool_calls) || [], model: null, fallback: true, request: req, form: resolveForm(req) } };
+        // 서버 실패(네트워크 오류·시간 초과): 지금까지 한 말 전체를 /api/parse로 읽어 빠진 조건은 같은 질문으로 묻고, 다 있으면 카드
+        const parsed = await api.post('/api/parse', { text: userText() });
+        const ask = localAsk(parsed);
+        msg = ask ? { role: 'assistant', content: ask.question, meta: { packages: null, tool_calls: [], model: null, fallback: true, request: null, ask, form: null } }
+          : { role: 'assistant',
+            content: tt('AI 답이 늦어 말씀을 바로 읽었어요. 아래 조건이 맞으면 확정해 주세요.', 'The AI was slow, so I read your message directly. Confirm below if it looks right.'),
+            meta: { packages: null, tool_calls: [], model: null, fallback: true, request: parsed || {}, form: resolveForm(parsed || {}) } };
       }
       pending.remove();
       chat.push(msg);

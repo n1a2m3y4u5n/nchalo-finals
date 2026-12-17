@@ -148,6 +148,7 @@ class ConciergeRequest(BaseModel):
     area: AreaId | None = None
     lang: Lang = "ko"
     event_id: str | None = Field(None, max_length=100)  # 관객이 '내 공연'으로 고른 행사(없으면 #62 규칙: 시연 행사 우선)
+    mode: Literal["event", "daily", "running", "foreign"] | None = None  # 앱이 이미 아는 이용 방식(있으면 공연 여부를 묻지 않는다, #224)
 
     @field_validator("messages")
     @classmethod

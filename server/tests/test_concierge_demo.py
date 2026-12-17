@@ -10,7 +10,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from server.main import create_app  # noqa: E402
 
-TEXT = "KSPO DOME 콘서트 끝나고 둘이서, 1인 5만원, 마곡 귀가"
+TEXT = "KSPO DOME 콘서트 끝나고 둘이서 3시간, 1인 5만원, 마곡 귀가, 야경 보고 싶어"  # 조건 6개 모두(#224)
+REST = " 3시간, 1인 5만원, 마곡 귀가, 야경 보고 싶어"
 
 
 @pytest.fixture(scope="module")
@@ -55,7 +56,7 @@ def test_concierge_demo_packages_are_bookable(app):
 def test_concierge_named_other_event_is_respected(app):
     """문장이 다른 행사 이름을 콕 집으면 시연 행사로 바꾸지 않는다(/api/parse 와 같은 규칙)."""
     demo(app)
-    text = "석촌호수 크리스마스 빛축제 끝나고 둘이서"
+    text = "석촌호수 크리스마스 빛축제 끝나고 둘이서" + REST
     parse = TestClient(app).post("/api/parse", json={"text": text}).json()
     out = ask(app, text)
     assert out["request"]["event_id"] == parse["event_id"]
@@ -64,7 +65,7 @@ def test_concierge_named_other_event_is_respected(app):
 def test_concierge_chosen_event_wins(app):
     """관객이 고른 행사(event_id)가 있으면 그 행사로 계획한다."""
     o, d = demo(app)
-    out = ask(app, "공연 끝나고 둘이서", event_id="ev-002")
+    out = ask(app, "공연 끝나고 둘이서" + REST, event_id="ev-002")
     assert out["request"]["event_id"] == "ev-002"
 
 
