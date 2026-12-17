@@ -407,7 +407,7 @@ export async function render(root) {
         <div class="show-list" role="radiogroup" aria-label="${esc(tt('귀가 동네', 'Home area'))}">${HOMES.map((h) => `<label class="show-opt"><input type="radio" name="home" value="${h.id}" ${cur === h.id ? 'checked' : ''}><span class="so-t">${esc(getLang() === 'en' ? h.en : h.ko)}</span></label>`).join('')}</div>`,
       foot: `<button type="button" class="btn btn-primary btn-cta" data-role="home-go">${esc(tt('이 동네로 저장', 'Save'))}</button>`,
     });
-    const done = (h) => { applyHome(h, { save: true }); closeSheet(); drawStage(); };
+    const done = (h) => { applyHome(h, { save: true }); closeSheet('home'); drawStage(); };
     dlg.querySelector('[data-role="geo"]').addEventListener('click', async (e) => {
       const b = e.currentTarget;
       b.classList.add('is-busy');
@@ -419,7 +419,7 @@ export async function render(root) {
     dlg.querySelector('[data-role="home-go"]').addEventListener('click', () => {
       const v = dlg.querySelector('input[name="home"]:checked');
       const p = v && HOMES.find((h) => h.id === v.value);
-      if (p) done({ id: p.id, lat: p.lat, lng: p.lng, name: presetShort(p), src: 'pick' }); else closeSheet();
+      if (p) done({ id: p.id, lat: p.lat, lng: p.lng, name: presetShort(p), src: 'pick' }); else closeSheet('home');
     });
   }
 
@@ -451,5 +451,5 @@ export async function render(root) {
   });
   drawTicket();
 
-  return () => { gone = true; if (ro) ro.disconnect(); routeSeq += 1; closeSheet(); if (map) map.remove(); };
+  return () => { gone = true; if (ro) ro.disconnect(); routeSeq += 1; closeSheet(); closeSheet('home'); closeSheet('hype'); if (map) map.remove(); };
 }
