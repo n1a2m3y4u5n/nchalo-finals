@@ -148,8 +148,7 @@ def test_concurrent_window_and_symmetry(app):
 
 
 def test_exit_waves_with_concurrent_raises_queue(app, monkeypatch):
-    # 시연 행사는 '지금 + 20분'에 끝난다. 퇴장 엔진은 낮 12시 전을 막차 뒤 새벽으로 보고 역 처리용량을 0으로 두므로
-    # (대기=전원 15000), 오전에 돌리면 동반 행사 부하가 보이지 않는다. 실제 시연 시간대(밤)로 시계를 고정한다.
+    # 시연 행사는 '지금 + 20분'에 끝난다. 실행 시각에 따라 결과가 달라지지 않도록 시계를 밤으로 고정한다.
     from server import booking
     monkeypatch.setattr(booking, "now", lambda: dt.datetime(2026, 12, 17, 21, 0, tzinfo=KST))
     c, d = demo(app)
@@ -162,6 +161,16 @@ def test_exit_waves_with_concurrent_raises_queue(app, monkeypatch):
     assert b["concurrent"]["counted"] == 1 and a.get("concurrent") is None
     assert b["all_at_once"]["queue_max"] > a["all_at_once"]["queue_max"]
     assert b["attendance"] == a["attendance"] == 15000  # 이 행사 인원은 그대로, 다른 행사 인원은 역 부하로만 더해진다
+
+
+def test_daytime_demo_event_queue_below_attendance(app, monkeypatch):
+    # 낮 시연(10:20 종료): 05:30 첫차 이후라 역 용량이 0이 아니므로 대기가 전원보다 작다
+    from server import booking
+    monkeypatch.setattr(booking, "now", lambda: dt.datetime(2026, 12, 17, 10, 0, tzinfo=KST))
+    c, d = demo(app)
+    assert d["end_time"].startswith("2026-12-17T10:20")
+    r = c.post("/api/exit-waves", json={"event_id": d["event_id"], "sections": 6}).json()
+    assert r["attendance"] == 15000 and r["all_at_once"]["queue_max"] < 15000
 
 
 def test_exit_waves_unknown_demo_id_still_404_and_plain_unchanged(app):
