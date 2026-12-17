@@ -19,37 +19,94 @@ const dot = (x, y, r, color) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)
 const svg = (w, h, label, body) => `<svg class="dz-svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">${body}</svg>`;
 const thousand = (v) => (v === 0 ? '0' : L(`${num(v / 1000)}천 명`, `${num(v / 1000)}k`));
 
-/** 시간에 따른 역 앞 줄: 지금(회색) vs N차로(파랑, 아래 채움). 최고점 점선·차이 막대. */
+let measureCtx = null;
+/** 굵은 15px 글자 폭(px). 캔버스로 재고, 안 되면 글자 수로 어림한다. */
+function textW(str, weight = 700, size = FS) {
+  try {
+    measureCtx = measureCtx || document.createElement('canvas').getContext('2d');
+    measureCtx.font = `${weight} ${size}px ${getComputedStyle(document.body).fontFamily}`;
+    return measureCtx.measureText(str).width;
+  } catch (_) {
+    return [...String(str)].reduce((a, ch) => a + (/[가-힣]/.test(ch) ? size : size * 0.6), 0);
+  }
+}
+/** 꺾은선(화면 좌표 점 목록)이 사각형 [x0,y0,x1,y1] 을 지나는지. 구간마다 잘게 나눠 본다. */
+function hitsLine(rect, pts) {
+  const [x0, y0, x1, y1] = rect;
+  for (let i = 1; i < pts.length; i += 1) {
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
+    if (Math.max(ax, bx) < x0 || Math.min(ax, bx) > x1 || Math.max(ay, by) < y0 || Math.min(ay, by) > y1) continue;
+    for (let k = 0; k <= 12; k += 1) {
+      const x = ax + ((bx - ax) * k) / 12, y = ay + ((by - ay) * k) / 12;
+      if (x >= x0 && x <= x1 && y >= y0 && y <= y1) return true;
+    }
+  }
+  return false;
+}
+
+/** 시간에 따른 역 앞 줄: 지금(회색) vs N차로(파랑, 아래 채움). 최고점 점선, 차이 괄호와 글자는 그래프 오른쪽 여백에. */
 function queueChart(w, q) {
   const h = 340;
-  const L0 = 60, R = 2, T = 12, B = 32;
+  const gapTop = `${num(q.fewer)}${L('명', '')}`, gapBot = L('적어요', 'fewer');
+  const R = Math.ceil(Math.max(textW(gapTop), textW(gapBot))) + 20; // 괄호(2px) + 사이 8px + 글자 + 여유
+  const L0 = 56, T = 12, B = 32;
   const pw = w - L0 - R, ph = h - T - B;
+  const xEnd = L0 + pw;
   const sb = (q.baseline.series || []).filter((p) => p.min >= 0);
   const sn = (q.nchalo.series || []).filter((p) => p.min >= 0);
   const lastMin = Math.max(80, ...[...sb, ...sn].filter((p) => p.queue > 0).map((p) => p.min));
   const xMax = Math.ceil(lastMin / 20) * 20;
-  const yMax = Math.max(1000, Math.ceil((q.baseline.peak * 1.12) / 1000) * 1000);
+  // 맨 위 줄 위에 최고점 글자가 들어갈 자리(26px 이상)를 남긴다
+  let yMax = Math.max(1000, Math.ceil(q.baseline.peak / 1000) * 1000);
+  while (((yMax - q.baseline.peak) / yMax) * (h - T - B) < 26) yMax += 1000;
   const X = (m) => L0 + (Math.min(m, xMax) / xMax) * pw;
   const Y = (v) => T + ph - (v / yMax) * ph;
-  const path = (s) => s.filter((p) => p.min <= xMax).map((p, i) => `${i ? 'L' : 'M'}${X(p.min).toFixed(1)},${Y(p.queue).toFixed(1)}`).join('');
+  const ptsOf = (s) => s.filter((p) => p.min <= xMax).map((p) => [X(p.min), Y(p.queue)]);
+  const pb = ptsOf(sb), pnn = ptsOf(sn);
+  const path = (pts) => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('');
   let g = '';
-  for (let v = 1000; v <= yMax; v += 1000) g += hline(L0, w - R, Y(v), C.grid) + txt(10, Y(v) + 5, thousand(v));
-  g += hline(L0, w - R, Y(0), C.axis);
-  for (let m = 0; m <= xMax; m += 20) g += txt(X(m), h - 6, `${m}${L('분', 'm')}`, { anchor: m === xMax ? 'end' : 'middle' });
-  const pn = path(sn);
-  if (pn) g += `<path d="${pn}L${X(sn[sn.length - 1].min).toFixed(1)},${Y(0).toFixed(1)}L${X(sn[0].min).toFixed(1)},${Y(0).toFixed(1)}Z" fill="${C.fill}" opacity="0.8"/>`;
-  g += `<path d="${path(sb)}" fill="none" stroke="${C.now}" stroke-width="2.5" stroke-linejoin="round"/>`;
+  for (let v = 1000; v <= yMax; v += 1000) g += hline(L0, xEnd, Y(v), C.grid) + txt(8, Y(v) + 5, thousand(v));
+  g += hline(L0, xEnd, Y(0), C.axis);
+  // 마지막 눈금 글자는 가운데 맞춤으로 오른쪽 여백(괄호 칸 아래, 비어 있음)까지 써서 앞 글자와 붙지 않게
+  for (let m = 0; m <= xMax; m += 20) g += txt(X(m), h - 6, `${m}${L('분', 'm')}`, { anchor: 'middle' });
+  const pn = path(pnn);
+  if (pn) g += `<path d="${pn}L${pnn[pnn.length - 1][0].toFixed(1)},${Y(0).toFixed(1)}L${pnn[0][0].toFixed(1)},${Y(0).toFixed(1)}Z" fill="${C.fill}" opacity="0.8"/>`;
+  g += `<path d="${path(pb)}" fill="none" stroke="${C.now}" stroke-width="2.5" stroke-linejoin="round"/>`;
   g += `<path d="${pn}" fill="none" stroke="${C.blue}" stroke-width="3" stroke-linejoin="round"/>`;
   const pk = (s) => s.reduce((a, p) => (p.queue > a.queue ? p : a), { min: 0, queue: 0 });
   const kb = pk(sb), kn = pk(sn);
-  const yb = Y(q.baseline.peak), yn = Y(q.nchalo.peak), xr = w - R - 1;
-  g += hline(X(kb.min), xr, yb, C.now, 1.5, '4 4') + hline(X(kn.min), xr, yn, C.blue, 1.5, '4 4');
-  g += `<rect x="${(xr - 1).toFixed(1)}" y="${yb.toFixed(1)}" width="2" height="${(yn - yb).toFixed(1)}" fill="${C.ink}"/>`;
+  const yb = Y(q.baseline.peak), yn = Y(q.nchalo.peak);
+  const xb = xEnd + 10; // 차이 괄호: 그래프 끝(마지막 눈금) 오른쪽
+  g += hline(X(kb.min), xb, yb, C.now, 1.5, '4 4') + hline(X(kn.min), xb, yn, C.blue, 1.5, '4 4');
+  g += `<rect x="${(xb - 1).toFixed(1)}" y="${yb.toFixed(1)}" width="2" height="${(yn - yb).toFixed(1)}" fill="${C.ink}"/>`;
   g += dot(X(kb.min), yb, 6, C.now) + dot(X(kn.min), yn, 6, C.blue);
-  g += txt(xr - 8, yb - 8, L(`지금 최고 ${num(q.baseline.peak)}명`, `Now peak ${num(q.baseline.peak)}`), { anchor: 'end', weight: 700, halo: true });
-  g += txt(xr - 8, yn - 8, L(`N차로 최고 ${num(q.nchalo.peak)}명`, `N-chalo peak ${num(q.nchalo.peak)}`), { anchor: 'end', fill: C.blue, weight: 700, halo: true });
-  if (yn - yb > 46) g += txt(xr - 10, (yb + yn) / 2 + 5, L(`${num(q.fewer)}명 적어요`, `${num(q.fewer)} fewer`), { anchor: 'end', fill: C.ink, weight: 700, halo: true });
-  return svg(w, h, L(`역 앞 줄 최고: 지금 ${num(q.baseline.peak)}명, N차로 ${num(q.nchalo.peak)}명`, `Peak queue: now ${num(q.baseline.peak)}, N-chalo ${num(q.nchalo.peak)}`), g);
+  if (yn - yb > 50) {
+    const ym = (yb + yn) / 2;
+    g += txt(xb + 8, ym - 3, gapTop, { fill: C.ink, weight: 700 }) + txt(xb + 8, ym + 17, gapBot, { fill: C.ink, weight: 700 });
+  }
+  // 최고점 글자: 두 곡선·두 점선과 겹치지 않는 자리를 후보 중에서 고른다(점선 위 오른쪽 끝 → 점 오른쪽 → 점선 아래)
+  const lines = [pb, pnn, [[X(kb.min), yb], [xb, yb]], [[X(kn.min), yn], [xb, yn]]];
+  const placed = [];
+  // parts: [한 줄] 이 안 들어가면 [윗줄, 아랫줄] 두 줄로도 본다
+  const place = (parts, px, py, fill) => {
+    const opts = [];
+    for (const lines2 of [[parts.join(' ')], parts]) {
+      const tw = Math.max(...lines2.map((t) => textW(t)));
+      const hgt = 20 * lines2.length;
+      for (const [x, yTop] of [
+        [xEnd - tw, py - 8 - hgt + 5], [px + 10, py - 8 - hgt + 5], [Math.max(L0 + 4, px - tw - 10), py - 8 - hgt + 5],
+        [xEnd - tw, py + 10], [px + 10, py + 10], [Math.max(L0 + 4, px - tw - 10), py + 10],
+      ]) opts.push({ lines2, x, yTop, rect: [x - 3, yTop - 3, x + tw + 3, yTop + hgt + 1] });
+    }
+    const free = (r) => r[0] >= L0 && r[2] <= xEnd + 2 && r[1] >= 0 && r[3] <= T + ph
+      && !lines.some((pts) => hitsLine(r, pts)) && !placed.some((o) => !(r[2] < o[0] || r[0] > o[2] || r[3] < o[1] || r[1] > o[3]));
+    const pick = opts.find((o) => free(o.rect)) || opts[0];
+    placed.push(pick.rect);
+    pick.lines2.forEach((t, i) => { g += txt(pick.x, pick.yTop + 15 + i * 20, t, { fill, weight: 700, halo: true }); });
+  };
+  place(L(['지금 최고', `${num(q.baseline.peak)}명`], ['Now peak', num(q.baseline.peak)]), X(kb.min), yb, C.sub);
+  place(L(['N차로 최고', `${num(q.nchalo.peak)}명`], ['N-chalo peak', num(q.nchalo.peak)]), X(kn.min), yn, C.blue);
+  return svg(w, h, L(`역 앞 줄 최고: 지금 ${num(q.baseline.peak)}명, N차로 ${num(q.nchalo.peak)}명, ${num(q.fewer)}명 적어요`, `Peak queue: now ${num(q.baseline.peak)}, N-chalo ${num(q.nchalo.peak)}`), g);
 }
 
 /** 귀가까지 걸린 시간: 절반·90% 귀가, 지금(회색) vs N차로(파랑) 막대. */
