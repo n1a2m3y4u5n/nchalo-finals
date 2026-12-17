@@ -1,0 +1,262 @@
+// 이동 중 화면의 AI 도움 (Figma 145:700 아래 줄: 181:8 지도 위 "AI에게 묻기", 181:154 막힘 알림, 181:336 대화로 일정 바꾸기,
+// 181:535 "막차에서 거꾸로" 설명, PC 184:3·184:197, 태블릿 184:408).
+// POST /api/concierge {messages, booking_id, position?} -> {reply, cards}. cards: replan(참고용 안), modes(이동 수단 비교). contracts/api.md.
+// 서버에 "적용" API는 없다. "이 일정으로 바꾸기"는 이 기기에서 보이는 일정만 바꾼다(my-move.js). 교통 상황 피드는 지어내지 않는다:
+// 막힘 알림은 손님이 "길이 막혀요"를 고르거나, 이동 수단 비교에서 막차 여유가 10분 아래로 떨어질 때만 띄운다(시연은 ?demo=jam).
+import { tt, getLang } from './i18n.js';
+import { esc, hm } from './format.js';
+import { ICON, toast } from './ui.js';
+import { api, hasEndpoint } from './api.js';
+import { barHTML, endsText, updateMove } from './my-move.js';
+
+const MIN = 60000;
+const TIMEOUT_MS = 25000;
+const t2 = (t) => hm(new Date(t).toISOString());
+const short = (name) => String(name || '').replace(/^\S+\s(?=\S)/, (w) => (/^(방이|송리단|석촌|잠실)\s$/.test(w) ? '' : w));
+const MODE = { walk: [ICON.walk, '걸어서'], bike: [ICON.bike, '따릉이'], subway: [ICON.train, '지하철'], bus: [ICON.bus, '버스'], taxi: [ICON.car, '택시'] };
+const ASKS = [
+  ['jam', '길이 막혀요', '앞길이 막혀요. 이대로면 늦어질 것 같아요. 막차를 탈 수 있게 남은 일정을 다시 짜 줘.'],
+  ['add', '한 곳 더 가고 싶어요', '다음 가게 말고 술집 한 곳 더 가고 싶어. 막차는 꼭 타야 해.'],
+  ['why', '왜 이 시각에 나가야 해요?', '왜 이 시각에 지금 가게에서 나가야 해?'],
+  ['modes', '지금 어떻게 가는 게 제일 빨라요?', '지금 위치에서 다음 곳까지 걷기, 따릉이, 버스, 택시 중 뭐가 제일 빨라?'],
+];
+
+export const aiPillHTML = () => `<button type="button" class="mv-ai" data-ai-open>${ICON.chat}<span>${esc(tt('AI에게 묻기', 'Ask AI'))}</span></button>`;
+
+const marginHTML = (m, strong, warn = true) => (m == null ? '-' : m < 0 ? `<span class="ai-bad">${esc(tt('놓침', 'Missed'))}</span>` : strong ? `<b class="${warn && m < 10 ? 'ai-bad' : 'ai-good'}">${esc(tt(`${m}분`, `${m} min`))}</b>` : esc(tt(`${m}분`, `${m} min`)));
+const optIcon = (o) => (/따릉이|자전거/.test(o.label) ? ICON.bike : /택시/.test(o.label) ? ICON.car : /버스/.test(o.label) ? ICON.bus : ICON.walk);
+
+/** 고정 · 지금 일정 (대화 판 맨 위): 지금 시각, 시간 비례 한 줄, 남은 곳 한 줄. */
+function pinnedHTML(b, m) {
+  const [, endR] = endsText(b, m);
+  const parts = m.segs.filter((s) => s.kind === 'stay').map((s) => `${t2(s.a)} ${short(s.s.name)}`);
+  if (m.train && !m.train.taxi) parts.push(tt(`${t2(m.train.at)} 막차`, `${t2(m.train.at)} last train`));
+  return `<div class="ai-pin">
+    <p class="ai-pin-top num"><b>${esc(tt(`지금 ${t2(m.now)}`, `Now ${t2(m.now)}`))}</b><span>${esc(endR)}</span></p>
+    <div class="mv-bar" aria-hidden="true">${barHTML(m, 342)}</div>
+    <p class="ai-pin-line num">${parts.map((p, i) => (i === 0 ? `<b>${esc(p)}</b>` : esc(p))).join('<span aria-hidden="true">  ·  </span>')}</p>
+  </div>`;
+}
+
+/** "바뀐 일정" 카드 (181:336): 빠지는 곳은 줄 긋기, 더해지는 곳은 강조, 막차 여유 변화, 이 일정으로 바꾸기. */
+function planCardHTML(card, oi, m, ci) {
+  const o = card.options[oi];
+  const gone = new Set((o.changes || []).map((c) => c.from).filter(Boolean));
+  const optNames = new Set(o.stops.map((s) => s.name));
+  const rows = [];
+  m.segs.filter((s) => s.kind === 'stay').forEach((s) => {
+    const name = s.s.name;
+    if (gone.has(name)) rows.push({ at: s.a, html: `<li class="ai-row gone"><span class="num">${esc(t2(s.a))}</span><s>${esc(name)}</s><em>${esc(tt('빠져요', 'Removed'))}</em></li>` });
+    else if (!optNames.has(name)) rows.push({ at: s.a, html: `<li class="ai-row"><span class="num">${esc(t2(s.a))}</span><b>${esc(name)}</b><em class="num">${esc(span(s.a, s.b))}</em></li>` });
+  });
+  const base = m.segs.length ? m.segs[0].a : Date.now();
+  const toMs = (hhmm) => { if (!hhmm) return NaN; const d = new Date(base); const [h, mm] = hhmm.split(':').map(Number); const k = new Date(`${new Date(d.getTime() + 9 * 3600e3).toISOString().slice(0, 10)}T${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00+09:00`).getTime(); return k < base - 6 * 3600e3 ? k + 86400e3 : k; };
+  o.stops.forEach((s, i) => {
+    const a = toMs(s.time);
+    const nx = o.stops[i + 1];
+    const end = nx ? toMs(nx.time) : toMs(o.leave_by) - ((m.hp && m.hp.walk_min) || 0) * MIN;
+    const stay = Number.isFinite(end) && end > a ? Math.round((end - a) / MIN) : null;
+    const added = !m.segs.some((x) => x.kind === 'stay' && x.s.name === s.name);
+    rows.push({ at: a, html: `<li class="ai-row${added ? ' add' : ''}"><span class="num">${esc(s.time || '')}</span><b>${esc(s.name)}</b><em class="num">${esc(stay ? (added ? tt(`${stay}분 머물러요`, `${stay} min stay`) : tt(`${stay}분`, `${stay} min`)) : (added ? tt('더해져요', 'Added') : ''))}</em></li>` });
+  });
+  rows.sort((x, y) => (x.at || 0) - (y.at || 0));
+  const cur = card.current || {};
+  const stn = o.station || cur.station;
+  const tr = o.last_train || cur.last_train;
+  if (tr) rows.push({ html: `<li class="ai-row"><span class="num">${esc(tr)}</span><b>${esc(tt(`${stn ? `${String(stn).replace(/역$/, '')}역 ` : ''}막차`, 'Last train'))}</b><em class="num">${esc(tt('여유 ', 'Spare '))}${marginHTML(cur.last_train_margin_min, false)} → ${marginHTML(o.last_train_margin_min, true)}</em></li>` });
+  return `<div class="ai-card ai-plan">
+    <p class="ai-card-h">${esc(card.options.length > 1 ? tt(`바뀐 일정 · ${o.label}`, `New plan · ${o.label}`) : tt('바뀐 일정', 'New plan'))}</p>
+    <ol>${rows.map((r) => r.html).join('')}</ol>
+    ${(card.notes || []).length ? `<p class="ai-note">${esc(card.notes[card.notes.length - 1])}</p>` : ''}
+    <button type="button" class="mv-primary" data-ai-apply="${ci}:${oi}">${esc(tt('이 일정으로 바꾸기', 'Use this plan'))}</button>
+  </div>`;
+}
+function span(a, b) { const x = Math.round((b - a) / MIN); if (x <= 0) return ''; return x >= 60 ? tt(`${Math.floor(x / 60)}시간 ${x % 60}분`, `${Math.floor(x / 60)} h ${x % 60} min`) : tt(`${x}분`, `${x} min`); }
+
+/** 이동 수단 비교 카드: 빠른 순. 근사값은 "약"을 붙인다. */
+function modesCardHTML(card) {
+  return `<div class="ai-card ai-modes"><p class="ai-card-h">${esc(card.to ? tt(`${card.to}까지`, `To ${card.to}`) : tt('이동 수단 비교', 'Ways to go'))}</p><ol>${card.items.map((it) => {
+    const [ico, name] = MODE[it.mode] || [ICON.route, it.mode];
+    const sub = [it.arrive ? tt(`${it.arrive} 도착`, `arrive ${it.arrive}`) : '', it.fare_won ? tt(`${Number(it.fare_won).toLocaleString('ko-KR')}원`, `₩${Number(it.fare_won).toLocaleString('en-US')}`) : '', it.note || ''].filter(Boolean).join(' · ');
+    const mg = it.last_train_margin_min;
+    return `<li class="ai-mode"><span class="ai-mode-i">${ico}</span><span><b>${esc(tt(name, it.mode))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="num"><b>${esc(tt(`${it.approx ? '약 ' : ''}${it.minutes}분`, `${it.approx ? '~' : ''}${it.minutes} min`))}</b>${mg != null ? `<small class="${mg < 10 ? 'ai-bad' : ''}">${esc(mg < 0 ? tt('막차 놓침', 'misses last train') : tt(`막차 여유 ${mg}분`, `${mg} min to last train`))}</small>` : ''}</span></li>`;
+  }).join('')}</ol></div>`;
+}
+
+/** "막차에서 거꾸로" (181:535): 예약 일정에서 막차 시각부터 거꾸로 센다. 서버 답이 아니라 화면이 가진 일정으로 만든다. */
+function backCardHTML(m) {
+  if (!m.train || m.train.taxi) return '';
+  const rows = [[m.train.at, tt(`${m.train.station} ${m.train.line} 막차`, 'Last train'), '', 'train']];
+  const segs = m.segs.filter((s) => s.kind === 'stay' || s.kind === 'walk');
+  for (let i = segs.length - 1; i >= 0; i -= 1) {
+    const s = segs[i];
+    if (s.kind === 'walk' && !s.cur) rows.push([s.b, s.toStation ? tt(`${m.train.station} 도착`, 'At the station') : tt(`${short(s.to.name)} 도착`, `At ${s.to.name}`), tt(`걸어서 ${s.min}분`, `${s.min} min walk`)]);
+    if (s.kind === 'stay') rows.push([s.b, tt(`${short(s.s.name)}에서 나가기`, `Leave ${s.s.name}`), i === segs.length - 1 || segs[i + 1].kind !== 'stay' ? tt(`${Math.round((s.b - s.a) / MIN)}분 머물기`, `${Math.round((s.b - s.a) / MIN)} min stay`) : '', s.s.index === m.phase.stop.index ? 'hi' : '']);
+    if (s.kind === 'stay' && s.s.index === m.phase.stop.index) break;
+  }
+  return `<div class="ai-card ai-back"><p class="ai-card-h">${esc(tt('막차에서 거꾸로', 'Back from the last train'))}</p><ol>${rows.map(([at, label, r, cls]) => `<li class="ai-row ${cls || ''}"><span class="num">${esc(t2(at))}</span><b>${esc(label)}</b><em>${esc(r)}</em></li>`).join('')}</ol></div>`;
+}
+
+/** 막힘 알림 시트 (181:154). */
+function alertHTML(card, m) {
+  const cur = card.current || {};
+  const planned = m.dest && m.dest.kind === 'home' && m.dest.at ? new Date(m.dest.at).getTime() : NaN;
+  const toMs = (s) => { if (!s || !Number.isFinite(planned)) return NaN; const [h, mm] = s.split(':').map(Number); const d = new Date(planned); const k = new Date(`${new Date(d.getTime() + 9 * 3600e3).toISOString().slice(0, 10)}T${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00+09:00`).getTime(); return k - planned > 12 * 3600e3 ? k - 86400e3 : k; };
+  const late = Math.round((toMs(cur.arrive_home) - planned) / MIN);
+  const missed = cur.last_train_margin_min != null && cur.last_train_margin_min < 0;
+  const title = missed ? tt('앞길이 막혀 막차보다 늦어져요', 'Traffic ahead: you would miss the last train') : late > 0 ? tt(`앞길이 막혀 ${late}분 늦어져요`, `Traffic ahead: ${late} min late`) : tt('앞길이 막혀 조금 늦어져요', 'Traffic ahead: a little late');
+  const stn = cur.station ? `${String(cur.station).replace(/역$/, '')}역 ` : '';
+  const sub = `${cur.arrive_home ? esc(tt(`그대로 가면 ${cur.arrive_home} 도착,`, `As is, you arrive ${cur.arrive_home},`)) : ''} ${missed ? `<b class="ai-bad">${esc(tt(`${stn}막차 ${cur.last_train || ''}을 놓쳐요.`, `and miss the ${cur.last_train || ''} last train.`))}</b>` : cur.last_train_margin_min != null ? esc(tt(`막차 여유는 ${cur.last_train_margin_min}분이에요.`, `${cur.last_train_margin_min} min to the last train.`)) : ''}`;
+  return `<div class="ai-alert" role="dialog" aria-modal="true" aria-labelledby="ai-alert-h">
+    <span class="ai-grab" aria-hidden="true"></span>
+    <p class="ai-alert-h" id="ai-alert-h">${ICON.alert}<span>${esc(title)}</span></p>
+    <p class="ai-alert-sub num">${sub}</p>
+    <div class="ai-opts" role="radiogroup" aria-label="${esc(tt('바꿀 안', 'Options'))}">${card.options.map((o, i) => `<button type="button" role="radio" aria-checked="${i === 0}" class="ai-opt${i === 0 ? ' on' : ''}" data-ai-pick="${i}">
+      <span class="ai-opt-h"><i class="ai-radio" aria-hidden="true"></i>${optIcon(o)}<b>${esc(o.label)}</b></span>
+      <span class="ai-cmp num"><span>${esc(tt('도착', 'Arrive'))}</span><span>${esc(cur.arrive_home || '-')}  →  <b class="ai-good">${esc(o.arrive_home || '-')}</b></span></span>
+      <span class="ai-cmp num"><span>${esc(tt('막차 여유', 'Last train'))}</span><span>${marginHTML(cur.last_train_margin_min, false)}  →  ${marginHTML(o.last_train_margin_min, true, false)}</span></span>
+    </button>`).join('')}</div>
+    ${(card.notes || []).length ? `<p class="ai-note">${esc(card.notes[card.notes.length - 1])}</p>` : ''}
+    <div class="ai-alert-btns"><button type="button" class="mv-primary" data-ai-take>${esc(tt('이걸로 바꿀게요', 'Switch to this'))}</button><button type="button" class="mv-late" data-ai-keep>${esc(tt('그대로 갈게요', 'Keep going as is'))}</button></div>
+  </div>`;
+}
+
+/** 이동 중 화면에 AI 도움을 붙인다. getModel: 지금 오늘 밤 구간(my-walk mountWalk().model). */
+export function mountAi(el, b, getModel) {
+  const pill = el.querySelector('[data-ai-open]');
+  if (!pill) return { dispose() {} };
+  let layer = null;
+  let chat = [];
+  let busy = false;
+  let alive = true;
+
+  const close = () => { if (layer) { layer.remove(); layer = null; } pill.focus({ preventScroll: true }); };
+  const onKey = (e) => { if (e.key === 'Escape' && layer) close(); };
+  document.addEventListener('keydown', onKey);
+
+  function apply(o) {
+    updateMove(b.booking_id, (v) => { v.plan = { label: o.label, stops: o.stops, arrive_home: o.arrive_home, last_train: o.last_train, station: o.station, leave_by: o.leave_by, last_train_margin_min: o.last_train_margin_min }; });
+    toast(tt('바꾼 일정으로 보여 드려요. 새 가게는 예약 할인·체크인에 들어 있지 않아요.', 'Showing the new plan. New places are not covered by the booking discount or check-in.'));
+  }
+
+  function openAlert(card) {
+    if (layer) layer.remove();
+    layer = document.createElement('div');
+    layer.className = 'ai-layer is-alert';
+    layer.innerHTML = `<div class="ai-scrim" data-ai-close></div>${alertHTML(card, getModel())}`;
+    el.appendChild(layer);
+    let pick = 0;
+    layer.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-ai-pick],[data-ai-take],[data-ai-keep],[data-ai-close]');
+      if (!t) return;
+      if (t.hasAttribute('data-ai-pick')) {
+        pick = Number(t.dataset.aiPick);
+        layer.querySelectorAll('[data-ai-pick]').forEach((x, i) => { x.classList.toggle('on', i === pick); x.setAttribute('aria-checked', String(i === pick)); });
+      } else if (t.hasAttribute('data-ai-take')) { const o = card.options[pick]; close(); apply(o); } else close();
+    });
+    layer.querySelector('[data-ai-take]').focus({ preventScroll: true });
+  }
+
+  function chatBody() {
+    if (!chat.length) return `<ul class="ai-asks">${ASKS.map(([k, label]) => `<li><button type="button" data-ai-ask="${k}">${esc(tt(label, label))}${ICON.chevR}</button></li>`).join('')}</ul>`;
+    return chat.map((c) => {
+      if (c.role === 'user') return `<p class="ai-me">${esc(c.content)}</p>`;
+      if (c.pending) return `<p class="ai-say ai-wait" role="status">${esc(tt('일정을 살펴보는 중이에요', 'Checking your plan'))}</p>`;
+      return `<div class="ai-say">${c.content ? `<p>${esc(c.content)}</p>` : ''}${c.html || ''}</div>`;
+    }).join('');
+  }
+  function paintChat() {
+    if (!layer || !layer.classList.contains('is-chat')) return;
+    const box = layer.querySelector('[data-ai-log]');
+    box.innerHTML = chatBody();
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function openChat() {
+    if (layer) layer.remove();
+    layer = document.createElement('div');
+    layer.className = 'ai-layer is-chat';
+    layer.innerHTML = `<div class="ai-scrim" data-ai-close></div>
+      <section class="ai-panel" role="dialog" aria-modal="true" aria-labelledby="ai-h">
+        <header class="ai-head"><span class="ai-grab" aria-hidden="true"></span><div><h2 id="ai-h">${esc(tt('AI에게 묻기', 'Ask AI'))}</h2><button type="button" class="ai-x" data-ai-close aria-label="${esc(tt('닫기', 'Close'))}">${ICON.close}</button></div></header>
+        ${pinnedHTML(b, getModel())}
+        <div class="ai-log" data-ai-log aria-live="polite"></div>
+        <form class="ai-input" data-ai-form><label class="sr-only" for="ai-in">${esc(tt('AI에게 보낼 말', 'Message to AI'))}</label><input id="ai-in" data-ai-input autocomplete="off" placeholder="${esc(tt('일정을 바꾸거나 물어보세요', 'Change your plan or ask'))}"><button type="submit" data-ai-send aria-label="${esc(tt('보내기', 'Send'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button></form>
+      </section>`;
+    el.appendChild(layer);
+    paintChat();
+    layer.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-ai-close],[data-ai-ask],[data-ai-apply]');
+      if (!t) return;
+      if (t.hasAttribute('data-ai-close')) close();
+      else if (t.hasAttribute('data-ai-ask')) { const a = ASKS.find((x) => x[0] === t.dataset.aiAsk); if (a) send(a[2], { show: a[1], kind: a[0] }); } else if (t.hasAttribute('data-ai-apply')) {
+        const [ci, oi] = t.dataset.aiApply.split(':').map(Number);
+        const o = chat[ci] && chat[ci].card && chat[ci].card.options[oi];
+        if (o) { close(); apply(o); }
+      }
+    });
+    layer.querySelector('[data-ai-form]').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const inp = layer.querySelector('[data-ai-input]');
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = '';
+      send(text, { show: text, kind: /막혀|막힘|늦어|정체/.test(text) ? 'jam' : /왜/.test(text) ? 'why' : 'free' });
+    });
+    layer.querySelector('[data-ai-input]').focus({ preventScroll: true });
+  }
+
+  async function position() {
+    try {
+      if (!navigator.geolocation || !navigator.permissions) return null;
+      const st = await navigator.permissions.query({ name: 'geolocation' });
+      if (st.state !== 'granted') return null; // 묻는 창을 띄우지 않는다. 없으면 서버가 마지막 체크인·출발지를 쓴다
+      return await new Promise((res) => navigator.geolocation.getCurrentPosition((p) => res({ lat: p.coords.latitude, lng: p.coords.longitude }), () => res(null), { timeout: 3000, maximumAge: 60000 }));
+    } catch (_) { return null; }
+  }
+
+  async function send(text, { show, kind }) {
+    if (busy) return;
+    busy = true;
+    chat.push({ role: 'user', content: show || text, sent: text });
+    const wait = { role: 'assistant', pending: true };
+    chat.push(wait);
+    paintChat();
+    let res = null;
+    let err = null;
+    try {
+      if (!(await hasEndpoint('/api/concierge'))) throw new Error('no_ai');
+      const messages = chat.filter((c) => !c.pending && (c.role === 'user' || c.content)).map((c) => ({ role: c.role, content: c.sent || c.content })).slice(-12);
+      const pos = await position();
+      res = await Promise.race([api.post('/api/concierge', { messages, area: b.package.area || 'jamsil', lang: getLang(), booking_id: b.booking_id, ...(pos ? { position: pos } : {}) }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), TIMEOUT_MS))]);
+    } catch (e) { err = e; }
+    busy = false;
+    if (!alive) return;
+    chat.splice(chat.indexOf(wait), 1);
+    if (err || !res) {
+      chat.push({ role: 'assistant', content: tt('지금은 AI가 답하지 못했어요. 잠시 뒤 다시 물어봐 주세요.', 'The AI could not answer right now. Please try again shortly.') });
+      paintChat();
+      return;
+    }
+    const cards = Array.isArray(res.cards) ? res.cards : [];
+    const replan = cards.find((c) => c && c.type === 'replan' && Array.isArray(c.options) && c.options.length);
+    const modes = cards.find((c) => c && c.type === 'modes' && Array.isArray(c.items) && c.items.length);
+    const m = getModel();
+    let html = '';
+    if (kind === 'why') html += backCardHTML(m);
+    if (modes) html += modesCardHTML(modes);
+    if (replan && kind !== 'jam') html += replan.options.map((_, i) => planCardHTML(replan, i, m, chat.length)).join('');
+    chat.push({ role: 'assistant', content: res.reply || '', html, card: replan || null });
+    if (replan && kind === 'jam') { openAlert(replan); return; }
+    paintChat();
+    // 이동 수단 비교에서 막차 여유가 10분 아래면, 남은 일정을 바꿀 안을 이어서 묻고 알림으로 보인다.
+    const tight = modes && modes.items.filter((x) => x.mode !== 'taxi' && x.last_train_margin_min != null).sort((x, y) => x.minutes - y.minutes)[0];
+    if (tight && tight.last_train_margin_min < 10 && kind !== 'jam') send(tt('막차 여유가 10분이 안 돼요. 막차를 탈 수 있게 남은 일정을 다시 짜 줘.', 'Less than 10 min to the last train. Re-plan the rest so I can catch it.'), { kind: 'jam' });
+  }
+
+  pill.addEventListener('click', openChat);
+  // 시연: ?demo=jam 이면 화면이 뜬 뒤 "길이 막혀요"를 대신 눌러 막힘 알림까지 보인다(교통 피드를 흉내 내지 않는다).
+  if (new URLSearchParams(location.search).get('demo') === 'jam') setTimeout(() => { if (alive && !layer) { openChat(); send(ASKS[0][2], { show: ASKS[0][1], kind: 'jam' }); } }, 1200);
+  return { dispose() { alive = false; document.removeEventListener('keydown', onKey); if (layer) layer.remove(); } };
+}

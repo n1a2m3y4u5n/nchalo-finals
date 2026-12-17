@@ -8,7 +8,8 @@ import { myBookings, lookupBooking, cancelBooking, statusOf, localNoteHTML } fro
 import { qrSvg } from '../qr.js';
 import { api } from '../api.js';
 import { isWalking, walkHTML, mountWalk } from '../my-walk.js';
-import { moveView } from '../my-move.js';import { reviewsHTML, bindReviews, reviewsAvailable } from '../pref.js';
+import { moveView } from '../my-move.js';
+import { aiPillHTML, mountAi } from '../my-move-ai.js';import { reviewsHTML, bindReviews, reviewsAvailable } from '../pref.js';
 import { ordinal, leftText, ticketHTML, leadHTML, metaCardsHTML, legCardHTML } from '../my-ticket.js';
 import { tickScan, tick as tickText } from '../motion.js';
 
@@ -154,8 +155,10 @@ export async function render(root, { params }) {
       seenId = null;
       root.querySelector('.my').classList.add('is-walk');
       document.body.classList.add('my-walk');
-      hero.innerHTML = walkHTML(mv, reviewsOn ? reviewsHTML(main) : '');
-      walk = mountWalk(hero.querySelector('.wk'), mv);
+      hero.innerHTML = walkHTML(mv, reviewsOn ? reviewsHTML(main) : '', aiPillHTML());
+      const w = mountWalk(hero.querySelector('.wk'), mv);
+      const ai = mountAi(hero.querySelector('.wk'), mv, w.model);
+      walk = { refresh: w.refresh, dispose: () => { ai.dispose(); w.dispose(); } };
       hero.querySelector('[data-walk-close]').addEventListener('click', () => { mode = 'ticket'; draw([...known.values()]); window.scrollTo(0, 0); });
       return;
     }
