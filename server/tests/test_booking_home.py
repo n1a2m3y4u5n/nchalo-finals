@@ -51,6 +51,10 @@ def test_snapshot_home_present_and_absent():
     no_home["stops"] = no_home["stops"][:1]
     snap, _ = snapshot_package(store, "ev-001", no_home, 1)
     assert "home" not in snap
+    with_ll = _home_pkg()
+    with_ll["stops"][1].update(lat=37.5602, lng=126.8254)
+    snap, _ = snapshot_package(store, "ev-001", with_ll, 1)
+    assert (snap["home"]["lat"], snap["home"]["lng"]) == (37.5602, 126.8254)
 
 
 def test_shift_to_departure_moves_home_arrival():

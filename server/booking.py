@@ -500,7 +500,10 @@ def home_of(pkg: dict) -> dict | None:
                 t = None
             if not s.get("name") or not t:
                 return None
-            return {"name": s["name"], "arrive": t.astimezone(KST).strftime("%H:%M"), "arrive_iso": iso(t)}
+            out = {"name": s["name"], "arrive": t.astimezone(KST).strftime("%H:%M"), "arrive_iso": iso(t)}
+            if isinstance(s.get("lat"), (int, float)) and isinstance(s.get("lng"), (int, float)):
+                out.update(lat=s["lat"], lng=s["lng"])   # 이동 화면 귀가 경로의 끝점(#296)
+            return out
     return None
 
 
