@@ -462,7 +462,8 @@ class ExternalService:
         now = (now or now_kst()).astimezone(KST)
         base: dict[str, Any] = {"area": area, "source": "kma", "attribution": ATTR_KMA, "fallback": False}
         if not center:
-            return {**base, "fallback": True, "fallback_reason": "no_center", "flags": _null_flags(), "hours": []}
+            return {**base, "fallback": True, "fallback_reason": "no_center", "flags": _null_flags(), "hours": [],
+                    "suggest_indoor": False, "suggest_reason": None}
         nx, ny = latlng_to_grid(center["lat"], center["lng"])
         bd, bt = kma_base_time(now)
         base.update({"grid": {"nx": nx, "ny": ny}, "base": {"date": bd, "time": bt}})
@@ -480,7 +481,7 @@ class ExternalService:
             if current is None:
                 return {**base, "source": "none", "fallback": True, "fallback_reason": e.reason,
                         "fallback_message": _reason_ko(e.reason), "flags": _null_flags(), "hours": [], "now": None,
-                        "indoor_recommended": None,
+                        "indoor_recommended": None, "suggest_indoor": False, "suggest_reason": None,
                         "note": "실제 예보를 받지 못했어요. 날씨 플래그는 비워 둡니다(추정하지 않음)."}
             items, base["partial"] = [], f"단기예보 실패({e.reason}), 현재 관측값만 사용"
         if cur_err is not None and current is None:
@@ -489,7 +490,9 @@ class ExternalService:
         flags, reasons = _weather_flags(([current] if current else []) + hours_rows)
         base["now"] = current
         indoor = bool(flags["rain"] or flags["snow"] or flags["severe_cold"])
+        from engine.weather_pref import indoor_hint  # 실내 제안 규칙(#231): 비·눈 60%·강수형태, 체감 -5℃↓, 33℃↑
         return {**base, "hours": hours_rows, "flags": flags, "reasons": reasons,
+                **indoor_hint({"now": current, "hours": hours_rows}),
                 "indoor_recommended": indoor,
                 "suggest": ({"prefs": ["카페", "디저트", "맛집"], "avoid_modes": ["running"] if (flags["rain"] or flags["snow"]) else [],
                              "why": "비·눈·한파 예보: 실내 위주 패키지와 짧은 도보 구간을 권해요"} if indoor else None)}

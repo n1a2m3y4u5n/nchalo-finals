@@ -510,7 +510,152 @@ def nearest_station(lat: float, lng: float) -> dict:
     return min((s for s in data.subway() if _lines(s)), key=lambda s: geo.dist_km((lat, lng), s))
 
 
-CONCURRENT_MAX_OFFSET_MIN = 180      # 종료 시각이 이만큼 넘게 다른 행사는 같은 밤 합산에서 뺀다 — 가정
+# ---------------------------------------------------------------- 보조 역 분산 레버(선택, 기본 꺼짐)
+# 한 역만 쓰면 퇴장 파동은 최대 줄만 낮추고 귀가 완료(clear) 시각은 못 줄인다: 마지막 사람은 결국
+# '관객 ÷ 역 처리용량' 분 뒤에 탄다. 완료 시각을 당기려면 처리용량을 더해야 한다 → 구역 인원 x% 를 가까운 다른 역으로.
+ALT_STATION_MAX_KM = 1.2      # 행사장 중심에서 직선 1.2km 안 역(도보 경로 ≈ ×1.3) — 가정
+ALT_SHARE_CAP = 0.40          # 보조 역으로 보낼 수 있는 최대 몫(안내·동선 수용 한계) — 가정
+ALT_SHARE_STEP = 0.05
+ALT_CAPACITY_MODES = ("line_aware", "independent")
+ALT_ASSUMPTIONS = [
+    f"보조 역 후보 = 행사장 출구 중 하나에서 직선 {ALT_STATION_MAX_KM:g}km 안의 다른 역, 몫 x 는 0~{ALT_SHARE_CAP:.0%}({ALT_SHARE_STEP:.0%} 간격) 중 "
+    "'모두 동시에 퇴장' 입력에서 두 역 줄(사람·분) + 최대 줄 가중 + 더 걷는 시간(대기 가중) 이 최소가 되게 고른다",
+    "보조 역으로 가는 몫은 각 구역 출구에서 그 역까지 걷는다(구역 출구별 도보). 퇴장 파동은 두 역 줄을 함께 보고 다시 짠다"
+    "(구역의 두 몫은 같은 시각에 나간다)",
+    "line_aware(기본): 같은 호선은 열차 한 대의 빈자리를 두 역이 나눠 쓴다. 보조 역의 호선 용량에서 행사장 역이 그 호선에 "
+    "쓰는 몫(서지 호선 몫 × 행사장 역 처리용량, 서지 동안 꽉 찬다고 봄)을 뺀다. 같은 2호선 이웃 역(잠실새내·삼성)은 "
+    "열차 빈자리를 더 만들지 못해 용량이 거의 늘지 않는다",
+    "independent: 두 역 처리용량을 그냥 더한 상한(같은 호선 이중 계산). 비교용이며 낙관적이다",
+]
+
+
+def alt_station_candidates(gates: list, main: dict, max_km: float = ALT_STATION_MAX_KM) -> list[dict]:
+    """출구(gates) 중 하나에서 직선 max_km 안, 모델링된 호선이 있는 행사장 역 이외의 역(가까운 순)."""
+    def d(s):
+        return min(geo.dist_km(g, s) for g in gates)
+    out = [s for s in data.subway() if _lines(s) and s.get("name") != main.get("name") and d(s) <= max_km]
+    return sorted(out, key=d)
+
+
+def _main_line_use(main: dict, t) -> dict:
+    """행사장 역이 서지 동안 호선별로 쓰는 처리용량(명/분) = 몫 × 역 유효 처리용량. 몫이 없으면 호선 용량 비례."""
+    lines = _lines(main)
+    g = station_capacity_per_min(main, t) * _availability(main, t)
+    share = LINE_SURGE_SHARE.get(main.get("name") or "")
+    if not (share and all(l in lines for l in share)):
+        caps = {l: line_capacity_per_min(l, t) for l in lines}
+        tot = sum(caps.values()) or 1.0
+        share = {l: c / tot for l, c in caps.items()}
+    return {l: g * sh for l, sh in share.items()}
+
+
+def alt_capacity_profile(alt: dict, main: dict, start, minutes: int, mode: str = "line_aware") -> list[float]:
+    """보조 역 순 처리용량(명/분). line_aware 면 행사장 역과 같은 호선에서 행사장 역이 쓰는 몫을 뺀다."""
+    if mode == "independent":
+        return capacity_profile(alt, start, minutes)["net"]
+    net = []
+    for m in range(int(minutes)):
+        t = start + timedelta(minutes=m)
+        av = _availability(alt, t)
+        use = _main_line_use(main, t)
+        g = sum(max(0.0, line_capacity_per_min(l, t) * av - use.get(l, 0.0)) for l in _lines(alt))
+        net.append(max(0.0, g - background_per_min(alt, t) * av))
+    return net
+
+
+def _split(secs: list[dict], x: float, alt: dict) -> tuple[list[dict], list[dict]]:
+    """구역을 행사장 역 몫(1−x)과 보조 역 몫(x)으로 나눈다. 보조 역 몫의 walk_min 은 출구→보조 역."""
+    main_s, alt_s = [], []
+    for s in secs:
+        n_alt = int(round(s["size"] * x))
+        main_s.append({**s, "size": s["size"] - n_alt})
+        alt_s.append({**s, "size": n_alt, "walk_min": round(geo.walk_minutes(s["gate"], alt), 1)})
+    return main_s, alt_s
+
+
+def _alt_eval(secs, x, alt, net_main, net_alt, T, egress) -> dict:
+    main_s, alt_s = _split(secs, x, alt)
+    sm = queue_sim(_arrivals(main_s, [0.0] * len(secs), T, egress), net_main)
+    sa = queue_sim(_arrivals(alt_s, [0.0] * len(secs), T, egress), net_alt)
+    extra = sum(a["size"] * max(0.0, a["walk_min"] - m["walk_min"]) for a, m in zip(alt_s, secs))
+    obj = sm["person_min"] + sa["person_min"] + W_HOLD * extra + W_MAX * (sm["queue_max"] + sa["queue_max"])
+    return {"x": x, "main": sm, "alt": sa, "extra_walk_person_min": extra, "objective": obj,
+            "main_secs": main_s, "alt_secs": alt_s}
+
+
+def _joint_search(main_s, alt_s, net_main, net_alt, T, grid, egress, init) -> tuple[list[float], dict, dict]:
+    """두 역 줄을 함께 보는 좌표 하강(_search 와 같은 목적: 줄 사람·분 + 대기 가중 × 보류 + 최대 줄 가중)."""
+    def ev(ts):
+        m = queue_sim(_arrivals(main_s, ts, T, egress), net_main)
+        a = queue_sim(_arrivals(alt_s, ts, T, egress), net_alt)
+        hold = sum((sm["size"] + sa["size"]) * t for sm, sa, t in zip(main_s, alt_s, ts))
+        return m["person_min"] + a["person_min"] + W_HOLD * hold + W_MAX * (m["queue_max"] + a["queue_max"]), m, a
+
+    taus = list(init)
+    best, bm, ba = ev(taus)
+    for _ in range(8):
+        improved = False
+        for i in range(len(taus)):
+            for g in grid:
+                if g == taus[i]:
+                    continue
+                trial = taus[:i] + [g] + taus[i + 1:]
+                val, m, a = ev(trial)
+                if val < best - 1e-6:
+                    best, bm, ba, taus, improved = val, m, a, trial, True
+        if not improved:
+            break
+    return taus, bm, ba
+
+
+def _alt_lever(secs, st, center, t_end, T, egress, net, grid, share_max, alt_name, mode, attendance, horizon) -> dict:
+    """보조 역 레버: 후보 역·몫 x 를 고르고, 행사장 역 몫은 퇴장 파동으로 다시 짠다."""
+    if alt_name:
+        alt = next((s for s in data.subway() if s.get("name") == alt_name), None)
+        if alt is None:
+            raise KeyError(f"알 수 없는 역: {alt_name}")
+        cands = [alt]
+    else:
+        cands = alt_station_candidates([sec["gate"] for sec in secs], st)
+    cap = float(geo.clamp(share_max, 0.0, ALT_SHARE_CAP))
+    xs = [round(i * ALT_SHARE_STEP, 2) for i in range(int(round(cap / ALT_SHARE_STEP)) + 1)]
+    best, rows = None, []
+    for c in cands:
+        na = alt_capacity_profile(c, st, t_end, T, mode)
+        evs = [_alt_eval(secs, x, c, net, na, T, egress) for x in xs]
+        e = min(evs, key=lambda r: (r["objective"], r["x"]))
+        rows.append({"name": c.get("name"), "lines": c.get("lines"), "dist_km_center": round(geo.dist_km(center, c), 2),
+                     "capacity_per_min": round(sum(na[:horizon]) / max(1, horizon), 1), "best_share": e["x"],
+                     "clear_min_all_at_once": max(e["main"]["clear_min"], e["alt"]["clear_min"])})
+        if best is None or e["objective"] < best[0]["objective"] - 1e-9:
+            best = (e, c, na)
+    if best is None:
+        return {"applied": False, "reason": "보조 역 후보 없음", "candidates": [], "capacity_mode": mode,
+                "share_cap": cap, "assumptions": ALT_ASSUMPTIONS}
+    e, alt, na = best
+    x = e["x"]
+    main_s, alt_s = e["main_secs"], e["alt_secs"]
+    taus, wsim, wasim = _joint_search(main_s, alt_s, net, na, T, grid, egress,
+                                      _greedy_init(main_s, net, T, grid, egress))
+    asim = e["alt"]
+
+    def both(m, a):
+        return {"clear_min": max(m["clear_min"], a["clear_min"]),
+                "queue_max_main": int(round(m["queue_max"])), "queue_max_alt": int(round(a["queue_max"])),
+                "avg_wait_min": round((m["person_min"] + a["person_min"]) / max(1, attendance), 1)}
+
+    mean_cap = (sum(net[:horizon]) + sum(na[:horizon])) / max(1, horizon)
+    n_alt = sum(s["size"] for s in alt_s)
+    return {"applied": x > 0, "station": {**station_summary(alt, t_end), "dist_km_center": round(geo.dist_km(center, alt), 2)},
+            "share": x, "share_cap": cap, "people": n_alt, "capacity_mode": mode,
+            "walk_min_extra_mean": round(e["extra_walk_person_min"] / n_alt, 1) if n_alt else 0.0,
+            "all_at_once": both(e["main"], asim),
+            "waves": {**both(wsim, wasim), "release_offset_min": [int(t) for t in taus]},
+            "min_clear_min_at_capacity": round(attendance / max(1e-9, mean_cap), 1),
+            "candidates": rows, "assumptions": ALT_ASSUMPTIONS, "simulated": True}
+
+
+CONCURRENT_MAX_OFFSET_MIN = 180     # 종료 시각이 이만큼 넘게 다른 행사는 같은 밤 합산에서 뺀다 — 가정
 CONCURRENT_MAX_PRE_MIN = 120         # 먼저 끝난 행사의 줄을 따라가려고 앞으로 더 계산하는 시간(분) — 가정
 
 
@@ -562,14 +707,19 @@ def _concurrent_use(concurrent: list[dict], st: dict, t_end, T: int, egress: flo
 def plan_exit_waves(venue_code: str = "POI109", attendance: int | None = None, end_time: str | None = None,
                     sections: int = 6, max_hold_min: int = 60, step_min: int = 5, egress_min: float = EGRESS_MIN,
                     event_id: str | None = None, station: str | None = None, shares: list | None = None,
-                    concurrent: list[dict] | None = None, center: tuple | None = None) -> dict:
+                    concurrent: list[dict] | None = None, center: tuple | None = None,
+                    alt_share_max: float = 0.0, alt_station: str | None = None,
+                    alt_capacity_mode: str = "line_aware") -> dict:
     """구역별 퇴장 시각·역 대기(최대·평균)·기존(동시 퇴장) 대비 감소율·구역별 쿠폰 골목.
 
     attendance·end_time 이 없으면 그 행사장의 첫 샘플 행사(events.json) 값을 쓴다.
 
     concurrent: 같은 밤 같은 지역에서 끝나는 다른 행사들 [{id, title, venue_code, attendance, end_time, lat?, lng?}].
     같은 역을 쓰는 행사의 귀가 인파를 시간을 맞춰 더한다(_concurrent_use). 없으면 이전과 같다.
-    center: (lat, lng) 로 행사장 위치를 직접 준다(행사 목록에 없는 가상 행사용). 없으면 행사·장소 좌표."""
+    center: (lat, lng) 로 행사장 위치를 직접 준다(행사 목록에 없는 가상 행사용). 없으면 행사·장소 좌표.
+    alt_share_max: 0 보다 크면(또는 alt_station 을 주면) 보조 역 레버를 켠다: 구역 인원 x%(x ≤ alt_share_max ≤ 40%)를
+    가까운 다른 역으로 보내 처리용량을 더한다. 결과는 'alt_station' 키에만 들어가고 나머지 출력은 레버가 없을 때와 같다.
+    기본은 꺼짐(키 없음) — 기존 응답·캐시(data/scores/exit_waves.json)·화면 숫자를 바꾸지 않기 위해서다."""
     ev, venue_center, venue_name, area, end_time, attendance = _venue(venue_code, end_time, attendance, event_id)
     center = (float(center[0]), float(center[1])) if center and center[0] is not None and center[1] is not None else venue_center
     attendance = int(max(100, min(120000, attendance)))
@@ -667,7 +817,7 @@ def plan_exit_waves(venue_code: str = "POI109", attendance: int | None = None, e
     base_cost = VOT_WAIT_PER_MIN * base_sim["person_min"]
     min_clear = attendance / max(1e-9, sum(net[:max(1, int(max_hold + egress + max_walk))]) /
                                  max(1, int(max_hold + egress + max_walk)))
-    return {
+    out = {
         "venue_code": venue_code, "venue_name": venue_name, "event_id": (ev or {}).get("id"),
         "area": area, "attendance": attendance, "end_time": geo.iso(t_end), "n_sections": n_sec,
         "station": {**station_summary(st, t_end), "walk_min_from_venue": round(geo.walk_minutes(center, st), 1)},
@@ -722,6 +872,18 @@ def plan_exit_waves(venue_code: str = "POI109", attendance: int | None = None, e
                                       "남는 역 처리용량으로 이 행사의 퇴장을 계획한다(가정)."} if concurrent else None),
         "simulated": True, "fallback": False,
     }
+    if alt_share_max > 0 or alt_station:
+        if alt_capacity_mode not in ALT_CAPACITY_MODES:
+            raise ValueError(f"alt_capacity_mode 는 {ALT_CAPACITY_MODES} 중 하나여야 합니다: {alt_capacity_mode}")
+        horizon = max(1, int(max_hold + egress + max_walk))
+        lever = _alt_lever(secs, st, center, t_end, T, egress, net, grid,
+                           ALT_SHARE_CAP if (alt_station and not alt_share_max) else alt_share_max,
+                           alt_station, alt_capacity_mode, attendance, horizon)
+        lever["without_lever"] = {"all_at_once_clear_min": bs["clear_min"], "waves_clear_min": ws["clear_min"],
+                                  "all_at_once_queue_max": bs["queue_max"], "waves_queue_max": ws["queue_max"],
+                                  "min_clear_min_at_capacity": round(min_clear, 1)}
+        out["alt_station"] = lever
+    return out
 
 
 SCORES_FILE = "exit_waves.json"

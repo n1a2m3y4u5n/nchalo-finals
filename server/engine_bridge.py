@@ -83,6 +83,11 @@ class EngineBridge:
         except ApiError:
             raise
         except (ValueError, KeyError, LookupError) as e:
+            code, msg = getattr(e, "code", None), getattr(e, "message", None)
+            if isinstance(code, str) and isinstance(msg, str):
+                # 엔진이 이유를 정해 거절한 경우(예: anywhere.PlanUnavailable): 그 문구와 code 를 그대로 422 로
+                log.info("engine.%s.%s 거절(%s)", module, name, code)
+                raise ApiError(422, msg, {"code": code, "engine": f"engine.{module}.{name}"}) from None
             # 엔진이 입력을 거부한 경우(없는 행사 id 등)는 400 으로 돌려준다.
             log.info("engine.%s.%s 입력 거부: %r", module, name, e)
             raise ApiError(400, "요청을 처리할 수 없습니다. 입력 값을 확인해 주세요.",
