@@ -135,7 +135,7 @@ export function mountAi(el, b, getModel) {
   document.addEventListener('keydown', onKey);
 
   function apply(o) {
-    updateMove(b.booking_id, (v) => { v.plan = { label: o.label, stops: o.stops, arrive_home: o.arrive_home, last_train: o.last_train, station: o.station, leave_by: o.leave_by, last_train_margin_min: o.last_train_margin_min }; });
+    updateMove(b.booking_id, (v) => { v.plan = { label: o.label, changes: o.changes || [], stops: o.stops, arrive_home: o.arrive_home, last_train: o.last_train, station: o.station, leave_by: o.leave_by, last_train_margin_min: o.last_train_margin_min }; });
     toast(tt('바꾼 일정으로 보여 드려요. 새 가게는 예약 할인·체크인에 들어 있지 않아요.', 'Showing the new plan. New places are not covered by the booking discount or check-in.'));
   }
 
