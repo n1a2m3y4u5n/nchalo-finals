@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import time
@@ -136,6 +137,8 @@ def test_shipped_metrics_beat_both_baselines():
     assert m["p_low_coverage"]["by_cell_kind"]["district"]["observed_at_or_above_p_low"] >= 0.8
 
 
+@pytest.mark.skipif(os.environ.get("NCHALO_SLOW") != "1",
+                    reason="학습 스모크는 5분 넘게 걸린다(#201). NCHALO_SLOW=1 일 때만 돌린다")
 def test_training_smoke_is_deterministic(tmp_path):
     from ml.train_ride_match import main
     args = ["--labels", str(tmp_path / "l.csv.gz"), "--seeds", "10", "--n", "20,60", "--widths", "45",
