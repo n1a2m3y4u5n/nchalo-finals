@@ -210,6 +210,12 @@ export async function render(root) {
 
   // ---------------------------------------------------------------- the map: venue pin + sample routes in their own colours
   const map = stageMap($('[data-role="map"]'), { zoom: 15 });
+  // 휴대폰 첫 화면에 남색 판 전체(아래 가장자리까지)가 탭 바 위에 보이도록, 판 높이를 재서 지도 높이 계산에 넘긴다(#217)
+  const scr = $('.scr-home');
+  const slab = $('.slab');
+  const fit = () => { scr.style.setProperty('--home-slab-h', `${Math.ceil(slab.getBoundingClientRect().height)}px`); if (map) map.invalidateSize(); };
+  const ro = window.ResizeObserver ? new ResizeObserver(fit) : null;
+  if (ro) ro.observe(slab); else fit();
   let ctl = null;
   let venuePinMarker = null;
   let routes = [];
@@ -437,7 +443,7 @@ export async function render(root) {
     }
   });
 
-  return () => { clearTimeout(parseTimer); stopStages(); routeSeq += 1; ends.forEach(clearInterval); closeSheet(); if (map) map.remove(); };
+  return () => { if (ro) ro.disconnect(); clearTimeout(parseTimer); stopStages(); routeSeq += 1; ends.forEach(clearInterval); closeSheet(); if (map) map.remove(); };
 }
 
 // ------------------------------------------------------------------ today in Jamsil

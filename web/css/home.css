@@ -7,6 +7,14 @@ body[data-route="start"].staged .canvas, body[data-route="packages"].staged .can
   background: var(--nc-surface-2); border-radius: 0; border-top: 0; box-shadow: none;
 }
 .panel-home > .slab { position: relative; top: -44px; margin-bottom: -44px; }
+/* #217 휴대폰: 남색 판 전체가 탭 바 위 첫 화면에 들어오고 다음 칸 제목이 조금 보이게, 지도 높이 = 화면 - 위 바 - 탭 바 - 판 + 겹침 44 - 엿보기 56.
+   --home-slab-h는 start.js가 판 높이를 재서 넣는다(없으면 300px). 아주 짧은 화면은 지도 180px에서 멈춘다 */
+@media (max-width: 1023px) {
+  .stage.stage-home {
+    height: clamp(180px, calc(100dvh - var(--app-top) - var(--nc-tabbar-h) - env(safe-area-inset-bottom) - var(--home-slab-h, 300px) + 44px - 56px), 520px);
+    min-height: 0; max-height: none;
+  }
+}
 @media (min-width: 1024px) {
   .panel-home { margin: 0; padding: 32px 40px 56px; }
   .panel-home > .slab { top: 0; margin-bottom: 0; }
