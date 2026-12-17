@@ -79,7 +79,11 @@ export function phaseOf(v) {
 export const afterStop = (v, s) => (v.package.stops || []).find((x) => x.index > s.index && typeof x.lat === 'number') || null;
 
 const stnName = (s) => (s ? (/역$/.test(s) ? s : tt(`${s}역`, `${s} Stn`)) : '');
-const lineName = (hp) => { const l = hp && hp.detail && Array.isArray(hp.detail.lines) ? hp.detail.lines[0] : null; return l ? (/^\d+$/.test(String(l)) ? tt(`${l}호선`, `Line ${l}`) : String(l)) : tt('지하철', 'Subway'); };
+const lineName = (hp) => {
+  // ODsay 경로(#296)가 있으면 타는 역의 실제 첫 노선. 없으면 막차 시간표의 노선.
+  const r = hp && hp.route && Array.isArray(hp.route.sections) ? hp.route.sections.find((x) => x && x.mode === 'subway' && x.line) : null;
+  if (r) return String(r.line).replace(/\((급행|일반|직행)\)/, ' $1');
+  const l = hp && hp.detail && Array.isArray(hp.detail.lines) ? hp.detail.lines[0] : null; return l ? (/^\d+$/.test(String(l)) ? tt(`${l}호선`, `Line ${l}`) : String(l)) : tt('지하철', 'Subway'); };
 
 /**
  * 오늘 밤 구간(시간 순). kind: past | walk | stay | wait | ride. 알 수 없는 시각은 지어내지 않고 그 구간을 뺀다.

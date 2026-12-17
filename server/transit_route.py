@@ -222,6 +222,8 @@ def _section(sp: dict) -> dict | None:
     out.update({"lines": [n for n in names if n], "start": sp.get("startName"), "end": sp.get("endName"),
                 "stations": int(_num(sp.get("stationCount")) or 0),
                 "subway_code": lanes[0].get("subwayCode") if lanes and kind == "subway" else None})
+    if kind == "bus" and lanes and _num(lanes[0].get("type")) is not None:
+        out["bus_type"] = int(_num(lanes[0].get("type")))   # 11 간선·12 지선·14 광역 등(노선 색, #296)
     pts = []
     for s in ((sp.get("passStopList") or {}).get("stations") or []):
         x, y = _num((s or {}).get("x")), _num((s or {}).get("y"))

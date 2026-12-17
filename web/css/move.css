@@ -100,6 +100,37 @@
 .wk.mv.is-full .mv-more { pointer-events: none; }
 .wk.mv .wk-mk span.white { background: #fff; border-color: #8c949e; color: #59616e; }
 
+/* 귀가 대중교통 경로 (Figma 145:700 아래 줄 198:119 · 199:133 · 198:292, 선 규칙 199:231, #296)
+   레일: 도보는 회청색 점선, 타는 구간은 노선색 막대와 양 끝 흰 원. 대략 계산은 회색, 원 없음. */
+.mv-trip { display: block; padding: 4px 0; }
+.tr-legs { margin: 0; padding: 0; list-style: none; }
+.tr-leg { display: grid; grid-template-columns: 66px 40px 1fr; column-gap: 14px; min-height: 40px; }
+.tr-leg.ride { min-height: 64px; }
+.tr-rail { grid-column: 2; position: relative; justify-self: center; width: 14px; }
+.tr-walk { position: absolute; left: 50%; top: 4px; bottom: 4px; width: 0; margin-left: -2.5px; border-left: 5px dotted #6f82ab; }
+.tr-walk.gray { border-left-color: #c3c8d0; }
+.tr-bar { position: absolute; left: 50%; top: 7px; bottom: 7px; width: 8px; margin-left: -4px; border-radius: 4px; background: var(--c); }
+.tr-st { position: absolute; left: 0; top: 0; width: 14px; height: 14px; box-sizing: border-box; border: 3px solid var(--c); border-radius: 50%; background: #fff; }
+.tr-st.end { top: auto; bottom: 0; }
+.tr-legs.approx .tr-bar { top: 4px; bottom: 4px; }
+.tr-body { grid-column: 3; min-width: 0; padding: 8px 0; align-self: center; }
+.tr-w { margin: 0; font-size: 16px; font-weight: 500; line-height: 1.4; color: #5a616d; }
+.tr-w b { margin-right: 8px; font-weight: 700; color: #111827; }
+.tr-t { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; }
+.tr-t b { font-size: 17px; font-weight: 700; line-height: 1.4; color: #111827; }
+.tr-t span { flex: none; font-size: 15px; font-weight: 500; color: #5a616d; }
+.tr-s { margin: 2px 0 0; font-size: 15px; font-weight: 500; line-height: 1.4; color: #5a616d; overflow-wrap: anywhere; }
+.tr-note { display: flex; gap: 8px; margin: 12px 0 0; padding-top: 16px; border-top: 1px solid var(--mv-line); }
+.tr-note .ico { flex: none; width: 20px; height: 20px; color: #8a919c; }
+.tr-note p { margin: 0; font-size: 15px; font-weight: 500; line-height: 1.6; color: #5a616d; }
+.tr-note span { display: block; color: #8a919c; }
+/* 지도 위 역 이름 · 대략 계산 글 */
+.tr-lab-wrap { width: 0; height: 0; }
+.tr-lab { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 8px; background: #fff; box-shadow: 0 1px 4px rgba(18, 23, 38, 0.18); font-size: 15px; font-weight: 700; line-height: 22px; color: #111827; white-space: nowrap; }
+.tr-lab i { width: 4px; height: 16px; border-radius: 2px; }
+.tr-lab.quiet { font-weight: 500; color: #5a616d; }
+.tr-lab.flip { transform: translateX(calc(-100% - 24px)); }
+
 /* 태블릿 (131:625): 지도 위쪽, 아래 시트는 남은 일정까지 한 번에 */
 @media (min-width: 700px) and (max-width: 1023.98px) {
   .wk.mv { --mv-half: calc(100% - 376px); }

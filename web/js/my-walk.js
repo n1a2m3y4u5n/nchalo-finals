@@ -10,6 +10,8 @@ import { api } from './api.js';
 import { stageMap, frame } from './stage.js';
 import { drawPath, fadeIn, countUp, tickScan, reduced, dur } from './motion.js';
 import { phaseOf, afterStop, nightModel, barHTML, needlePct, endsText, spanText, updateMove } from './my-move.js';
+import { homePlanOf } from './my-ticket.js';
+import { homeRoute, legsHTML, drawHome } from './move-transit.js';
 
 const MIN = 60000;
 const ms = (iso) => (iso ? new Date(iso).getTime() : NaN);
@@ -81,21 +83,31 @@ export function walkHTML(b, extra = '', aiPill = '') {
 }
 
 /** 남은 일정 목록(전체 시트 131:510): 지금 줄, 구간 줄, 가게 줄, 막차 줄, 도착 줄. */
-function listHTML(b, m, walkInfo) {
+function listHTML(b, m, walkInfo, hr) {
   const ph = m.phase;
   const rows = [];
+  // 귀가 지하철 경로(#296): 역까지 걷기·타는 구간 줄 대신 노선색 레일 목록 하나를 넣는다.
+  let tripDone = false;
+  const trip = () => {
+    if (!hr || tripDone) return;
+    tripDone = true;
+    const ride = m.segs.find((x) => x.kind === 'ride');
+    rows.push(`<li class="mv-trip">${legsHTML(hr, { walk: m.hp && m.hp.walk_min, ride: ride ? (ride.b - ride.a) / MIN : NaN })}</li>`);
+  };
   const nowText = ph.kind === 'walk' ? tt(`지금 · ${ph.stop.name}까지 걷는 중`, `Now · walking to ${ph.stop.name}`) : tt(`지금 · ${ph.stop.name}에 있어요`, `Now · at ${ph.stop.name}`);
   rows.push(`<li class="mv-row now"><span class="mv-t num">${esc(t2(m.now))}</span><span class="mv-dot now" aria-hidden="true"><i></i></span><span class="mv-name">${esc(nowText)}</span></li>`);
   const leg = (text, cls = '') => `<li class="mv-leg ${cls}"><span class="mv-line" aria-hidden="true"></span><span class="mv-legt">${cls.includes('ride') ? ICON.train : ICON.walk}${esc(text)}</span></li>`;
   m.segs.forEach((s) => {
     const wmin = Math.max(1, Math.round((s.b - s.a) / MIN));
     if (s.kind === 'walk' && s.cur) rows.push(leg([tt(`걸어서 ${wmin}분`, `${wmin} min walk`), walkInfo.dist].filter(Boolean).join(' · '), 'cur'));
+    else if (s.kind === 'walk' && s.toStation && hr) trip();
     else if (s.kind === 'walk') rows.push(leg(s.toStation && m.train ? tt(`걸어서 ${s.min}분 · ${m.train.station}`, `${s.min} min walk · ${m.train.station}`) : tt(`걸어서 ${s.min}분`, `${s.min} min walk`)));
     else if (s.kind === 'stay') {
       const target = s.s.index === ph.stop.index;
       const st = spanText(s.a, s.b);
       rows.push(`<li class="mv-row stop${target ? ' target' : ''}${s.s.local ? ' added' : ''}"><span class="mv-t num">${esc(t2(s.a))}</span><span class="mv-dot${target ? ' on' : ''}" aria-hidden="true">${glyphOf(s.s)}</span><span class="mv-name">${esc(s.s.name)}</span>${st ? `<span class="mv-r num">${esc(tt(`${st} 머묾`, `${st} stay`))}</span>` : ''}</li>`);
-    } else if (s.kind === 'ride' && m.train && !m.train.taxi) rows.push(leg([`${m.train.line}${m.train.dir ? tt(` ${m.train.dir}행`, ` to ${m.train.dir}`) : ''}`, tt(`약 ${Math.round((s.b - s.a) / MIN)}분`, `~${Math.round((s.b - s.a) / MIN)} min`)].join(' · '), 'ride'));
+    } else if (s.kind === 'ride' && hr) trip();
+    else if (s.kind === 'ride' && m.train && !m.train.taxi) rows.push(leg([`${m.train.line}${m.train.dir ? tt(` ${m.train.dir}행`, ` to ${m.train.dir}`) : ''}`, tt(`약 ${Math.round((s.b - s.a) / MIN)}분`, `~${Math.round((s.b - s.a) / MIN)} min`)].join(' · '), 'ride'));
     if (s.kind === 'wait' || (s.kind === 'walk' && s.toStation && !m.segs.some((x) => x.kind === 'wait'))) {
       if (!m.train || m.train.taxi) return;
       const mg = m.train.margin;
@@ -103,6 +115,7 @@ function listHTML(b, m, walkInfo) {
     }
   });
   if (m.train && !m.train.taxi && !m.segs.some((x) => x.kind === 'wait' || x.toStation)) rows.push(`<li class="mv-row train"><span class="mv-t num">${esc(t2(m.train.at))}</span><span class="mv-dot train" aria-hidden="true">${GLYPH.train}</span><span class="mv-name">${esc(tt(`${m.train.station} 막차`, `Last train at ${m.train.station}`))}</span></li>`);
+  trip();
   if (m.dest && m.dest.kind === 'home' && m.dest.at) rows.push(`<li class="mv-row end"><span class="mv-t num">${esc(hm(m.dest.at))}</span><span class="mv-dot" aria-hidden="true">${GLYPH.home}</span><span class="mv-name">${esc(tt(`${m.dest.name} 도착`, `Arrive ${m.dest.name}`))}</span></li>`);
   return `<ol class="mv-list">${rows.join('')}</ol>`;
 }
@@ -148,7 +161,16 @@ export function mountWalk(el, b) {
       L.marker([start.lat, start.lng], { icon: L.divIcon({ className: 'wk-me', html: '<span></span><i></i>', iconSize: [44, 44], iconAnchor: [22, 22] }), interactive: false, keyboard: false, zIndexOffset: 1000 }).addTo(layer);
     }
   }
-  const fit = () => { if (map && pts.length) { const p = pad(); frame(map, pts, { top: p.top, under: p.under, side: 48, right: p.right, maxZoom: 17 }); } };
+  // 귀가 대중교통 경로(#296): 마지막 가게로 가는 중이거나 거기 머무는 중일 때는 타는 역까지 화면에 담는다.
+  const hr = homeRoute(b, homePlanOf(b));
+  let homeDraw = null;
+  if (map && hr) {
+    const lastStop = (b.package.stops || []).filter((s) => typeof s.lat === 'number').pop();
+    homeDraw = drawHome(L, layer, hr, map);
+    if (lastStop && lastStop.index === next.index) homeDraw.pts.forEach((p) => pts.push(p));
+    map.on('moveend', () => homeDraw.place());
+  }
+  const fit = () => { if (map && pts.length) { const p = pad(); frame(map, pts, { top: p.top, under: p.under, side: 48, right: p.right, maxZoom: 17 }); } if (homeDraw) homeDraw.place(); };
   if (map) map.on('zoomstart', () => anims.splice(0).forEach((a) => a.skip())); // 확대가 시작되면 바로 끝 모습
   const draw = (line, cls, weight) => {
     if (!map || !line) return;
@@ -224,7 +246,7 @@ export function mountWalk(el, b) {
       <ol class="sr-only">${m.segs.filter((s) => s.kind === 'stay').map((s) => `<li>${esc(t2(s.a))} ${esc(s.s.name)}</li>`).join('')}</ol>
       <button type="button" class="mv-primary" data-move-advance>${esc(btn)}</button>
       <hr class="mv-hr">
-      ${listHTML(b, m, { dist })}
+      ${listHTML(b, m, { dist }, hr)}
       ${b.move && b.move.plan ? `<p class="mv-planned">${esc(tt('AI가 바꾼 일정으로 보고 있어요. 새 가게는 예약 할인·체크인에 들어 있지 않아요.', 'Showing the plan changed with AI. New places are not covered by the booking discount or check-in.'))} <button type="button" class="mv-undo" data-move-undo>${esc(tt('원래 일정 보기', 'Show the original plan'))}</button></p>` : ''}
       <button type="button" class="mv-late" data-move-late>${ICON.chat}<span>${esc(tt('가게에 조금 늦는다고 알리기', 'Tell the shop I will be a bit late'))}</span></button>`;
     tickScan(body, seen);

@@ -59,6 +59,13 @@ class Odsay(unittest.TestCase):
         self.assertEqual(headers, {"Referer": "https://nchalo-seoul-night.fly.dev"})
         self.assertEqual(timeout, 3.0)
 
+    def test_bus_type_kept_for_line_color(self):
+        bus = {"result": {"path": [{"info": {"totalTime": 30}, "subPath": [
+            {"trafficType": 2, "sectionTime": 25, "stationCount": 9, "startName": "A", "endName": "B",
+             "lane": [{"busNo": "3216", "type": 12}], "startX": 127.1, "startY": 37.5, "endX": 127.2, "endY": 37.6}]}]}}
+        sec = tr.parse(bus)["paths"][0]["sections"][0]
+        self.assertEqual((sec["lines"], sec["bus_type"]), (["3216"], 12))
+
     def test_cache_key_and_reuse(self):
         k = tr.cache_key((37.50891, 127.12612), (37.56021, 126.82544), "2026-12-18T23:47:00+09:00")
         self.assertEqual(k, ("odsay", (37.509, 127.126), (37.56, 126.825), "2026-12-18T23:40"))

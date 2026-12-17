@@ -28,7 +28,7 @@ export function lastTrainAt(hp) {
 export function destOf(b) {
   const home = b.package.home;
   if (home && home.name) {
-    const at = home.arrive || home.eta;
+    const at = home.arrive_iso || home.arrive || home.eta; // arrive 는 "HH:MM" 표시 문자열이라 ISO 를 먼저
     return { kind: 'home', name: bare(home.name), full: home.name, at: okT(at) ? at : null };
   }
   const hp = homePlanOf(b);

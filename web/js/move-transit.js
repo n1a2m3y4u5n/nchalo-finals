@@ -1,0 +1,167 @@
+// 이동 화면의 귀가 대중교통 경로 (Figma 145:700 아래 줄: 휴대폰 198:119 · 대략 계산 199:133 · PC 198:292 · 선 규칙 199:231).
+// 값은 예약의 home_plan.route(서버 ODsay 경로, #296)에서 온다: sections[{mode, minutes, line, start, end, stations, path}].
+// sections 가 없으면(approx: true, 또는 route 자체가 없음) 회색 파선 직선과 "대략 계산"으로 그린다. 없는 값은 지어내지 않는다.
+import { tt } from './i18n.js';
+import { esc } from './format.js';
+import { ICON } from './ui.js';
+
+const WALK = '#6F82AB';
+export const GRAY = '#8E96A3';
+const SUBWAY = [
+  [/신분당/, '#D4003B'], [/수인|분당/, '#FABE00'], [/경의|중앙선/, '#77C4A3'], [/공항/, '#0090D2'],
+  [/^1호선/, '#0052A4'], [/^2호선/, '#00A84D'], [/^3호선/, '#EF7C1C'], [/^4호선/, '#00A5DE'], [/^5호선/, '#996CAC'],
+  [/^6호선/, '#CD7C2F'], [/^7호선/, '#747F00'], [/^8호선/, '#E6186C'], [/^9호선/, '#BDB092'],
+];
+const BUS = { trunk: '#3D5BAB', branch: '#5BB025', express: '#E60012' };
+
+/** 노선 이름(과 버스 종류)으로 공식 색. 못 찾으면 보조 회색. */
+export function lineColor(sec) {
+  if (!sec) return GRAY;
+  const name = String(sec.line || (sec.lines || [])[0] || '').replace(/^(수도권|서울)\s*/, '');
+  if (sec.mode === 'subway') return (SUBWAY.find(([re]) => re.test(name)) || [0, GRAY])[1];
+  if (sec.mode === 'bus') {
+    const t = Number(sec.bus_type);
+    if (t === 11) return BUS.trunk;
+    if (t === 12) return BUS.branch;
+    if ([4, 14, 15].includes(t)) return BUS.express;
+    const n = name.replace(/번$/, '');
+    if (/^9\d{3}$|^M/.test(n)) return BUS.express;
+    if (/^\d{4}$/.test(n)) return BUS.branch;
+    if (/^\d{3}$/.test(n)) return BUS.trunk;
+  }
+  return GRAY;
+}
+
+const ll = (p) => (p && typeof p.lat === 'number' && typeof p.lng === 'number' ? [p.lat, p.lng] : null);
+const stn = (s) => (s ? (/역$/.test(s) ? s : `${s}역`) : '');
+const mins = (m) => Math.max(1, Math.round(Number(m) || 0));
+/** "9호선(급행)" -> "9호선 급행" (Figma 198:119 표기). */
+export const lineText = (s) => String((s && s.line) || '').replace(/\((급행|일반|직행)\)/, ' $1');
+
+/** 귀가 경로 상태: { real: sections 있음, sections, from(마지막 가게), to(집 좌표|null) } 또는 null(지하철 귀가가 아님). */
+export function homeRoute(b, hp) {
+  if (!hp || hp.mode !== 'subway') return null;
+  const r = hp.route || null;
+  const secs = r && !r.approx && Array.isArray(r.sections) ? r.sections.filter((s) => s && s.mode) : [];
+  const stops = (b.package.stops || []).filter((s) => typeof s.lat === 'number');
+  const last = stops[stops.length - 1];
+  const real = secs.some((s) => s.mode !== 'walk' && Array.isArray(s.path) && s.path.length);
+  return { real, sections: real ? secs : [], from: ll(last), to: ll(b.package.home), name: (b.package.home && b.package.home.name) || '' };
+}
+
+/** 시트 구간 목록(세로 레일). approx: {walk, ride} 분(알 때만). */
+export function legsHTML(hr, approx = {}) {
+  const row = (rail, body, cls = '') => `<li class="tr-leg${cls}"><span class="tr-rail" aria-hidden="true">${rail}</span><div class="tr-body">${body}</div></li>`;
+  const walk = (bold, rest, gray) => row(`<i class="tr-walk${gray ? ' gray' : ''}"></i>`, `<p class="tr-w"><b>${esc(bold)}</b>${rest ? `<span>${esc(rest)}</span>` : ''}</p>`, ' walk');
+  const out = [];
+  if (!hr.real) {
+    out.push(walk(Number.isFinite(approx.walk) ? tt(`도보 약 ${mins(approx.walk)}분`, `Walk ~${mins(approx.walk)} min`) : tt('도보', 'Walk'), tt('가까운 역까지', 'to the nearest station'), true));
+    out.push(row('<i class="tr-bar" style="--c:#C3C8D0"></i>', `<p class="tr-t"><b>${esc(Number.isFinite(approx.ride) ? tt(`지하철 약 ${mins(approx.ride)}분`, `Subway ~${mins(approx.ride)} min`) : tt('지하철', 'Subway'))}</b></p><p class="tr-s">${esc(tt('타는 역과 환승은 아직 몰라요', 'Boarding station and transfers are not known yet'))}</p>`, ' ride'));
+    out.push(walk(tt('도보', 'Walk'), tt('내린 역에서 집까지', 'from the station to home'), true));
+    return `<ol class="tr-legs approx">${out.join('')}</ol>
+      <div class="tr-note">${ICON.info}<p>${esc(tt('실시간 경로를 못 받아 거리로 계산했어요', 'Live route unavailable, estimated by distance'))}<span>${esc(tt('잠시 뒤 다시 받아 볼게요', 'We will try again shortly'))}</span></p></div>`;
+  }
+  const secs = hr.sections;
+  secs.forEach((s, i) => {
+    if (s.mode === 'walk') {
+      const prev = secs.slice(0, i).reverse().find((x) => x.mode !== 'walk');
+      const next = secs.slice(i + 1).find((x) => x.mode !== 'walk');
+      const m = mins(s.minutes);
+      if (prev && next) out.push(walk(tt(`환승 ${m}분`, `Transfer ${m} min`), tt(`${lineText(next)} 타는 곳으로`, `to ${lineText(next)}`)));
+      else if (next) out.push(walk(tt(`도보 ${m}분`, `Walk ${m} min`), next.mode === 'subway' ? tt(`${stn(next.start)}까지`, `to ${next.start}`) : tt(`${next.start} 정류장까지`, `to ${next.start} stop`)));
+      else if (prev) out.push(walk(tt(`도보 ${m}분`, `Walk ${m} min`), prev.mode === 'subway' ? tt(`${stn(prev.end)}에서 집까지`, `from ${prev.end} to home`) : tt('내린 곳에서 집까지', 'from the stop to home')));
+      return;
+    }
+    const c = lineColor(s);
+    const unit = s.mode === 'bus' ? tt('정류장', ' stops') : tt('정거장', ' stops');
+    const sub = [s.start && s.end ? `${s.start} → ${s.end}` : '', s.stations ? `${s.stations}${unit}` : ''].filter(Boolean).join(' · ');
+    out.push(row(`<i class="tr-bar" style="--c:${c}"></i><i class="tr-st" style="--c:${c}"></i><i class="tr-st end" style="--c:${c}"></i>`,
+      `<p class="tr-t"><b>${esc(lineText(s) || tt('지하철', 'Subway'))}</b><span class="num">${esc(tt(`${mins(s.minutes)}분`, `${mins(s.minutes)} min`))}</span></p>${sub ? `<p class="tr-s">${esc(sub)}</p>` : ''}`, ' ride'));
+  });
+  return `<ol class="tr-legs">${out.join('')}</ol>`;
+}
+
+/** 선(점 목록)에서 지금 화면 안쪽(가장자리 여백 제외)에 있는 마지막 지점. 화면 밖으로 나가는 선의 "방향" 글을 둔다. */
+function lastInside(map, line, padPx = 48) {
+  const size = map.getSize();
+  const inside = (p) => { const q = map.latLngToContainerPoint(p); return q.x > padPx && q.y > padPx && q.x < size.x - padPx && q.y < size.y - padPx; };
+  let best = null;
+  for (let i = 0; i < line.length; i += 1) {
+    const z = line[i];
+    if (inside(z)) { best = z; continue; }
+    const a = line[i - 1];
+    if (!a || !inside(a)) continue;
+    let lo = 0;
+    let hi = 1;
+    for (let k = 0; k < 24; k += 1) { // 화면 밖으로 나가는 지점을 반으로 나눠 찾는다
+      const t = (lo + hi) / 2;
+      if (inside([a[0] + (z[0] - a[0]) * t, a[1] + (z[1] - a[1]) * t])) lo = t; else hi = t;
+    }
+    best = [a[0] + (z[0] - a[0]) * lo, a[1] + (z[1] - a[1]) * lo];
+  }
+  return best;
+}
+
+/** 지도에 그린다. 반환: { pts: 화면 틀에 넣을 점(마지막 가게 → 타는 역), place(): 틀이 정해진 뒤 방향 글을 놓는다 }. */
+export function drawHome(L, layer, hr, map) {
+  const none = { pts: [], place() {} };
+  if (!L || !layer || !hr || !hr.from) return none;
+  const add = (x) => { layer.addLayer(x); return x; };
+  const pane = { interactive: false, bubblingMouseEvents: false };
+  const label = (p, text, color, cls = '') => add(L.marker(p, { ...pane, keyboard: false, zIndexOffset: 300, icon: L.divIcon({ className: 'tr-lab-wrap', html: `<span class="tr-lab${cls}">${color ? `<i style="background:${color}"></i>` : ''}${esc(text)}</span>`, iconSize: [0, 0], iconAnchor: [-12, 14] }) }));
+  const edge = [];
+  const place = () => {
+    edge.splice(0).forEach((x) => layer.removeLayer(x));
+    if (!map) return;
+    const side = (p) => (map.latLngToContainerPoint(p).x > map.getSize().x * 0.6 ? ' flip' : ''); // 오른쪽 끝이면 글을 점 왼쪽에
+    if (!hr.real) {
+      const line = [hr.from, hr.to];
+      const p = lastInside(map, line) || hr.to;
+      edge.push(label(p, tt(`${hr.name || '집'} 방향`, `Toward ${hr.name || 'home'}`), GRAY, side(p)));
+      edge.push(label([(hr.from[0] + p[0]) / 2, (hr.from[1] + p[1]) / 2], tt('대략 계산', 'Estimate'), null, ' quiet'));
+      return;
+    }
+    const lastRide = [...hr.sections].reverse().find((s) => s.mode !== 'walk' && s.path && s.path.length > 1);
+    if (!lastRide) return;
+    const z = lastRide.path[lastRide.path.length - 1];
+    const p = lastInside(map, lastRide.path);
+    const shown = map.getBounds().contains(z);
+    const at = shown || !p ? z : p;
+    edge.push(label(at, shown ? (lastRide.mode === 'subway' ? stn(lastRide.end) : lastRide.end || '') : tt(`${lastRide.end} 방향`, `Toward ${lastRide.end}`), lineColor(lastRide), side(at)));
+  };
+  if (!hr.real) {
+    if (!hr.to) return none;
+    add(L.polyline([hr.from, hr.to], { ...pane, color: GRAY, weight: 4, opacity: 1, dashArray: '10 8', lineCap: 'butt' }));
+    // 직선이 화면에서 보이도록 출발에서 약 900m 앞 지점까지 틀에 담는다.
+    const km = Math.hypot((hr.to[0] - hr.from[0]) * 111, (hr.to[1] - hr.from[1]) * 88);
+    const k = km > 0 ? Math.min(1, 0.9 / km) : 0;
+    return { pts: [hr.from, [hr.from[0] + (hr.to[0] - hr.from[0]) * k, hr.from[1] + (hr.to[1] - hr.from[1]) * k]], place };
+  }
+  const secs = hr.sections;
+  // 도보 구간은 좌표가 없어 앞뒤 구간 끝점을 잇는다.
+  const ends = secs.map((s) => (s.mode === 'walk' ? null : [s.path[0], s.path[s.path.length - 1]]));
+  const rides = [];
+  secs.forEach((s, i) => {
+    if (s.mode === 'walk') {
+      const a = i === 0 ? hr.from : (ends[i - 1] || [])[1];
+      const z = i === secs.length - 1 ? hr.to : (ends[i + 1] || [])[0];
+      if (a && z) add(L.polyline([a, z], { ...pane, color: WALK, weight: 6, opacity: 1, dashArray: '0.1 11', lineCap: 'round' }));
+      return;
+    }
+    if (s.path.length < 2) return;
+    rides.push(s);
+  });
+  rides.forEach((s) => add(L.polyline(s.path, { ...pane, color: '#fff', weight: 12, opacity: 1, lineCap: 'round', lineJoin: 'round' })));
+  rides.forEach((s) => add(L.polyline(s.path, { ...pane, color: lineColor(s), weight: 7, opacity: 1, lineCap: 'round', lineJoin: 'round' })));
+  // 타는 곳 · 환승 · 내리는 곳: 흰 원 + 노선색 테두리, 역 이름 15px
+  rides.forEach((s, k) => {
+    const c = lineColor(s);
+    const a = s.path[0];
+    const z = s.path[s.path.length - 1];
+    add(L.circleMarker(a, { ...pane, radius: 5.5, color: c, weight: 3, fillColor: '#fff', fillOpacity: 1 }));
+    add(L.circleMarker(z, { ...pane, radius: 5.5, color: c, weight: 3, fillColor: '#fff', fillOpacity: 1 }));
+    if (k === 0) label(a, s.mode === 'subway' ? stn(s.start) : s.start || '', null);
+    else label(a, tt(`${s.start} 환승`, `Change at ${s.start}`), null);
+  });
+  return { pts: rides.length ? [hr.from, rides[0].path[0]] : [hr.from], place };
+}

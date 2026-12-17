@@ -107,6 +107,25 @@ def _summary(p: dict, a, b) -> dict:
             "transfer_text": transfer_text(rides) if rides else None, "segments": segs, "path": pts}
 
 
+def route_sections(p: dict) -> list[dict]:
+    """이동 화면이 노선색으로 그릴 구간 목록(#296). 좌표는 소수 5자리, 도보는 path 없음."""
+    out = []
+    for s in p.get("sections") or []:
+        m = s.get("mode")
+        if m not in ("walk", "subway", "bus"):
+            continue
+        sec = {"mode": m, "minutes": round(float(s.get("minutes") or 0), 1),
+               "distance_m": round(float(s.get("distance_m") or 0))}
+        if m != "walk":
+            sec.update({"line": line_name(s), "lines": list(s.get("lines") or []), "start": s.get("start"),
+                        "end": s.get("end"), "stations": int(s.get("stations") or 0),
+                        "path": [[round(float(a), 5), round(float(b), 5)] for a, b in (s.get("path") or [])]})
+            if s.get("bus_type") is not None:
+                sec["bus_type"] = s.get("bus_type")
+        out.append(sec)
+    return out
+
+
 def apply(packages: list[dict], q: dict) -> list[dict]:
     if _fetch is None:
         return packages
@@ -134,11 +153,11 @@ def apply(packages: list[dict], q: dict) -> list[dict]:
         for lg in list(p.get("legs") or []):
             a, b = p["stops"][lg["from"] - 1], p["stops"][lg["to"] - 1]
             res = memo.get((_ll(a), _ll(b)))
-            if not res:
+            home = lg.get("mode") == "subway" and b.get("kind") == "home" and home_mode
+            if home and (_ll(a), _ll(b)) in memo and not (res and _route_home(p, q, lg, a, b, res)):
+                _mark_approx(p)                        # 물었지만 경로를 못 받음(오류·한도·막차 뒤) → 근사
                 continue
-            if lg.get("mode") == "subway" and b.get("kind") == "home" and home_mode:
-                _route_home(p, q, lg, a, b, res)
-            elif lg.get("mode") == "bus" and float(lg.get("distance_km") or 0) > ROUTE_MIN_KM:
+            if res and not home and lg.get("mode") == "bus" and float(lg.get("distance_km") or 0) > ROUTE_MIN_KM:
                 _route_bus(p, lg, a, b, res)
     return packages
 
@@ -163,7 +182,7 @@ def _route_home(pkg: dict, q: dict, lg: dict, a: dict, b: dict, res: dict) -> No
     t_dep = geo.parse_iso(a["depart"])
     got = pick_home_path(res, pkg["area"], t_dep, (home["lat"], home["lng"]) if home else None)
     if got is None:
-        return
+        return False
     p, meta = got
     secs = p["sections"]
     k = next(j for j, s in enumerate(secs) if s["mode"] == "subway")
@@ -186,11 +205,19 @@ def _route_home(pkg: dict, q: dict, lg: dict, a: dict, b: dict, res: dict) -> No
                    "leave_by": geo.iso(leave.replace(second=0, microsecond=0))})
     route = {k2: lg[k2] for k2 in ("source", "transfers", "transfer_text", "fare_won", "route_minutes")}
     hp["route"] = dict(route, board_station=lg.get("station"), board_at=geo.iso(meta["board"]),
-                       last_train_checked=bool(meta["safe"]))
+                       last_train_checked=bool(meta["safe"]), approx=False, sections=route_sections(p))
     b["arrive"] = b["depart"] = geo.iso(t_dep + timedelta(minutes=lg["minutes"]))
     _fare(pkg, lg["fare_won"])
     live_transit._note(pkg, f"귀가: {lg.get('station') or ''}역에서 {lg['transfer_text']}, 약 {lg['minutes']:.0f}분, "
                             f"{lg['fare_won']:,}원(ODsay 경로)")
+    return True
+
+
+def _mark_approx(pkg: dict) -> None:
+    """귀가 경로를 실제로 받지 못했음을 화면에 알린다: home_plan.route = {approx: true, sections: null}."""
+    hp = pkg.get("home_plan")
+    if isinstance(hp, dict) and not (hp.get("route") or {}).get("sections"):
+        hp["route"] = {"source": "approx", "approx": True, "sections": None}
 
 
 def _fare(pkg: dict, won: int) -> None:

@@ -71,6 +71,24 @@ class OdsayHome(unittest.TestCase):
         self.assertTrue(any("5호선 → 9호선" in x for x in p["explain"]))
         self.assertEqual(len(calls), 1)
 
+    def test_route_sections_for_move_screen(self):
+        """#296: 이동 화면이 노선색으로 그릴 구간이 home_plan.route.sections 로 예약까지 간다."""
+        pk, _ = self.plan(lambda o, d, dep: bang_i_magok())
+        r = pk[0]["home_plan"]["route"]
+        self.assertFalse(r["approx"])
+        secs = r["sections"]
+        self.assertEqual([s["mode"] for s in secs], ["walk", "subway", "walk", "subway", "walk"])
+        self.assertEqual([s.get("line") for s in secs if s["mode"] != "walk"], ["5호선", "9호선(급행)"])
+        self.assertEqual((secs[1]["start"], secs[1]["end"], secs[1]["stations"]), ("방이", "올림픽공원", 1))
+        self.assertEqual(secs[1]["path"], [[37.5089, 127.1261], [37.5162, 127.1309]])
+        self.assertNotIn("path", secs[0])
+
+    def test_failed_route_marks_approx(self):
+        for fn in (lambda o, d, dep: None, lambda o, d, dep: bang_i_magok(walk1=600.0)):
+            pk, _ = self.plan(fn)
+            r = pk[0]["home_plan"]["route"]
+            self.assertEqual((r["approx"], r["sections"]), (True, None))
+
     def test_board_after_last_train_is_rejected(self):
         pk, _ = self.plan(lambda o, d, dep: bang_i_magok(walk1=600.0))
         lg = pk[0]["legs"][-1]
