@@ -182,6 +182,26 @@ QR 주소 전체, `<ticket>.<sig>` 부분, 예약 번호 중 하나를 받는다
 
 상태 변화: `pending_payment` →(pay)→ `confirmed` →(첫 체크인)→ `in_progress` →(마지막 거점 체크인)→ `completed`. `confirmed`에서만 `cancelled`로 갈 수 있다.
 
+## 6. 보행 경로 (기존 `POST /api/route`, 응답에 선택 필드 추가, #203)
+
+기존 필드(`line`, `distance_km`, `minutes`, `fallback` 등)는 그대로다. 걸어서 30분을 넘는 구간(`minutes > 30`, `mode`가 `run`이 아닐 때)에만 선택 필드 `transit`이 더해진다. 30분 이하이면 필드가 없다.
+
+```json
+"transit": {
+  "mode": "transit", "recommended": true, "threshold_min": 30, "walk_min": 95,
+  "estimated": true, "minutes": 55,
+  "from_station": {"name": "한성백제", "lines": ["9"], "lat": 37.5164, "lng": 127.1165, "walk_min": 11} | null,
+  "to_station": {"name": "학여울", "lines": ["3"], "lat": 37.4967, "lng": 127.0706, "walk_min": 17} | null,
+  "transfer": true,
+  "basis": "…"
+}
+```
+
+- 역 이름·노선·좌표는 `data/transit.json`의 실제 지하철역이다(두 점에서 직선 1.5km 안, 가장 가까운 역). 시각표는 없으므로 `minutes`는 항상 추정이다(`estimated: true`): 역까지 걷기 + 대기 5분 + 역 간 직선거리×1.3÷30km/h + 걷기, 노선이 다르면(`transfer: true`) 환승 10분을 가정한다.
+- 가까운 역이 없으면 `from_station`·`to_station`이 `null`이고 버스 추정(직선×1.3÷18km/h+8분)만 `minutes`에 담는다.
+- 추정이 걷는 시간(`walk_min`)보다 길면 `transit` 필드를 아예 내지 않는다.
+- 화면은 `transit`이 있으면 "걸어서 N분" 대신 "대중교통 약 M분 (추정)"을 권하고, 역 이름이 있으면 함께 보인다. 없으면 기존 표시 그대로다.
+
 ## 부록: DB (SQLite, 파일 하나, Fly 볼륨 `/data/nchalo.db`)
 
 - `sessions(id PK, nickname, created_at, last_seen)`
