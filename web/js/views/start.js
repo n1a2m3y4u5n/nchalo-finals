@@ -9,7 +9,7 @@ import { stageMap, frame, distM, KSPO, STATIONS } from '../stage.js';
 import { routeColor, inkOn, venuePin, drawRoutes, loadSampleRoutes, pointsOf } from '../routes-map.js';
 import { shortTitle } from './packages.js';
 import { ICON, openSheet, closeSheet, congestionPill, levelFromIndex, levelLabel, levelRank, tag } from '../ui.js';
-import { DEFAULT_FORM, FALLBACK_EVENT, evTitle, openConditions } from '../conditions.js';
+import { DEFAULT_FORM, FALLBACK_EVENT, NO_SHOW, evTitle, isNoShow, dailyStartText, openConditions } from '../conditions.js';
 
 // 이렇게 말해 보세요: 누르면 그 문장으로 AI 상담을 시작한다(Figma 79:482). 공연 이름·날짜는 문장에 넣지 않는다 —
 // 어느 공연인지는 "내 공연 줄"에서 고른 것을 쓴다.
@@ -95,11 +95,12 @@ export async function render(root) {
   const $ = (sel) => root.querySelector(sel);
   const q = $('#q');
 
-  const currentEvent = () => events.find((e) => e.id === form.event_id) || null;
+  const currentEvent = () => (isNoShow(form) ? null : events.find((e) => e.id === form.event_id) || null);
   // 내 공연 줄: "KSPO DOME 콘서트 (가상) · 22:10 끝"
   function drawShow() {
     const ev = currentEvent();
     if (gone) return; // 이미 다른 화면으로 넘어감(첫 말을 보내면 바로 AI 상담으로 간다)
+    if (isNoShow(form)) { $('[data-role="show-t"]').textContent = tt(`공연 없이 · ${dailyStartText()}`, `No show · ${dailyStartText()}`); return; }
     $('[data-role="show-t"]').textContent = ev ? `${evName(ev)}${ev.end ? ` · ${tt(`${hm(ev.end)} 끝`, `ends ${hm(ev.end)}`)}` : ''}` : tt('공연을 골라 주세요', 'Pick a show');
   }
 
@@ -108,7 +109,7 @@ export async function render(root) {
     try {
       // KOPIS / Seoul culture showtimes (when the server has them) come merged with the sample events; the demo event is first.
       events = await api.events('jamsil');
-      if (!events.some((e) => e.id === form.event_id)) {
+      if (!isNoShow(form) && !events.some((e) => e.id === form.event_id)) {
         const pick = tonightEvents(events)[0] || events.find((e) => e.id === FALLBACK_EVENT) || events[0];
         form.event_id = pick ? pick.id : null;
         setState({ form: { ...form } }); // AI 상담도 같은 공연으로 묻는다
@@ -197,16 +198,19 @@ export async function render(root) {
   // ---------------------------------------------------------------- 오늘 밤 어느 공연을 보셨나요? (①-1)
   function openShowSheet() {
     const list = tonightEvents(events);
-    const pickId = list.some((e) => e.id === form.event_id) ? form.event_id : (list[0] && list[0].id);
+    const daily = isNoShow(form);
+    const pickId = daily ? NO_SHOW : list.some((e) => e.id === form.event_id) ? form.event_id : (list[0] && list[0].id);
     const dlg = openSheet({
       title: tt('오늘 밤 어느 공연을 보셨나요?', 'Which show did you see tonight?'),
-      body: `<div class="show-list" role="radiogroup" aria-label="${esc(tt('공연', 'Show'))}">${list.map((e) => `<label class="show-opt"><input type="radio" name="show" value="${esc(e.id)}" ${e.id === pickId ? 'checked' : ''}><span class="so-t">${esc(evName(e))}</span>${e.end ? `<b class="so-end num">${esc(tt(`${hm(e.end)} 끝`, `${hm(e.end)} end`))}</b>` : ''}</label>`).join('') || `<p class="sub">${esc(tt('불러온 공연이 없어요.', 'No shows loaded.'))}</p>`}</div>
+      body: `<div class="show-list" role="radiogroup" aria-label="${esc(tt('공연', 'Show'))}">${list.map((e) => `<label class="show-opt"><input type="radio" name="show" value="${esc(e.id)}" ${e.id === pickId ? 'checked' : ''}><span class="so-t">${esc(evName(e))}</span>${e.end ? `<b class="so-end num">${esc(tt(`${hm(e.end)} 끝`, `${hm(e.end)} end`))}</b>` : ''}</label>`).join('')}
+        <label class="show-opt"><input type="radio" name="show" value="${NO_SHOW}" ${pickId === NO_SHOW ? 'checked' : ''}><span class="so-t">${esc(tt('공연 없이 이용 (오늘 밤 골목만)', 'No show (just the alleys tonight)'))}</span><b class="so-end num">${esc(dailyStartText())}</b></label></div>
         <button type="button" class="show-other" data-role="show-other">${esc(tt('목록에 없는 공연이에요', 'My show is not listed'))}</button>`,
-      foot: `<button type="button" class="btn btn-primary btn-cta" data-role="show-go" ${list.length ? '' : 'disabled'}>${esc(tt('이 공연으로 시작', 'Start with this show'))}</button>`,
+      foot: `<button type="button" class="btn btn-primary btn-cta" data-role="show-go">${esc(tt('이걸로 시작', 'Start with this'))}</button>`,
     });
     dlg.querySelector('[data-role="show-go"]').addEventListener('click', () => {
       const v = dlg.querySelector('input[name="show"]:checked');
-      if (v && v.value !== form.event_id) { form.event_id = v.value; setState({ form: { ...form } }); drawShow(); drawStage(); }
+      if (v && v.value === NO_SHOW && !isNoShow(form)) { form.mode = 'daily'; form.event_id = null; setState({ form: { ...form } }); drawShow(); drawStage(); }
+      else if (v && v.value !== NO_SHOW && (v.value !== form.event_id || form.mode !== 'event')) { form.mode = 'event'; form.event_id = v.value; setState({ form: { ...form } }); drawShow(); drawStage(); }
       closeSheet();
     });
     dlg.querySelector('[data-role="show-other"]').addEventListener('click', () => { closeSheet(); editConditions(); });

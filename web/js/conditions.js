@@ -12,6 +12,29 @@ export const PREFS = [['야경', 'Night view'], ['음식', 'Food'], ['디저트'
 export const DEFAULT_FORM = { mode: 'event', event_id: null, party_size: 2, budget_per_person: 50000, home: 'magok', prefs: [], gender: null };
 export const FALLBACK_EVENT = 'ev-002';
 
+// 공연 없이 이용(daily): 서버 /api/plan(server/main.py)은 시작 시각이 없으면 지금 시각(10분 올림)으로 채우고, 엔진은 출발점을
+// 동네 명소(한강공원·석촌호수 등, 동선마다 다름)로 잡는다. 분산 보상(pigouvian)과 출발 시각 배정 설명은 행사 모드에만 있다.
+export const NO_SHOW = '__none';
+export const isNoShow = (form) => !!form && form.mode === 'daily';
+function kstNow() {
+  const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number);
+  return h * 60 + m;
+}
+export function dailyStartText() {
+  const s = (Math.ceil(kstNow() / 10) * 10) % 1440;
+  const at = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  return tt(`지금 시작 (${at})`, `starting now (${at})`);
+}
+const NO_SHOW_RE = /(공연|콘서트|경기|행사|팬미팅)\s*(은|는|을|를)?\s*(안|않|없|말고)|(공연|콘서트|경기)\s*없이|안\s*봐|안\s*보고|그냥\s*(놀러|나왔|왔|산책|한잔|술)|놀러\s*(왔|나왔)|no\s+(show|event|concert|game)|not\s+(at|from|going\s+to)\s+(a|the)?\s*(show|concert|game)|just\s+(hanging|visiting|out|here)/i;
+const SHOW_RE = /(공연|콘서트|경기|팬미팅|결승)\s*(끝나고|끝난|보고|본\s*뒤|뒤에|후에)|after\s+the\s+(show|concert|game)/i;
+/** 대화에서 공연 여부를 읽는다: 'daily' | 'event' | null(말 없음). */
+export function showIntent(text) {
+  const s = String(text || '');
+  if (NO_SHOW_RE.test(s)) return 'daily';
+  if (SHOW_RE.test(s)) return 'event';
+  return null;
+}
+
 export function tonightIso(hour = 20) {
   const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' });
   return `${f.format(new Date())}T${String(hour).padStart(2, '0')}:00:00+09:00`;
@@ -51,11 +74,21 @@ export function homeName(form) {
 }
 
 /** 확인 카드에 쓰는 줄: [이름, 값]. 시간은 폼이나 읽은 요청에서. */
-export function conditionRows(form, req) {
+export function conditionRows(form, req, { events = [], packages = null } = {}) {
   const en = getLang() === 'en';
   const min = form.duration_min || (req && req.duration_min) || null;
   const prefs = (form.prefs || []).map((p) => (en ? (PREFS.find(([k]) => k === p) || [p, p])[1] : p));
+  const ev = events.find((e) => e.id === form.event_id);
+  const first = packages && packages[0] && packages[0].stops && packages[0].stops[0];
+  const at = first && (first.arrive || first.depart) ? hm(first.arrive || first.depart) : null;
+  const head = isNoShow(form)
+    ? [[tt('공연', 'Show'), tt('공연 없이', 'No show')],
+      [tt('시작', 'Start'), `${at ? tt(`${at} 시작`, `from ${at}`) : dailyStartText()}${tt(', 잠실 일대 명소에서 (동선마다 달라요)', ', from a Jamsil landmark (varies by route)')}`]]
+    : form.mode === 'event'
+      ? [[tt('공연', 'Show'), ev ? tt(`${evTitle(ev)} 끝나고${ev.end ? ` (${hm(ev.end)})` : ''}`, `After ${evTitle(ev)}${ev.end ? ` (${hm(ev.end)})` : ''}`) : tt('공연 끝나고', 'After the show')]]
+      : [];
   return [
+    ...head,
     [tt('인원', 'Group'), people(form.party_size)],
     [tt('1인 예산', 'Budget per person'), won(form.budget_per_person)],
     [tt('시간', 'Time'), min ? tt(`${Math.round(min / 6) / 10}시간`, `${Math.round(min / 6) / 10} h`) : tt('3시간 안팎', 'About 3 h')],
@@ -69,10 +102,12 @@ export function requestFromForm(form, events, base = {}) {
   const home = HOMES.find((h) => h.id === form.home);
   const ev = (events || []).find((x) => x.id === form.event_id);
   return {
-    area: form.mode === 'event' && ev ? (ev.area || 'jamsil') : (base.area || 'jamsil'), // 문장에서 읽은 동네가 고른 공연 동네를 바꾸지 않게
+    // 문장에서 읽은 동네가 고른 공연 동네를 바꾸지 않게. 공연 없이(daily)도 이 앱의 동네(잠실)에서 시작한다("홍대 귀가"의 홍대는 귀가지)
+    area: form.mode === 'event' && ev ? (ev.area || 'jamsil') : form.mode === 'daily' ? 'jamsil' : (base.area || 'jamsil'),
     mode: form.mode,
     event_id: form.mode === 'event' ? (form.event_id || base.event_id || null) : null,
-    start: form.mode === 'event' && ev ? ev.end : (base.start && base.mode === form.mode ? base.start : tonightIso(20)),
+    // 공연 없이(daily)는 시작 시각을 비워 엔진 규칙(21시 전 21:00, 뒤면 지금)을 그대로 쓴다
+    start: form.mode === 'event' && ev ? ev.end : form.mode === 'daily' ? undefined : (base.start && base.mode === form.mode ? base.start : tonightIso(20)),
     duration_min: form.duration_min || base.duration_min || (form.mode === 'running' ? 150 : 180),
     party_size: form.party_size,
     budget_per_person: form.budget_per_person,
