@@ -227,6 +227,68 @@ def run_course(area: str, start: dict, distance_km: float = 5.0, plogging: bool 
 
 
 # =========================================================================== POST /api/route
+# =========================================================================== 도보 30분 초과 -> 대중교통 제안
+TRANSIT_SUGGEST_MIN = 30.0      # 걸어서 이만큼(분)을 넘는 구간에는 대중교통을 권한다
+TRANSIT_STATION_KM = 1.5        # 출발·도착 지점에서 이 직선거리 안의 역만 쓴다
+SUBWAY_KMH = 30.0               # 지하철 평균 표정 속도(정차 포함, 가정). router 의 택시·귀가 추정(30km/h)과 같은 자리
+SUBWAY_WAIT_MIN = 5.0           # 승차 대기(가정)
+SUBWAY_TRANSFER_MIN = 10.0      # 두 역이 같은 노선이 아니면 환승 한 번을 더한다(가정)
+BUS_KMH, BUS_FIXED_MIN = 18.0, 8.0  # router.leg_between 의 버스 구간 추정과 같은 값
+
+
+def transit_hint(area: str, a, b, walk_minutes: float) -> dict | None:
+    """걸어서 walk_minutes 가 30분을 넘으면 대중교통 제안, 아니면 None.
+
+    역은 data/transit.json 의 실제 지하철역(좌표·노선)만 쓴다. 시각표가 없어 소요 시간은 추정이다:
+    역까지 걷기 + 대기 5분 + (두 역 직선거리 x 1.3 / 30km/h) + 역에서 걷기(노선이 다르면 환승 10분 가정). 추정이 걸어가는 시간보다 짧을 때만 역을 보인다.
+    두 점 근처에 역이 없으면 router 의 버스 추정(직선 x 1.3 / 18km/h + 8분)으로 역 이름 없이 분만 낸다. 항상 estimated: True.
+    """
+    if not walk_minutes or walk_minutes <= TRANSIT_SUGGEST_MIN:
+        return None
+    la, lb = geo.latlng(a), geo.latlng(b)
+    base = {"mode": "transit", "recommended": True, "threshold_min": int(TRANSIT_SUGGEST_MIN),
+            "walk_min": int(math.ceil(walk_minutes)), "estimated": True}
+    try:
+        stations = data.subway()
+    except Exception:  # noqa: BLE001  역 데이터가 없어도 /api/route 는 계속 답한다
+        stations = []
+
+    def nearest(p):
+        c = [(geo.dist_km(p, s), s) for s in stations if s.get("lat") is not None and s.get("lng") is not None]
+        c = [x for x in c if x[0] <= TRANSIT_STATION_KM]
+        return min(c, key=lambda x: x[0]) if c else None
+
+    sa, sb = nearest(la), nearest(lb)
+    if sa and sb and sa[1].get("name") != sb[1].get("name"):
+        w1 = geo.walk_minutes(la, sa[1])
+        w2 = geo.walk_minutes(lb, sb[1])
+        ride = geo.walk_km(sa[1], sb[1]) / SUBWAY_KMH * 60.0
+        transfer = not (set(map(str, sa[1].get("lines") or [])) & set(map(str, sb[1].get("lines") or [])))
+        total = int(math.ceil(w1 + SUBWAY_WAIT_MIN + ride + w2 + (SUBWAY_TRANSFER_MIN if transfer else 0.0)))
+        if total < walk_minutes:
+            def st(row, w):
+                return {"name": row.get("name"), "lines": row.get("lines") or [], "lat": row.get("lat"),
+                        "lng": row.get("lng"), "walk_min": int(math.ceil(w))}
+            return {**base, "minutes": total, "from_station": st(sa[1], w1), "to_station": st(sb[1], w2),
+                    "transfer": transfer,
+                    "basis": "지하철역은 실제 위치, 소요 시간은 시각표 없이 추정(역까지 걷기+대기 5분+역 간 직선x1.3÷30km/h+걷기"
+                             + ("+환승 10분 가정)" if transfer else ")")}
+    km = geo.walk_km(la, lb)
+    bus = int(math.ceil(km / BUS_KMH * 60.0 + BUS_FIXED_MIN))
+    if bus >= walk_minutes:
+        return None
+    return {**base, "minutes": bus, "from_station": None, "to_station": None,
+            "basis": "가까운 지하철역을 찾지 못해 버스 추정(직선x1.3÷18km/h+8분)으로 낸 값"}
+
+
+def _with_transit(area: str, la, lb, mode: str, r: dict) -> dict:
+    if mode != "run":
+        t = transit_hint(area, la, lb, float(r.get("minutes") or 0))
+        if t:
+            r["transit"] = t
+    return r
+
+
 def route(req: dict) -> dict:
     """POST /api/route 본문 {"area","a"|"from":{lat,lng},"b"|"to":{lat,lng},"mode":"walk|run|night_safe"}.
 
@@ -250,14 +312,15 @@ def route(req: dict) -> dict:
     try:
         r = walknet.shortest_path(area, la, lb, mode)
         r["fallback"] = False
-        return r
+        return _with_transit(area, la, lb, mode, r)
     except walknet.WalknetUnavailable as e:
         km = geo.walk_km(la, lb)
         per_km = geo.RUN_MIN_PER_KM if mode == "run" else 60.0 / geo.WALK_KMH
-        return {"area": area, "mode": mode, "line": [[la[0], la[1]], [lb[0], lb[1]]], "distance_km": round(km, 3),
-                "minutes": round(km * per_km, 1), "lit_ratio": None, "straight_km": round(geo.dist_km(la, lb), 3),
-                "approximate": True, "fallback": True, "reason": str(e),
-                "note": "보행 네트워크가 없어 직선거리 × 1.3 으로 근사했습니다"}
+        return _with_transit(area, la, lb, mode, {
+            "area": area, "mode": mode, "line": [[la[0], la[1]], [lb[0], lb[1]]], "distance_km": round(km, 3),
+            "minutes": round(km * per_km, 1), "lit_ratio": None, "straight_km": round(geo.dist_km(la, lb), 3),
+            "approximate": True, "fallback": True, "reason": str(e),
+            "note": "보행 네트워크가 없어 직선거리 × 1.3 으로 근사했습니다"})
 
 
 # =========================================================================== 설치/해제

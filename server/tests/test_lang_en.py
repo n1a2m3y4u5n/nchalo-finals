@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from server.main import create_app  # noqa: E402
 
 HANGUL = re.compile(r"[가-힣]")
-SKIP_KEYS = {"name_ko", "title_ko"}  # 원문 보존용 필드(이름은 그대로)
+SKIP_KEYS = {"name_ko", "title_ko", "real_place"}  # 원문 보존용 필드, 실제 가게(고유명사·인허가 업종)는 한글 그대로
 
 
 def hangul_paths(o, path=""):

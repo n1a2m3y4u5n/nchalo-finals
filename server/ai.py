@@ -1245,6 +1245,8 @@ def register_ai_routes(app: FastAPI, deps: ServerDeps, service: AiService | None
             from .booking import remember_plan, virtualize_names
             out = {**out, "packages": virtualize_names(out["packages"], "ko" if body.lang == "ko" else "en")}
             out = {**out, "plan_id": remember_plan(store, request, out.get("request") or {}, out["packages"])}
+            from .places import attach_real_places
+            out = {**out, "packages": attach_real_places(out["packages"])}  # 저장 뒤에 붙인다: 예약에는 가지 않음
         return ok(out)
 
     @app.post(AI_UPLOAD_PATH)
