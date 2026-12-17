@@ -1119,7 +1119,7 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
 
 def _plan_basic(q: dict, req: dict, k: int) -> list[dict]:
     from . import basicplan            # basicplan 이 router 를 import 한다
-    return basicplan.plan(q, req, k)
+    return plan_extras.apply(basicplan.plan(q, req, k), q)   # 자차·택시·실시간 지하철도 같은 방식(#230)
 
 
 def _default_buyers(q) -> int:

@@ -616,7 +616,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
                       sniff_image=sniff_image, check_image_pixels=check_image_pixels,
                       allowed_image_types=ALLOWED_IMAGE_TYPES, round_up_10min=round_up_10min)
     register_external_routes(app, deps)
-    install_live_hooks(app)  # 엔진 자차·택시 길찾기·주차장, 실시간 지하철 (#230)
+    install_live_hooks(app, st)  # 엔진 자차·택시 길찾기·주차장, 실시간 지하철 (#230)
     register_ai_routes(app, deps)
     register_v2_routes(app, deps)  # SPEC-v2 §3: linger·frontier·externality·exit-waves·bench·route
     register_history_routes(app)  # /api/history·forecast-score·collection → nchalo-collector.internal
