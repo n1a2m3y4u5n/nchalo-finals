@@ -105,7 +105,7 @@ export async function render(root) {
           ${menu.map((v) => `<a class="cx-mi" href="#/dashboard/${v}" data-view="${v}"><i class="cx-ico" data-ico="${v}" aria-hidden="true"></i><span>${esc(VIEWS[v].label())}</span></a>`).join('')}
         </nav>
         <p class="cx-find-none" data-role="find-none" hidden>${esc(L('찾는 메뉴가 없어요.', 'No matching menu.'))}</p>
-        <div class="cx-user"><span class="cx-avatar" aria-hidden="true">${esc(L('주', 'O'))}</span><span>${esc(L('주최사 (가상)', 'Organizer (virtual)'))}</span></div>
+        <div class="cx-user"><span class="cx-avatar" aria-hidden="true">${esc(L('주', 'O'))}</span><span>${esc(L('주최사', 'Organizer'))}</span></div>
       </aside>
       <div class="cx-main">
         <header class="cx-head">

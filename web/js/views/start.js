@@ -18,7 +18,7 @@ const EXAMPLES = [
   { text: '콘서트 끝나고 둘이서 조용히 한잔만', en: 'Two of us after the concert, just one quiet drink' },
   { text: '공연 뒤 혼자 골목에서 가볍게 한 곳', en: 'Alone after the show, one light stop in an alley' },
 ];
-const evName = (e) => `${evTitle(e)}${e.source === 'sample' || isDemoEvent(e) ? tt(' (가상)', ' (sample)') : ''}`;
+const evName = (e) => evTitle(e);
 
 /** 오늘 밤 공연 고르기 목록: 시연 행사, 오늘 끝나는 공연, 없으면 앞으로 가장 가까운 공연 몇 개. */
 function tonightEvents(all) {
@@ -96,7 +96,7 @@ export async function render(root) {
   const q = $('#q');
 
   const currentEvent = () => (isNoShow(form) ? null : events.find((e) => e.id === form.event_id) || null);
-  // 내 공연 줄: "KSPO DOME 콘서트 (가상) · 22:10 끝"
+  // 내 공연 줄: "KSPO DOME 콘서트 · 22:10 끝"
   function drawShow() {
     const ev = currentEvent();
     if (gone) return; // 이미 다른 화면으로 넘어감(첫 말을 보내면 바로 AI 상담으로 간다)

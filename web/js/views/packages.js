@@ -30,7 +30,7 @@ export function requestSummary(req, events = []) {
 export function requestTopic(req, events = []) {
   if (!req) return '';
   const ev = events.find((e) => e.id === req.event_id);
-  return ev ? String(ev.title || '').replace(/^\[샘플\]\s*/, '') : modeLabel(req.mode);
+  return ev ? String(ev.title || '').replace(/^\[(?:샘플|시연|가상)\]\s*/, '') : modeLabel(req.mode);
 }
 
 const needsGender = (pkgs) => (pkgs || []).some((p) => p.ride_home && p.ride_home.needs_gender && !p.ride_home.matched);
@@ -388,7 +388,6 @@ export async function render(root) {
       <div class="ps-more">${shown.length > 1 ? `<button type="button" class="hs-more" data-role="compare">${esc(tt('모두 비교', 'Compare'))}</button>` : '<span></span>'}<a class="hs-more" href="#/package/${encodeURIComponent(cur.id)}">${esc(tt('동선과 가격 자세히 보기', 'Route and price details'))}</a></div>
       ${noneHTML(packages)}
       ${needsGender(packages) ? genderAskHTML('pk-g', { card: true }) : ''}
-      <p class="foot-note">${esc(t('pkg.priceNote'))}${req.event_id && !/^sc-|^kopis/.test(String(req.event_id)) ? ` ${esc(tt('가게 이름과 결제는 시연용 가상이에요.', 'Shops and payment are virtual for the demo.'))}` : ''}</p>
       </div>
       <div class="ps-foot">
         <button type="button" class="ps-party" data-role="party"><span class="ps-pico" aria-hidden="true">${ICON.group}</span><b>${esc(tt(`${people(party)}이 함께 가요`, `${people(party)} going together`))}</b><span class="ps-pc">${esc(tt('인원 바꾸기', 'Change'))}</span><span class="ps-chev" aria-hidden="true">${ICON.chevR}</span></button>

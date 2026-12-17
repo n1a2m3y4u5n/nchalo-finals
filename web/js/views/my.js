@@ -199,7 +199,7 @@ export async function render(root, { params }) {
   function askCancel(id) {
     const dlg = openSheet({
       title: tt('예약을 취소할까요?', 'Cancel this booking?'),
-      body: `<p>${esc(tt('취소하면 QR을 더 쓸 수 없어요. 가상 결제라 환불할 금액은 없어요.', 'The QR stops working. It was a virtual payment, so there is nothing to refund.'))}</p><div data-role="c-err"></div>`,
+      body: `<p>${esc(tt('취소하면 QR을 더 쓸 수 없어요.', 'The QR stops working.'))}</p><div data-role="c-err"></div>`,
       foot: `<button type="button" class="btn btn-secondary" data-close>${esc(tt('그대로 두기', 'Keep it'))}</button><button type="button" class="btn btn-primary" data-role="do">${esc(tt('예약 취소', 'Cancel booking'))}</button>`,
     });
     dlg.querySelector('[data-role="do"]').addEventListener('click', async (e) => {

@@ -1,4 +1,4 @@
-// 예약 확정(#/book/<package_id>) -> 가상 결제(#/book/<package_id>/pay/<booking_id>) -> 내 예약(#/my).
+// 예약 확정(#/book/<package_id>) -> 결제(#/book/<package_id>/pay/<booking_id>) -> 내 예약(#/my).
 // 예약은 "다음"에서 결제 대기로 만들어지고, "결제 완료"에서 확정된다. 실제 결제는 없다.
 // 화면은 Figma 확정안(64:119, 12-16): 왼쪽 단계 카드(1 인원·닉네임, 2 결제 수단, 3 예약 검토) + 오른쪽 요약 카드.
 // 폰에서는 같은 카드를 한 줄로 쌓는다. 두 경로가 같은 틀(.bx)을 쓰고 열려 있는 단계만 다르다.
@@ -92,14 +92,14 @@ function itemsHTML(v, { change }) {
   const dayLine = v.eventEnd ? `${day} · ${tt('공연 끝', 'Show ends')} ${hm(v.eventEnd)}` : day;
   return `
     <section class="bx-item"><h3>${esc(tt('무료 취소', 'Free cancellation'))}</h3>
-      <p>${esc(tt('첫 가게에 체크인하기 전까지 전액 환불돼요 (가상)', 'Full refund until your first check-in (virtual)'))}</p></section>
+      <p>${esc(tt('첫 가게에 체크인하기 전까지 전액 환불돼요', 'Full refund until your first check-in'))}</p></section>
     <section class="bx-item"><h3>${esc(tt('날짜', 'Date'))}</h3>
       ${dayLine ? `<p class="num">${esc(dayLine)}</p>` : ''}${v.span ? `<p class="num">${esc(v.span)}</p>` : ''}</section>
     <section class="bx-item bx-item-split"><div><h3>${esc(tt('인원', 'People'))}</h3><p class="num" data-role="s-party">${esc(people(v.party))}</p></div>${chg}</section>
     <section class="bx-item"><h3>${esc(tt('동선', 'Route'))}</h3><ul class="bx-rows">${rowsHTML(v)}</ul></section>
     <section class="bx-item"><h3>${esc(tt('요금 내역', 'Price'))}</h3><ul class="bx-rows">
       <li class="bx-row"><span class="num">${esc(tt(`1인 ${won(v.per)} × ${v.party}명`, `${won(v.per)} × ${v.party}`))}</span><span class="num">${esc(won(v.total))}</span></li>
-      <li class="bx-row"><span>${esc(tt('결제 수수료 (가상)', 'Payment fee (virtual)'))}</span><span class="num">${esc(won(0))}</span></li></ul></section>
+      <li class="bx-row"><span>${esc(tt('결제 수수료', 'Payment fee'))}</span><span class="num">${esc(won(0))}</span></li></ul></section>
     <div class="bx-total"><span>${esc(tt('합계', 'Total'))}</span><strong class="num" data-role="s-total">${esc(won(v.total))}</strong></div>`;
 }
 
@@ -280,7 +280,7 @@ async function renderPay(root, pkgId, bookingId) {
             ${stepH(2, T.s2()).replace('<h2', '<h2 id="bx-s2"')}
             <fieldset class="bx-pms">
               <legend class="sr-only">${esc(T.s2())}</legend>
-              ${radio('card', 'card', tt('카드 결제 (가상)', 'Card (virtual)'), true)}
+              ${radio('card', 'card', tt('카드 결제', 'Card'), true)}
               <div class="bx-card-in" data-role="card-in">
                 <div class="bx-cardbox">
                   <input class="bx-cf" disabled placeholder="${esc(tt('카드 번호', 'Card number'))}" aria-label="${esc(tt('카드 번호', 'Card number'))}">
@@ -288,14 +288,14 @@ async function renderPay(root, pkgId, bookingId) {
                 </div>
                 <div class="bx-nick"><span>${esc(tt('예약자 닉네임', 'Booked under'))}</span><strong>${esc(b.nickname)}</strong></div>
               </div>
-              ${radio('easy', 'easy', tt('간편 결제 (가상)', 'Easy pay (virtual)'), false)}
-              ${radio('bank', 'bank', tt('계좌 이체 (가상)', 'Bank transfer (virtual)'), false)}
+              ${radio('easy', 'easy', tt('간편 결제', 'Easy pay'), false)}
+              ${radio('bank', 'bank', tt('계좌 이체', 'Bank transfer'), false)}
             </fieldset>
           </section>
           ${stepClosed(3, T.s3())}
         </div>
         <div class="bx-go">
-          <p class="bx-legal">${esc(tt('가상 결제라서 카드 정보를 받지 않고, 실제로 돈이 나가지 않아요.', 'This is a virtual payment. No card details are taken and nothing is charged.'))}</p>
+          <p class="bx-legal">${esc(tt('이 화면에서는 카드 정보를 받지 않아요.', 'No card details are taken on this screen.'))}</p>
           <div data-role="err"></div>
           <button type="button" class="btn btn-primary btn-cta btn-block" data-role="pay">${esc(payLabel)}</button>
         </div>
@@ -314,7 +314,7 @@ async function renderPay(root, pkgId, bookingId) {
   };
   tick();
   const timer = holdEl ? setInterval(tick, 1000) : null;
-  // 카드 칸은 카드를 고른 때만 보인다(가상이라 입력은 받지 않는다)
+  // 카드 칸은 카드를 고른 때만 보인다(입력은 받지 않는다)
   body.querySelectorAll('input[name="bx-pm"]').forEach((r) => r.addEventListener('change', () => { body.querySelector('[data-role="card-in"]').hidden = r.value !== 'card'; }));
   const btn = body.querySelector('[data-role="pay"]');
   btn.addEventListener('click', async () => {
