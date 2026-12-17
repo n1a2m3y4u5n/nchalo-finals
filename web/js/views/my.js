@@ -8,7 +8,7 @@ import { myBookings, lookupBooking, cancelBooking, statusOf, localNoteHTML } fro
 import { qrSvg } from '../qr.js';
 import { api } from '../api.js';
 import { isWalking, walkHTML, mountWalk } from '../my-walk.js';
-import { reviewsHTML, bindReviews, reviewsAvailable } from '../pref.js';
+import { moveView } from '../my-move.js';import { reviewsHTML, bindReviews, reviewsAvailable } from '../pref.js';
 import { ordinal, leftText, ticketHTML, leadHTML, metaCardsHTML, legCardHTML } from '../my-ticket.js';
 import { tickScan, tick as tickText } from '../motion.js';
 
@@ -83,7 +83,7 @@ function heroHTML(b) {
   const extraHome = live && hp && (hp.warn || hp.mode !== 'subway');
   return `<div class="tk-wrap" data-id="${esc(b.booking_id)}">
     <h1 class="sr-only">${esc(tt('내 예약', 'My booking'))}: ${esc(b.package.title)}</h1>
-    <div class="tk-lead">${leadHTML(b, st)}${isWalking(b) ? `<button type="button" class="btn btn-secondary btn-block" data-walk-open>${ICON.walk}${esc(tt('이동 중 화면 보기', 'Show the walking view'))}</button>` : ''}</div>
+    <div class="tk-lead">${leadHTML(b, st)}${isWalking(moveView(b)) ? `<button type="button" class="btn btn-secondary btn-block" data-walk-open>${ICON.walk}${esc(tt('이동 중 화면 보기', 'Show the walking view'))}</button>` : ''}</div>
     ${live && b.package.late_for_last_train ? `<p class="ht-warn">${ICON.alert}<span>${esc(lastTrainWarn(b))}</span></p>` : ''}
     ${ticketHTML(b)}
     ${metaCardsHTML(b)}
@@ -149,12 +149,13 @@ export async function render(root, { params }) {
       return;
     }
     const main = bookings.find(isLive) || bookings[0];
-    if (mode === 'auto' && isWalking(main)) {
+    const mv = moveView(main); // 이 기기의 도착·출발 기록과 고른 AI 안을 합친 예약(서버 예약은 그대로)
+    if (mode === 'auto' && isWalking(mv)) {
       seenId = null;
       root.querySelector('.my').classList.add('is-walk');
       document.body.classList.add('my-walk');
-      hero.innerHTML = walkHTML(main, reviewsOn ? reviewsHTML(main) : '');
-      walk = mountWalk(hero.querySelector('.wk'), main);
+      hero.innerHTML = walkHTML(mv, reviewsOn ? reviewsHTML(main) : '');
+      walk = mountWalk(hero.querySelector('.wk'), mv);
       hero.querySelector('[data-walk-close]').addEventListener('click', () => { mode = 'ticket'; draw([...known.values()]); window.scrollTo(0, 0); });
       return;
     }
@@ -231,10 +232,13 @@ export async function render(root, { params }) {
     }
   });
 
+  // 이동 중 화면에서 "도착했어요/출발해요"·AI 안 바꾸기를 누르면 이 기기 상태만 바뀌므로 바로 다시 그린다.
+  const onMove = () => { if (alive && known) draw([...known.values()]); };
+  window.addEventListener('nchalo:move', onMove);
   await refresh({ first: true });
   if (params[0] === 'find') $('#bk-code-in').focus();
   const timer = setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
   const onVisible = () => { if (!document.hidden) refresh(); };
   document.addEventListener('visibilitychange', onVisible);
-  return () => { alive = false; clearInterval(timer); clearInterval(tick); if (walk) walk.dispose(); document.body.classList.remove('my-ticket', 'my-walk'); document.removeEventListener('visibilitychange', onVisible); closeSheet(); };
+  return () => { alive = false; clearInterval(timer); clearInterval(tick); if (walk) walk.dispose(); document.body.classList.remove('my-ticket', 'my-walk'); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('nchalo:move', onMove); closeSheet(); };
 }

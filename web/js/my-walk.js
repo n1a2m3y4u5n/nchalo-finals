@@ -1,28 +1,28 @@
-// 내 예약 "이동 중" 화면 (Figma 93:799): 전체 높이 지도, 길 안내 띠, 하나로 합친 아래 시트, 오늘 밤 한 줄 막대.
+// 내 예약 "이동 중" 화면 (Figma 145:700: 반 시트 131:379, 전체 시트 131:510, 태블릿 131:625, PC 131:766, 머무는 중 170:10).
+// 전체 높이 지도, 길 안내 띠, 아래 시트(큰 남은 분, 시간 비례 오늘 밤 한 줄, 도착·출발 버튼, 남은 일정 목록).
 // 걸음 분은 /api/route, 가게 도착·체류는 예약의 정거장 시각에서 온다. 알 수 없는 값은 지어내지 않고 그 칸을 뺀다.
 // 예약에는 회전 안내(turn-by-turn)가 없어 띠에는 "<가게>까지 걷는 중"을 쓴다.
+// b는 moveView()로 이 기기의 진행 상태(도착했어요·출발해요)와 고른 AI 안을 합친 예약이다.
 import { tt } from './i18n.js';
 import { esc, hm } from './format.js';
 import { ICON, toast } from './ui.js';
 import { api } from './api.js';
 import { stageMap, frame } from './stage.js';
-import { homePlanOf, lastTrainAt, destOf } from './my-ticket.js';
 import { drawPath, fadeIn, countUp, tickScan, reduced, dur } from './motion.js';
+import { phaseOf, afterStop, nightModel, barHTML, needlePct, endsText, spanText, updateMove } from './my-move.js';
 
 const MIN = 60000;
 const ms = (iso) => (iso ? new Date(iso).getTime() : NaN);
-const doneSet = (b) => new Set((b.checkins || []).map((c) => c.stop_index));
+const t2 = (t) => hm(new Date(t).toISOString());
 
-export function nextStop(b) {
-  const done = doneSet(b);
-  return (b.package.stops || []).find((s) => !done.has(s.index) && typeof s.lat === 'number' && typeof s.lng === 'number') || null;
-}
-/** 진행 중이거나, 확정이어도 출발 시각이 지났고 아직 체크인한 가게가 없으면 걷는 중이다. */
+export function nextStop(b) { const p = phaseOf(b); return p ? p.stop : null; }
+/** 진행 중이거나, 확정이어도 출발 시각이 지났으면 이동 중 화면이다(가게에 머무는 중도 포함). */
 export function isWalking(b) {
-  if ((b.status !== 'in_progress' && b.status !== 'confirmed') || !nextStop(b)) return false;
-  return b.status === 'in_progress' || !!(b.departure && Date.now() >= ms(b.departure.depart_at));
+  if ((b.status !== 'in_progress' && b.status !== 'confirmed') || !phaseOf(b)) return false;
+  return b.status === 'in_progress' || (b.checkins || []).length > 0 || !!(b.departure && Date.now() >= ms(b.departure.depart_at));
 }
-function startPoint(b) {
+function startPoint(b, phase) {
+  if (phase.kind === 'stay') return { lat: phase.stop.lat, lng: phase.stop.lng };
   const stops = b.package.stops || [];
   const last = [...(b.checkins || [])].sort((x, y) => y.stop_index - x.stop_index)[0];
   const s = last && stops.find((x) => x.index === last.stop_index);
@@ -40,131 +40,83 @@ const GLYPH = {
   pin: g('<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>'),
   train: g('<rect x="6" y="3.5" width="12" height="13" rx="3"/><path d="M6 10h12M9 20l1.5-3.5M15 20l-1.5-3.5"/>'),
   car: g('<path d="M5 16v-4.5L7 7h10l2 4.5V16M3.5 16h17v2.5h-17zM5.5 11.5h13"/>'),
+  home: g('<path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/>'),
 };
 /** 정거장 업종(poi_kind, 없으면 이름)으로 핀 모양을 고른다. 읽을 수 없으면 일반 핀. */
 const KIND_GLYPH = { restaurant: 'fork', bar: 'beer', pub: 'beer', cafe: 'cup', dessert: 'cup', bakery: 'cup' };
-const glyphOf = (s) => (KIND_GLYPH[s.poi_kind] ? GLYPH[KIND_GLYPH[s.poi_kind]] : /식당|고깃집|밥/.test(s.name) ? GLYPH.fork : /주점|술|포차/.test(s.name) ? GLYPH.beer : /카페|디저트|빵집|커피/.test(s.name) ? GLYPH.cup : GLYPH.pin);
-
-/** 남은 일정을 시간 순 구간으로. walkCur: 지금 걷는 구간(분), legs: 정거장 index -> 다음 정거장까지 걸음(분). */
-function model(b, next, walkCur, legs, now) {
-  const done = doneSet(b);
-  const rem = (b.package.stops || []).filter((s) => !done.has(s.index) && s.index >= next.index);
-  const hp = homePlanOf(b);
-  const dest = destOf(b);
-  const segs = [];
-  let arrive = ms(next.eta);
-  if (walkCur != null) arrive = Math.max(Number.isFinite(arrive) ? arrive : 0, now + walkCur * MIN);
-  if (!Number.isFinite(arrive) || arrive < now) arrive = now + (walkCur || 0) * MIN;
-  segs.push({ a: now, b: arrive, kind: 'walk', cur: true });
-  let start = arrive;
-  for (let k = 0; k < rem.length; k += 1) {
-    const s = rem[k];
-    const nx = rem[k + 1];
-    const w = legs.get(s.index);
-    const eta = nx ? ms(nx.eta) : NaN;
-    if (nx && Number.isFinite(eta)) {
-      const leave = Math.max(start, eta - (w || 0) * MIN);
-      segs.push({ a: start, b: leave, kind: 'stay', s });
-      if (w) segs.push({ a: leave, b: leave + w * MIN, kind: 'walk' });
-      start = Math.max(eta, leave + (w || 0) * MIN);
-    } else if (nx) { segs.push({ a: start, b: start, kind: 'stay', s }); break; } else {
-      let leave = null;
-      if (hp && hp.mode === 'subway' && hp.leave_by) leave = ms(hp.leave_by) - (hp.walk_min || 0) * MIN;
-      else if (hp && hp.mode === 'taxi_share' && b.package.ride_home && b.package.ride_home.depart) leave = ms(b.package.ride_home.depart);
-      leave = Number.isFinite(leave) ? Math.max(start, leave) : start;
-      segs.push({ a: start, b: leave, kind: 'stay', s });
-      start = leave;
-    }
-  }
-  let train = null;
-  if (hp && hp.mode === 'subway' && hp.station) {
-    const lb = ms(hp.leave_by);
-    if (Number.isFinite(lb) && lb > start && hp.walk_min) segs.push({ a: start, b: lb, kind: 'walk' });
-    const lt = ms(lastTrainAt(hp));
-    if (Number.isFinite(lt)) {
-      train = { at: Math.max(lt, start), station: hp.station };
-      const arr = dest && dest.kind === 'home' ? ms(dest.at) : NaN;
-      segs.push({ a: train.at, b: Number.isFinite(arr) && arr > train.at ? arr : train.at, kind: 'ride', icon: GLYPH.train });
-    }
-  } else if (hp && hp.mode === 'taxi_share' && b.package.ride_home && b.package.ride_home.depart) {
-    const d0 = Math.max(ms(b.package.ride_home.depart), start);
-    segs.push({ a: d0, b: d0 + (b.package.ride_home.minutes || 0) * MIN, kind: 'ride', icon: GLYPH.car });
-    train = { at: d0, taxi: true };
-  }
-  const end = Math.max(...segs.map((x) => x.b));
-  return { segs, end, arrive, train, dest, now };
-}
-
-function barHTML(m, W) {
-  const span = Math.max(m.end - m.now, MIN);
-  const x = (t) => ((t - m.now) / span) * W;
-  const items = [];
-  const icons = [];
-  m.segs.forEach((s) => {
-    const x0 = x(s.a);
-    const w = Math.max(x(s.b) - x0, s.cur ? 22 : s.kind === 'walk' ? 8 : 10);
-    const cls = s.cur ? 'cur' : s.kind === 'walk' ? 'walk' : 'thick';
-    items.push(`<i class="wk-seg ${cls}" style="left:${x0.toFixed(1)}px;width:${w.toFixed(1)}px"></i>`);
-    if (s.kind === 'stay') { icons.push({ x: x0 + w / 2, html: glyphOf(s.s) }); }
-    if (s.kind === 'ride') icons.push({ x: x0 + w / 2, html: s.icon });
-  });
-  if (m.train && !m.segs.some((s) => s.kind === 'ride')) icons.push({ x: x(m.train.at), html: GLYPH.train });
-  let lastX = -99;
-  const pins = icons.sort((a, c) => a.x - c.x).filter((p) => { if (p.x - lastX < 30) return false; lastX = p.x; return true; })
-    .map((p) => `<span class="wk-pin" style="left:${Math.min(Math.max(p.x, 14), W - 14).toFixed(1)}px">${p.html}</span>`);
-  const labels = [];
-  m.segs.filter((s) => s.kind === 'stay' && (s.s.eta || s.a)).forEach((s) => labels.push({ x: x(s.a), t: hm(new Date(s.a).toISOString()) }));
-  const endAt = new Date(m.end).toISOString();
-  const trainIsEnd = m.train && !m.train.taxi && Math.abs(m.train.at - m.end) < MIN;
-  if (m.train && !trainIsEnd) labels.push({ x: x(m.train.at), t: hm(new Date(m.train.at).toISOString()), acc: !m.train.taxi });
-  labels.push({ x: W, t: hm(endAt), end: true, acc: trainIsEnd });
-  const LW = 44;
-  const out = [];
-  let right = -99;
-  const endLeft = W - LW;
-  labels.sort((a, c) => a.x - c.x).forEach((l) => {
-    if (l.end) { out.push(`<b class="wk-t end${l.acc ? ' acc' : ''}">${esc(l.t)}</b>`); return; }
-    const left = Math.max(l.x, right + 6);
-    if (left + LW > endLeft - 4) return;
-    right = left + LW;
-    out.push(`<b class="wk-t${l.acc ? ' acc' : ''}" style="left:${left.toFixed(1)}px">${esc(l.t)}</b>`);
-  });
-  return `${pins.join('')}${items.join('')}<span class="wk-now" aria-hidden="true"></span>${out.join('')}`;
-}
-
-function untilText(ms0) {
-  const m = Math.floor(ms0 / MIN);
-  if (m < 0) return '';
-  return m >= 60 ? tt(`${Math.floor(m / 60)}시간 ${m % 60}분`, `${Math.floor(m / 60)} h ${m % 60} min`) : tt(`${m}분`, `${m} min`);
-}
+export const glyphOf = (s) => (KIND_GLYPH[s.poi_kind] ? GLYPH[KIND_GLYPH[s.poi_kind]] : /식당|고깃집|밥/.test(s.name) ? GLYPH.fork : /주점|술|포차/.test(s.name) ? GLYPH.beer : /카페|디저트|빵집|커피|찻집/.test(s.name) ? GLYPH.cup : GLYPH.pin);
 
 /** /api/route 의 선택 필드 transit(걸어서 30분 초과 구간): 분이 있을 때만 쓴다. 없으면 기존 걷기 화면 그대로. */
 export const transitOf = (r) => (r && r.transit && r.transit.recommended && Number.isFinite(r.transit.minutes) ? r.transit : null);
 const stnName = (s) => (/역$/.test(s.name) ? s.name : tt(`${s.name}역`, `${s.name} Stn`));
+const kmText = (km) => (Number.isFinite(km) ? (km < 1 ? `${Math.round(km * 100) * 10}m` : `${km.toFixed(1)}km`) : '');
 
-export function walkHTML(b, extra = '') {
-  const next = nextStop(b);
-  return `<section class="wk" aria-label="${esc(tt('이동 중', 'On the way'))}">
+function bannerText(b, ph) {
+  if (ph.kind === 'stay') {
+    const m = nightModel(b, ph, null, new Map(), Date.now());
+    const seg = m.segs.find((s) => s.kind === 'stay' && s.s.index === ph.stop.index);
+    return seg ? tt(`${ph.stop.name} · ${t2(seg.b)}까지 머묾`, `${ph.stop.name} · until ${t2(seg.b)}`) : tt(`${ph.stop.name}에 머무는 중`, `At ${ph.stop.name}`);
+  }
+  return tt(`${ph.stop.name}까지 걷는 중`, `Walking to ${ph.stop.name}`);
+}
+
+/** extra: 시트 맨 아래에 붙일 HTML(후기). aiPill: 지도 위 "AI에게 묻기"(AI 도움 모듈이 넣는다). */
+export function walkHTML(b, extra = '', aiPill = '') {
+  const ph = phaseOf(b);
+  return `<section class="wk mv" data-phase="${ph.kind}" aria-label="${esc(tt('이동 중', 'On the way'))}">
     <div class="wk-map" data-role="wk-map" aria-label="${esc(tt('오늘 동선 지도', 'Map of tonight'))}"></div>
-    <div class="wk-banner" role="status"><span class="wk-go">${ICON.walk}</span><p data-role="wk-banner-text">${esc(tt(`${next.name}까지 걷는 중`, `Walking to ${next.name}`))}</p></div>
-    <div class="wk-sheet">
-      <button type="button" class="wk-fab wk-close" data-walk-close aria-label="${esc(tt('닫고 티켓 보기', 'Close and show the ticket'))}">${ICON.close}</button>
-      <button type="button" class="wk-fab wk-loc" data-walk-loc aria-label="${esc(tt('내 위치', 'My location'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg></button>
-      <span class="wk-grab" aria-hidden="true"></span>
+    <div class="wk-banner" role="status"><span class="wk-go">${ph.kind === 'stay' ? ICON.clock : ICON.walk}</span><p data-role="wk-banner-text">${esc(bannerText(b, ph))}</p></div>
+    <div class="mv-fabs">
+      <button type="button" class="wk-fab" data-walk-close aria-label="${esc(tt('닫고 티켓 보기', 'Close and show the ticket'))}">${ICON.close}</button>
+      ${aiPill}
+      <button type="button" class="wk-fab" data-walk-loc aria-label="${esc(tt('내 위치', 'My location'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg></button>
+    </div>
+    <div class="wk-sheet mv-sheet" data-role="sheet">
+      <button type="button" class="mv-grab" data-sheet-toggle aria-label="${esc(tt('남은 일정 펼치기', 'Expand the rest of tonight'))}"><span aria-hidden="true"></span></button>
       <div data-role="wk-body"></div>
       ${extra}
     </div>
+    <div class="mv-fade"><button type="button" class="mv-more" data-sheet-toggle><svg viewBox="0 0 14 8" aria-hidden="true"><path d="M1.5 6.5 7 1.5l5.5 5"/></svg>${esc(tt('올려서 남은 일정 보기', 'Swipe up for the rest'))}</button></div>
   </section>`;
+}
+
+/** 남은 일정 목록(전체 시트 131:510): 지금 줄, 구간 줄, 가게 줄, 막차 줄, 도착 줄. */
+function listHTML(b, m, walkInfo) {
+  const ph = m.phase;
+  const rows = [];
+  const nowText = ph.kind === 'walk' ? tt(`지금 · ${ph.stop.name}까지 걷는 중`, `Now · walking to ${ph.stop.name}`) : tt(`지금 · ${ph.stop.name}에 있어요`, `Now · at ${ph.stop.name}`);
+  rows.push(`<li class="mv-row now"><span class="mv-t num">${esc(t2(m.now))}</span><span class="mv-dot now" aria-hidden="true"><i></i></span><span class="mv-name">${esc(nowText)}</span></li>`);
+  const leg = (text, cls = '') => `<li class="mv-leg ${cls}"><span class="mv-line" aria-hidden="true"></span><span class="mv-legt">${cls.includes('ride') ? ICON.train : ICON.walk}${esc(text)}</span></li>`;
+  m.segs.forEach((s) => {
+    const wmin = Math.max(1, Math.round((s.b - s.a) / MIN));
+    if (s.kind === 'walk' && s.cur) rows.push(leg([tt(`걸어서 ${wmin}분`, `${wmin} min walk`), walkInfo.dist].filter(Boolean).join(' · '), 'cur'));
+    else if (s.kind === 'walk') rows.push(leg(s.toStation && m.train ? tt(`걸어서 ${s.min}분 · ${m.train.station}`, `${s.min} min walk · ${m.train.station}`) : tt(`걸어서 ${s.min}분`, `${s.min} min walk`)));
+    else if (s.kind === 'stay') {
+      const target = s.s.index === ph.stop.index;
+      const st = spanText(s.a, s.b);
+      rows.push(`<li class="mv-row stop${target ? ' target' : ''}${s.s.local ? ' added' : ''}"><span class="mv-t num">${esc(t2(s.a))}</span><span class="mv-dot${target ? ' on' : ''}" aria-hidden="true">${glyphOf(s.s)}</span><span class="mv-name">${esc(s.s.name)}</span>${st ? `<span class="mv-r num">${esc(tt(`${st} 머묾`, `${st} stay`))}</span>` : ''}</li>`);
+    } else if (s.kind === 'ride' && m.train && !m.train.taxi) rows.push(leg([`${m.train.line}${m.train.dir ? tt(` ${m.train.dir}행`, ` to ${m.train.dir}`) : ''}`, tt(`약 ${Math.round((s.b - s.a) / MIN)}분`, `~${Math.round((s.b - s.a) / MIN)} min`)].join(' · '), 'ride'));
+    if (s.kind === 'wait' || (s.kind === 'walk' && s.toStation && !m.segs.some((x) => x.kind === 'wait'))) {
+      if (!m.train || m.train.taxi) return;
+      const mg = m.train.margin;
+      rows.push(`<li class="mv-row train"><span class="mv-t num">${esc(t2(m.train.at))}</span><span class="mv-dot train" aria-hidden="true">${GLYPH.train}</span><span class="mv-name">${esc(tt(`${m.train.station} ${m.train.line} 막차`, `Last ${m.train.line} at ${m.train.station}`))}</span>${Number.isFinite(mg) ? `<span class="mv-r num warn">${esc(mg >= 0 ? tt(`${mg}분 여유`, `${mg} min spare`) : tt('놓칠 수 있어요', 'At risk'))}</span>` : ''}</li>`);
+    }
+  });
+  if (m.train && !m.train.taxi && !m.segs.some((x) => x.kind === 'wait' || x.toStation)) rows.push(`<li class="mv-row train"><span class="mv-t num">${esc(t2(m.train.at))}</span><span class="mv-dot train" aria-hidden="true">${GLYPH.train}</span><span class="mv-name">${esc(tt(`${m.train.station} 막차`, `Last train at ${m.train.station}`))}</span></li>`);
+  if (m.dest && m.dest.kind === 'home' && m.dest.at) rows.push(`<li class="mv-row end"><span class="mv-t num">${esc(hm(m.dest.at))}</span><span class="mv-dot" aria-hidden="true">${GLYPH.home}</span><span class="mv-name">${esc(tt(`${m.dest.name} 도착`, `Arrive ${m.dest.name}`))}</span></li>`);
+  return `<ol class="mv-list">${rows.join('')}</ol>`;
 }
 
 /** 지도·시트를 붙인다. 반환: 정리 함수와 시간이 흐를 때 부르는 refresh. */
 export function mountWalk(el, b) {
-  const next = nextStop(b);
-  const start = startPoint(b);
+  const ph = phaseOf(b);
+  const next = ph.stop;
+  const start = startPoint(b, ph);
   const area = b.package.area || 'jamsil';
   const body = el.querySelector('[data-role="wk-body"]');
   const bar = { W: 342 };
   let walkCur = null;
+  let dist = '';
   let transit = null; // 걸어서 30분을 넘으면 서버가 주는 대중교통 제안(추정). 있으면 걷는 분 대신 이것을 보인다.
   const legs = new Map();
   let alive = true;
@@ -179,15 +131,16 @@ export function mountWalk(el, b) {
   const pad = () => {
     const ban = el.querySelector('.wk-banner');
     const sh = el.querySelector('.wk-sheet');
-    return { top: (ban ? ban.getBoundingClientRect().bottom - el.getBoundingClientRect().top : 120) + 24, under: (sh ? sh.offsetHeight : 320) + 40 };
+    const side = sh && getComputedStyle(sh).getPropertyValue('--mv-side').trim() === '1';
+    return { top: (ban ? ban.getBoundingClientRect().bottom - el.getBoundingClientRect().top : 120) + 24, under: side ? 120 : (sh ? sh.offsetHeight : 320) + 72, right: side ? sh.offsetWidth + 48 : 48 };
   };
   const pinIcon = (cls, html) => L.divIcon({ className: 'wk-mk', html: `<span class="${cls}">${html}</span>`, iconSize: [36, 36], iconAnchor: [18, 18] });
   const pts = [];
   if (map) {
-    const done = doneSet(b);
+    const done = new Set((b.checkins || []).map((c) => c.stop_index));
     if (b.package.origin && typeof b.package.origin.lat === 'number') L.marker([b.package.origin.lat, b.package.origin.lng], { icon: pinIcon('night', GLYPH.note), interactive: false, keyboard: false }).addTo(layer);
     (b.package.stops || []).filter((s) => typeof s.lat === 'number').forEach((s) => {
-      L.marker([s.lat, s.lng], { icon: pinIcon(done.has(s.index) ? 'night' : 'blue', glyphOf(s)), interactive: false, keyboard: false, zIndexOffset: 200 }).addTo(layer);
+      L.marker([s.lat, s.lng], { icon: pinIcon(s.index === next.index ? 'blue' : done.has(s.index) ? 'night' : 'white', glyphOf(s)), interactive: false, keyboard: false, zIndexOffset: 200 }).addTo(layer);
       pts.push([s.lat, s.lng]);
     });
     if (start) {
@@ -195,7 +148,7 @@ export function mountWalk(el, b) {
       L.marker([start.lat, start.lng], { icon: L.divIcon({ className: 'wk-me', html: '<span></span><i></i>', iconSize: [44, 44], iconAnchor: [22, 22] }), interactive: false, keyboard: false, zIndexOffset: 1000 }).addTo(layer);
     }
   }
-  const fit = () => { if (map && pts.length) { const p = pad(); frame(map, pts, { top: p.top, under: p.under, side: 48, maxZoom: 17 }); } };
+  const fit = () => { if (map && pts.length) { const p = pad(); frame(map, pts, { top: p.top, under: p.under, side: 48, right: p.right, maxZoom: 17 }); } };
   if (map) map.on('zoomstart', () => anims.splice(0).forEach((a) => a.skip())); // 확대가 시작되면 바로 끝 모습
   const draw = (line, cls, weight) => {
     if (!map || !line) return;
@@ -210,8 +163,8 @@ export function mountWalk(el, b) {
   };
   const minHTML = (n) => `${Math.max(1, n)}<span>${esc(tt('분', ' min'))}</span>`;
   /** 처음 남은 분이 나올 때만, 계획한 걸음에서 남은 분까지 센다. 다시 그려도 센 자리에서 이어 간다. */
-  function countMin(el) {
-    if (!el || walkCur == null) return;
+  function countMin(node) {
+    if (!node || walkCur == null || ph.kind !== 'walk') return;
     const to = Math.max(1, Math.round(walkCur));
     if (!cu && !reduced() && !transit) {
       const dep = b.departure ? ms(b.departure.depart_at) : NaN;
@@ -223,50 +176,66 @@ export function mountWalk(el, b) {
     const k = (performance.now() - cu.t0) / total;
     if (k >= 1) return;
     const now = Math.round(cu.from + (cu.to - cu.from) * (1 - (1 - k) ** 3));
-    countUp(el, now, cu.to, minHTML, { ms: total * (1 - k) });
+    countUp(node, now, cu.to, minHTML, { ms: total * (1 - k) });
   }
   const paint = () => {
     if (!alive) return;
     const now = Date.now();
-    const m = model(b, next, walkCur, legs, now);
-    const arr = new Date(m.arrive).toISOString();
-    const hp = homePlanOf(b);
-    const dest = destOf(b);
-    let line1 = '';
-    let line2 = '';
-    if (hp && hp.mode === 'subway' && m.train) {
-      const stn = /역$/.test(hp.station) ? hp.station : tt(`${hp.station}역`, `${hp.station} Stn`);
-      // 공연 날이 오늘이 아니면(시연·미리 보기) 남은 시간 대신 막차 시각만 보인다 — "막차까지 61시간" 방지
-      const left = m.train.at - now <= 12 * 60 * MIN ? untilText(m.train.at - now) : '';
-      if (left) line1 = tt(`${stn} 막차까지 ${left}`, `${left} to the last train at ${stn}`);
-      else if (m.train.at > now) line1 = tt(`${stn} 막차 ${hm(new Date(m.train.at).toISOString())}`, `Last train at ${stn} ${hm(new Date(m.train.at).toISOString())}`);
-    } else if (m.train && m.train.taxi) line1 = tt(`동승 택시 ${hm(new Date(m.train.at).toISOString())} 출발`, `Shared taxi leaves ${hm(new Date(m.train.at).toISOString())}`);
+    const m = nightModel(b, ph, walkCur, legs, now);
+    const nx = afterStop(b, next);
+    let big = '';
+    let l1 = '';
+    let l2 = '';
+    let btn = '';
+    if (ph.kind === 'walk') {
+      const arr = m.segs.find((s) => s.cur);
+      big = walkCur != null ? minHTML(Math.round(walkCur)) : '';
+      l1 = tt(`${next.name}까지`, `To ${next.name}`);
+      l2 = [tt(`${t2(arr.b)} 도착 예정${transit ? ' (추정)' : ''}`, `Arrive ${t2(arr.b)}${transit ? ' (est.)' : ''}`), dist].filter(Boolean).join(' · ');
+      btn = tt(`${next.name}에 도착했어요`, `I'm at ${next.name}`);
+    } else {
+      const seg = m.segs.find((s) => s.kind === 'stay' && s.s.index === next.index);
+      const left = Math.max(0, Math.round((seg.b - now) / MIN));
+      big = minHTML(left);
+      l1 = tt(`${next.name}에서 더 머물러요`, `More time at ${next.name}`);
+      l2 = [tt(`${t2(seg.b)} 출발`, `Leave ${t2(seg.b)}`), nx ? tt(`다음은 ${nx.name}`, `Next: ${nx.name}`) : (m.train && !m.train.taxi ? tt(`다음은 ${m.train.station}`, `Next: ${m.train.station}`) : '')].filter(Boolean).join(' · ');
+      btn = nx ? tt('이제 다음 곳으로 출발해요', 'Head to the next place') : tt('이제 집으로 출발해요', 'Head home now');
+      const bt = el.querySelector('[data-role="wk-banner-text"]'); // 걸음 분이 들어오면 나가는 시각이 바뀌므로 띠도 같은 값으로
+      if (bt) bt.textContent = tt(`${next.name} · ${t2(seg.b)}까지 머묾`, `${next.name} · until ${t2(seg.b)}`);
+    }
     let trHTML = '';
-    if (transit) {
+    if (transit && ph.kind === 'walk') {
       const stn = transit.from_station && transit.to_station ? `${stnName(transit.from_station)} → ${stnName(transit.to_station)}` : '';
       const wm = Math.round(transit.walk_min);
-      trHTML = `<div class="wk-line wk-tr"><p data-tick="tr1"><b>${esc(tt(`대중교통 약 ${Math.round(transit.minutes)}분 (추정)`, `Transit ~${Math.round(transit.minutes)} min (est.)`))}</b></p>`
-        + `<p data-tick="tr2">${esc(stn ? tt(`도보 ${wm}분은 멀어요 · ${stn}`, `${wm} min on foot is far · ${stn}`) : tt(`도보 ${wm}분은 멀어요`, `${wm} min on foot is far`))}</p></div>`;
+      trHTML = `<p class="mv-tr" data-tick="tr2">${esc(stn ? tt(`대중교통 약 ${Math.round(transit.minutes)}분 (추정) · 도보 ${wm}분은 멀어요 · ${stn}`, `Transit ~${Math.round(transit.minutes)} min (est.) · ${stn}`) : tt(`대중교통 약 ${Math.round(transit.minutes)}분 (추정) · 도보 ${wm}분은 멀어요`, `Transit ~${Math.round(transit.minutes)} min (est.)`))}</p>`;
     }
-    if (dest && dest.kind === 'home' && dest.at) line2 = tt(`${dest.full} ${hm(dest.at)} 도착`, `Arrive ${dest.full} ${hm(dest.at)}`);
-    body.innerHTML = `<div class="wk-hero">
-        ${walkCur != null ? `<p class="wk-min num" data-tick="min">${minHTML(Math.round(walkCur))}</p>` : ''}
-        <div class="wk-where"><p>${esc(tt(`${next.name}까지`, `To ${next.name}`))}</p><p class="num" data-tick="arr">${esc(tt(`${hm(arr)} 도착 예정${transit ? ' (추정)' : ''}`, `Arrive ${hm(arr)}${transit ? ' (est.)' : ''}`))}</p></div>
+    const [endL, endR] = endsText(b, m);
+    const np = needlePct(m);
+    body.innerHTML = `<div class="mv-hero">
+        ${big ? `<p class="mv-min num" data-tick="min">${big}</p>` : ''}
+        <div class="mv-where"><p>${esc(l1)}</p><p class="num" data-tick="arr">${esc(l2)}</p></div>
       </div>
       ${trHTML}
-      <hr class="wk-hr">
-      <div class="wk-bar" data-role="wk-bar" aria-hidden="true">${barHTML(m, bar.W)}</div>
-      <ol class="sr-only">${m.segs.filter((s) => s.kind === 'stay').map((s) => `<li>${esc(hm(new Date(s.a).toISOString()))} ${esc(s.s.name)}</li>`).join('')}</ol>
-      ${line1 || line2 ? `<div class="wk-line">${line1 ? `<p data-tick="l1"><b>${esc(line1)}</b></p>` : ''}${line2 ? `<p data-tick="l2">${esc(line2)}</p>` : ''}</div>` : ''}`;
+      <div class="mv-night">
+        <p class="mv-nowlab num" style="--x:${np.toFixed(2)}">${esc(tt(`지금 ${t2(now)}`, `Now ${t2(now)}`))}</p>
+        <div class="mv-bar" data-role="wk-bar" aria-hidden="true">${barHTML(m, bar.W)}</div>
+        <p class="mv-ends num"><span>${esc(endL)}</span><span>${esc(endR)}</span></p>
+      </div>
+      <ol class="sr-only">${m.segs.filter((s) => s.kind === 'stay').map((s) => `<li>${esc(t2(s.a))} ${esc(s.s.name)}</li>`).join('')}</ol>
+      <button type="button" class="mv-primary" data-move-advance>${esc(btn)}</button>
+      <hr class="mv-hr">
+      ${listHTML(b, m, { dist })}
+      ${b.move && b.move.plan ? `<p class="mv-planned">${esc(tt('AI가 바꾼 일정으로 보고 있어요. 새 가게는 예약 할인·체크인에 들어 있지 않아요.', 'Showing the plan changed with AI. New places are not covered by the booking discount or check-in.'))} <button type="button" class="mv-undo" data-move-undo>${esc(tt('원래 일정 보기', 'Show the original plan'))}</button></p>` : ''}
+      <button type="button" class="mv-late" data-move-late>${ICON.chat}<span>${esc(tt('가게에 조금 늦는다고 알리기', 'Tell the shop I will be a bit late'))}</span></button>`;
     tickScan(body, seen);
-    countMin(body.querySelector('.wk-min'));
+    countMin(body.querySelector('.mv-min'));
     const barEl = body.querySelector('[data-role="wk-bar"]');
     if (barEl && barEl.clientWidth && Math.abs(barEl.clientWidth - bar.W) > 2) { bar.W = barEl.clientWidth; barEl.innerHTML = barHTML(m, bar.W); }
   };
   paint();
   fit();
 
-  const from = start || null;
+  const from = ph.kind === 'walk' ? start : null;
   if (from) {
     api.route(area, from, next, 'walk').then((r) => {
       if (!alive) return;
@@ -278,6 +247,7 @@ export function mountWalk(el, b) {
         const go = el.querySelector('.wk-go');
         if (go) go.innerHTML = ICON.train;
       } else if (r && Number.isFinite(r.minutes)) walkCur = r.minutes;
+      if (r && !transit) dist = kmText(r.distance_km);
       (r ? r.line : []).forEach((p) => pts.push(p));
       paint(); fit();
       // 틀을 맞춘 뒤에 그어야 그리는 중 확대가 없다
@@ -285,7 +255,7 @@ export function mountWalk(el, b) {
       else if (map) draw([[from.lat, from.lng], [next.lat, next.lng]], 'rt rt-approx', 4);
     }).catch(() => {});
   }
-  const rem = (b.package.stops || []).filter((s) => !doneSet(b).has(s.index) && s.index >= next.index && typeof s.lat === 'number');
+  const rem = (b.package.stops || []).filter((s) => s.index >= next.index && typeof s.lat === 'number');
   rem.slice(0, -1).forEach((s, k) => {
     api.route(area, s, rem[k + 1], 'walk').then((r) => {
       if (!alive || !r) return;
@@ -295,6 +265,40 @@ export function mountWalk(el, b) {
     }).catch(() => {});
   });
 
+  // 반 시트 ↔ 전체 시트: 손잡이·"올려서 남은 일정 보기"를 누르거나 시트를 위아래로 밀면 바뀐다.
+  const setFull = (on) => { el.classList.toggle('is-full', on); el.querySelector('.mv-grab').setAttribute('aria-expanded', String(on)); if (!on) el.querySelector('.wk-sheet').scrollTop = 0; };
+  el.querySelectorAll('[data-sheet-toggle]').forEach((x) => x.addEventListener('click', () => setFull(!el.classList.contains('is-full'))));
+  const sheet = el.querySelector('.wk-sheet');
+  let y0 = null;
+  sheet.addEventListener('touchstart', (e) => { y0 = sheet.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+  sheet.addEventListener('touchend', (e) => {
+    if (y0 == null) return;
+    const dy = e.changedTouches[0].clientY - y0;
+    if (dy < -40 && !el.classList.contains('is-full')) setFull(true);
+    else if (dy > 60 && el.classList.contains('is-full')) setFull(false);
+    y0 = null;
+  }, { passive: true });
+
+  body.addEventListener('click', (e) => {
+    const t = e.target.closest('button');
+    if (!t) return;
+    if (t.hasAttribute('data-move-advance')) {
+      updateMove(b.booking_id, (v) => {
+        if (ph.kind === 'walk') v.arrived.push({ i: next.index, at: new Date().toISOString() });
+        else v.left.push(next.index);
+      });
+      toast(ph.kind === 'walk' ? tt(`${next.name}에 도착했어요`, `Arrived at ${next.name}`) : tt('다음 곳으로 출발해요', 'Off to the next place'));
+    } else if (t.hasAttribute('data-move-undo')) {
+      updateMove(b.booking_id, (v) => { v.plan = null; });
+    } else if (t.hasAttribute('data-move-late')) {
+      const text = tt(`안녕하세요, 오늘 ${next.name} 예약(${b.code || ''})한 ${b.nickname || '일행'}입니다. 조금 늦게 도착할 것 같아요.`, `Hi, this is ${b.nickname || 'our group'} (booking ${b.code || ''}). We will be a little late to ${next.name}.`);
+      const done = () => toast(tt('가게에 보낼 말을 복사했어요. 문자나 메신저에 붙여 넣어 주세요.', 'Copied a message for the shop. Paste it into a text or chat.'));
+      if (navigator.share) navigator.share({ text }).catch(() => {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => toast(text));
+      else toast(text);
+    }
+  });
+
   const ro = 'ResizeObserver' in window ? new ResizeObserver(() => { const be = body.querySelector('[data-role="wk-bar"]'); if (be && be.clientWidth && Math.abs(be.clientWidth - bar.W) > 2) paint(); }) : null;
   if (ro) ro.observe(body);
   el.querySelector('[data-walk-loc]').addEventListener('click', () => {
@@ -302,5 +306,5 @@ export function mountWalk(el, b) {
     navigator.geolocation.getCurrentPosition((p) => { if (map) map.panTo([p.coords.latitude, p.coords.longitude]); },
       () => toast(tt('위치를 가져오지 못했어요. 위치 권한을 확인해 주세요.', 'Could not get your location. Check the location permission.')), { timeout: 8000, maximumAge: 30000 });
   });
-  return { refresh: paint, dispose: () => { alive = false; if (ro) ro.disconnect(); if (map) map.remove(); } };
+  return { refresh: paint, model: () => nightModel(b, ph, walkCur, legs, Date.now()), dispose: () => { alive = false; if (ro) ro.disconnect(); if (map) map.remove(); } };
 }
