@@ -10,6 +10,7 @@ import json
 import os
 import threading
 import time
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
@@ -139,7 +140,43 @@ def areas() -> list[dict]:
     return load_or("areas", DEFAULT_AREAS) or DEFAULT_AREAS
 
 
+# ---- 임시 지역(3개 지역 밖 '기본 모드', engine.anywhere 가 등록) --------------------------
+# id 는 "g_" 로 시작한다. 메모리에만 두고 TEMP_MAX 개를 넘으면 오래 안 쓴 것부터 버린다.
+TEMP_MAX = 32
+_temp: "OrderedDict[str, dict]" = OrderedDict()
+
+
+def register_temp_area(area_row: dict, alleys_rows: list[dict], pois_rows: list[dict]) -> None:
+    with _lock:
+        _temp[area_row["id"]] = {"area": area_row, "alleys": list(alleys_rows), "pois": list(pois_rows),
+                                 "alley_idx": {str(a["code"]): a for a in alleys_rows}}
+        _temp.move_to_end(area_row["id"])
+        while len(_temp) > TEMP_MAX:
+            _temp.popitem(last=False)
+
+
+def temp_area(area_id) -> dict | None:
+    with _lock:
+        hit = _temp.get(str(area_id)) if str(area_id).startswith("g_") else None
+        if hit is not None:
+            _temp.move_to_end(str(area_id))
+        return hit
+
+
+def is_temp(area_id) -> bool:
+    return str(area_id or "").startswith("g_")
+
+
+def seoul_stations() -> list[dict]:
+    """stations_seoul.json(서울 전 역 좌표·막차, 시간대별 승하차 없음). 없으면 []."""
+    doc = load_or("stations_seoul", {}) or {}
+    return [s for s in (doc.get("subway") or []) if _has_ll(s)]
+
+
 def area(area_id: str) -> dict:
+    t = temp_area(area_id)
+    if t is not None:
+        return t["area"]
     for a in areas():
         if a.get("id") == area_id:
             return a
@@ -199,6 +236,9 @@ def place(code: str) -> dict | None:
 
 
 def alleys(area_id: str | None = None) -> list[dict]:
+    t = temp_area(area_id) if area_id is not None else None
+    if t is not None:
+        return list(t["alleys"])
     rows = [a for a in load_or("alleys", []) if _has_ll(a)]
     if area_id is None:
         return rows
@@ -206,10 +246,17 @@ def alleys(area_id: str | None = None) -> list[dict]:
 
 
 def alley(code: str) -> dict | None:
-    return _index("alleys", "code").get(str(code))
+    hit = _index("alleys", "code").get(str(code))
+    if hit is None and str(code).startswith("g_"):
+        t = temp_area(str(code).split("-")[0])
+        hit = t["alley_idx"].get(str(code)) if t else None
+    return hit
 
 
 def pois(area_id: str | None = None) -> list[dict]:
+    t = temp_area(area_id) if area_id is not None else None
+    if t is not None:
+        return list(t["pois"])
     rows = [p for p in load_or("pois", []) if _has_ll(p)]
     if area_id is None:
         return rows
@@ -228,6 +275,9 @@ def subway(area_id: str | None = None, margin_km: float = 0.8) -> list[dict]:
     if area_id is None:
         return rows
     b = area(area_id)["bbox"]
+    if is_temp(area_id):                  # 임시 지역: 서울 전 역 자료를 합친다(같은 이름은 transit.json 우선)
+        have = {s.get("name") for s in rows}
+        rows = rows + [s for s in seoul_stations() if s.get("name") not in have]
     m = margin_km / 111.0
     return [s for s in rows if s.get("area") == area_id
             or geo.in_bbox(float(s["lat"]), float(s["lng"]), [b[0] - m, b[1] + m, b[2] - m, b[3] + m])]
