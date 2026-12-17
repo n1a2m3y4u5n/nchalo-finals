@@ -56,7 +56,6 @@
 .bx-nick strong { font-size: var(--nc-fs-s); font-weight: 400; }
 
 .bx-legal { margin: 0; font-size: var(--nc-fs-cap); font-weight: 500; line-height: 1.45; }
-.bx-go .btn-primary { box-shadow: 0 6px 14px rgba(31, 91, 255, 0.18), 0 2px 4px rgba(31, 91, 255, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.2); }
 
 /* 요약 카드 */
 .bx-sum-in { padding: 20px 20px 0; }

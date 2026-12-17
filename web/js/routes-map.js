@@ -53,7 +53,15 @@ export function routeOf(pkg) {
     .map((s) => ({ lat: s.lat, lng: s.lng, kind: s.poi_kind || s.kind }));
   const origin = stops[0] ? pt(stops[0]) : null;
   if (!legs.length && origin && pins[0]) legs.push({ a: origin, b: pins[0], mode: 'walk', line: [[origin.lat, origin.lng], [pins[0].lat, pins[0].lng]], rough: true });
-  return { id: pkg.id, area: pkg.area || 'jamsil', origin, legs, pins, price: perPerson(pkg), names: { title: pkg.title, title_ko: pkg.title_ko, title_en: pkg.title_en } };
+  const alleys = stops.filter((s, i) => i > 0 && s.kind !== 'home');
+  return {
+    id: pkg.id, area: pkg.area || 'jamsil', origin, legs, pins, price: perPerson(pkg), names: { title: pkg.title, title_ko: pkg.title_ko, title_en: pkg.title_en },
+    // 홈 "지금 뜨는 동선"·탑승권이 쓰는 값: 골목 이름, 가게 종류 순서, 귀가 막차, 할인율
+    alley: (alleys.find((s) => s.alley_name) || {}).alley_name || null,
+    kinds: alleys.map((s) => s.poi_kind || s.kind).filter(Boolean),
+    homePlan: pkg.home_plan || (pkg.ride_home && pkg.ride_home.home_plan) || null,
+    savingRate: pkg.price && typeof pkg.price.saving_rate === 'number' ? pkg.price.saving_rate : null,
+  };
 }
 
 /** 대충 그어 둔 구간(점 4개 이하)을 길 따라 다시 받아 온다. 하나 받을 때마다 onChange. */
@@ -230,14 +238,15 @@ const unstash = (k) => { try { return JSON.parse(sessionStorage.getItem(k)); } c
  * 서로 다른 골목 조합만 모은다. 결과는 10분간 이 브라우저 세션에 저장한다. 하나도 못 받으면 [].
  * onChange(route)는 길 따라 다시 그린 구간이 생길 때마다 불린다.
  */
-export async function loadSampleRoutes(ev, { max = 8, onChange } = {}) {
+export async function loadSampleRoutes(ev, { max = 8, onChange, home: at } = {}) {
   if (!ev) return [];
-  const key = `nchalo.home.routes.v1:${ev.id}:${getLang()}`;
+  // 귀가지: 홈이 정한 집(저장·현재 위치), 없으면 마곡 기준 예시
+  const home = at && typeof at.lat === 'number' ? at : HOMES.find((h) => h.id === 'magok');
+  const key = `nchalo.home.routes.v2:${ev.id}:${home ? `${home.lat.toFixed(3)},${home.lng.toFixed(3)}` : '-'}:${getLang()}`;
   const hit = unstash(key);
   if (hit && Date.now() - hit.t < TTL && Array.isArray(hit.routes)) return hit.routes;
-  const home = HOMES.find((h) => h.id === 'magok');
   const base = {
-    area: 'jamsil', mode: 'event', event_id: ev.id, start: ev.end || undefined, duration_min: 180, party_size: 2,
+    area: ev.area || 'jamsil', mode: 'event', event_id: ev.id, start: ev.end || undefined, duration_min: 180, party_size: 2,
     home: home ? { lat: home.lat, lng: home.lng } : null, gender: null, lang: getLang(),
   };
   const plans = await Promise.allSettled(VARIANTS.map((v) => api.post('/api/plan?k=5', { ...base, ...v })));
