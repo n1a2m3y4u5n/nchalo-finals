@@ -42,12 +42,17 @@ export function moveView(b) {
   let stops = pkg.stops || [];
   if (st.plan && Array.isArray(st.plan.stops)) {
     const ref = (stops[0] && stops[0].eta) || (b.departure && b.departure.depart_at) || new Date().toISOString();
+    // 지나온 곳은 그대로, 남은 곳은 안에서 빠진 곳(changes.from)만 빼고, 안의 가게를 시각 순으로 넣는다.
     const keep = stops.filter((s) => reached.has(s.index));
+    const gone = new Set((st.plan.changes || []).map((c) => c.from).filter(Boolean));
+    const optNames = new Set(st.plan.stops.map((s) => s.name));
     const names = new Set(keep.map((s) => s.name));
     const base = keep.length ? Math.max(...keep.map((s) => s.index)) + 1 : 0;
+    const rest = stops.filter((s) => !reached.has(s.index) && !gone.has(s.name) && !optNames.has(s.name));
     const added = st.plan.stops.filter((s) => !names.has(s.name) && typeof s.lat === 'number')
-      .map((s, k) => ({ index: base + k, name: s.name, poi_kind: s.kind, lat: s.lat, lng: s.lng, eta: hhmmIso(s.time, ref), local: true }));
-    stops = [...keep, ...added];
+      .map((s) => { const o = stops.find((x) => x.name === s.name); return { ...(o || {}), name: s.name, poi_kind: s.kind || (o && o.poi_kind), lat: s.lat, lng: s.lng, eta: hhmmIso(s.time, ref) || (o && o.eta), local: !o }; });
+    const later = [...rest, ...added].sort((a, c) => ms(a.eta) - ms(c.eta)).map((s, k) => ({ ...s, index: base + k }));
+    stops = [...keep, ...later];
     pkg = { ...pkg, stops };
     const hp = homePlanOf(b);
     if (hp && st.plan.last_train) pkg.home_plan = { ...hp, last_train: st.plan.last_train, station: st.plan.station || hp.station, leave_by: hhmmIso(st.plan.leave_by, ref) || hp.leave_by };
