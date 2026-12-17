@@ -212,6 +212,9 @@ function suggestionsOf(res) {
 function quickReplies(ask, en) {
   if (!ask) return [];
   let opts = Array.isArray(ask.options) && ask.options.length ? ask.options : null;
+  // 서버는 다른 빠른 답이 없을 때 시작 제안을 options 에도 넣는다(#284). 제안은 위 줄로 그리니 알약은 조건별 기본 답으로
+  const sg = Array.isArray(ask.suggestions) ? ask.suggestions.map(label) : [];
+  if (opts && sg.length && opts.every((o) => sg.includes(label(o)))) opts = null;
   let rec = -1;
   if (opts) {
     rec = opts.findIndex((o) => o && typeof o === 'object' && o.recommended);
@@ -329,7 +332,7 @@ export async function render(root) {
     const q = ask && ask.question ? String(ask.question).trim() : '';
     let lines = String(m.content || '').split('\n').map((x) => x.trim()).filter(Boolean);
     // 질문과 제안 제목은 카드 아래 제자리에 한 번만
-    if (q) lines = lines.filter((x) => x !== q && !q.includes(x));
+    if (q) lines = lines.map((x) => (x.length > q.length && x.endsWith(q) ? x.slice(0, -q.length).trim() : x)).filter((x) => x && x !== q && !q.includes(x));
     if (sugg.length) lines = lines.filter((x) => x !== suggTitle);
     if (pkgs.length) { const kept = lines.filter((x) => !(/^(?:\d[).]|[-•])\s/.test(x) && /(원|KRW|₩)/.test(x))); if (kept.length) lines = kept; }
     const cards = (Array.isArray(meta.cards) ? meta.cards : []).map((c, k) => cardHTML(c, `${i}-${k}`, pkgs.length > 0)).filter(Boolean);
