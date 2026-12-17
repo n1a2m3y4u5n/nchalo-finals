@@ -28,6 +28,10 @@
   - `p_low`: 0~1. 보정 하한(`p_match` 이하).
   - `p_basis`: 항상 `"simulation"`.
   - 화면은 `p_match`가 있을 때만 "동승 성사 가능성 약 N% (모의)"로 보여 주고, 성사되지 않으면 막차·택시 안내로 간다고 밝힌다. 없으면 기존 문구를 유지한다. `/api/packages`와 Booking의 `package.ride_home`에도 같은 필드가 실린다.
+- `packages[].stops[].real_place`(#211, 선택 필드, 골목 정류장에만): 참고용 실제 가게 정보. 예약·거점 이름은 계속 가상(`…호(가상)`)이고 이 필드만 실제 상호를 담는다. `{"name", "category", "phone", "address", "place_url", "opened_year", "source": "kakao" | "license", "affiliated": false}`.
+  - `source="kakao"`: 서버에 `KAKAO_REST_API_KEY`가 있고 카카오 로컬 검색에서 이름이 비슷하고(유사도 0.6 이상) 150m 안인 결과를 찾았을 때. `phone`·`address`·`place_url`이 채워질 수 있다.
+  - `source="license"`: 키가 없거나 실패·시간 초과·일치 없음. 서울시 인허가(OA-16094)의 상호·업종·개업 연도만 있고 `phone`·`address`·`place_url`은 `null`이다. 화면은 "밤 영업 여부 확인 필요"를 보여 준다.
+  - `/api/plan`, `/api/concierge`, `GET /api/plans/{plan_id}` 응답에만 실린다. 예약·티켓·QR·가게 콘솔·주최사 응답과 보관된 plan에는 없다. 필드가 없으면 화면은 아무것도 그리지 않는다. 결과는 서버 메모리에 6시간만 둔다.
 - `preference`(#127, 추가 필드): 취향 모델(`ml.prefer`)이 순서를 바꿨는지. 모델이 없으면 `null`, 실패하면 `applied: false`이고 엔진 원래 순서 그대로다.
   `{"model_version": "pref-0.2", "applied": true, "explore_slot": 2 | null, "order_changed": true, "request_id": "p_…"}` 또는 `{"model_version", "applied": false, "explore_slot": null, "reason": "…"}`
 

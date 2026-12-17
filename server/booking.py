@@ -577,8 +577,9 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
             raise err(404, "not_found", "패키지 목록을 찾을 수 없습니다.")
         if parse_t(p["expires_at"]) < now():
             raise err(410, "plan_expired", "패키지 목록이 만료되었습니다. 다시 검색해 주세요.")
+        from .places import attach_real_places  # 상세 화면 새로고침용: 참고용 실제 가게 정보를 붙인다
         return ok({"plan_id": p["id"], "request": json.loads(p["request_json"]),
-                   "packages": json.loads(p["packages_json"]), "expires_at": p["expires_at"]})
+                   "packages": attach_real_places(json.loads(p["packages_json"])), "expires_at": p["expires_at"]})
 
     @app.post("/api/bookings", status_code=201)
     def create_booking(body: BookingBody, request: Request):
