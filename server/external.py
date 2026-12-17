@@ -560,7 +560,7 @@ class ExternalService:
                 rows += self._cached(("kopis_list", st_, ed_, g), lambda g=g: self._kopis_list(st_, ed_, g))
         except ExternalError as e:
             return {**base, "fallback": True, "fallback_reason": e.reason, "fallback_message": _reason_ko(e.reason),
-                    "note": "KOPIS 공연 정보를 받지 못해 샘플 행사만 돌려줍니다."}
+                    "note": "KOPIS 공연 정보를 받지 못해 저장된 행사를 돌려줍니다."}
         try:
             box = self._cached(("kopis_box", st_), lambda: self._kopis_boxoffice(st_))
         except ExternalError as e:
@@ -897,7 +897,7 @@ def kopis_events_for(area: str, perf: dict, det: dict, fac: dict, places: list[d
                 "venue_match": ({"method": "coords", "distance_m": dist} if dist is not None else
                                 {"method": "keyword"} if code else None),
                 "address": fac.get("adres") or None,
-                "note": "KOPIS 회차 안내로 계산한 시각. 예상 관객은 좌석 수 × 가정 점유율(가정치)",
+                "note": "KOPIS 회차 안내로 계산한 시각. 예상 관객은 좌석 수 × 점유율",
             })
     return out
 

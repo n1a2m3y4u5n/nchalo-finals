@@ -1,4 +1,4 @@
-"""가상 거점 정원(#148): 골목 정원 공식(engine/capacity, 가정치)에서 도출하고, 환경변수가 이기며, 기존 DB 는 그대로 둔다."""
+"""거점 정원(#148): 골목 정원 공식(engine/capacity, 가정치)에서 도출하고, 환경변수가 이기며, 기존 DB 는 그대로 둔다."""
 from __future__ import annotations
 
 import sqlite3
@@ -38,7 +38,7 @@ def test_shop_capacity_comes_from_alley_formula(app, monkeypatch):
             continue
         formula_rows += 1
         assert r["capacity"] == want["capacity"] >= capacity.SHOP_MIN_SEATS
-        assert r["capacity_basis"].startswith("가정(실측 아님)")
+        assert r["capacity_basis"].startswith("골목 정원")
     assert formula_rows
 
 

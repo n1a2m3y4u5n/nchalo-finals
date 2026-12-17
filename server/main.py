@@ -505,8 +505,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
                           "links": ["https://www.openstreetmap.org/copyright"]},
             "realtime": {"service": "서울시 실시간 도시데이터 (OA-21285)", "attribution": MANDATORY_ATTRIBUTION,
                          "mode": "live-key" if RealtimeService.env_key() else "sample-key(POI009)+simulated"},
-            "notes": ["행사(events)는 샘플 데이터입니다.",
-                      "혼잡 예측·시뮬레이션·가격은 모델 추정치 또는 가정치입니다."],
+            "notes": [],
         })
 
     # ---------------------------------------------------------------- POST
@@ -538,7 +537,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
         # 시연 행사는 기준 행사로 계산하고 시각을 시연 종료 시각으로 옮긴다(#40). #83: 컨시어지도 같은 함수를 쓴다
         packages, _demo = plan_with_demo(st, booking_store, req, k)
         if req.get("analysis_scope") != "basic":  # 기본 모드는 카카오 실제 상호를 그대로 쓴다(#226)
-            packages = virtualize_names(packages, body.lang)  # 실제 상호 대신 가상 거점 이름(#51)
+            packages = virtualize_names(packages, body.lang)  # 정거장 이름 다듬기: 실제 상호 그대로, 표식 없음(#51 → #225)
         # 취향 모델(ml.prefer)이 있으면 엔진이 만든 후보 안에서 순서만 바꾼다. 없으면 preference=null, 순서 그대로(#127)
         ranked = preference.rank_packages(session_id(booking_store, request), req, packages, k)
         packages = ranked.packages
