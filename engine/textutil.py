@@ -8,6 +8,7 @@ _JONG = ["", "k", "k", "k", "n", "n", "n", "t", "l", "k", "m", "l", "l", "l", "p
          "ng", "t", "t", "k", "t", "p", "t"]
 
 WORDS = {
+    "롯데월드타워": "Lotte World Tower", "롯데월드": "Lotte World",
     "먹자골목": "Food Alley", "골목": "Alley", "전통시장": "Traditional Market", "시장": "Market",
     "관광특구": "Special Tourist Zone", "카페거리": "Cafe Street", "역": "Station", "호수": "Lake",
     "롯데월드몰": "Lotte World Mall", "송리단길": "Songridan-gil", "호수단길": "Hosudan-gil", "석촌호수": "Seokchon Lake",
@@ -20,6 +21,9 @@ WORDS = {
     "생선구이": "Grilled Fish", "로스터리": "Roastery", "커피": "Coffee", "티하우스": "Tea House", "북카페": "Book Cafe",
     "베이커리": "Bakery", "케이크": "Cake", "젤라또": "Gelato", "크로플": "Croffle", "빙수": "Bingsu",
 }
+
+
+_NEAR = {"옆": "(near)", "앞": "(front)", "건너편": "(opposite)", "맞은편": "(opposite)", "뒤": "(behind)"}
 
 
 def romanize_word(s: str) -> str:
@@ -41,12 +45,19 @@ def to_english(name: str) -> str:
     import re
     if not name:
         return name
-    m = re.match(r"^(.+?)역\s*(\d+)번(.*)$", str(name))
+    m = re.match(r"^(.+?)역\s*(\d+)번\s*(?:출구)?(.*)$", str(name))
     if m:
         return f"{to_english(m.group(1))} Station Exit {m.group(2)}" + (f" {to_english(m.group(3).strip())}"
                                                                           if m.group(3).strip() else "")
     parts = []
     for tok in str(name).replace("·", " · ").split():
+        if tok in _NEAR:   # 따릉이 대여소 이름의 '옆·앞·건너편' (#bug: "310dong Yeop")
+            parts.append(_NEAR[tok])
+            continue
+        b = re.match(r"^(.*?)(\d+)동$", tok)   # 아파트 '310동' → 'Bldg 310'
+        if b:
+            parts.append(((to_english(b.group(1)) + " ") if b.group(1) else "") + f"Bldg {b.group(2)}")
+            continue
         if tok in WORDS:
             parts.append(WORDS[tok])
             continue

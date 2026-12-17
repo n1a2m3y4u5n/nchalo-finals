@@ -1016,12 +1016,20 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         from . import multi_event
         rows = multi_event.tonight(st, store, org_area(), now())
         default = store.one("SELECT id FROM events WHERE is_demo=1 ORDER BY end_time DESC")
+        cnt = {r["event_id"]: r["n"] for r in store.q(
+            "SELECT event_id, COUNT(*) n FROM bookings WHERE status!='cancelled' GROUP BY event_id")}
         out = []
         for r in rows:
             out.append({k: r.get(k) for k in ("id", "name", "venue", "venue_code", "end", "start", "area", "attendance",
                                               "virtual", "is_demo", "station", "tonight_basis", "night")}
-                       | {"concurrent_events": multi_event.public_concurrent(multi_event.concurrent_for(st, store, r))})
-        return ok({"area": org_area(), "default_event_id": default["id"] if default else (out[0]["id"] if out else None),
+                       | {"concurrent_events": multi_event.public_concurrent(multi_event.concurrent_for(st, store, r)),
+                          "bookings": cnt.get(r.get("id"), 0)})
+        # 기본 행사: 시연 행사에 예약이 없고 다른 행사에 예약이 있으면 그 행사(콘솔이 0팀으로 열리지 않게)
+        did = default["id"] if default else (out[0]["id"] if out else None)
+        busiest = max(out, key=lambda e: e["bookings"], default=None)
+        if busiest and busiest["bookings"] and not cnt.get(did, 0):
+            did = busiest["id"]
+        return ok({"area": org_area(), "default_event_id": did,
                    "events": out, "server_time": iso(now())})
 
     # ------------------------------------------------ 시연 모드

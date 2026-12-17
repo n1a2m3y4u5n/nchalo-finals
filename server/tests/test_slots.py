@@ -188,7 +188,7 @@ def test_good_weather_never_asks_indoor(app):
     outs = talk(app, ["오늘 밤 놀 거 추천해줘"])
     assert outs[0]["ask"]["slot"] == "show"
     full = talk(app, ["KSPO DOME 콘서트 끝나고 둘이서 3시간, 1인 5만원, 마곡 귀가, 야경 보고 싶어"])[0]
-    assert full["packages"] and "indoor" not in full["request"]
+    assert full["packages"] and not full["request"].get("indoor")   # PlanRequest 기본값 False 는 있어도 된다
 
 
 def test_car_and_drink_designated_driver(app):
