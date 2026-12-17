@@ -700,6 +700,8 @@ svg.lanes { display: block; overflow: visible; font-family: var(--nc-font-sans);
 .tl-step { font-size: var(--nc-fs-cap); font-weight: 600; color: var(--nc-text-sub); padding-top: 3px; }
 .tl-name { font-size: var(--nc-fs-s); font-weight: 700; line-height: 1.4; }
 .tl-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 6px; font-size: var(--nc-fs-cap); color: var(--nc-text-sub); }
+.tl-real { margin-top: 8px; font-size: var(--nc-fs-cap); line-height: 1.5; color: var(--nc-text-sub); }
+.tl-real-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--nc-accent-ink); text-decoration: underline; text-underline-offset: 3px; }
 .tl-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 10px; padding: 0 0 0 12px; border-left: 2px solid var(--nc-accent); font-size: var(--nc-fs-s); }
 .tl-item s { color: var(--nc-text-sub); font-size: var(--nc-fs-cap); }
 .tl-item b { font-weight: 700; color: var(--nc-accent-ink); }
