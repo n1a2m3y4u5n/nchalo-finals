@@ -111,7 +111,6 @@ export async function render(root, { params }) {
   reviewsOn = await reviewsAvailable();
   root.innerHTML = `
     <div class="my">
-      <header class="tk-bar"><a class="tk-x" href="#/start" aria-label="${esc(tt('닫기', 'Close'))}">${ICON.close}</a><p class="tk-title" aria-hidden="true">${esc(tt('내 예약', 'My booking'))}</p></header>
       <div class="tk-col">
         ${await localNoteHTML()}
         <div data-role="alert" aria-live="assertive"></div>

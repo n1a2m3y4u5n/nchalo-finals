@@ -142,12 +142,11 @@ function foldHTML(id, title, sub, body) {
 export async function render(root, { params }) {
   const id = decodeURIComponent(params[0] || '');
   const en = getLang() === 'en';
-  const back = `<a class="back" href="#/packages">${ICON.chevL}<span>${esc(tt('패키지', 'Packages'))}</span></a>`;
-  root.innerHTML = `${back}<div class="card">${skeleton('list', 5)}</div>`;
+  root.innerHTML = `<div class="card">${skeleton('list', 5)}</div>`;
   let pkg;
   try { pkg = await getPackage(id); } catch (err) { errorBlock(root, err, () => render(root, { params })); return; }
   if (!pkg) {
-    root.innerHTML = `${back}<header class="page-head"><div><h1>${esc(t('detail.notFound'))}</h1></div></header><div data-role="e"></div>`;
+    root.innerHTML = `<header class="page-head"><div><h1>${esc(t('detail.notFound'))}</h1></div></header><div data-role="e"></div>`;
     emptyBlock(root.querySelector('[data-role="e"]'), tt('이 링크의 패키지는 끝났거나 바뀌었어요', 'This package has ended or changed'), `<a class="btn btn-primary btn-cta" href="#/start">${esc(t('pkg.goStart'))}</a>`);
     return;
   }
@@ -169,15 +168,12 @@ export async function render(root, { params }) {
   root.innerHTML = `
     <div class="scr scr-dt">
       <div class="stage stage-dt">
-        <div class="float-bar">
-          <a class="fb-back" href="#/packages" aria-label="${esc(tt('패키지 목록으로', 'Back to packages'))}">${ICON.chevL}</a>
-          <span class="fb-t num">${first ? esc(`${dateLabel(first.depart || first.arrive)} ${spanText(pkg)}`) : ''}</span>
-        </div>
         <div class="stage-el" data-role="map" aria-label="${esc(tt('이 패키지 동선 지도', 'Map of this route'))}" aria-describedby="map-alt"></div>
       </div>
       <div class="panel">
         <span class="grab" aria-hidden="true"></span>
         <h1 class="panel-h" tabindex="-1">${esc(shortTitle(pkg))}</h1>
+        ${first ? `<p class="dt-when num">${esc(`${dateLabel(first.depart || first.arrive)} ${spanText(pkg)}`)}</p>` : ''}
         <p class="sr-only" id="map-alt">${esc(tt('지도에 그린 동선은 아래 동선 목록에 같은 순서와 번호로 적혀 있어요.', 'The route on the map is listed below with the same numbers.'))}</p>
         <div class="dt-price">
           <p class="dt-now num"><span>${wonHTML(price.package_total)}</span><span class="dt-unit">${esc(tt('1인 · 예시 가격', 'each · example'))}</span></p>

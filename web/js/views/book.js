@@ -14,7 +14,6 @@ import { routeOf } from '../routes-map.js';
 const NICK_KEY = 'nchalo.nickname';
 const HOLD_MIN = 30; // server/booking.py PENDING_HOLD_MIN: 결제 대기 예약이 자리를 잡아 두는 시간
 const savedNick = () => { try { return localStorage.getItem(NICK_KEY) || ''; } catch (_) { return ''; } };
-const ARROW = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>';
 const PAY_ICON = {
   card: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3 10h18M6.5 15h4"/></svg>',
   easy: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11.5 18h1"/></svg>',
@@ -35,7 +34,6 @@ export async function render(root, { params }) {
 
 // ------------------------------------------------------------------ 틀: 머리, 요약 카드, 단계 카드
 const head = (pkgId) => `<header class="bx-head">
-  <a class="bx-back" href="#/package/${encodeURIComponent(pkgId)}" aria-label="${esc(tt('패키지로 돌아가기', 'Back to the package'))}">${ARROW}</a>
   <h1>${esc(tt('예약 확인과 결제', 'Review and pay'))}</h1>
 </header>`;
 

@@ -1,10 +1,9 @@
 /* A안 "지도가 주인공" (2026-12-15 사장님 선택). 홈·패키지·내 예약: 위쪽은 실제 지도, 아래는 겹쳐 올라오는 시트.
  * 지도 라벨은 세 가지뿐이다: 흰 라벨(장소), 먹색 라벨(공연 끝·출발), 파랑 라벨(내 동선). */
 
-/* phone: the map runs edge to edge under the status bar; the top bar steps aside, the floating bar replaces it */
+/* phone: the map starts right under the shared top bar (the same ticket-logo bar as every audience screen) */
 body.staged .canvas { padding-top: 0; }
 @media (max-width: 1023px) {
-  body.staged .topbar { display: none; }
   body.staged .notice-global { position: relative; z-index: 2; }
 }
 
@@ -16,20 +15,6 @@ body.staged .canvas { padding-top: 0; }
 .stage-map.leaflet-container { background: #eceef1; }
 .stage-map .leaflet-tile-pane { filter: saturate(0.45) contrast(0.92) brightness(1.06); opacity: 1; }
 .stage-map .leaflet-control-attribution { margin-bottom: 32px !important; font-size: 11px; }
-
-.float-bar {
-  position: absolute; z-index: 2; top: calc(12px + env(safe-area-inset-top)); left: 16px; right: 16px;
-  display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 0 8px 0 18px;
-  background: var(--nc-surface); border-radius: 20px; box-shadow: 0 6px 20px rgba(25, 31, 40, 0.12);
-}
-.float-bar .fb-pin svg { display: block; width: 24px; height: 24px; fill: none; stroke: var(--nc-text); stroke-width: 2; stroke-linejoin: round; }
-.float-bar .fb-t { flex: 1 1 auto; min-width: 0; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.float-bar .fb-s { flex: none; font-size: 16px; font-weight: 500; color: var(--nc-text-sub); }
-.float-bar .fb-menu, .float-bar .fb-back { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--nc-text); }
-.float-bar .fb-back { margin-left: -12px; }
-.float-bar .fb-menu svg, .float-bar .fb-back svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.float-bar .fb-act { flex: none; padding: 10px 10px; font-size: 17px; font-weight: 700; color: var(--nc-accent-ink); text-decoration: none; }
-@media (min-width: 1024px) { .float-bar .fb-menu { display: none; } }
 
 .panel {
   position: relative; z-index: 3; margin: -28px calc(-1 * var(--gutter)) 0; padding: 10px var(--gutter) 8px;
@@ -144,7 +129,6 @@ body.staged .canvas { padding-top: 0; }
   .stage, .stage-pk, .stage-my { position: sticky; top: var(--app-top); margin: 0; height: calc(100dvh - var(--app-top)); max-height: none; }
   .panel { margin: 0; padding: 32px 40px 48px; border-radius: 0; box-shadow: -1px 0 0 var(--nc-border); }
   .grab { display: none; }
-  .float-bar { right: auto; width: min(560px, calc(100% - 32px)); }
 }
 
 /* 지도가 안 뜰 때 (#73). Leaflet 실패: 판을 줄이고 한 줄 + 다시 불러오기. 타일 실패: 표시는 그대로, 지도 위 한 줄. */
@@ -152,7 +136,6 @@ body.staged .canvas { padding-top: 0; }
 .stage-off-in { display: grid; gap: 10px; justify-items: start; padding: 24px 20px; font-size: var(--nc-fs-m); line-height: 1.5; color: var(--nc-text); }
 .stage-off-in .so-retry { margin: 0; padding: 0; font-size: var(--nc-fs-m); font-weight: 700; color: var(--nc-accent-ink); }
 .stage .stage-off-in { padding: 32px var(--gutter) 52px; }
-.stage:has(.float-bar) .stage-off-in { padding-top: calc(96px + env(safe-area-inset-top)); } /* 떠 있는 바 밑으로 */
 @media (max-width: 1023px) {
   .stage.is-off, .stage-pk.is-off, .stage-my.is-off { height: auto; min-height: 0; max-height: none; }
   .stage.is-off .stage-el { position: relative; inset: auto; }

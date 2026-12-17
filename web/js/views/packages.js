@@ -308,8 +308,6 @@ function openCompare(packages, party, onPick) {
   dlg.querySelectorAll('[data-cmp]').forEach((b) => b.addEventListener('click', () => { closeSheet(); onPick(Number(b.dataset.cmp)); }));
 }
 
-const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
-const MENU_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></svg>';
 
 export async function render(root) {
   const st = getState();
@@ -321,16 +319,12 @@ export async function render(root) {
     <div class="scr scr-pk2">
       <div class="stage stage-pk2">
         <div class="stage-el" data-role="map" aria-label="${esc(tt('고른 동선의 걷는 길 지도', 'Map of the walking route you picked'))}"></div>
-        <button type="button" class="pk2-btn pk2-back" data-role="back" aria-label="${esc(tt('뒤로', 'Back'))}">${BACK_ICON}</button>
-        <button type="button" class="pk2-btn pk2-menu" data-role="open-menu" aria-label="${esc(tt('메뉴', 'Menu'))}">${MENU_ICON}</button>
       </div>
       <div class="panel panel-pk2">
         <a class="said" href="#/start" data-role="said"><span class="said-t">${esc(said)}</span><b>${esc(tt('고치기', 'Edit'))}</b></a>
         <div data-role="body"></div>
       </div>
     </div>`;
-  root.querySelector('[data-role="back"]').addEventListener('click', () => { if (history.length > 1) history.back(); else location.hash = '#/start'; });
-  root.querySelector('[data-role="open-menu"]').addEventListener('click', () => document.querySelector('.topbar [data-role="menu"]')?.click());
   const body = root.querySelector('[data-role="body"]');
   const map = stageMap(root.querySelector('[data-role="map"]'), { zoom: 15 });
   let ctl = null;

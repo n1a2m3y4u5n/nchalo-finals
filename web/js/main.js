@@ -2,18 +2,18 @@
 // loaded only for the routes that draw maps or charts. #/dashboard stays the policy console (W2).
 // v3 shell: one top bar (phone 56px, desktop 64px with the four sections inline), a 4-tab bar on phones,
 // and a menu sheet for data sources, language and mock mode.
-import { t, getLang, setLang, onLang, applyI18n } from './i18n.js';
+import { t, tt, getLang, setLang, onLang, applyI18n } from './i18n.js';
 import { MOCK, mockHref, api } from './api.js';
 import { errorBlock, ensureLibs, loadStyle, openSheet, ICON } from './ui.js';
 import { esc } from './format.js';
 
 const ROUTES = [
   { re: /^\/?(?:start)?$/, load: () => import('./views/start.js'), nav: 'start', libs: ['leaflet'], stage: true },
-  { re: /^\/how$/, load: () => import('./views/how.js'), nav: 'start' },
-  { re: /^\/packages$/, load: () => import('./views/packages.js'), nav: 'packages', libs: ['leaflet'], stage: true },
-  { re: /^\/package\/(.+)$/, load: () => import('./views/detail.js'), nav: 'packages', libs: ['leaflet'], stage: true },
-  { re: /^\/book\/([^/]+)(?:\/pay\/([^/]+))?$/, load: () => import('./views/book.js'), nav: 'packages', libs: ['leaflet'], css: ['css/book.css'] },
-  { re: /^\/my(?:\/(find))?$/, load: () => import('./views/my.js'), nav: 'my', libs: ['leaflet'], stage: true },
+  { re: /^\/how$/, load: () => import('./views/how.js'), nav: 'start', back: () => ({ href: '#/start', label: tt('홈으로', 'Back to home') }) },
+  { re: /^\/packages$/, load: () => import('./views/packages.js'), nav: 'packages', libs: ['leaflet'], stage: true, back: () => ({ href: '#/start', label: tt('뒤로', 'Back'), history: true, phoneOnly: true }) },
+  { re: /^\/package\/(.+)$/, load: () => import('./views/detail.js'), nav: 'packages', libs: ['leaflet'], stage: true, back: () => ({ href: '#/packages', label: tt('패키지 목록으로', 'Back to packages') }) },
+  { re: /^\/book\/([^/]+)(?:\/pay\/([^/]+))?$/, load: () => import('./views/book.js'), nav: 'packages', libs: ['leaflet'], css: ['css/book.css'], back: (p) => ({ href: `#/package/${p[0]}`, label: tt('패키지로 돌아가기', 'Back to the package') }) },
+  { re: /^\/my(?:\/(find))?$/, load: () => import('./views/my.js'), nav: 'my', libs: ['leaflet'], stage: true, back: () => ({ href: '#/start', label: tt('홈으로', 'Back to home'), phoneOnly: true }) },
   { re: /^\/shop(?:\/(scan))?$/, load: () => import('./views/shop.js'), nav: 'shop' },
   { re: /^\/checkin\/(.+)$/, load: () => import('./views/shop.js').then((m) => ({ render: m.renderCheckin })), nav: 'shop' },
   { re: /^\/concierge$/, load: () => import('./views/concierge.js'), nav: 'concierge' },
@@ -45,6 +45,22 @@ function match(hash) {
   return { ...ROUTES[0], params: [] };
 }
 
+// 위쪽 공통 바의 뒤로 가기: 화면이 따로 뒤로 가기 단추를 두지 않고 이 한 곳만 쓴다(휴대폰·PC 모두 44px).
+const backBtn = document.querySelector('.topbar [data-role="topback"]');
+function markBack(r) {
+  if (!backBtn) return;
+  const b = r.back ? r.back(r.params) : null;
+  backBtn.hidden = !b;
+  backBtn.classList.toggle('tb-phone', !!(b && b.phoneOnly));
+  if (!b) return;
+  backBtn.href = b.href;
+  backBtn.setAttribute('aria-label', b.label);
+  backBtn.dataset.history = b.history ? '1' : '';
+}
+backBtn?.addEventListener('click', (e) => {
+  if (backBtn.dataset.history === '1' && history.length > 1) { e.preventDefault(); history.back(); }
+});
+
 function markNav(nav) {
   document.querySelectorAll('[data-route]').forEach((a) => {
     if (a.dataset.route === nav) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -58,6 +74,7 @@ async function route({ keepFocus = false } = {}) {
   cleanup = null;
   const r = match(location.hash);
   markNav(r.nav);
+  markBack(r);
   document.body.classList.toggle('wide', !!r.wide);
   document.body.classList.toggle('staged', !!r.stage);
   if (!keepFocus) window.scrollTo(0, 0);
@@ -110,6 +127,7 @@ function menuBody() {
   const radio = (name, value, label, checked, lang) => `<label><input type="radio" name="${name}" value="${value}" ${checked ? 'checked' : ''}><span${lang ? ` lang="${lang}"` : ''}>${esc(label)}</span></label>`;
   return `
     <ul class="rows rows-flush">
+      <li class="menu-phone"><a class="row" href="#/dashboard" data-go><span class="row-ico">${ICON.db}</span><span class="row-text"><span class="row-title">${esc(t('nav.console'))}</span><span class="row-sub">${esc(en ? 'For organizers: demand and policy' : '주최사용: 수요와 정책 보기')}</span></span>${ICON.chevR}</a></li>
       <li><a class="row" href="#/run" data-go><span class="row-ico">${ICON.run}</span><span class="row-text"><span class="row-title">${esc(t('nav.run'))}</span><span class="row-sub">${esc(en ? 'Night running courses and plogging' : '밤 러닝 코스와 플로깅 인증')}</span></span>${ICON.chevR}</a></li>
       <li><a class="row" href="#/shop" data-go><span class="row-ico">${ICON.store}</span><span class="row-text"><span class="row-title">${esc(en ? 'Shop check-in' : '거점 체크인')}</span><span class="row-sub">${esc(en ? 'For shop staff: sign in and scan QR' : '가게 직원용: 로그인하고 QR 스캔')}</span></span>${ICON.chevR}</a></li>
       <li><a class="row" href="#/sources" data-go><span class="row-ico">${ICON.db}</span><span class="row-text"><span class="row-title">${esc(t('nav.sources'))}</span><span class="row-sub">${esc(t('menu.sourcesSub'))}</span></span>${ICON.chevR}</a></li>
