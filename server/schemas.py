@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 import datetime as dt
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TypedDict
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
@@ -69,6 +69,14 @@ class PlanRequest(BaseModel):
     lang: Literal["ko", "en"] = "ko"
     district_scope: Literal["same_gu", "any"] | None = Field(
         None, description="골목 범위: same_gu(행사 기본, 행사장과 같은 자치구) | any(구 경계 무시). 없으면 엔진 기본값")
+    center: LatLng | None = Field(None, description="area='auto' 일 때 동선 중심. 3개 지역 밖이면 기본 모드(#226)")
+    place_query: Annotated[str, Field(min_length=1, max_length=60)] | None = Field(
+        None, description="area='auto' 이고 center 가 없을 때 장소 이름(서버가 카카오 키워드 검색으로 좌표화)")
+    # 계약 #230: 기본값이면 지금 결과와 같다
+    indoor: bool = Field(False, description="실내 위주(바깥 장소 제외, 가게 사이 도보 600m 이하)")
+    home_mode: Literal["transit", "car", "taxi"] = Field("transit", description="귀가 수단. car·taxi면 막차 가드 없음")
+    drink: bool = Field(True, description="자차일 때 술을 마시면 대리운전, false면 주점 제외")
+    car_from: LatLng | None = Field(None, description="차가 있는 곳. 없으면 출발점")
 
 
 class SimulateRequest(BaseModel):
@@ -140,6 +148,7 @@ class ConciergeRequest(BaseModel):
     area: AreaId | None = None
     lang: Lang = "ko"
     event_id: str | None = Field(None, max_length=100)  # 관객이 '내 공연'으로 고른 행사(없으면 #62 규칙: 시연 행사 우선)
+    mode: Literal["event", "daily", "running", "foreign"] | None = None  # 앱이 이미 아는 이용 방식(있으면 공연 여부를 묻지 않는다, #224)
 
     @field_validator("messages")
     @classmethod
@@ -149,6 +158,57 @@ class ConciergeRequest(BaseModel):
         if sum(len(m.content) for m in v) > CONCIERGE_MAX_CHARS:
             raise ValueError(f"대화 전체 길이는 {CONCIERGE_MAX_CHARS}자 이하여야 합니다")
         return v
+
+
+# 응답 `cards`(선택, 없으면 []): 화면이 도구 결과를 UI 로 그리기 위한 작은 JSON. 응답 본문은 타입을 강제하지 않고
+# 아래 TypedDict 는 server/cards.py 가 만드는 모양을 적어 둔 문서다. 모르는 type 은 화면이 무시한다.
+class CardStop(TypedDict):
+    name: str | None
+    kind: str | None
+    lat: float | None
+    lng: float | None
+    time: str | None  # "HH:MM"
+
+
+class PlanCard(TypedDict):  # type="plan": 패키지마다 하나(최대 3), 화면에 나가는 최종 packages 기준
+    type: Literal["plan"]
+    package_id: str | None
+    index: int
+    title: str | None
+    stops: list[CardStop]
+    home: dict | None  # {name, lat, lng} | None
+    price: dict        # {package_total, list_total, saving} 1인당 원
+
+
+class LastTrainCard(TypedDict, total=False):  # type="last_train": 시간표면 방면마다, 실시간 막차면 time=None + seconds
+    type: Literal["last_train"]
+    station: str | None
+    line: str | None
+    direction: str | None
+    time: str | None  # "HH:MM"
+    live: bool
+    seconds: int | None
+
+
+class WeatherCard(TypedDict):  # type="weather": 예보를 못 받았으면 카드 없음
+    type: Literal["weather"]
+    area: str | None
+    temp_c: float | None
+    feels_c: float | None
+    flags: dict  # rain·snow·cold·severe_cold·wind (bool | None)
+    reasons: list[str]
+    indoor_recommended: bool | None
+
+
+class PlacesCard(TypedDict):  # type="places": list_alleys 결과(최대 5곳). distance_m·url 은 아직 없다
+    type: Literal["places"]
+    area: str | None
+    items: list[dict]  # {name, category, lat, lng, code}
+
+
+class SourcesCard(TypedDict):  # type="sources": 웹 검색 출처(제목·주소만, 최대 5건)
+    type: Literal["sources"]
+    items: list[dict]  # {title, url}
 
 
 class DescribeAlleyRequest(BaseModel):

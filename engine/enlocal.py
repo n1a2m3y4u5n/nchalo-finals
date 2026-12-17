@@ -19,7 +19,7 @@ PHRASES = {
     "균형": "Balanced", "한적": "Quiet", "골목 깊이": "Deep alleys",
     "골목상권": "Alley district", "전통시장": "Traditional market", "발달상권": "Developed district",
     "관광특구": "Tourist zone", "중형": "Mid-size taxi", "대형": "Large van",
-    "같은 성별 중형": "Same-gender mid-size taxi", "혼성·대형(6인승) — 요금 가정치": "Mixed-gender large van (6 seats), fare is an assumption",
+    "같은 성별 중형": "Same-gender mid-size taxi", "혼성·대형(6인승)": "Mixed-gender large van (6 seats)",
     "북쪽": "North", "북동쪽": "Northeast", "동쪽": "East", "남동쪽": "Southeast", "남쪽": "South", "남서쪽": "Southwest",
     "서쪽": "West", "북서쪽": "Northwest", "주말·공휴일": "Weekends & holidays", "평일": "Weekdays",
     "제휴·정책 지원": "Partner / policy support", "제휴": "Partner", "포함": "Included", "ESG 스폰서": "ESG sponsor",
@@ -66,10 +66,9 @@ def tr(s: str) -> str:
     m = re.match(r"^([\d.]+)km (플로깅 )?러닝 코스$", s)
     if m:
         return f"{m.group(1)} km {'plogging ' if m.group(2) else ''}run"
-    if "(가상)" in s:
-        s = re.sub(r"(\S*)\(가상\)", lambda m: m.group(1) + " (virtual)", s).replace("  ", " ")
+    s = s.replace("(가상)", "").strip()  # 앱 안에는 '가상' 표시를 두지 않는다(#225)
     if re.fullmatch(r"[가-힣0-9\s·()\-]+", s):   # 이름만 있는 문자열
-        return textutil.to_english(s.replace(" (virtual)", "")) + (" (virtual)" if "(virtual)" in s else "")
+        return textutil.to_english(s)
     return _RUN.sub(lambda m: PHRASES.get(m.group(0)) or textutil.to_english(m.group(0)), s)
 
 

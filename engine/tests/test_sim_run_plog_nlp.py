@@ -433,6 +433,16 @@ class TestRegistry(unittest.TestCase):
                 self.assertIn(k, m)
             self.assertIn(m["status"], ("implemented", "heuristic", "planned"))
         self.assertIn("planned", {m["status"] for m in ms})
+        by = {m["id"]: m for m in ms}
+        self.assertEqual(len(by), len(ms))             # id 중복 없음
+        for mid in ("ml-predict", "ml-prefer", "ml-ride-match"):
+            self.assertTrue(by[mid]["wired"], mid)
+            self.assertTrue(by[mid]["wired_at"], mid)
+        self.assertFalse(by["ml-correct"]["wired"])  # 학습됐지만 어느 경로에서도 부르지 않는다
+        for mid in ("realtime-reorder", "station-demand-gbm"):
+            self.assertEqual(by[mid]["status"], "planned")
+            self.assertFalse(by[mid]["wired"])
+            self.assertIsNone(by[mid]["module"])
 
 
 if __name__ == "__main__":

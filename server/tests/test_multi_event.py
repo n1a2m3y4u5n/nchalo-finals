@@ -147,8 +147,12 @@ def test_concurrent_window_and_symmetry(app):
     assert c.get("/api/organizer/live?event_id=ev-002").json()["concurrent_events"] == []
 
 
-def test_exit_waves_with_concurrent_raises_queue(app):
+def test_exit_waves_with_concurrent_raises_queue(app, monkeypatch):
+    # 시연 행사는 '지금 + 20분'에 끝난다. 실행 시각에 따라 결과가 달라지지 않도록 시계를 밤으로 고정한다.
+    from server import booking
+    monkeypatch.setattr(booking, "now", lambda: dt.datetime(2026, 12, 17, 21, 0, tzinfo=KST))
     c, d = demo(app)
+    assert d["end_time"].startswith("2026-12-17T21:20")
     base = {"event_id": d["event_id"], "sections": 6}
     a = c.post("/api/exit-waves", json=base).json()
     b = c.post("/api/exit-waves", json={**base, "with_concurrent": True}).json()
@@ -157,6 +161,16 @@ def test_exit_waves_with_concurrent_raises_queue(app):
     assert b["concurrent"]["counted"] == 1 and a.get("concurrent") is None
     assert b["all_at_once"]["queue_max"] > a["all_at_once"]["queue_max"]
     assert b["attendance"] == a["attendance"] == 15000  # 이 행사 인원은 그대로, 다른 행사 인원은 역 부하로만 더해진다
+
+
+def test_daytime_demo_event_queue_below_attendance(app, monkeypatch):
+    # 낮 시연(10:20 종료): 05:30 첫차 이후라 역 용량이 0이 아니므로 대기가 전원보다 작다
+    from server import booking
+    monkeypatch.setattr(booking, "now", lambda: dt.datetime(2026, 12, 17, 10, 0, tzinfo=KST))
+    c, d = demo(app)
+    assert d["end_time"].startswith("2026-12-17T10:20")
+    r = c.post("/api/exit-waves", json={"event_id": d["event_id"], "sections": 6}).json()
+    assert r["attendance"] == 15000 and r["all_at_once"]["queue_max"] < 15000
 
 
 def test_exit_waves_unknown_demo_id_still_404_and_plain_unchanged(app):

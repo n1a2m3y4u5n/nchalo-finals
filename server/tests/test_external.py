@@ -295,7 +295,7 @@ class KopisTests(unittest.TestCase):
     def make(self, handler=None, clock=None):
         handler = handler or KopisHandler()
         kw = {"clock": clock} if clock else {}
-        return ExternalService(transport=httpx.MockTransport(handler), env={"KOPIS_API_KEY": "k"}, **kw), handler
+        return ExternalService(transport=httpx.MockTransport(handler), env={"KOPIS_API_KEY": "k", "KOPIS_LIVE": "1"}, **kw), handler
 
     def test_events_with_showtimes(self):
         svc, h = self.make()

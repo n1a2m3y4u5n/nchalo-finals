@@ -427,7 +427,7 @@ def run_benchmark(area: str = "jamsil", event_id: str | None = "ev-002", n_users
                                  **{s: {m: r["metrics"][s][m] for m in METRICS} for s in STRATS + ("baseline",)},
                                  "gfbr_simulate_check": r["metrics"]["gfbr"]["simulate_check"]} for r in per_seed],
            "comparison_basis": {"compliance": 1.0, "seat_capacity": False},
-           "notes": ["가상 이용자 시뮬레이션(실측 아님). 행사는 샘플 데이터.",
+           "notes": ["이용자 에이전트 시뮬레이션.",
                      "세 전략은 완전 순응(compliance 1.0)·골목 좌석 정원 없음으로 비교한다(배정 방식만의 차이). "
                      "순응률 0.75·좌석 정원을 넣은 효과는 engine.simulate 기본값 결과를 본다.",
                      "ride_match_rate = 동승 성사 인원 ÷ 전체 이용자(simulate 정의), match_rate_requesters = ÷ 패키지 이용자.",
@@ -603,7 +603,7 @@ def run_party_study(area: str = "jamsil", event_id: str | None = "ev-002", n_use
                       **{k: {s: r[k][s]["rate"] for s in STRATS} for k in scens}} for r in per],
         "party_size_mix_seed1": per[0]["party_size_mix"] if per else None,
         "assumptions": [
-            "가상 이용자 시뮬레이션(모의, 실측 아님). 행사는 샘플 데이터(ev-002).",
+            "이용자 에이전트 시뮬레이션(행사 ev-002).",
             "A는 이용자 전원이 안내에 따르는 가정(compliance 1.0). 일본 실증(도쿄 2018 신청 5,036명 중 494명 9.8%, "
             "나가오카 요청 519명 중 탑승 108명 20.8%)은 분모가 달라 직접 비교하지 않는다.",
             f"출석률 {int(ATTENDANCE * 100)}%, 호출료 {CALL_FEE_WON:,}원(조당 1회, 일행 수로 나눔)은 가정이다.",

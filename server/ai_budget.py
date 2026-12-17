@@ -80,6 +80,9 @@ def price_for(model: str | None) -> dict[str, float]:
     return UNKNOWN_MODEL_PRICE
 
 
+WEB_SEARCH_USD = 0.01
+
+
 def cost_usd(model: str | None, usage: Any) -> float:
     """응답 usage → 미화. cache_creation 의 TTL 구분(ephemeral_5m/1h)이 있으면 따로 센다."""
     p = price_for(model)
@@ -93,7 +96,10 @@ def cost_usd(model: str | None, usage: Any) -> float:
         factor = p.get("long_prompt_factor", 1.0)
     usd = (inp * p["input"] + out * p["output"] + read * p["cache_read"]
            + (write - w1h) * p["cache_write_5m"] + w1h * p["cache_write_1h"]) / 1_000_000
-    return usd * factor
+    # 서버 측 웹 검색은 토큰과 별도로 1회 $0.01(1,000회 $10)
+    stu = usage.get("server_tool_use") if isinstance(usage, dict) else getattr(usage, "server_tool_use", None)
+    searches = _u(stu, "web_search_requests") if stu is not None else 0
+    return usd * factor + searches * WEB_SEARCH_USD
 
 
 def _zero() -> dict[str, float]:
