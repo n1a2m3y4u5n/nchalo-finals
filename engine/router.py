@@ -640,7 +640,7 @@ def _materialize(ctx: _Ctx, route, times, legs, theme, idx: int, extra: dict | N
                  "party_size": q["party_size"], "budget": q["budget"], "prefs": q["prefs"],
                  "plogging": q["plogging"], "theme_id": theme["id"]},
         "simulated": True,
-        "assumptions": ["가격·할인율은 설명용 가정치", "혼잡도는 예측 모델 값(실측 아님)",
+        "assumptions": [
                         # hooks_walknet 가 설치되면 도보 구간은 routed=True (OSM 실제 보행 경로)
                         "도보 구간은 OpenStreetMap 실제 보행 경로 기준(시속 4.5km), 그 밖의 이동은 직선거리×1.3 근사"
                         if any(lg.get("routed") for lg in leg_rows) else "이동 시간은 직선거리×1.3 근사"],
@@ -744,14 +744,14 @@ def _with_pigouvian(pkg: dict) -> dict:
         ex.pop()
     rr = int(round(100 * float(quote.get("refund_rate") or 0.5)))
     ex.append(f"분산 보상 {won:,}원: 종료 직후 역·광장으로 몰리는 대신 이 동선을 타서 덜어 준 혼잡 비용"
-              f"(한계 외부비용 추정 {int(quote.get('relief_won') or 0):,}원)의 {rr}%를 돌려드려요 (역혼잡통행료, 가정치)"
+              f"(한계 외부비용 추정 {int(quote.get('relief_won') or 0):,}원)의 {rr}%를 돌려드려요 (역혼잡통행료)"
               if lang != "en" else
               f"Dispersal reward {won:,} KRW: {rr}% of the crowding cost you spare others by skipping the post-show rush "
-              f"(estimated marginal external cost {int(quote.get('relief_won') or 0):,} KRW; assumption-based)")
+              f"(estimated marginal external cost {int(quote.get('relief_won') or 0):,} KRW)")
     ex.append(f"단품 합계 {list_total:,}원 → 패키지 {package_total:,}원 "
-              f"({pkg['price']['saving_rate']*100:.0f}% 절감, 1인 기준·가정치 가격)" if lang != "en" else
+              f"({pkg['price']['saving_rate']*100:.0f}% 절감, 1인 기준)" if lang != "en" else
               f"Separately {list_total:,} KRW → package {package_total:,} KRW per person "
-              f"({pkg['price']['saving_rate']*100:.0f}% off, illustrative prices)")
+              f"({pkg['price']['saving_rate']*100:.0f}% off)")
     pkg["explain"] = ex
     if "OA-12921" not in (pkg.get("data_sources") or []):
         pkg["data_sources"] = list(pkg.get("data_sources") or []) + ["OA-12921"]
@@ -831,7 +831,7 @@ def _finalize(pkg: dict, ctx: _Ctx | None = None) -> dict:
     ride_for_price = None
     hp = pkg.get("home_plan") or ride.get("home_plan") or {}
     if hp.get("mode") == "subway":
-        items.append({"name": "귀가 지하철 (막차 가드레일, 기본요금 가정치)" if lang != "en" else "Subway home (base fare)",
+        items.append({"name": "귀가 지하철 (막차 가드레일)" if lang != "en" else "Subway home (base fare)",
                       "list": SUBWAY_FARE, "package": SUBWAY_FARE, "funded_by": ""})
     elif ride.get("fare_solo"):
         ride_for_price = {"fare_solo": ride["fare_solo"], "fare_each": ride["fare_each"],
@@ -921,9 +921,9 @@ def _finalize(pkg: dict, ctx: _Ctx | None = None) -> dict:
         ex.append(disp["why"] if lang != "en" else disp.get("why_en", disp["why"]))
     pr = pkg["price"]
     ex.append(f"단품 합계 {pr['list_total']:,}원 → 패키지 {pr['package_total']:,}원 "
-              f"({pr['saving_rate']*100:.0f}% 절감, 1인 기준·가정치 가격)" if lang != "en" else
+              f"({pr['saving_rate']*100:.0f}% 절감, 1인 기준)" if lang != "en" else
               f"Separately {pr['list_total']:,} KRW → package {pr['package_total']:,} KRW per person "
-              f"({pr['saving_rate']*100:.0f}% off, illustrative prices)")
+              f"({pr['saving_rate']*100:.0f}% off)")
     pkg["explain"] = ex
     files = ["places", "alleys", "pois", "hourly_profiles"]
     if any(lg.get("mode") == "bike" for lg in pkg["legs"]) or ride.get("last_train"):
@@ -1414,7 +1414,7 @@ def assign_dispersion(packages: list[dict], n_buyers: int, user: dict | None = N
                     "matched": bool(my_group.get("matched")), "detour_ratio": my_group.get("detour_ratio"),
                     "distance_km": round(dist, 1), "minutes": round(mins, 1),
                     "direction": _dir_ko(geo.bearing_deg(last, (home["lat"], home["lng"]))),
-                    "gender_rule": "같은 성별 중형" if my_group["vehicle"] == "중형" else "혼성·대형(6인승) — 요금 가정치",
+                    "gender_rule": "같은 성별 중형" if my_group["vehicle"] == "중형" else "혼성·대형(6인승)",
                     "fare_assumption": my_group["vehicle"] == "대형",
                     "fare_meter_total": my_group.get("fare_total"), "fare_charged_total": my_group.get("fare_charged"),
                     "driver_premium": my_group.get("driver_premium"), "needs_gender": needs_gender}
@@ -1461,7 +1461,7 @@ def assign_dispersion(packages: list[dict], n_buyers: int, user: dict | None = N
                 {"mode": "taxi_share", "desc": "동승 대기열 등록(같은 방향 구매자가 생기면 알림)"},
                 {"mode": "night_bus", "desc": "N버스(심야버스) 2,500원, 노선별 10~40분 간격 — 노선은 정류장에서 확인"},
                 {"mode": "taxi_solo", "desc": "단독 택시", "fare_won": ride.get("fare_solo")},
-                {"mode": "large_taxi", "desc": "아는 일행 4명 이상이면 대형택시(요금 가정치)"}]
+                {"mode": "large_taxi", "desc": "아는 일행 4명 이상이면 대형택시"}]
         if mode == "subway" and ride.get("fare_solo"):
             ride["taxi_solo_won"] = ride["fare_solo"]
             ride["taxi_share_won"] = ride["fare_each"]

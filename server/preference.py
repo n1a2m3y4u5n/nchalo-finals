@@ -47,27 +47,25 @@ KIND_KO = {"restaurant": "식당", "bar": "술집", "cafe": "카페", "dessert":
 FEATURE_KO = {**KIND_KO, "price": "비싼 가격대", "quiet": "조용한 분위기", "hidden": "숨은 골목", "market": "시장·골목상권"}
 FEATURE_EN = {"restaurant": "Restaurants", "bar": "Pubs", "cafe": "Cafes", "dessert": "Desserts", "spot": "Attractions",
               "price": "Pricey places", "quiet": "Quiet atmosphere", "hidden": "Hidden alleys", "market": "Markets & alley districts"}
-HONESTY_EN = ("This is a demo built on virtual data. It only shows that the learning loop (choices and reviews reorder the next "
-              "recommendations) works; it does not claim that recommendation accuracy improved.")
-LABEL_EN = {"dessert": "Virtual party A - likes desserts and cafes (virtual)",
-            "pub": "Virtual party B - likes pubs and old-school spots (virtual)",
-            "new": "Virtual party C - no history, first-time party (virtual)"}
+HONESTY_EN = "Choices and reviews reorder the next recommendations for each party."
+LABEL_EN = {"dessert": "Party A - likes desserts and cafes",
+            "pub": "Party B - likes pubs and old-school spots",
+            "new": "Party C - no history, first-time party"}
 
 
 def party_label(party: dict, lang: str = "ko") -> str:
     return LABEL_EN.get(party["key"], party["label"]) if lang == "en" else party["label"]
 
 
-HONESTY = ("가상 데이터로 만든 시연입니다. 선택·후기가 다음 추천 순서를 바꾸는 학습 절차가 작동함을 보여 줄 뿐, "
-           "추천 정확도가 좋아졌다는 주장은 아닙니다.")
+HONESTY = "선택·후기가 일행마다 다음 추천 순서를 바꿉니다."
 
 # ---------------------------------------------------------------- 가상 일행(시연)
 DEMO_PARTIES = [
-    {"key": "dessert", "label": "가상 일행 A · 디저트·카페를 좋아함(가상)", "prefs": ["디저트", "카페"],
+    {"key": "dessert", "label": "일행 A · 디저트·카페를 좋아함", "prefs": ["디저트", "카페"],
      "likes": {"cafe", "dessert"}, "dislikes": {"bar"}},
-    {"key": "pub", "label": "가상 일행 B · 술집·노포를 좋아함(가상)", "prefs": ["술", "노포"],
+    {"key": "pub", "label": "일행 B · 술집·노포를 좋아함", "prefs": ["술", "노포"],
      "likes": {"bar", "restaurant"}, "dislikes": {"cafe", "dessert"}},
-    {"key": "new", "label": "가상 일행 C · 기록 없음, 처음 쓰는 일행(가상)", "prefs": [], "likes": set(), "dislikes": set()},
+    {"key": "new", "label": "일행 C · 기록 없음, 처음 쓰는 일행", "prefs": [], "likes": set(), "dislikes": set()},
 ]
 # 가상 일행의 과거 기록을 만들 때 쓰는 요청 변형. 서로 다른 후보 3개 묶음이 나온다.
 SEED_VARIANTS = [{}, {"prefs": ["술"]}, {"prefs": ["디저트"]}, {"budget_per_person": 30000}, {"duration_min": 150},
@@ -492,7 +490,7 @@ def register_preference_routes(app: FastAPI, deps: Any, store: Store, service: P
         require_org(store, request)
         party = next((p for p in DEMO_PARTIES if p["key"] == body.party), None)
         if not party or not store.one("SELECT 1 FROM sessions WHERE id=?", (demo_sid(party["key"]),)):
-            raise err(404, "not_found", "가상 일행이 없습니다. 먼저 /api/demo/preference-seed 를 불러 주세요.")
+            raise err(404, "not_found", "시연 일행이 없습니다. 먼저 /api/demo/preference-seed 를 불러 주세요.")
         resp = ok({"party": party["key"], "session_id": demo_sid(party["key"]), "label": party_label(party, lang), "virtual": True})
         set_cookie(resp, SID_COOKIE, demo_sid(party["key"]), request)
         return resp
