@@ -127,5 +127,26 @@ class TestAccept(unittest.TestCase):
         self.assertLess(exitwave.accept_prob(2000), exitwave.accept_prob(5000))
 
 
+class TestAvailabilityMorning(unittest.TestCase):
+    """05:30 첫차 이후 낮 12시 전은 운행 중(가용 1.0). 막차 로직은 12:00~05:30 에만 쓴다."""
+    ST = {"name": "x", "last_trains": [{"time": "00:30"}, {"time": "23:30"}]}
+
+    def av(self, hhmm):
+        return exitwave._availability(self.ST, geo.parse_iso(f"2026-12-17T{hhmm}:00+09:00"))
+
+    def test_morning_runs(self):
+        self.assertEqual(self.av("10:00"), 1.0)
+        self.assertEqual(self.av("05:30"), 1.0)
+        self.assertEqual(self.av("11:59"), 1.0)
+
+    def test_after_last_trains_zero(self):
+        self.assertEqual(self.av("02:00"), 0.0)
+        self.assertEqual(self.av("05:29"), 0.0)
+
+    def test_evening_unchanged(self):
+        self.assertEqual(self.av("21:00"), 1.0)
+        self.assertEqual(self.av("23:45"), 0.5)   # 23:30 막차만 지남, 00:30 은 남음
+
+
 if __name__ == "__main__":
     unittest.main()

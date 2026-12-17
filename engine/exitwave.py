@@ -123,6 +123,9 @@ def _headway_factor(t) -> float:
     return f
 
 
+SERVICE_START_MIN = 5 * 60 + 30   # 첫차 시각(분) — 지하철은 05:30 무렵 다시 다닌다
+
+
 def _availability(station: dict, t) -> float:
     lts = [x.get("time") for x in station.get("last_trains") or [] if x.get("time")]
     if not lts:
@@ -130,6 +133,8 @@ def _availability(station: dict, t) -> float:
         lts = [lt] if lt else []
     if not lts:
         return 1.0
+    if SERVICE_START_MIN <= t.hour * 60 + t.minute < 12 * 60:
+        return 1.0   # 05:30 첫차 이후 낮 12시 전은 전 호선 운행(막차 로직은 12:00~05:30 에만)
     base = t if t.hour >= 12 else t - timedelta(hours=12)
     ok = 0
     for s in lts:
