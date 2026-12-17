@@ -147,8 +147,13 @@ def test_concurrent_window_and_symmetry(app):
     assert c.get("/api/organizer/live?event_id=ev-002").json()["concurrent_events"] == []
 
 
-def test_exit_waves_with_concurrent_raises_queue(app):
+def test_exit_waves_with_concurrent_raises_queue(app, monkeypatch):
+    # 시연 행사는 '지금 + 20분'에 끝난다. 퇴장 엔진은 낮 12시 전을 막차 뒤 새벽으로 보고 역 처리용량을 0으로 두므로
+    # (대기=전원 15000), 오전에 돌리면 동반 행사 부하가 보이지 않는다. 실제 시연 시간대(밤)로 시계를 고정한다.
+    from server import booking
+    monkeypatch.setattr(booking, "now", lambda: dt.datetime(2026, 12, 17, 21, 0, tzinfo=KST))
     c, d = demo(app)
+    assert d["end_time"].startswith("2026-12-17T21:20")
     base = {"event_id": d["event_id"], "sections": 6}
     a = c.post("/api/exit-waves", json=base).json()
     b = c.post("/api/exit-waves", json={**base, "with_concurrent": True}).json()
