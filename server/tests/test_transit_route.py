@@ -1,4 +1,5 @@
 """server/transit_route.py(#258): ODsay 응답 해석·캐시·키 보호. 네트워크 없이 _http_get 을 바꿔 끼운다."""
+import json
 import logging
 import os
 import unittest
@@ -99,3 +100,74 @@ class Odsay(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OdsayBreaker(unittest.TestCase):
+    """한도에 걸려도 호출을 멈추고 근사(None)로 넘어가는지(#268)."""
+    def setUp(self):
+        tr.clear_cache()
+
+    def tearDown(self):
+        tr.clear_cache()
+
+    def call(self, fake, i=0, env=None):
+        e = {"ODSAY_API_KEY": KEY, **(env or {})}
+        with mock.patch.dict(os.environ, e, clear=False), mock.patch.object(tr, "_http_get", fake):
+            return tr.search((37.50 + i * 0.01, 127.12), (37.56, 126.82), "2026-12-18T23:47:00+09:00")
+
+    def test_quota_error_stops_calls_until_midnight(self):
+        calls = []
+
+        def fake(url, headers=None, timeout=None):
+            calls.append(1)
+            return {"error": [{"code": "LimitExceeded", "message": "over"}]}
+        self.assertIsNone(self.call(fake, 0))
+        for i in range(1, 5):
+            self.assertIsNone(self.call(fake, i))
+        self.assertEqual(len(calls), 1)
+        st = tr.status()
+        self.assertTrue(st["blocked"])
+        self.assertEqual(st["blocked_reason"], "quota")
+        self.assertTrue(st["blocked_until"].endswith("T00:00:00+09:00"))
+
+    def test_http_429_and_auth(self):
+        import urllib.error
+        for code, reason in ((429, "quota"), (403, "auth")):
+            tr.clear_cache()
+
+            def fake(url, headers=None, timeout=None, code=code):
+                raise urllib.error.HTTPError("https://api.odsay.com/x", code, "x", {}, None)
+            self.assertIsNone(self.call(fake))
+            self.assertEqual(tr.status()["blocked_reason"], reason)
+            self.assertNotIn(KEY, json.dumps(tr.status()))
+
+    def test_daily_limit(self):
+        calls = []
+
+        def fake(url, headers=None, timeout=None):
+            calls.append(1)
+            return RESP
+        for i in range(4):
+            self.call(fake, i, {"ODSAY_DAILY_LIMIT": "2"})
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(tr.status()["blocked_reason"], "daily_limit")
+
+    def test_three_timeouts_open_breaker_then_recover(self):
+        calls = []
+
+        def boom(url, headers=None, timeout=None):
+            calls.append(1)
+            raise TimeoutError()
+        for i in range(5):
+            self.assertIsNone(self.call(boom, i))
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(tr.status()["blocked_reason"], "streak")
+        with mock.patch.object(tr.time, "time", return_value=tr.time.time() + tr.STREAK_BREAK_S + 1):
+            self.assertIsNotNone(self.call(lambda *a, **k: RESP, 9))
+
+    def test_no_result_error_does_not_trip(self):
+        def fake(url, headers=None, timeout=None):
+            return {"error": {"code": "-98", "msg": "no result"}}
+        for i in range(5):
+            self.assertIsNone(self.call(fake, i))
+        self.assertFalse(tr.status()["blocked"])
