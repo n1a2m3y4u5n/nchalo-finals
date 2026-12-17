@@ -39,6 +39,22 @@ class Install(unittest.TestCase):
         self.assertEqual(live_transit._fetch("잠실"), {"fallback": False, "trains": []})
         self.assertEqual(app.state.external.calls, [("잠실", {"subway": []})])
 
+    def test_odsay_wired_only_with_key(self):
+        import os
+        from unittest import mock
+
+        from engine import transit_route as eng
+        from server import transit_route
+        try:
+            with mock.patch.dict(os.environ, {"ODSAY_API_KEY": ""}):
+                live_hooks.install(self.app(None))
+                self.assertIsNone(eng._fetch)
+            with mock.patch.dict(os.environ, {"ODSAY_API_KEY": "k+1"}):
+                live_hooks.install(self.app(None))
+                self.assertIs(eng._fetch, transit_route.search)
+        finally:
+            eng.set_fetcher()
+
 
 if __name__ == "__main__":
     unittest.main()
