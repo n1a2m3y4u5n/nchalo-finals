@@ -13,7 +13,7 @@ export async function mount(el, ctx) {
   el.innerHTML = `
     ${viewHead(L('퇴장 파동', 'Exit waves'))}
     <form class="cx-bar" data-role="form" aria-label="${esc(L('퇴장 계획 조건', 'Exit plan settings'))}">
-      <label class="cx-field">${esc(L('행사 (샘플)', 'Event (sample)'))}<select class="cx-select" name="ev"><option>${esc(L('불러오는 중…', 'Loading…'))}</option></select></label>
+      <label class="cx-field">${esc(L('행사', 'Event'))}<select class="cx-select" name="ev"><option>${esc(L('불러오는 중…', 'Loading…'))}</option></select></label>
       <label class="cx-field half">${esc(L('관객 수', 'Attendance'))}<input class="cx-input num" name="att" type="number" inputmode="numeric" min="100" max="120000" step="500" required></label>
       <label class="cx-field half">${esc(L('종료 시각', 'End time'))}<input class="cx-input num" name="end" type="time" required></label>
       <div style="display:flex;flex-wrap:nowrap;align-items:flex-end;gap:12px;flex:1 1 auto">
@@ -43,7 +43,7 @@ export async function mount(el, ctx) {
 
   const evEnv = await getEvents(ctx.area).catch(() => null);
   const events = (evEnv && Array.isArray(evEnv.data) ? evEnv.data : []).filter((e) => e.venue_code);
-  // 주최사로 로그인해 있으면 콘솔 맨 위에서 고른 행사(시연·가상 행사)를 맨 앞에 두고, 같은 밤 행사를 함께 계산한다(#95).
+  // 주최사로 로그인해 있으면 콘솔 맨 위에서 고른 행사(시연·동반 행사)를 맨 앞에 두고, 같은 밤 행사를 함께 계산한다(#95).
   let orgId = null;
   let orgArea = ctx.area;
   try {
@@ -51,7 +51,7 @@ export async function mount(el, ctx) {
     const id = pickEvent(o.events, o.defaultId);
     const e = o.events.find((x) => x.id === id);
     if (e) { orgId = e.id; orgArea = o.area; events.unshift({ id: e.id, title: evName(e), venue_name: e.venue, venue_code: e.venue_code, expected_attendance: e.attendance, end: e.end }); }
-  } catch (_) { /* 로그인 전이면 샘플 행사만 */ }
+  } catch (_) { /* 로그인 전이면 저장된 행사만 */ }
   if (!el.isConnected) return () => {};
   const pickedId = orgId || def.event;
   form.ev.innerHTML = events.length ? events.map((e) => `<option value="${esc(e.id)}"${e.id === pickedId ? ' selected' : ''}>${esc(e.title)} · ${esc(e.venue_name || e.venue_code)}</option>`).join('') : `<option value="">${esc(def.venue)}</option>`;
@@ -70,7 +70,7 @@ export async function mount(el, ctx) {
     const [hh, mm] = String(form.end.value || '21:00').split(':');
     let d = date;
     if (Number(hh) < 5 && e.end && Number(hm(e.end).slice(0, 2)) >= 12) { const x = new Date(`${date}T00:00:00+09:00`); x.setDate(x.getDate() + 1); d = x.toISOString().slice(0, 10); }
-    const org = !!orgId && e.id === orgId; // 시연·가상 행사는 서버가 기준 행사로 장소를 정하므로 venue_code 를 보내지 않는다
+    const org = !!orgId && e.id === orgId; // 시연·동반 행사는 서버가 기준 행사로 장소를 정하므로 venue_code 를 보내지 않는다
     return { ...(org ? {} : { venue_code: e.venue_code || def.venue }), attendance: Math.max(100, Math.min(120000, Number(form.att.value) || 10000)), end_time: `${d}T${hh.padStart(2, '0')}:${(mm || '00').padStart(2, '0')}:00+09:00`, sections: Number(form.sec.value) || 6, event_id: e.id || null, ...(org ? { with_concurrent: true } : {}) };
   }
 

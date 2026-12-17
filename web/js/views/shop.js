@@ -79,7 +79,6 @@ async function renderToday(root) {
             <span class="shop-state num">${i.checked_in_at ? `${ICON.check}${esc(hm(i.checked_in_at))}` : esc(tt('오기 전', 'Not yet'))}</span></li>`).join('')}</ul>`
           : `<p class="sh-empty">${esc(tt('아직 이 가게로 오는 예약이 없어요.', 'No bookings for this shop yet.'))}</p>`}
       </section>
-      ${/\(가상\)\s*$/.test(shop.name || '') ? `<p class="caption sh-foot">${esc(tt(`${shop.alley_name ? `${shop.alley_name} · ` : ''}시연용 가상 거점이에요.`, `${shop.alley_name ? `${shop.alley_name} · ` : ''}A sample shop for the demo.`))}</p>` : ''}
       ${shop.closed_at ? '' : `<button type="button" class="btn-text" data-role="close">${esc(tt('오늘 마감', 'Close for today'))}</button>`}`;
     const closeBtn = root.querySelector('[data-role="close"]');
     if (closeBtn) closeBtn.addEventListener('click', askClose);

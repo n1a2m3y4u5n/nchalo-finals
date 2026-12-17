@@ -123,7 +123,7 @@ export function openConditions({ form, events = [], onClose }) {
   const en = getLang() === 'en';
   const real = (e) => e.source === 'kopis' || e.source === 'seoul-culture';
   const label = (e) => `${dateLabel(e.start)} ${e.times_known === false ? '' : `${hm(e.end)} ${en ? 'ends' : '종료'} · `}${evTitle(e)}`;
-  const groups = [[tt('실제 공연', 'Real shows'), events.filter(real)], [tt('샘플 행사', 'Sample events'), events.filter((e) => !real(e))]].filter(([, xs]) => xs.length);
+  const groups = [[tt('실제 공연', 'Real shows'), events.filter(real)], [tt('행사', 'Events'), events.filter((e) => !real(e))]].filter(([, xs]) => xs.length);
   const evOpts = `<option value="">${esc(t('start.noEvent'))}</option>` + groups.map(([g, xs]) => `<optgroup label="${esc(g)}">${xs.map((e) => `<option value="${esc(e.id)}" ${e.id === form.event_id ? 'selected' : ''}>${esc(label(e))}</option>`).join('')}</optgroup>`).join('');
   const customOpt = form.home === 'custom' && form.customHome ? `<option value="custom" selected>${esc(form.customHome.name || tt('문장에서 찾은 위치', 'From your sentence'))}</option>` : '';
   const dlg = openSheet({
@@ -161,7 +161,7 @@ export function openConditions({ form, events = [], onClose }) {
         <p class="hint" style="margin-top:8px">${esc(tt('동승 택시는 같은 성별끼리만 묶어요.', 'Shared taxis pair the same gender only.'))}</p></fieldset>
       <fieldset class="field"><legend>${esc(t('start.prefs'))}</legend>
         <div class="chip-wrap">${PREFS.map(([ko, enL]) => `<label class="chip chip-check"><input type="checkbox" name="c-prefs" value="${esc(ko)}" ${(form.prefs || []).includes(ko) ? 'checked' : ''}><span>${esc(en ? enL : ko)}</span></label>`).join('')}</div></fieldset>
-      ${events.some((e) => e.source === 'sample') ? `<p class="caption">${esc(tt('샘플 행사는 서버에 공연 일정 키가 없을 때 쓰는 가상 일정이에요.', 'Sample events are made-up dates used when the server has no showtime key.'))}</p>` : ''}`,
+      `,
     foot: `<button type="button" class="btn btn-primary" data-close>${esc(t('start.done'))}</button>`,
     onClose: () => { if (onClose) onClose(form); },
   });

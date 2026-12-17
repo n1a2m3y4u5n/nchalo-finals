@@ -25,7 +25,7 @@ async function getPackage(id) {
 
 const ordinal = (i) => (getLang() === 'en' ? `${i}${['th', 'st', 'nd', 'rd'][i] || 'th'}` : `${i}차`);
 
-// Real shop behind a virtual stop (server field real_place; absent on tickets/bookings). One quiet line, no badge.
+// Real shop details for a stop (server field real_place; absent on tickets/bookings). One quiet line, no badge.
 function realPlaceHTML(s) {
   const r = s.real_place;
   if (!r || !r.name) return '';
@@ -176,7 +176,7 @@ export async function render(root, { params }) {
         ${first ? `<p class="dt-when num">${esc(`${dateLabel(first.depart || first.arrive)} ${spanText(pkg)}`)}</p>` : ''}
         <p class="sr-only" id="map-alt">${esc(tt('지도에 그린 동선은 아래 동선 목록에 같은 순서와 번호로 적혀 있어요.', 'The route on the map is listed below with the same numbers.'))}</p>
         <div class="dt-price">
-          <p class="dt-now num"><span>${wonHTML(price.package_total)}</span><span class="dt-unit">${esc(tt('1인 · 예시 가격', 'each · example'))}</span></p>
+          <p class="dt-now num"><span>${wonHTML(price.package_total)}</span><span class="dt-unit">${esc(tt('1인', 'each'))}</span></p>
           ${saving > 0 ? `<p class="dt-save num">${esc(tt(`${won(saving)} 아껴요 (${pct(price.saving_rate)})`, `${won(saving)} less (${pct(price.saving_rate)})`))}<s><span class="sr-only">${esc(t('pkg.list'))} </span>${esc(won(price.list_total))}</s></p>` : ''}
         </div>
         ${soldOutHTML(pkg)}
@@ -192,7 +192,7 @@ export async function render(root, { params }) {
         </section>
         <div class="dt-folds">
           ${foldHTML('price', t('detail.price'), esc(tt(`따로 사면 ${won(price.list_total)} · 할인 ${won(disc)}`, `Separately ${won(price.list_total)} · ${won(disc)} off`)),
-            `${receiptHTML(price)}${fundBarHTML(price)}${offPeakHTML(pkg)}<p class="caption">${esc(tt('가격·할인율은 설명용 예시예요.', 'Prices and discount rates are examples.'))}</p>`)}
+            `${receiptHTML(price)}${fundBarHTML(price)}${offPeakHTML(pkg)}`)}
           ${pkg.dispersion && pkg.mode !== 'daily' ? foldHTML('lanes', t('detail.dispersion'), esc(tt('구매자끼리 시간 나누기', 'Buyers split the times')),
             `<p class="finding">${esc(tt('중간은 흩어지고, 끝은 모여요.', 'The middle spreads out, the end comes together.'))}</p><div data-role="lanes"></div>${why ? `<p class="why">${esc(why)}</p>` : ''}`) : ''}
           ${(pkg.explain || []).length ? foldHTML('why', t('detail.explain'), esc(tt(`근거 ${pkg.explain.length}가지`, `${pkg.explain.length} reasons`)),
@@ -224,7 +224,7 @@ export async function render(root, { params }) {
     });
   }
 
-  // booking: people and nickname, then the virtual payment (views/book.js)
+  // booking: people and nickname, then the payment (views/book.js)
   root.querySelectorAll('[data-role="buy"]').forEach((b) => b.addEventListener('click', () => { location.hash = `#/book/${encodeURIComponent(pkg.id)}`; }));
 
   // inline gender choice: re-plan, then reopen the package with the same theme

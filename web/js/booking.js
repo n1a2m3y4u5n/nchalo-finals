@@ -61,7 +61,7 @@ export const orgLive = (eventId) => call('GET', `/api/organizer/live?event_id=${
 export const orgDepartures = (eventId, sections = 6) => call('POST', '/api/organizer/departures', { event_id: eventId, sections });
 export const demoReset = (endInMin = 20) => call('POST', '/api/organizer/demo/reset', { end_in_min: endInMin });
 export const demoAdvance = (to) => call('POST', '/api/organizer/demo/advance', { to });
-/** 취향 시연(가상): 가상 일행 3팀을 만들고(seed), 이 브라우저를 그중 하나로 바꾼다(party: dessert | pub | new). 주최사 로그인 필요. */
+/** 취향 시연: 시연 일행 3팀을 만들고(seed), 이 브라우저를 그중 하나로 바꾼다(party: dessert | pub | new). 주최사 로그인 필요. */
 export const prefSeed = () => call('POST', '/api/demo/preference-seed', {});
 export const prefParty = (party) => call('POST', '/api/demo/preference-party', { party });
 

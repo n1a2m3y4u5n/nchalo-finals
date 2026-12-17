@@ -41,8 +41,9 @@ const GLYPH = {
   train: g('<rect x="6" y="3.5" width="12" height="13" rx="3"/><path d="M6 10h12M9 20l1.5-3.5M15 20l-1.5-3.5"/>'),
   car: g('<path d="M5 16v-4.5L7 7h10l2 4.5V16M3.5 16h17v2.5h-17zM5.5 11.5h13"/>'),
 };
-/** 가상 거점 이름("<골목> 식당 12호(가상)")에서 업종을 읽는다. 읽을 수 없으면 일반 핀. */
-const glyphOf = (s) => (/식당|고깃집|밥/.test(s.name) ? GLYPH.fork : /주점|술|포차/.test(s.name) ? GLYPH.beer : /카페|디저트|빵집|커피/.test(s.name) ? GLYPH.cup : GLYPH.pin);
+/** 정거장 업종(poi_kind, 없으면 이름)으로 핀 모양을 고른다. 읽을 수 없으면 일반 핀. */
+const KIND_GLYPH = { restaurant: 'fork', bar: 'beer', pub: 'beer', cafe: 'cup', dessert: 'cup', bakery: 'cup' };
+const glyphOf = (s) => (KIND_GLYPH[s.poi_kind] ? GLYPH[KIND_GLYPH[s.poi_kind]] : /식당|고깃집|밥/.test(s.name) ? GLYPH.fork : /주점|술|포차/.test(s.name) ? GLYPH.beer : /카페|디저트|빵집|커피/.test(s.name) ? GLYPH.cup : GLYPH.pin);
 
 /** 남은 일정을 시간 순 구간으로. walkCur: 지금 걷는 구간(분), legs: 정거장 index -> 다음 정거장까지 걸음(분). */
 function model(b, next, walkCur, legs, now) {
