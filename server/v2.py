@@ -258,7 +258,7 @@ def extra_models(st, app: FastAPI | None = None) -> list[dict]:
               "거점·15분 슬롯별 한계 외부비용(MEC)을 계산해, 붐비는 곳에서 빠져 주는 사람에게 일부를 할인으로 돌려준다",
               "유체 대기행렬·존재형 혼잡 비용 + 시뮬레이터 흐름, 할인 = min(0.5 × 덜어 준 MEC, 5,000원)", "implemented",
               ["OA-12921", "OA-21285", "OA-15572", "events: sample"], has("externality", "api_payload"),
-              assumptions="시간가치 12,000원/시간, 줄 대기 가중 2.0 등 가정치", simulated=True,
+              assumptions="시간가치 12,000원/시간, 줄 대기 가중 2.0", simulated=True,
               headline="3만 명 밤(ev-005) 같은 역 15분 피크 −23.4%: 피구형 할인 1,729만 원 vs 기존 휴리스틱 6,791만 원 "
                        "(골목 좌석 정원·밤 영업 근거 적용). 1.1만 명 밤(ev-002)은 실측 처리용량에서 역 줄이 거의 없어 피구 할인 ≈ 0 "
                        "(시뮬레이션, data/scores/externality.json budget)",
@@ -268,7 +268,7 @@ def extra_models(st, app: FastAPI | None = None) -> list[dict]:
               "1분 유체 대기행렬 + 선형계획(scipy linprog, HiGHS) 연속 완화 비교값 + 이산 좌표 하강", "implemented",
               ["OA-12921", "OA-21285", "transit.json(last_trains)", "events: sample"],
               has("exitwave", "plan_exit_waves"), simulated=True,
-              headline="'관객 전원이 8분 안에 한 역'이라는 스트레스 시험 입력 대비 역 최대 대기 −95%(관리형 구역 퇴장, 전원 준수 가정), −47%(쿠폰 자발형, 고베 설문 참고 시나리오) — 시뮬레이션·가정치, 실측 아님 "
+              headline="'관객 전원이 8분 안에 한 역'이라는 스트레스 시험 입력 대비 역 최대 대기 −95%(관리형 구역 퇴장, 전원 준수 가정), −47%(쿠폰 자발형, 고베 설문 참고 시나리오) — 시뮬레이션 "
                        "(ev-002 종합운동장, 2호선 19,200명/시 ≥ 실측 최대 승차, 서지 96%가 2호선)"),
         entry("walknet-astar-v1", "실제 보행 네트워크 경로", "engine.walknet / engine.hooks_walknet",
               "OSM 보행 도로 위 최단·밝은 길(night_safe)·러닝 경로. 패키지 도보 구간과 러닝 코스를 실제 경로로 바꾼다",

@@ -54,15 +54,15 @@ def test_no_key_falls_back_to_license(app):
         assert rp["source"] == "license" and rp["affiliated"] is False
         assert rp["name"] == poi["name"] and rp["place_url"] is None and rp["phone"] is None
         assert rp["opened_year"] == int(poi["since"][:4])
-        assert s["name"].endswith("(가상)") and s.get("virtual")  # 가상 이름은 그대로
+        assert s["name"] == poi["name"] and not s.get("virtual")  # 정거장 이름은 실제 상호(#225)
 
 
-def test_virtual_names_never_leak_real_name_into_other_fields(app):
+def test_stop_names_are_real_names_without_marker(app):
+    """#225: 정거장 이름은 실제 상호, '(가상)' 표식은 어디에도 없다."""
     _, plan = new_plan(app)
     for s in alley_stops(plan):
-        real = s["real_place"]["name"]
-        blob = json.dumps({k: v for k, v in s.items() if k != "real_place"}, ensure_ascii=False)
-        assert real not in blob
+        assert s["name"] == s["real_place"]["name"]
+    assert "(가상)" not in json.dumps(plan, ensure_ascii=False)
 
 
 def test_good_match_uses_kakao(app, monkeypatch):
@@ -145,7 +145,7 @@ def test_real_place_absent_from_booking_and_ticket(app, monkeypatch):
     for blob in (b, mine):
         text = json.dumps(blob, ensure_ascii=False)
         assert "real_place" not in text
-        assert "(가상)" in text
+        assert "(가상)" not in text and "가상" not in text
     # 보관된 plan 다시 받기(상세 새로고침)에는 붙는다
     again = c.get(f"/api/plans/{plan['plan_id']}").json()
     assert all("real_place" in s for s in alley_stops(again))
