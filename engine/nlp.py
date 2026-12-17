@@ -122,6 +122,10 @@ def _find_places(text: str) -> list[tuple[int, int, str]]:
 
 def _event_for(area: str | None, kind: str | None, venue: str | None, day, now):
     evs = data.events(area) if area else data.events()
+    # 지난 행사는 고르지 않는다(#245): 오늘(KST, now 기준) 이후에 시작하는 행사만 후보. 오늘 것이 없으면 가장 가까운
+    # 앞으로의 행사(아래 날짜순 정렬), 그것도 없으면 None → 호출부가 행사 없이(daily) 처리한다
+    today = now.astimezone(geo.KST).date()
+    evs = [e for e in evs if geo.parse_iso(e["start"]).astimezone(geo.KST).date() >= today]
     if venue:
         evs = [e for e in evs if e.get("venue_code") == venue] or evs
     if kind:
