@@ -175,7 +175,7 @@ def test_bad_weather_asks_indoor_first(app):
                       "마곡, 대중교통", "조용한 카페"])
     first = outs[0]
     assert first["ask"]["slot"] == "indoor" and first["ask"]["options"] == ["실내 위주로", "상관없어요"]
-    assert first["reply"].startswith("안녕하세요, 오늘 밤 계획을 같이 짜 볼게요. 오늘 밤 9시쯤 비 예보가 있어요. 실내 위주로 짤까요?")
+    assert first["reply"].startswith("탑승권 보고 오늘 밤을 미리 살펴봤어요. 오늘 밤 9시쯤 비 예보가 있어요. 실내 위주로 짤까요?")
     assert outs[1]["ask"]["slot"] == "show"
     assert [o["ask"]["slot"] for o in outs[2:4]] == ["home", "prefs"]
     assert outs[-1]["packages"] and outs[-1]["request"]["indoor"] is True
@@ -210,3 +210,22 @@ def test_taxi_then_place(deps):
     assert st.next_slot == "home" and question_for(st, "ko") == QUESTIONS["ko"]["home_place"]
     st = slot_state(deps, msgs("공연 없이 둘이서 1인 5만원 8시부터 3시간", "택시요", "홍대"))
     assert st.next_slot == "prefs" and st.req["home_mode"] == "taxi" and st.req["home_name"] == "홍대"
+
+
+# ---------------------------------------------------------------- 알약 빠른 답(#294)
+def test_every_pill_answers_its_question(app):
+    """질문마다 내는 알약을 누르면(그 말을 보내면) 그 조건이 채워져 다음 질문으로 넘어간다. 질문에는 예시가 없다."""
+    from server.slots import SLOT_OPTIONS
+    app.state.external.wx = None
+    lead = {"show": [], "party": ["공연 없이 놀아요"], "budget": ["공연 없이 놀아요", "둘이"],
+            "time": ["공연 없이 놀아요", "둘이", "5만 원"], "home": ["공연 없이 놀아요", "둘이", "5만 원", "8시부터 3시간"],
+            "prefs": ["공연 없이 놀아요", "둘이", "5만 원", "8시부터 3시간", "마곡, 대중교통"]}
+    for slot, before in lead.items():
+        rec, opts = SLOT_OPTIONS["ko"][slot]
+        for o in opts:
+            outs = talk(app, ["오늘 밤 계획 도와줘", *before, o])
+            asked = outs[-2]["ask"]
+            assert asked["slot"] == slot and asked["options"] == opts and asked["recommended"] == rec
+            assert "처럼" not in asked["question"]
+            nxt = outs[-1].get("ask")
+            assert not nxt or slot not in nxt["missing"], (slot, o, nxt)

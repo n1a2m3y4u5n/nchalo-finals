@@ -50,7 +50,7 @@ from .guards import UPLOAD_MAX_BYTES, RateLimitConfig, TokenBucketLimiter, event
 from .jsonutil import ok, to_jsonable
 from . import trip as trip_mod
 from .reviews import REVIEW_BLOCK
-from .slots import INDOOR_OPTIONS, SlotState, question_for, slot_state, waived_clause, weather_alert
+from .slots import INDOOR_OPTIONS, SlotState, options_for, question_for, slot_state, waived_clause, weather_alert
 from .tonight import (OPENING_BLOCK, is_opening, opener_text, opening_context, starter_suggestions, tonight_card,
                       venue_name)
 from .schemas import (ConciergeRequest, DescribeAlleyRequest, PlanRequest, PloggingMeta,
@@ -1016,9 +1016,12 @@ def known_home(body: ConciergeRequest) -> dict:
 
 
 def ask_of(state: SlotState, lang: str, suggestions: list[str] | None = None) -> dict:
-    out = {"slot": state.next_slot, "question": question_for(state, lang), "missing": list(state.missing)}
-    if state.next_slot == "indoor":  # 빠른 답 후보
-        out["options"] = INDOOR_OPTIONS.get(lang, INDOOR_OPTIONS["en"])
+    opts = options_for(state, lang)  # 알약 빠른 답(#294): 있으면 질문에서 예시 답을 뺀다
+    out = {"slot": state.next_slot, "question": question_for(state, lang, short=bool(opts)), "missing": list(state.missing)}
+    if opts:
+        out["recommended"], out["options"] = opts
+    if state.next_slot == "indoor":
+        out.setdefault("options", INDOOR_OPTIONS.get(lang, INDOOR_OPTIONS["en"]))
         out["weather"] = state.weather
     if suggestions:  # 첫 턴 시작 제안(#275): 따로 빠른 답이 없는 질문이면 options 로도 낸다
         out["suggestions"] = list(suggestions)

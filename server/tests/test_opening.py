@@ -67,11 +67,9 @@ class RuleOpeningTests(OpeningBase):
         self.assertEqual(a["reply"], b["reply"])
         self.assertTrue(a["fallback"])
         question = a["ask"]["question"]
-        self.assertEqual(
-            a["reply"],
-            "안녕하세요, 오늘 밤 계획을 같이 짜 볼게요. 21:30에 끝나는 '겨울 콘서트' 기준으로 볼게요. "
-            "23:50까지 도착해야 하는 점도 반영할게요. 귀가는 마곡 방향으로 알고 있어요. "
-            "집 방향 막차는 잠실역 00:44발(신도림행)이에요. 잠실종합운동장 주변은 종료 무렵 '붐빔' 예상이에요. " + question)
+        # 카드가 오늘 밤 요약을 보여 주니 글은 한 줄 + 질문만(#294), 질문에는 알약과 같은 예시가 없다
+        self.assertEqual(a["reply"], "탑승권 보고 오늘 밤을 미리 살펴봤어요. " + question)
+        self.assertNotIn("처럼", question)
         self.assertEqual(a["ask"]["slot"], "indoor")  # 비: 날씨 질문이 먼저(질문 하나)
         self.assertIn("비 예보", question)
         card = a["cards"][0]
@@ -87,11 +85,14 @@ class RuleOpeningTests(OpeningBase):
         self.assertEqual(last_ride.calls[0][2], HOME)
         self.assertNotIn("home", a["ask"]["missing"])
 
-    def test_suggestions_become_options_when_question_has_no_pills(self):
+    def test_party_question_has_own_pills_besides_suggestions(self):
         self.no_key()  # 날씨 예보 없음
         b = self.post(event_id="ev-001").json()
         self.assertEqual(b["ask"]["slot"], "party")
-        self.assertEqual(b["ask"]["suggestions"], b["ask"]["options"])
+        self.assertEqual(b["ask"]["options"], ["혼자", "둘이", "3명", "4명 이상"])  # 인원 알약(#294), 제안은 따로
+        self.assertEqual(b["ask"]["recommended"], 1)
+        self.assertEqual(b["ask"]["question"], "몇 분이서 가시나요?")
+        self.assertEqual(b["reply"], "탑승권 보고 오늘 밤을 미리 살펴봤어요. " + b["ask"]["question"])
         self.assertTrue(2 <= len(b["ask"]["suggestions"]) <= 3)
         self.assertEqual(b["cards"][0]["event"]["name"], "겨울 콘서트")
         self.assertIsNone(b["cards"][0]["weather"])
@@ -127,7 +128,8 @@ class RuleOpeningTests(OpeningBase):
     def test_english_opener(self):
         self.no_key()
         b = self.post(lang="en", event_id="ev-001").json()
-        self.assertTrue(b["reply"].startswith("Hi, let's plan tonight together. I'll plan around '겨울 콘서트', which ends at 21:30."))
+        self.assertTrue(b["reply"].startswith("I checked your ticket and looked at tonight ahead. How many of you are going?"))
+        self.assertNotIn("For example", b["reply"])
         self.assertEqual(b["ask"]["suggestions"][-2:], ["A quiet bar for two", "An easy food route"])
 
 
@@ -206,7 +208,7 @@ class LlmOpeningTests(OpeningBase):
         b = self.post(event_id="ev-001").json()
         self.assertTrue(b["fallback"])
         self.assertEqual(b["cards"][0]["type"], "tonight")
-        self.assertTrue(b["reply"].startswith("안녕하세요, 오늘 밤 계획을 같이 짜 볼게요."))
+        self.assertTrue(b["reply"].startswith("탑승권 보고 오늘 밤을 미리 살펴봤어요."))
 
 
 class ReviewTests(OpeningBase):
