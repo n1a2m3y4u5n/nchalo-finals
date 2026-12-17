@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 import datetime as dt
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TypedDict
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
@@ -158,6 +158,57 @@ class ConciergeRequest(BaseModel):
         if sum(len(m.content) for m in v) > CONCIERGE_MAX_CHARS:
             raise ValueError(f"대화 전체 길이는 {CONCIERGE_MAX_CHARS}자 이하여야 합니다")
         return v
+
+
+# 응답 `cards`(선택, 없으면 []): 화면이 도구 결과를 UI 로 그리기 위한 작은 JSON. 응답 본문은 타입을 강제하지 않고
+# 아래 TypedDict 는 server/cards.py 가 만드는 모양을 적어 둔 문서다. 모르는 type 은 화면이 무시한다.
+class CardStop(TypedDict):
+    name: str | None
+    kind: str | None
+    lat: float | None
+    lng: float | None
+    time: str | None  # "HH:MM"
+
+
+class PlanCard(TypedDict):  # type="plan": 패키지마다 하나(최대 3), 화면에 나가는 최종 packages 기준
+    type: Literal["plan"]
+    package_id: str | None
+    index: int
+    title: str | None
+    stops: list[CardStop]
+    home: dict | None  # {name, lat, lng} | None
+    price: dict        # {package_total, list_total, saving} 1인당 원
+
+
+class LastTrainCard(TypedDict, total=False):  # type="last_train": 시간표면 방면마다, 실시간 막차면 time=None + seconds
+    type: Literal["last_train"]
+    station: str | None
+    line: str | None
+    direction: str | None
+    time: str | None  # "HH:MM"
+    live: bool
+    seconds: int | None
+
+
+class WeatherCard(TypedDict):  # type="weather": 예보를 못 받았으면 카드 없음
+    type: Literal["weather"]
+    area: str | None
+    temp_c: float | None
+    feels_c: float | None
+    flags: dict  # rain·snow·cold·severe_cold·wind (bool | None)
+    reasons: list[str]
+    indoor_recommended: bool | None
+
+
+class PlacesCard(TypedDict):  # type="places": list_alleys 결과(최대 5곳). distance_m·url 은 아직 없다
+    type: Literal["places"]
+    area: str | None
+    items: list[dict]  # {name, category, lat, lng, code}
+
+
+class SourcesCard(TypedDict):  # type="sources": 웹 검색 출처(제목·주소만, 최대 5건)
+    type: Literal["sources"]
+    items: list[dict]  # {title, url}
 
 
 class DescribeAlleyRequest(BaseModel):
