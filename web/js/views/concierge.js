@@ -92,7 +92,6 @@ function messageHTML(m, i) {
   return `<li class="msg msg-ai">
     <p class="sr-only">${esc(tt('AI 답변', 'AI reply'))}</p>
     <div class="bubble">
-      ${meta.fallback ? `<p class="msg-meta"><span class="msg-rule" title="${esc(tt('계산 엔진으로 답했어요', 'Answered by the calculation engine'))}">${esc(t('chat.fallback'))}</span></p>` : ''}
       <div class="reply">${replyLines(m.content, pkgs.length > 0).map((x) => `<p>${esc(x)}</p>`).join('')}</div>
       ${pkgs.length ? `<ol class="chat-pkgs" aria-label="${esc(tt('추천 패키지', 'Suggested packages'))}">${pkgs.slice(0, 3).map((p) => pkgCard(p, i)).join('')}</ol>` : ''}
     </div></li>`;
