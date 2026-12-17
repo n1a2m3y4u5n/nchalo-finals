@@ -590,6 +590,7 @@ details.cx-twin[open] > summary { margin-bottom: var(--nc-space-2); }
 .ops-msg { margin: 14px 0 0; font-size: 17px; line-height: 1.55; }
 .ops-peak { margin: 6px 0 0; font-size: 17px; line-height: 1.55; }
 .ops-peak b { font-weight: 700; }
+.ops-fc span { white-space: nowrap; } /* 귀가 예상 80% 범위는 한 덩어리로 줄바꿈(#283) */
 .ops-tabs { display: flex; gap: 24px; margin-top: 16px; border-bottom: 1px solid var(--cx-border); }
 .ops-tabs [role="tab"] { appearance: none; min-height: 44px; padding: 0; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; font-size: 15px; font-weight: 500; color: var(--cx-text); cursor: pointer; }
 .ops-tabs [role="tab"][aria-selected="true"] { font-weight: 700; border-bottom-color: var(--cx-accent); }
@@ -677,4 +678,64 @@ details.cx-twin[open] > summary { margin-bottom: var(--nc-space-2); }
   .ev-pick { flex: 1 1 100%; }
   .ev-strip { flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px 16px; margin-bottom: 16px; }
   .ev-strip-list { flex-direction: column; }
+}
+
+/* ------------------------------------------------------------------ 해산 시뮬레이션 (views/console/dissolve.js, 피그마 확인 7 A안 #283)
+ * 흰 카드(반지름 18, 옅은 그림자) 여러 장. PC: 숫자 3칸 / 근거 3칸 / 실측 띠. 태블릿: 숫자 3칸 / 근거 2칸 + 봉은사 가로 카드.
+ * 폰: 숫자 칸과 근거 그래프를 한 카드로 붙인다(DOM 순서가 숫자→근거라 CSS 만으로). 글자 15px 이상, 숫자는 tabular-nums. */
+.cx-ico[data-ico="dissolve"] { --m: url("../assets/console/menu-exit.svg"); }
+.dz { --dz-ink: #111827; --dz-sub: #5a616d; --dz-blue: #1f5bff; --dz-ledge: #1240c4; --dz-line: #e6e8ec;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; color: var(--dz-ink); font-variant-numeric: tabular-nums; }
+.dz-wait { grid-column: 1 / -1; padding: 24px; background: #fff; border-radius: 18px; font-size: 16px; color: var(--dz-sub); box-shadow: 0 4px 16px rgba(18, 26, 51, 0.06); }
+.dz-card { min-width: 0; padding: 24px; background: #fff; border-radius: 18px; box-shadow: 0 4px 16px rgba(18, 26, 51, 0.06); }
+.dz-card h3 { margin: 0 0 16px; font-size: 18px; line-height: 1.4; font-weight: 700; color: var(--dz-ink); }
+.dz-kpi[data-n="1"] { grid-area: 1 / 1; } .dz-kpi[data-n="2"] { grid-area: 1 / 2; } .dz-kpi[data-n="3"] { grid-area: 1 / 3; }
+.dz-ev[data-n="1"] { grid-area: 2 / 1; } .dz-ev[data-n="2"] { grid-area: 2 / 2; } .dz-ev[data-n="3"] { grid-area: 2 / 3; }
+.dz-real { grid-column: 1 / -1; display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 40px; align-items: center; }
+.dz-via { grid-column: 1 / -1; margin: 0; }
+.dz-kpi-l { margin: 0 0 4px; font-size: 16px; line-height: 1.4; font-weight: 500; color: var(--dz-sub); }
+.dz-kpi-v { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; line-height: 1.4; }
+.dz-kpi-v b { font-size: 36px; font-weight: 700; letter-spacing: -0.01em; color: var(--dz-ink); }
+.dz-kpi-v b small { font-size: inherit; font-weight: inherit; }
+.dz-kpi-d { font-size: 17px; font-weight: 700; color: var(--dz-blue); }
+.dz-plot { min-width: 0; width: 100%; }
+.dz-svg { display: block; overflow: visible; font-family: var(--nc-font-num); font-variant-numeric: tabular-nums; }
+.dz-pick { display: flex; gap: 8px; padding-bottom: 4px; margin-bottom: 16px; }
+.dz-pick button { min-height: 44px; padding: 8px 20px; border: 1px solid var(--dz-line); border-radius: 10px; background: #fff; box-shadow: 0 4px 0 var(--dz-line);
+  font: inherit; font-size: 16px; font-weight: 500; line-height: 1.4; color: var(--dz-ink); cursor: pointer; transition: transform .08s ease, box-shadow .08s ease; }
+.dz-pick button[aria-checked="true"] { background: var(--dz-blue); border-color: var(--dz-blue); box-shadow: 0 4px 0 var(--dz-ledge); color: #fff; font-weight: 700; }
+.dz-pick button:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--dz-line); }
+.dz-pick button[aria-checked="true"]:active { box-shadow: 0 2px 0 var(--dz-ledge); }
+.dz-pick button:focus-visible { outline: 2px solid var(--dz-blue); outline-offset: 3px; }
+.dz-note { margin: 16px 0 0; font-size: 15px; line-height: 1.4; color: var(--dz-sub); }
+.dz-real-t h3 { margin-bottom: 6px; }
+.dz-real-t p { margin: 0; font-size: 15px; line-height: 1.4; color: var(--dz-sub); }
+.dz-legend { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 15px; font-weight: 500; line-height: 1.4; color: #5a616d; }
+.dz-legend span { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.dz-legend i { width: 20px; height: 4px; border-radius: 2px; background: var(--k); }
+.cx-top[data-view="dissolve"] .cx-top-slot { margin-left: auto; }
+@media (max-width: 1023px) {
+  .dz { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .dz-kpi[data-n="1"] { grid-area: 1 / 1 / 2 / 3; } .dz-kpi[data-n="2"] { grid-area: 1 / 3 / 2 / 5; } .dz-kpi[data-n="3"] { grid-area: 1 / 5 / 2 / 7; }
+  .dz-ev[data-n="1"] { grid-area: 2 / 1 / 3 / 4; } .dz-ev[data-n="2"] { grid-area: 2 / 4 / 3 / 7; }
+  .dz-ev[data-n="3"] { grid-area: 3 / 1 / 4 / 7; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); grid-template-rows: auto auto 1fr; column-gap: 32px; align-items: start; }
+  .dz-alt h3 { grid-area: 1 / 1; } .dz-alt .dz-pick { grid-area: 2 / 1; } .dz-alt .dz-note { grid-area: 3 / 1; margin-top: 8px; }
+  .dz-alt .dz-plot { grid-area: 1 / 2 / 4 / 3; }
+  .dz-kpi-v { flex-direction: column; gap: 0; }
+  .dz-real { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .cx-top[data-view="dissolve"] .cx-top-slot { flex: 1 1 100%; margin-left: 0; }
+  .dz-venue { display: none; }
+}
+@media (max-width: 719px) { .dz-venue { display: inline; } }
+@media (max-width: 719px) {
+  .dz { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .dz > * { grid-area: auto !important; margin-top: 16px; }
+  .dz > :first-child { margin-top: 0; }
+  .dz-card { padding: 20px; }
+  .dz-kpi { padding-bottom: 16px; border-radius: 18px 18px 0 0; clip-path: inset(-24px -24px 0 -24px); }
+  .dz-ev { position: relative; margin-top: 0; padding-top: 16px; border-radius: 0 0 18px 18px; clip-path: inset(0 -24px -24px -24px); }
+  .dz-ev::before { content: ""; position: absolute; top: 0; left: 20px; right: 20px; height: 1px; background: var(--dz-line); }
+  .dz-ev[data-n="3"] { display: block; }
+  .dz-kpi-v { flex-direction: row; gap: 4px 12px; }
+  .dz-kpi-v b { font-size: 32px; }
 }

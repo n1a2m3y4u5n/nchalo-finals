@@ -144,6 +144,7 @@ export async function mount(el, ctx = {}) {
           <ol class="ops-steps" data-role="steps"></ol>
           <p class="ops-msg" data-role="exit-msg"></p>
           <p class="ops-peak" data-role="peak"></p>
+          <p class="ops-peak ops-fc" data-role="exit-fc" hidden></p>
           <div class="ops-tabs" role="tablist" aria-label="${esc(L('출발 목록 정렬', 'Departure list order'))}">
             <button type="button" role="tab" data-tab="sec" id="op-tab-sec" aria-controls="op-dep" aria-selected="true">${esc(L('구역별 퇴장', 'By exit'))}</button>
             <button type="button" role="tab" data-tab="time" id="op-tab-time" aria-controls="op-dep" aria-selected="false" tabindex="-1">${esc(L('시간순', 'By time'))}</button>
@@ -382,6 +383,16 @@ export async function mount(el, ctx = {}) {
     $('[data-role="peak"]').innerHTML = peak
       ? L(`역 앞 최대 대기 예측 <b class="num">${esc(num(Math.round(peak.queue_people)))}명</b> · ${esc(hm(peak.t))} · ${esc(fc.station)}역`, `Peak queue forecast <b class="num">${esc(num(Math.round(peak.queue_people)))}</b> · ${esc(hm(peak.t))} · ${esc(fc.station)}`)
       : esc(L('역 앞 대기 예측이 아직 없어요.', 'No station queue forecast yet.'));
+    // 귀가 인원 예측(ml.exit_total, #274): 학습한 행사장만 값이 오고, 없으면(null) 줄을 숨긴다.
+    const xf = d.exit_forecast;
+    const xfEl = $('[data-role="exit-fc"]');
+    const okXf = xf && isNumber(xf.total);
+    xfEl.hidden = !okXf;
+    xfEl.innerHTML = okXf
+      ? L(`내일 밤 귀가 예상 <b class="num">${esc(num(Math.round(xf.total)))}명</b>${isNumber(xf.lo80) && isNumber(xf.hi80) ? ` <span class="num">(80% 범위 ${esc(num(Math.round(xf.lo80)))}~${esc(num(Math.round(xf.hi80)))}명)</span>` : ''}`,
+        `Expected riders tomorrow night <b class="num">${esc(num(Math.round(xf.total)))}</b>${isNumber(xf.lo80) && isNumber(xf.hi80) ? ` <span class="num">(80% range ${esc(num(Math.round(xf.lo80)))}–${esc(num(Math.round(xf.hi80)))})</span>` : ''}`)
+      : '';
+    if (okXf && xf.note) xfEl.title = xf.note; else xfEl.removeAttribute('title');
     const go = $('[data-act="depart"]');
     if (go) go.textContent = dep.assigned ? L('퇴장 다시 배정', 'Assign again') : active ? L(`${num(active)}팀에 출발 시각 보내기`, `Send departure times to ${num(active)} bookings`) : L('퇴장 배정 실행', 'Assign departures');
     $('[data-role="dep-take"]').textContent = dep.assigned
