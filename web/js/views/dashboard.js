@@ -14,9 +14,10 @@ import { esc, bindTips, legendLine, AREA_NAMES, areaName, hideTip, L, seg, onSeg
 const VIEWS = {
   ops: { label: () => L('오늘 운영', 'Tonight'), load: () => import('./console/ops.js') },
   overview: { label: () => L('개요', 'Overview'), load: () => import('./console/overview.js') },
-  dispersion: { label: () => L('분산 시뮬레이션', 'Dispersion'), load: () => import('./console/dispersion.js') },
+  dispersion: { label: () => L('분산', 'Dispersion'), load: () => import('./console/dispersion.js') },
   discount: { label: () => L('역혼잡 할인', 'Off-peak discount'), load: () => import('./console/discount.js') },
   exit: { label: () => L('퇴장 파동', 'Exit waves'), load: () => import('./console/exitwave.js') },
+  dissolve: { label: () => L('해산 시뮬레이션', 'Dispersal simulation'), load: () => import('./console/dissolve.js') },
   frontier: { label: () => L('골목 잠재력', 'Alley potential'), load: () => import('./console/frontier.js') },
   linger: { label: () => L('체류 전환', 'Linger rate'), load: () => import('./console/linger.js') },
   live: { label: () => L('실시간 현황', 'Live'), load: () => import('./console/live.js') },
@@ -24,7 +25,7 @@ const VIEWS = {
 };
 const SECTIONS = [
   { id: 'ops', label: () => L('오늘 운영', 'Tonight'), views: ['ops'] },
-  { id: 'analysis', label: () => L('분석', 'Analysis'), views: ['overview', 'dispersion', 'discount', 'exit', 'frontier', 'linger', 'live', 'models'] },
+  { id: 'analysis', label: () => L('분석', 'Analysis'), views: ['overview', 'dispersion', 'discount', 'exit', 'dissolve', 'frontier', 'linger', 'live', 'models'] },
 ];
 // v3 had four analysis sections; their ids still open the first view they used to hold
 const OLD_SECTIONS = { flow: 'dispersion', alleys: 'frontier', data: 'live' };
@@ -159,9 +160,9 @@ export async function render(root) {
     panel.setAttribute('aria-labelledby', `cx-tab-${sec.id}`);
     menuEl.querySelectorAll('.cx-mi').forEach((a) => { if (a.dataset.view === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     cx.querySelector('[data-role="top-title"]').textContent = VIEWS[view].label();
-    cx.querySelector('[data-role="area-ctl"]').hidden = view === 'ops'; // 오늘 운영은 행사 자체가 지역을 정한다
+    cx.querySelector('[data-role="area-ctl"]').hidden = view === 'ops' || view === 'dissolve'; // 오늘 운영은 행사 자체가, 해산 시뮬레이션은 고정 시나리오가 지역을 정한다
     topEl.dataset.view = view;
-    slot.classList.toggle('cx-pane', view !== 'ops'); // 분석 화면은 데스크톱에서 흰 판 하나에 담는다
+    slot.classList.toggle('cx-pane', view !== 'ops' && view !== 'dissolve'); // 분석 화면은 데스크톱에서 흰 판 하나에 담는다(해산 시뮬레이션은 카드 여러 장)
     if (sec.views.length > 1) {
       viewsEl.hidden = false;
       viewsEl.setAttribute('aria-label', `${sec.label()} ${L('보기', 'views')}`);

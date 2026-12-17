@@ -39,6 +39,7 @@ from .guards import (UPLOAD_BODY_LIMIT, UPLOAD_MAX_BYTES, UPLOAD_PATH, GuardMidd
                      HeadersMiddleware, RateLimitConfig, TokenBucketLimiter)
 from .ai import AI_UPLOAD_PATH, register_ai_routes  # noqa: E402  (O8, SPEC-v2)
 from .external import ServerDeps, register_external_routes  # noqa: E402  (O9, SPEC-v2)
+from .dissolve import register_dissolve_routes  # noqa: E402  (콘솔 해산 시뮬레이션 #283)
 from .history import register_history_routes  # noqa: E402  (수집 이력·예측 성적, collector/)
 from .booking import DEMO_EVENT_BASE, demo_events, register_booking_routes, remember_plan, session_id, shift_demo_times, virtualize_names  # noqa: E402  (본선 예약 흐름)
 from . import multi_event  # noqa: E402  (행사 여러 개: 오늘 밤 목록·같은 밤 합산 #95)
@@ -627,6 +628,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
     install_live_hooks(app, st)  # 엔진 자차·택시 길찾기·주차장, 실시간 지하철 (#230)
     register_ai_routes(app, deps)
     register_v2_routes(app, deps)  # SPEC-v2 §3: linger·frontier·externality·exit-waves·bench·route
+    register_dissolve_routes(app, st)  # /api/dissolve-sim: 콘솔 해산 시뮬레이션 숫자(#283)
     register_history_routes(app)  # /api/history·forecast-score·collection → nchalo-collector.internal
     booking_store = register_booking_routes(app, deps)  # 본선: 예약·QR·체크인·주최사·시연 (contracts/api.md)
     deps.booking_store = booking_store  # 컨시어지가 /api/parse 와 같은 시연 행사 규칙을 쓴다(#83)

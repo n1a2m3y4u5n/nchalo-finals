@@ -82,6 +82,7 @@ const RULES = [
   ['GET', /^\/api\/external\/status$/, () => ['external-status']],
   ['GET', /^\/api\/realtime\/([^/]+)$/, (m) => [`realtime-${m[1]}`, 'realtime-default']],
   ['GET', /^\/api\/models$/, () => ['models']],
+  ['GET', /^\/api\/dissolve-sim$/, () => ['dissolve-sim']],
   ['GET', /^\/api\/sources$/, () => ['sources']],
   ['POST', /^\/api\/simulate$/, (m, q, b) => [`simulate-${(b && b.event_id) || 'ev-002'}`, 'simulate-ev-002']],
   ['POST', /^\/api\/bench$/, (m, q, b) => [`bench-${(b && b.area) || 'jamsil'}`, 'bench-jamsil']],
