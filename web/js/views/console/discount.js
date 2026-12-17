@@ -33,7 +33,7 @@ export async function mount(el, ctx) {
   el.innerHTML = `
     ${viewHead(L('역혼잡 할인', 'Off-peak discount'))}
     <div class="cx-bar" role="group" aria-label="${esc(L('조건', 'Settings'))}">
-      <label class="cx-field">${esc(L('행사 (샘플)', 'Event (sample)'))}<select class="cx-select" data-role="ev"><option>${esc(L('불러오는 중…', 'Loading…'))}</option></select></label>
+      <label class="cx-field">${esc(L('행사', 'Event'))}<select class="cx-select" data-role="ev"><option>${esc(L('불러오는 중…', 'Loading…'))}</option></select></label>
     </div>
     <div data-role="kpis">${skelKpis(4)}</div>
     <p class="cx-kpi-note" data-role="kpi-note" hidden></p>

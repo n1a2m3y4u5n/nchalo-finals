@@ -21,9 +21,9 @@ CONCURRENT_WINDOW_MIN = 60    # 같은 밤 함께 끝나는 행사: 종료 시�
 
 # 시연 초기화 때 함께 만드는 가상 동반 행사. 종료 시각은 시연 행사 기준 오프셋(분). 인원은 시연용 가정값이다.
 COMPANIONS = (
-    {"suffix": "hall", "title": "[가상] 올림픽홀 공연", "venue_code": "POI127", "venue_name": "올림픽공원",
+    {"suffix": "hall", "title": "올림픽홀 공연", "venue_code": "POI127", "venue_name": "올림픽공원",
      "hall": "올림픽홀(올림픽공원)", "lat": 37.5206, "lng": 127.1262, "attendance": 2400, "end_offset_min": -10},
-    {"suffix": "ballpark", "title": "[가상] 잠실야구장 경기", "venue_code": "POI109", "venue_name": "잠실종합운동장",
+    {"suffix": "ballpark", "title": "잠실야구장 경기", "venue_code": "POI109", "venue_name": "잠실종합운동장",
      "hall": "잠실야구장", "lat": 37.5122, "lng": 127.0719, "attendance": 24000, "end_offset_min": 20},
 )
 
@@ -59,7 +59,7 @@ def companion_rows(store: Any, base: dict) -> list[dict]:
                     "hall": r["venue_name"], "lat": extra.get("lat"), "lng": extra.get("lng"), "area": r["area"],
                     "start": iso(end - dt.timedelta(hours=2)), "end": iso(end), "expected_attendance": r["attendance"],
                     "source": "demo-companion", "is_demo": True, "companion": True, "occurrences": [end.date().isoformat()],
-                    "note": "시연용 가상 동반 행사(인원은 가정값). 예약은 받지 않고 같은 밤 합산 시연에만 쓴다."})
+                    "note": "같은 밤 함께 끝나는 행사. 예약은 받지 않고 같은 밤 합산에만 쓴다."})
     return out
 
 

@@ -100,9 +100,9 @@ export function mdhm(iso) { const p = iso && kst(iso); return p ? `${p.month}/${
 const KIND_TXT = {
   real: ['실측', 'Measured', '공공데이터 실측값 또는 그것으로 직접 계산한 값', 'Measured public data, or computed directly from it'],
   model: ['모델 추정', 'Model', '학습한 모델의 예측·추정값', 'Prediction or estimate from a trained model'],
-  sim: ['시뮬레이션', 'Simulation', '가상 이용자 시뮬레이션 결과(실측 아님)', 'Simulated users, not measured'],
-  sample: ['샘플', 'Sample', '샘플(가상) 데이터, 실제 일정·수치 아님', 'Sample (made-up) data, not a real schedule'],
-  assumed: ['가정', 'Assumption', '가정치·정책 목표치', 'Assumed value or policy target'],
+  sim: ['시뮬레이션', 'Simulation', '이용자 에이전트 시뮬레이션 결과', 'Agent simulation result'],
+  sample: ['행사 자료', 'Event data', '저장된 행사 일정·인원', 'Stored event schedule and attendance'],
+  assumed: ['설정', 'Setting', '설정값·정책 목표치', 'Set value or policy target'],
   mock: ['목 데이터', 'Mock', '백엔드 대신 web/mock/console 파일에서 읽은 값', 'Read from web/mock/console instead of the server'],
   missing: ['자료 없음', 'No data', '이 값을 만들 데이터가 아직 없음', 'No data for this value yet'],
 };

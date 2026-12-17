@@ -100,7 +100,10 @@ function fillWalk(root, b) {
   const s = b.package.stops || [];
   if (!el || s.length < 2 || typeof s[0].lat !== 'number' || typeof s[1].lat !== 'number') return;
   api.route(b.package.area || 'jamsil', s[0], s[1], 'walk').then((r) => {
-    if (r && el.isConnected && Number.isFinite(r.minutes)) el.innerHTML = `${ICON.walk}${esc(tt(`걸어서 ${Math.round(r.minutes)}분`, `${Math.round(r.minutes)} min walk`))}`;
+    if (!r || !el.isConnected || !Number.isFinite(r.minutes)) return;
+    const tr = r.transit && r.transit.recommended && Number.isFinite(r.transit.minutes) ? r.transit : null; // 걸어서 30분 초과면 대중교통 추정(#203)
+    el.innerHTML = tr ? `${ICON.train}${esc(tt(`대중교통 약 ${Math.round(tr.minutes)}분 (추정)`, `Transit ~${Math.round(tr.minutes)} min (est.)`))}`
+      : `${ICON.walk}${esc(tt(`걸어서 ${Math.round(r.minutes)}분`, `${Math.round(r.minutes)} min walk`))}`;
   }).catch(() => {});
 }
 
@@ -108,7 +111,6 @@ export async function render(root, { params }) {
   reviewsOn = await reviewsAvailable();
   root.innerHTML = `
     <div class="my">
-      <header class="tk-bar"><a class="tk-x" href="#/start" aria-label="${esc(tt('닫기', 'Close'))}">${ICON.close}</a><p class="tk-title" aria-hidden="true">${esc(tt('내 예약', 'My booking'))}</p></header>
       <div class="tk-col">
         ${await localNoteHTML()}
         <div data-role="alert" aria-live="assertive"></div>
@@ -197,7 +199,7 @@ export async function render(root, { params }) {
   function askCancel(id) {
     const dlg = openSheet({
       title: tt('예약을 취소할까요?', 'Cancel this booking?'),
-      body: `<p>${esc(tt('취소하면 QR을 더 쓸 수 없어요. 가상 결제라 환불할 금액은 없어요.', 'The QR stops working. It was a virtual payment, so there is nothing to refund.'))}</p><div data-role="c-err"></div>`,
+      body: `<p>${esc(tt('취소하면 QR을 더 쓸 수 없어요.', 'The QR stops working.'))}</p><div data-role="c-err"></div>`,
       foot: `<button type="button" class="btn btn-secondary" data-close>${esc(tt('그대로 두기', 'Keep it'))}</button><button type="button" class="btn btn-primary" data-role="do">${esc(tt('예약 취소', 'Cancel booking'))}</button>`,
     });
     dlg.querySelector('[data-role="do"]').addEventListener('click', async (e) => {

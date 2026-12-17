@@ -8,7 +8,7 @@
   `_kto_items`, `_subway_items`)에 가둬 두었다. 형식이 바뀌면 그 함수만 고친다.
 
 어댑터
-① KOPIS 공연목록·공연상세·시설상세·예매상황판   KOPIS_API_KEY        → /api/external/events
+① 공연 목록 서울시 문화행사 정보(server/culture.py) SEOUL_API_KEY → /api/external/events (KOPIS 는 사업자등록이 필요해 `KOPIS_LIVE=1` 일 때만)
 ② 기상청 단기예보(공공데이터포털 15084084)          DATA_GO_KR_KEY       → /api/external/weather
 ③ 한국관광공사 관광지 집중률 예측                   DATA_GO_KR_KEY       → /api/external/crowd
 ④ 서울시 지하철 실시간 도착정보                     SEOUL_SUBWAY_API_KEY → /api/external/subway (30초 캐시)
@@ -373,9 +373,12 @@ class ExternalService:
         return {
             "keys": has,  # 값은 절대 넣지 않는다
             "adapters": {
-                "kopis": {"enabled": has["KOPIS_API_KEY"], "key": "KOPIS_API_KEY", "used_by": "/api/external/events",
-                          "notes": ["공연목록(pblprfr) 형식·결과 코드는 공식 문서로 확인",
+                "kopis": {"enabled": self.kopis_live(), "key": "KOPIS_API_KEY", "used_by": "/api/external/events",
+                          "notes": ["사업자등록이 있어야 키를 받아 기본 꺼짐(KOPIS_LIVE=1 일 때만 사용)",
+                                    "공연목록(pblprfr) 형식·결과 코드는 공식 문서로 확인",
                                     KOPIS_UNCONFIRMED, KOPIS_FILL_NOTE]},
+                "culture": {"enabled": has["SEOUL_API_KEY"], "key": "SEOUL_API_KEY", "used_by": "/api/external/events",
+                            "dataset": "OA-15486 서울시 문화행사 정보(culturalEventInfo)", "cache_ttl_sec": 6 * 3600},
                 "kma": {"enabled": has["DATA_GO_KR_KEY"], "key": "DATA_GO_KR_KEY", "used_by": "/api/external/weather",
                         "dataset": "공공데이터포털 15084084"},
                 "kto": {"enabled": has["DATA_GO_KR_KEY"], "key": "DATA_GO_KR_KEY", "used_by": "/api/external/crowd"},
@@ -384,6 +387,7 @@ class ExternalService:
                 "subway": {"enabled": has["SEOUL_SUBWAY_API_KEY"], "key": "SEOUL_SUBWAY_API_KEY",
                            "used_by": "/api/external/subway", "cache_ttl_sec": SUBWAY_TTL},
                 "citydata": {"enabled": has["SEOUL_API_KEY"], "key": "SEOUL_API_KEY", "used_by": "/api/realtime/{code}"},
+                "odsay": {**_odsay_status(), "key": "ODSAY_API_KEY", "used_by": "/api/plan 귀가 경로"},
             },
             "cache_ttl_sec": self.ttl,
             "timeout_sec": self.timeout,
@@ -462,7 +466,8 @@ class ExternalService:
         now = (now or now_kst()).astimezone(KST)
         base: dict[str, Any] = {"area": area, "source": "kma", "attribution": ATTR_KMA, "fallback": False}
         if not center:
-            return {**base, "fallback": True, "fallback_reason": "no_center", "flags": _null_flags(), "hours": []}
+            return {**base, "fallback": True, "fallback_reason": "no_center", "flags": _null_flags(), "hours": [],
+                    "suggest_indoor": False, "suggest_reason": None}
         nx, ny = latlng_to_grid(center["lat"], center["lng"])
         bd, bt = kma_base_time(now)
         base.update({"grid": {"nx": nx, "ny": ny}, "base": {"date": bd, "time": bt}})
@@ -480,7 +485,7 @@ class ExternalService:
             if current is None:
                 return {**base, "source": "none", "fallback": True, "fallback_reason": e.reason,
                         "fallback_message": _reason_ko(e.reason), "flags": _null_flags(), "hours": [], "now": None,
-                        "indoor_recommended": None,
+                        "indoor_recommended": None, "suggest_indoor": False, "suggest_reason": None,
                         "note": "실제 예보를 받지 못했어요. 날씨 플래그는 비워 둡니다(추정하지 않음)."}
             items, base["partial"] = [], f"단기예보 실패({e.reason}), 현재 관측값만 사용"
         if cur_err is not None and current is None:
@@ -489,7 +494,9 @@ class ExternalService:
         flags, reasons = _weather_flags(([current] if current else []) + hours_rows)
         base["now"] = current
         indoor = bool(flags["rain"] or flags["snow"] or flags["severe_cold"])
+        from engine.weather_pref import indoor_hint  # 실내 제안 규칙(#231): 비·눈 60%·강수형태, 체감 -5℃↓, 33℃↑
         return {**base, "hours": hours_rows, "flags": flags, "reasons": reasons,
+                **indoor_hint({"now": current, "hours": hours_rows}),
                 "indoor_recommended": indoor,
                 "suggest": ({"prefs": ["카페", "디저트", "맛집"], "avoid_modes": ["running"] if (flags["rain"] or flags["snow"]) else [],
                              "why": "비·눈·한파 예보: 실내 위주 패키지와 짧은 도보 구간을 권해요"} if indoor else None)}
@@ -545,9 +552,16 @@ class ExternalService:
         """예매상황판(boxoffice). XML <boxofs><boxof>…</boxof></boxofs>, area=11(서울). 필드 이름은 문서 미확인."""
         return self._kopis_get("boxoffice", {"ststype": ststype, "date": date, "area": "11"}, "boxof")
 
+    def kopis_live(self) -> bool:
+        """KOPIS 를 실시간 출처로 쓰는지. 키가 있어도 KOPIS_LIVE=1 이 아니면 서울시 문화행사 정보(culture.py)를 쓴다."""
+        return (self.key("KOPIS_LIVE") or "").lower() in ("1", "true", "yes") and self.key("KOPIS_API_KEY") is not None
+
     def events(self, area: str, sample_events: list[dict], now: dt.datetime | None = None, days: int = 14,
                places: list[dict] | None = None) -> dict:
         now = (now or now_kst()).astimezone(KST)
+        if not self.kopis_live():
+            from . import culture  # culture 가 이 모듈을 import 하므로 여기서 늦게 부른다
+            return culture.events(self, area, sample_events, now, places)
         days = max(1, min(days, KOPIS_MAX_DAYS))
         sample = [e for e in sample_events if isinstance(e, dict) and e.get("area") == area]
         base = {"area": area, "events": sample, "sample_count": len(sample), "kopis": [], "kopis_events": [],
@@ -560,7 +574,7 @@ class ExternalService:
                 rows += self._cached(("kopis_list", st_, ed_, g), lambda g=g: self._kopis_list(st_, ed_, g))
         except ExternalError as e:
             return {**base, "fallback": True, "fallback_reason": e.reason, "fallback_message": _reason_ko(e.reason),
-                    "note": "KOPIS 공연 정보를 받지 못해 샘플 행사만 돌려줍니다."}
+                    "note": "KOPIS 공연 정보를 받지 못해 저장된 행사를 돌려줍니다."}
         try:
             box = self._cached(("kopis_box", st_), lambda: self._kopis_boxoffice(st_))
         except ExternalError as e:
@@ -897,7 +911,7 @@ def kopis_events_for(area: str, perf: dict, det: dict, fac: dict, places: list[d
                 "venue_match": ({"method": "coords", "distance_m": dist} if dist is not None else
                                 {"method": "keyword"} if code else None),
                 "address": fac.get("adres") or None,
-                "note": "KOPIS 회차 안내로 계산한 시각. 예상 관객은 좌석 수 × 가정 점유율(가정치)",
+                "note": "KOPIS 회차 안내로 계산한 시각. 예상 관객은 좌석 수 × 점유율",
             })
     return out
 
@@ -1139,3 +1153,8 @@ def register_external_routes(app: FastAPI, deps: ServerDeps, service: ExternalSe
             hit = night_momentum(area, alleys, reference if isinstance(reference, list) else None, limit=limit)
             st.cache.put(key, hit, ttl=3600)
         return ok(hit)
+
+
+def _odsay_status() -> dict:
+    from . import transit_route
+    return transit_route.status()

@@ -119,7 +119,7 @@ export function dayKey(iso) {
 
 /** 받침 없는 숫자 읽기(0 영, 1 일 …)에서 '로'를 쓰는 자리: 1·2·4·5·7·8·9. */
 const DIGIT_RO = new Set('1245789');
-/** 단어 뒤 조사 "으로/로". 받침이 없거나 ㄹ 받침이면 "로". 끝의 괄호 덧말("(가상)")은 건너뛴다. */
+/** 단어 뒤 조사 "으로/로". 받침이 없거나 ㄹ 받침이면 "로". 끝의 괄호 덧말은 건너뛴다. */
 export function euro(word) {
   const w = String(word ?? '').replace(/\s*\([^)]*\)\s*$/, '').trim();
   const ch = w.slice(-1);
