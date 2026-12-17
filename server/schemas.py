@@ -69,6 +69,11 @@ class PlanRequest(BaseModel):
     lang: Literal["ko", "en"] = "ko"
     district_scope: Literal["same_gu", "any"] | None = Field(
         None, description="골목 범위: same_gu(행사 기본, 행사장과 같은 자치구) | any(구 경계 무시). 없으면 엔진 기본값")
+    # 계약 #230: 기본값이면 지금 결과와 같다
+    indoor: bool = Field(False, description="실내 위주(바깥 장소 제외, 가게 사이 도보 600m 이하)")
+    home_mode: Literal["transit", "car", "taxi"] = Field("transit", description="귀가 수단. car·taxi면 막차 가드 없음")
+    drink: bool = Field(True, description="자차일 때 술을 마시면 대리운전, false면 주점 제외")
+    car_from: LatLng | None = Field(None, description="차가 있는 곳. 없으면 출발점")
 
 
 class SimulateRequest(BaseModel):

@@ -20,6 +20,7 @@ import threading
 from datetime import timedelta
 
 from . import alley_score, anywhere, capacity, congestion, data, dispersion, enlocal, evidence, geo, grouping, homeplan, pricing, textutil
+from . import plan_extras, weather_pref  # 실내 선호·자차·실시간 지하철(#230)
 
 MODES = ("event", "daily", "running", "foreign")
 DWELL = {"restaurant": 60, "bar": 70, "cafe": 35, "dessert": 35, "spot": 25}
@@ -286,7 +287,7 @@ def _util(q, node, theme) -> float:
         u += 0.5
     if node.get("alley_type") in ("골목상권", "전통시장"):
         u += 0.2
-    return u
+    return u + weather_pref.util_adjust(q, node)
 
 
 def _poi_node(q, poi: dict, alley: dict | None, role: str = "poi") -> dict:
@@ -436,6 +437,8 @@ def _last_train(ctx: _Ctx, p, after):
 def _evaluate(ctx: _Ctx, route: list[dict], theme: dict, used: dict, depart0):
     q = ctx.q
     times, legs = _schedule(ctx, route, depart0)
+    if not plan_extras.route_ok(q, route, legs):
+        return None
     end = times[-1][1]
     if end > q["t_limit"] + timedelta(minutes=5):
         return None
@@ -581,6 +584,7 @@ def _daily_anchors(ctx: _Ctx) -> list[dict]:
             s -= 0.4
         n["score"] = s + 0.1 * (a.get("night_share_pct") or 0)
         out.append(n)
+    out = weather_pref.filter_anchors(q, out)
     out.sort(key=lambda n: (-n["score"], n["key"]))
     return out
 
@@ -1107,7 +1111,7 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
                 used["_pois"].add(n["ref"])
     n_buyers = _default_buyers(q)
     user = {"home": q["home"], "gender": q["gender"], "party_size": q["party_size"], "home_name": q["home_name"]}
-    out = assign_dispersion(packages, n_buyers, user=user)
+    out = plan_extras.apply(assign_dispersion(packages, n_buyers, user=user), q)
     return enlocal.localize_packages(out) if q["lang"] == "en" else out
 
 
