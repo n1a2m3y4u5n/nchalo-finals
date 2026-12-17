@@ -24,6 +24,9 @@
   <link rel="stylesheet" href="css/screens.css">
   <link rel="stylesheet" href="css/home.css">
   <link rel="stylesheet" href="css/my.css">
+  <link rel="stylesheet" href="css/buttons.css">
+  <link rel="stylesheet" href="css/home-ticket.css">
+  <link rel="stylesheet" href="css/shell-pc.css">
   <link rel="modulepreload" href="js/main.js">
   <script type="module" src="js/main.js"></script>
 </head>
@@ -40,14 +43,14 @@
         </a>
         <span class="scope" data-i18n="common.scope">잠실·송파</span>
         <nav class="topnav" aria-label="주 메뉴" data-i18n-aria="nav.main">
-          <a href="#/start" data-route="start" data-i18n="nav.home">홈</a>
-          <a href="#/packages" data-route="packages" data-i18n="nav.packagesShort">패키지</a>
-          <a href="#/concierge" data-route="concierge" data-i18n="nav.conciergeShort">AI 상담</a>
-          <a href="#/my" data-route="my" data-i18n="nav.my">내 예약</a>
+          <a href="#/start" data-route="start"><svg class="tn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/></svg><span data-i18n="nav.home">홈</span></a>
+          <a href="#/packages" data-route="packages"><svg class="tn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4z"/><path d="M14.5 7.5v9" stroke-dasharray="1.6 2.2"/></svg><span data-i18n="nav.packagesShort">패키지</span></a>
+          <a href="#/concierge" data-route="concierge"><svg class="tn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7l-4.5 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></svg><span data-i18n="nav.conciergeShort">AI 상담</span></a>
+          <a href="#/my" data-route="my"><svg class="tn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h6v6H5zM13 4h6v6h-6zM5 14h6v6H5z"/><path d="M13 14h2.5v2.5H13zM16.5 17.5H19V20h-2.5zM13 19.5h1.5M18 14h1"/></svg><span data-i18n="nav.my">내 예약</span></a>
         </nav>
         <span class="spacer"></span>
         <a class="mock-flag" data-role="mock-flag" hidden href="./" data-i18n="common.mockOn">목 데이터</a>
-        <a class="console-link" href="#/dashboard" data-route="dashboard"><span class="cl-short" data-i18n="nav.consoleShort">콘솔</span><span class="cl-long" data-i18n="nav.console">정책 콘솔</span></a>
+        <a class="console-link" href="#/dashboard" data-route="dashboard"><svg class="tn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span class="cl-short" data-i18n="nav.consoleShort">콘솔</span><span class="cl-long" data-i18n="nav.console">정책 콘솔</span></a>
         <button class="icon-btn menu-btn" type="button" data-role="menu" aria-haspopup="dialog" aria-label="메뉴" data-i18n-aria="menu.title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></svg></button>
       </div>
     </header>

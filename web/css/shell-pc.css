@@ -1,0 +1,36 @@
+/* PC 왼쪽 메뉴 (Figma 확인 3 134:397, 메뉴 134:431 · 홈 PC 191:711). 1024px 이상 관객 화면만: 위쪽 바를 왼쪽 240px 기둥으로 세운다.
+ * 콘솔(body.wide)은 지금 모양 그대로 둔다. 휴대폰·태블릿은 위 바 + 아래 탭 바 그대로. */
+.topnav .tn-ico, .console-link .tn-ico { display: none; }
+
+@media (min-width: 1024px) {
+  body:not(.wide) { --app-top: 0px; --nc-side-w: 240px; }
+  body:not(.wide) .shell { padding-left: var(--nc-side-w); }
+  body:not(.wide) .topbar {
+    position: fixed; top: 0; bottom: 0; left: 0; width: var(--nc-side-w); height: auto; z-index: 30;
+    border-bottom: 0; border-right: 1px solid var(--nc-border); background: var(--nc-surface);
+  }
+  body:not(.wide) .topbar-in {
+    position: relative; flex-direction: column; align-items: stretch; gap: 4px; height: 100%; max-width: none; margin: 0; padding: 20px 16px 24px; overflow-y: auto;
+  }
+  body:not(.wide) .tb-back, body:not(.wide) .scope { display: none; }
+  body:not(.wide) .brand { align-self: flex-start; margin: 0 0 24px; padding-left: 8px; }
+  body:not(.wide) .brand-name { font-size: 30px; letter-spacing: -0.03em; }
+  body:not(.wide) .topnav { display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin: 0; }
+  body:not(.wide) .topnav a,
+  body:not(.wide) .console-link {
+    display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-height: 44px; height: 44px; padding: 0 12px; border-radius: 12px;
+    box-shadow: none; background: none; color: var(--nc-text); font-size: 15px; font-weight: 500; letter-spacing: -0.002em; text-decoration: none;
+  }
+  body:not(.wide) .topnav a:hover, body:not(.wide) .console-link:hover { background: var(--nc-pressed); color: var(--nc-text); }
+  body:not(.wide) .topnav a[aria-current="page"] { background: var(--nc-accent-soft); color: var(--nc-accent-ink); font-weight: 700; box-shadow: none; border-radius: 12px; }
+  body:not(.wide) .topnav .tn-ico, body:not(.wide) .console-link .tn-ico { display: block; flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  body:not(.wide) .topbar .spacer { flex: 1 1 auto; }
+  body:not(.wide) .mock-flag { align-self: flex-start; margin: 0 0 8px 12px; }
+  body:not(.wide) .console-link .cl-short { display: none; }
+  body:not(.wide) .console-link .cl-long { display: inline; }
+  /* 메뉴(언어·운영 화면)는 로고 오른쪽 작은 아이콘 */
+  body:not(.wide) .topbar .menu-btn { position: absolute; top: 20px; right: 12px; }
+  /* 화면 아래 붙는 것들은 메뉴 오른쪽에서 시작 */
+  body:not(.wide) .buybar { left: var(--nc-side-w); }
+  body:not(.wide) .toast { margin-left: calc(var(--nc-side-w) / 2); }
+}

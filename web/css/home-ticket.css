@@ -1,0 +1,185 @@
+/* 홈 탑승권 (Figma 확인 6 A안: 휴대폰 190:313 · 태블릿 191:462 · PC 191:677) + 지금 뜨는 동선.
+ * 이 파일은 .scr-bp(start.js) 안만 꾸민다. 예전 남색 입력 판(.slab)과 "이렇게 말해 보세요" 규칙은 home.css에 그대로 있다. */
+
+.scr-bp { --bp-stub-h: 103px; --bp-notch: 12px; --bp-line: #c7d6ff; --bp-stub: #edf2ff; }
+
+/* ---------------------------------------------------------------- 자리: 휴대폰·태블릿은 지도 아래쪽에 겹쳐 올라온다 */
+.scr-bp .panel-home { padding: 0 16px calc(var(--nc-tabbar-h) + 32px + env(safe-area-inset-bottom)); }
+.scr-bp .panel-home > .bp { position: relative; top: -70px; margin-bottom: -70px; }
+@media (max-width: 1023px) {
+  /* 탑승권 전체가 탭 바 위 첫 화면에 들어오게: 지도 = 화면 - 위 바 - 탭 바 - 탑승권 + 겹침 70 (--home-bp-h는 start.js가 잰다) */
+  .scr-bp > .stage.stage-home {
+    height: clamp(220px, calc(100dvh - var(--app-top) - var(--nc-tabbar-h) - env(safe-area-inset-bottom) - var(--home-bp-h, 356px) + 70px), 500px);
+    min-height: 0; max-height: none;
+  }
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  .scr-bp > .stage.stage-home { height: clamp(260px, calc(100dvh - var(--app-top) - var(--nc-tabbar-h) - var(--home-bp-h, 356px) + 62px), 504px); }
+  .scr-bp .panel-home > .bp { top: -62px; margin-bottom: -62px; }
+}
+
+/* ---------------------------------------------------------------- 탑승권 */
+.bp { filter: drop-shadow(0 8px 12px rgba(17, 24, 39, 0.08)) drop-shadow(0 1px 1px rgba(17, 24, 39, 0.04)); }
+.bp-face {
+  position: relative; display: flex; flex-direction: column; border-radius: 18px; background: var(--nc-surface); overflow: hidden;
+  /* 절취선 양 끝 반원 홈: 떼는 칸 위 가장자리 높이에 반지름 12 */
+  -webkit-mask:
+    radial-gradient(circle at 0 calc(100% - var(--bp-stub-h)), transparent calc(var(--bp-notch) - 0.5px), #000 var(--bp-notch)) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% calc(100% - var(--bp-stub-h)), transparent calc(var(--bp-notch) - 0.5px), #000 var(--bp-notch)) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle at 0 calc(100% - var(--bp-stub-h)), transparent calc(var(--bp-notch) - 0.5px), #000 var(--bp-notch)) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% calc(100% - var(--bp-stub-h)), transparent calc(var(--bp-notch) - 0.5px), #000 var(--bp-notch)) right / 51% 100% no-repeat;
+}
+.bp-top { display: flex; flex-direction: column; gap: 24px; padding: 24px; }
+.bp-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bp-brand { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.bp-brand img { flex: none; display: block; width: 28px; height: 20px; }
+.bp-brand b { font-size: 15px; line-height: 20px; font-weight: 700; color: var(--nc-text); white-space: nowrap; }
+.bp-date { flex: none; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--nc-text-sub); }
+
+.bp-route { display: flex; align-items: flex-start; gap: 12px; }
+.bp-end {
+  display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 40%; margin: -6px -8px; padding: 6px 8px; border: 0; border-radius: var(--nc-radius-sm);
+  background: none; color: var(--nc-text); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--nc-dur-1);
+}
+.bp-end:hover { background: var(--nc-surface-2); }
+.bp-end:active { background: var(--nc-pressed); }
+.bp-end:focus-visible { outline: 3px solid var(--nc-focus); outline-offset: 0; }
+.bp-to { align-items: flex-end; text-align: right; }
+.bp-big { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 40px; line-height: 48px; font-weight: 700; letter-spacing: -0.02em; }
+.bp-sub { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--nc-text-sub); white-space: nowrap; }
+.bp-sub > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bp-chev { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.bp-to.is-unset .bp-big { color: var(--nc-text-sub); }
+.bp-to.is-unset .bp-sub { color: var(--nc-accent-ink); font-weight: 700; }
+.bp .sk { display: inline-block; width: 72px; height: 36px; margin: 6px 0; border-radius: var(--nc-radius-sm); background: var(--nc-surface-2); }
+
+.bp-mid { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 14px; }
+.bp-line { display: flex; align-items: center; gap: 6px; width: 100%; }
+.bp-line i { flex: 1 1 0; min-width: 0; height: 1.5px; background: repeating-linear-gradient(90deg, var(--bp-line) 0 3.75px, transparent 3.75px 7.5px); }
+.bp-line img { flex: none; display: block; width: 28px; height: 20px; }
+.bp-dur { font-size: 15px; line-height: 20px; font-weight: 500; color: var(--nc-text-sub); white-space: nowrap; }
+.bp-dur-pre { display: none; }
+
+.bp-info { display: flex; gap: 8px; margin: 0; padding-top: 16px; border-top: 1px solid #e6e8ec; }
+.bp-info > div { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.bp-info dt { font-size: 15px; line-height: 20px; font-weight: 500; color: var(--nc-text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bp-info dd { margin: 0; font-size: 17px; line-height: 24px; font-weight: 700; color: var(--nc-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bp-info dd.bp-ai { color: var(--nc-accent); }
+.bp-info .bp-last { display: none; }
+
+/* 떼는 칸: 절취선(점선) 아래 연한 파랑 */
+.bp-stub { position: relative; box-sizing: border-box; height: var(--bp-stub-h); padding: 24px 24px 27px; background: var(--bp-stub); }
+.bp-stub::before { content: ""; position: absolute; left: 24px; right: 24px; top: -0.75px; height: 1.5px; background: repeating-linear-gradient(90deg, var(--bp-line) 0 5.96px, transparent 5.96px 11.92px); }
+.bp-go { min-height: 52px; height: 52px; border-radius: 14px; font-size: 17px; font-weight: 700; }
+.bp-go img { flex: none; display: block; width: 20px; height: 20px; }
+
+/* ---------------------------------------------------------------- 지금 뜨는 동선 */
+.trend { margin-top: 28px; }
+.trend[hidden] { display: none; }
+.trend-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 8px 14px; }
+.trend-head h2 { margin: 0; font-size: 22px; line-height: 30px; font-weight: 700; letter-spacing: -0.02em; color: var(--nc-text); }
+.trend-what { min-height: 44px; margin: -7px -8px; padding: 0 8px; border: 0; border-radius: var(--nc-radius-sm); background: none; color: var(--nc-accent); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
+.trend-what:hover { background: var(--nc-pressed); }
+.trend-what:focus-visible { outline: 3px solid var(--nc-focus); outline-offset: 0; }
+.trend-list {
+  margin: 0; padding: 0 16px; list-style: none; border-radius: 18px; background: var(--nc-surface);
+  box-shadow: 0 8px 20px rgba(18, 26, 51, 0.08), 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+.trend-list > li + li { border-top: 1px solid #eef0f3; }
+
+/* 줄 하나 (휴대폰 기본): [순위] [이름 / 종류 · 가격] [하입 92 ▲18 / 그래프] */
+.trd {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; grid-template-areas: "rank name hype" "rank sub spark";
+  column-gap: 0; row-gap: 6px; align-items: center; width: 100%; min-height: 84px; padding: 15px 0 14px 2px; border: 0; border-radius: var(--nc-radius-sm);
+  background: none; color: var(--nc-text); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--nc-dur-1);
+}
+.trd:active { background: var(--nc-pressed); }
+.trd:focus-visible { outline: 3px solid var(--nc-focus); outline-offset: -3px; }
+.trd[aria-pressed="true"] .trd-t { color: var(--nc-accent-ink); }
+.trd-rank { grid-area: rank; align-self: start; font-size: 20px; line-height: 26px; font-weight: 700; color: var(--nc-accent); }
+.trd-name { grid-area: name; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; line-height: 22px; font-weight: 700; }
+.trd-name .trd-k { display: none; }
+.trd-sub { grid-area: sub; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--nc-text); }
+.trd-sub-d, .trd-foot { display: none; }
+.trd-hype { grid-area: hype; justify-self: end; display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.trd-hl { font-size: 15px; font-weight: 500; color: var(--nc-text-sub); }
+.trd-score { font-size: 22px; line-height: 26px; font-weight: 700; color: var(--nc-text); }
+.trd-up { margin-left: -2px; font-size: 15px; font-weight: 700; color: var(--nc-accent); }
+.trd-spark { grid-area: spark; justify-self: end; position: relative; display: block; width: 72px; height: 26px; margin-left: 12px; }
+.trd-spark svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.trd-spark .sp-base { stroke: #e3e7ee; stroke-width: 1; fill: none; vector-effect: non-scaling-stroke; }
+.trd-spark .sp-area { stroke: none; }
+.trd-spark .sp-line { fill: none; stroke: var(--nc-accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.trd-spark i { position: absolute; right: -3.5px; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--nc-accent); box-shadow: 0 0 0 2px #fff; }
+.trd-foot svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+.trd-sk { cursor: default; }
+.trd-sk .sk { grid-column: 1 / -1; display: block; height: 44px; border-radius: var(--nc-radius-sm); background: var(--nc-surface-2); }
+
+.scr-bp .home-card.more-list { margin-top: 32px; }
+.hype-what { display: grid; gap: 12px; font-size: var(--nc-fs-s); line-height: 1.6; color: var(--nc-text); }
+.hype-what p { margin: 0; }
+.hs-geo { margin-top: 4px; }
+.hs-geo .ico, .hs-geo svg { width: 20px; height: 20px; }
+.hs-geo-msg { min-height: 0; margin: 8px 0 0; font-size: var(--nc-fs-cap); color: var(--nc-text-sub); }
+.hs-geo-msg:empty { display: none; }
+.show-opt .so-v { display: block; margin-top: 2px; font-size: var(--nc-fs-cap); font-weight: 500; color: var(--nc-text-sub); }
+
+/* ---------------------------------------------------------------- 태블릿 (640~1023): 막차 칸 추가, 뜨는 동선은 카드 세 장 */
+@media (min-width: 640px) {
+  .bp-info .bp-last { display: flex; }
+  .bp-dur-pre { display: inline; }
+  .trend-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 0; background: none; box-shadow: none; border-radius: 0; }
+  .trend-list > li + li { border-top: 0; }
+  .trend-list > li { border-radius: 20px; background: var(--nc-surface); box-shadow: 0 8px 20px rgba(18, 26, 51, 0.08), 0 1px 3px rgba(0, 0, 0, 0.06); }
+  .trd {
+    grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "rank name" "hype hype" "foot foot";
+    column-gap: 12px; row-gap: 0; align-items: start; min-height: 212px; padding: 12px 18px 16px; border-radius: 20px;
+  }
+  .trd-rank { font-size: 30px; line-height: 40px; }
+  .trd-name { padding-top: 4px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; min-height: 44px; }
+  .trd-name .trd-k { display: block; }
+  .trd-name .trd-k::before { content: none; }
+  .trd-sub-p { display: none; }
+  .trd-hype { grid-area: hype; justify-self: start; display: grid; grid-template-columns: auto auto; grid-template-areas: "hl hl" "score up"; column-gap: 8px; align-items: baseline; margin-top: 26px; }
+  .trd-hl { grid-area: hl; font-size: 15px; }
+  .trd-score { grid-area: score; font-size: 36px; line-height: 44px; }
+  .trd-up { grid-area: up; margin: 0; font-size: 15px; }
+  .trd-spark { grid-area: hype; justify-self: end; align-self: end; width: 102px; height: 48px; margin: 0 0 4px; }
+  .trd-foot { grid-area: foot; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #e3e6ea; white-space: nowrap; }
+  .trd-team { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 15px; font-weight: 500; }
+  .trd-team svg { flex: none; }
+  .trd-price { flex: none; font-size: 18px; font-weight: 700; }
+}
+
+/* ---------------------------------------------------------------- PC (1024~): 왼쪽 메뉴 옆 둥근 지도 카드 + 오른쪽 400px 칸(탑승권, 뜨는 동선 줄 카드) */
+@media (min-width: 1024px) {
+  body[data-route="start"] { background: var(--nc-surface-2); }
+  .scr-bp { grid-template-columns: minmax(0, 1fr) 400px; column-gap: 32px; align-items: start; min-height: 100dvh; padding: 18px 24px 32px 16px; background: var(--nc-surface-2); }
+  .scr-bp > .stage.stage-home {
+    position: sticky; top: max(18px, calc(50dvh - 317px)); margin: max(0px, calc(50dvh - 335px)) 0 0; height: min(634px, calc(100dvh - 36px));
+    border-radius: 24px; overflow: hidden; box-shadow: 0 10px 28px rgba(18, 26, 51, 0.1);
+  }
+  .scr-bp .panel-home { margin: 0; padding: 0; background: transparent; border-radius: 0; box-shadow: none; }
+  .scr-bp .panel-home > .bp { top: 0; margin-bottom: 0; }
+  .bp-info .bp-last { display: none; }
+  .bp-dur-pre { display: none; }
+  .trend { margin-top: 28px; }
+  .trend-list { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  .trend-list > li { border-radius: 18px; }
+  .trd {
+    grid-template-columns: 28px minmax(0, 1fr) auto; grid-template-areas: "rank name name" "rank sub sub" "hype hype spark";
+    column-gap: 0; row-gap: 4px; align-items: center; min-height: 112px; padding: 12px 16px 12px 16px; border-radius: 18px;
+  }
+  .trd-rank { align-self: start; font-size: 26px; line-height: 34px; }
+  .trd-name { display: block; white-space: nowrap; min-height: 0; padding-top: 4px; font-size: 16px; line-height: 22px; }
+  .trd-name .trd-k { display: inline; }
+  .trd-sub-d { display: block; grid-area: sub; }
+  .trd-hype { grid-area: hype; display: inline-flex; align-items: baseline; gap: 8px; margin-top: 2px; }
+  .trd-score { font-size: 22px; line-height: 28px; }
+  .trd-spark { grid-area: spark; width: 150px; height: 40px; margin: 0; }
+  .trd-foot { display: none; }
+  .scr-bp .home-card.more-list { margin-top: 24px; }
+  .scr-bp .home-foot { margin: 12px 8px 0; }
+}
