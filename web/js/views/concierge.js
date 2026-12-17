@@ -25,19 +25,6 @@ const SUGGEST_EN = [
   'When is the last train from Jamsil?',
 ];
 
-const TOOL_LABEL = {
-  parse_request: ['문장 해석', 'Read the request'],
-  plan_packages: ['패키지 계산', 'Plan packages'],
-  forecast_congestion: ['혼잡 예측', 'Crowd forecast'],
-  run_course: ['러닝 코스', 'Running course'],
-  list_alleys: ['골목 찾기', 'Find alleys'],
-  list_events: ['행사 찾기', 'Find events'],
-  simulate_dispersion: ['분산 시뮬레이션', 'Dispersion simulation'],
-  get_weather: ['날씨', 'Weather'],
-  subway_arrivals: ['지하철 도착·막차', 'Trains & last train'],
-};
-const toolName = (n) => { const l = TOOL_LABEL[n]; return l ? (getLang() === 'en' ? l[1] : l[0]) : n; };
-
 function pkgCard(p, msgIndex) {
   const saving = (p.price && Number(p.price.saving)) || 0;
   return `<li class="chat-pkg">
@@ -82,7 +69,6 @@ function messageHTML(m, i) {
     return `<li class="msg msg-user"><p class="sr-only">${esc(tt('내 메시지', 'You said'))}</p><div class="bubble">${esc(m.content)}</div></li>`;
   }
   const meta = m.meta || {};
-  const tools = meta.tool_calls || [];
   const pkgs = meta.packages || [];
   return `<li class="msg msg-ai">
     <p class="sr-only">${esc(tt('AI 답변', 'AI reply'))}</p>
@@ -90,8 +76,6 @@ function messageHTML(m, i) {
       ${meta.fallback ? `<p class="msg-meta"><span class="msg-rule" title="${esc(tt('계산 엔진으로 답했어요', 'Answered by the calculation engine'))}">${esc(t('chat.fallback'))}</span></p>` : ''}
       <div class="reply">${replyLines(m.content, pkgs.length > 0).map((x) => `<p>${esc(x)}</p>`).join('')}</div>
       ${pkgs.length ? `<ol class="chat-pkgs" aria-label="${esc(tt('추천 패키지', 'Suggested packages'))}">${pkgs.slice(0, 3).map((p) => pkgCard(p, i)).join('')}</ol>` : ''}
-      ${tools.length || meta.model ? `<details class="tools"><summary>${esc(tools.length ? tt(`도구 ${tools.length}개 사용`, `${tools.length} tools used`) : tt('답변 정보', 'About this reply'))}${ICON.chevD}</summary>
-        <ol>${tools.map((c) => `<li><b>${esc(toolName(c.name))}</b><code>${esc(c.name)}</code>${c.input_summary ? `<span class="ti">${esc(c.input_summary)}</span>` : ''}${c.ms != null ? `<span class="tm num">${esc(String(Math.round(c.ms)))}ms</span>` : ''}${c.ok === false ? `<span class="tm">${esc(tt('실패', 'failed'))}</span>` : ''}</li>`).join('')}${meta.model && !meta.fallback ? `<li><span>${esc(tt('모델', 'Model'))}</span><code>${esc(meta.model)}</code></li>` : ''}</ol></details>` : ''}
     </div></li>`;
 }
 
