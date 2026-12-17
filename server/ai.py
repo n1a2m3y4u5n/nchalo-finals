@@ -40,6 +40,7 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from .ai_budget import AiBudget
+from .clock import app_now, app_now_iso
 from .cards import (collect_sources, last_train_cards, places_card, plan_cards, sources_card, weather_card,
                     web_search_calls)
 from .demo_event import demo_signature, plan_with_demo, prefer_demo_event
@@ -577,7 +578,7 @@ def default_start(ctx: ToolCtx, req: dict) -> str:
         for e in ctx.deps.st.store.get("events", []) or []:
             if isinstance(e, dict) and e.get("id") == req["event_id"] and e.get("end"):
                 return e["end"]
-    return ctx.deps.round_up_10min(now_kst()).isoformat()
+    return ctx.deps.round_up_10min(app_now()).isoformat()
 
 
 def plan_request_from(ctx: ToolCtx, raw: dict) -> dict:
@@ -644,7 +645,7 @@ def _t_forecast(ctx: ToolCtx, inp: dict) -> Any:
     if not re.fullmatch(r"POI\d{3}", code):
         raise ToolInputError("place_code 는 POI 와 숫자 3자리입니다 (예: POI109).")
     try:
-        when = normalize_iso(inp["when"]) if inp.get("when") else now_iso()
+        when = normalize_iso(inp["when"]) if inp.get("when") else app_now_iso()
     except ValueError as e:
         raise ToolInputError(str(e)) from None
     f = ctx.deps.st.engine.call("congestion", "forecast", code, when, ctx.deps.st.store.get("events", []) or [])
@@ -1010,7 +1011,7 @@ def context_block(deps: ServerDeps, body: ConciergeRequest, state: SlotState | N
     names = area_names(deps)
     sel = f"{body.area} ({names.get(body.area, body.area)})" if body.area else "none (infer from the request or ask)"
     areas = ", ".join(f"{k}={v}" for k, v in names.items()) or "jamsil, mapo, yeouido"
-    out = (f"<context>\nnow: {now_iso()} (KST)\nreply_language: {body.lang}\nselected_area: {sel}\n"
+    out = (f"<context>\nnow: {app_now_iso()} (KST)\nreply_language: {body.lang}\nselected_area: {sel}\n"
            f"areas: {areas}\n")
     if state is not None:
         filled = json.dumps(to_jsonable(state.filled), ensure_ascii=False, separators=(",", ":"))
