@@ -2,7 +2,7 @@
 
 - 카드는 선택 필드다(`cards` 가 없거나 비어 있어도 옛 화면은 reply·packages 로 그대로 동작한다).
 - 카드마다 `type` 이 있고, 원본 덤프를 싣지 않는다(좌표·이름·시각 몇 개만). 웹 검색은 제목과 주소만 싣는다.
-- 종류: plan · last_train · weather · places · sources. 모양은 server/schemas.py 의 *Card TypedDict 참고.
+- 종류: plan · last_train · weather · places · sources · replan · modes(여행 중 도움, #276). 모양은 server/schemas.py 의 *Card TypedDict 참고.
 """
 from __future__ import annotations
 
@@ -177,3 +177,51 @@ def web_search_calls(content: list) -> list[dict]:
             q = inp.get("query") if isinstance(inp, dict) else None
             out.append({"id": _battr(b, "id"), "query": _short(q, 120), "ok": not errs.get(str(_battr(b, "id")), False)})
     return out
+
+
+# ------------------------------------------------------------------ replan (여행 중 남은 일정 제안, 적용되지 않는 참고용)
+MAX_REPLAN_OPTIONS = 2
+OPTION_KEYS = ("last_train", "station", "leave_by", "buffer_ok", "home_mode", "home_fare_won")
+
+
+def replan_card(result: Any) -> dict | None:
+    """engine.replan.replan 결과 → replan 카드. 안이 없으면 카드를 만들지 않는다(안내는 답변 문장으로)."""
+    if not isinstance(result, dict):
+        return None
+    options = []
+    for o in (result.get("options") or [])[:MAX_REPLAN_OPTIONS]:
+        if not isinstance(o, dict):
+            continue
+        stops = [{"name": _short(s.get("name")), "kind": s.get("kind"), "lat": _num(s.get("lat")),
+                  "lng": _num(s.get("lng")), "time": _hhmm(s.get("time"))}
+                 for s in o.get("stops") or [] if isinstance(s, dict)]
+        changes = [{"from": _short(c.get("from")), "to": _short(c.get("to"))}
+                   for c in o.get("changes") or [] if isinstance(c, dict)]
+        margin = o.get("last_train_margin_min")
+        options.append({"label": _short(o.get("label")), "changes": changes, "stops": stops,
+                        "arrive_home": o.get("arrive_home"),
+                        "last_train_margin_min": int(margin) if isinstance(margin, (int, float)) else None,
+                        "approx": bool(o.get("approx", True)),
+                        **{k: o.get(k) for k in OPTION_KEYS if o.get(k) is not None}})
+    if not options:
+        return None
+    cur = result.get("current") if isinstance(result.get("current"), dict) else {}
+    return {"type": "replan", "advisory": True, "options": options,
+            "current": {k: cur.get(k) for k in ("arrive_home", "last_train_margin_min", "last_train", "station")},
+            "notes": [_short(n, 160) for n in (result.get("notes") or [])[:3]]}
+
+
+# ------------------------------------------------------------------ modes (지금 위치에서 이동 수단별 시간)
+MODE_KEYS = ("fare_won", "arrive", "last_train_margin_min", "last_train", "last_train_ok", "note")
+
+
+def modes_card(result: Any) -> dict | None:
+    if not isinstance(result, dict):
+        return None
+    items = []
+    for it in result.get("items") or []:
+        if not isinstance(it, dict) or not isinstance(it.get("minutes"), (int, float)):
+            continue
+        items.append({"mode": it.get("mode"), "minutes": int(it["minutes"]), "approx": bool(it.get("approx", True)),
+                      **{k: it.get(k) for k in MODE_KEYS if it.get(k) is not None}})
+    return {"type": "modes", "to": _short(result.get("to")), "items": items} if items else None

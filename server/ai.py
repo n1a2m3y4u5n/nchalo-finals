@@ -47,6 +47,7 @@ from .errors import ApiError
 from .external import ExternalService, ServerDeps, _TTL
 from .guards import UPLOAD_MAX_BYTES, RateLimitConfig, TokenBucketLimiter, event_mode, request_client
 from .jsonutil import ok, to_jsonable
+from . import trip as trip_mod
 from .slots import INDOOR_OPTIONS, SlotState, question_for, slot_state, waived_clause, weather_alert
 from .schemas import (ConciergeRequest, DescribeAlleyRequest, PlanRequest, PloggingMeta,
                       normalize_iso, now_iso, now_kst)
@@ -290,14 +291,15 @@ class AiService:
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
     def concierge(self, deps: ServerDeps, external: ExternalService, body: ConciergeRequest,
-                  client: str | tuple[str, str]) -> dict:
-        ctx = ToolCtx(deps=deps, external=external, lang=body.lang, area=body.area, event_id=body.event_id)
+                  client: str | tuple[str, str], trip: Any = None) -> dict:
+        ctx = ToolCtx(deps=deps, external=external, lang=body.lang, area=body.area, event_id=body.event_id, trip=trip)
         if body.area:
             deps.ensure_area(body.area)
         if not self.enabled():
             return rule_concierge(ctx, body, "no_key")
         ckey = self.concierge_key(body, demo_signature(deps.st, deps.booking_store))
-        if self.concierge_ttl > 0:
+        use_cache = self.concierge_ttl > 0 and trip is None   # 여행 중 답은 위치·시각에 따라 달라 캐시하지 않는다
+        if use_cache:
             hit, cached = self.concierge_cache.get(ckey, self.clock)
             if hit:  # 같은 대화는 10분 동안 Claude 를 다시 부르지 않는다(AI 버킷·예산도 쓰지 않음)
                 self.usage["concierge_cache_hits"] += 1
@@ -306,14 +308,16 @@ class AiService:
         gate = self.spend_gate()
         if gate:
             return rule_concierge(ctx, body, gate)
-        state = conversation_slots(deps, external, body)
-        tools = available_tools(deps)
-        if state is not None and state.missing:  # 조건을 다 듣기 전에는 계획 도구를 주지 않는다(#224)
+        state = None if trip is not None else conversation_slots(deps, external, body)
+        tools = available_tools(deps) + (available_trip_tools(deps) if trip is not None else [])
+        if trip is not None:   # 이미 예약했다: 계획 도구와 조건 질문은 쓰지 않는다
+            tools = [t for t in tools if t.name != "plan_packages"]
+        elif state is not None and state.missing:  # 조건을 다 듣기 전에는 계획 도구를 주지 않는다(#224)
             tools = [t for t in tools if t.name != "plan_packages"]
         elif state is not None:
             ctx.slot_req = state.req
         by_name = {t.name: t for t in tools}
-        messages = to_api_messages(body, context_block(deps, body, state))
+        messages = to_api_messages(body, context_block(deps, body, state, trip))
         tool_calls: list[dict] = []
         served = self.model
         text = ""
@@ -329,7 +333,7 @@ class AiService:
                 break
             kw: dict[str, Any] = {
                 "max_tokens": self.max_tokens,
-                "system": [{"type": "text", "text": CONCIERGE_SYSTEM, "cache_control": {"type": "ephemeral"}}],
+                "system": system_blocks(trip),
                 "tools": api_tools,
                 "messages": messages,
                 "output_config": {"effort": self.effort},
@@ -370,7 +374,7 @@ class AiService:
                "cards": ctx.cards + _src_cards(found_src, cited_src)}
         if state is not None and state.missing:  # 아직 묻는 중: 확인 카드가 뜨지 않게 계획을 싣지 않는다
             out.update({"packages": None, "request": None, "ask": ask_of(state, body.lang)})
-        if self.concierge_ttl > 0:
+        if use_cache:
             self.concierge_cache.put(ckey, out, self.concierge_ttl, self.clock)
         return {**out, "cached": False}
 
@@ -487,6 +491,7 @@ class ToolCtx:
     event_id: str | None = None        # 관객이 고른 행사(#95). 없으면 시연 행사 우선(#62)
     slot_req: dict | None = None       # 대화에서 모은 조건(#224). plan_packages 가 빠뜨린 필드를 채운다
     cards: list = field(default_factory=list)  # 도구 결과에서 만든 화면 카드(plan 카드는 라우트가 최종 packages 로 만든다)
+    trip: Any = None                   # 여행 중 도움(#276): 내 예약 맥락(server.trip.Trip). 없으면 기존 동작
 
 
 @dataclass
@@ -835,6 +840,84 @@ TOOLS: list[Tool] = [
 ]
 
 
+# ---- 여행 중 도움(#276): 예약 맥락(booking_id)이 있을 때만 모델에 준다. 로직은 server/trip.py
+def _trip_of(ctx: ToolCtx):
+    if ctx.trip is None:
+        raise ToolInputError("예약 맥락이 없습니다(booking_id).")
+    return ctx.trip
+
+
+def _add_card(ctx: ToolCtx, card: dict | None) -> None:
+    if card and card not in ctx.cards:
+        ctx.cards.append(card)
+
+
+def _trip_run(ctx: ToolCtx, fn, inp: dict) -> Any:
+    try:
+        res, card = fn(_trip_of(ctx), ctx.deps, inp)
+    except trip_mod.TripInputError as e:
+        raise ToolInputError(str(e)) from None
+    _add_card(ctx, card)
+    return res
+
+
+def _t_my_itinerary(ctx: ToolCtx, inp: dict) -> Any:
+    return trip_mod.itinerary(_trip_of(ctx))
+
+
+def _t_replan(ctx: ToolCtx, inp: dict) -> Any:
+    return _trip_run(ctx, trip_mod.run_replan, inp)
+
+
+def _t_modes(ctx: ToolCtx, inp: dict) -> Any:
+    return _trip_run(ctx, trip_mod.run_compare, inp)
+
+
+TRIP_KIND_PROP = {"type": "string", "enum": ["restaurant", "bar", "cafe", "dessert"],
+                  "description": "restaurant 식당, bar 술집, cafe 카페, dessert 디저트 가게."}
+TRIP_TOOLS: list[Tool] = [
+    Tool("get_my_itinerary",
+         "The user's booked itinerary for tonight: stops with times and done/next status, progress, the assigned "
+         "departure slot, the home plan (last train, station, leave_by and why_leave_by arithmetic, minutes until "
+         "leave_by) and the user's position. Read-only.",
+         _obj({}), _t_my_itinerary, None),
+    Tool("replan_remaining",
+         "Propose up to 2 alternative remaining itineraries from the user's position and the current time that still "
+         "catch the last train (engine.replan.replan). Options: walk_only (walkable stops only; by itself it swaps the "
+         "next stop for a nearby one), replace_stop_kind + replace_index (swap a remaining stop, 0 = next, for a "
+         "different kind), add_stop_kind (one more place at the end), mode (how to reach the next stop: walk, bike, "
+         "subway, taxi), home_mode (subway or taxi). Each option has the new stop times, arrive_home, "
+         "last_train_margin_min (minutes between reaching the station and the last train) and approx. A card is "
+         "shown. Advisory only: nothing is changed in the booking.",
+         _obj({"walk_only": {"type": "boolean"}, "replace_stop_kind": TRIP_KIND_PROP,
+               "replace_index": {"type": "integer", "minimum": 0, "maximum": 5},
+               "add_stop_kind": TRIP_KIND_PROP,
+               "mode": {"type": "string", "enum": ["walk", "bike", "subway", "taxi"]},
+               "home_mode": {"type": "string", "enum": ["subway", "taxi"]}}),
+         _t_replan, ("replan", "replan")),
+    Tool("compare_modes",
+         "Minutes per way of getting from the user's position to the next stop (or home): walk, 따릉이 bike, subway "
+         "(ODsay when available) and taxi (Kakao when available, with fare), otherwise distance approximations "
+         "(approx true). For each mode it also gives the arrival time and the last-train margin of the rest of the "
+         "plan. A card is shown.",
+         _obj({"to": {"type": "string", "enum": ["next_stop", "home"], "description": "Default next_stop."},
+               "home_mode": {"type": "string", "enum": ["subway", "taxi"]}}),
+         _t_modes, ("replan", "compare_modes")),
+]
+
+
+def available_trip_tools(deps: ServerDeps) -> list[Tool]:
+    return [t for t in TRIP_TOOLS if t.requires is None or deps.st.engine.has(*t.requires)]
+
+
+def system_blocks(trip: Any) -> list[dict]:
+    """시스템 프롬프트. 여행 중 도움 블록(trip_mod.TRIP_SYSTEM)은 예약 맥락이 있을 때만 따로 덧붙인다."""
+    blocks = [{"type": "text", "text": CONCIERGE_SYSTEM, "cache_control": {"type": "ephemeral"}}]
+    if trip is not None:
+        blocks.append({"type": "text", "text": trip_mod.TRIP_SYSTEM, "cache_control": {"type": "ephemeral"}})
+    return blocks
+
+
 def available_tools(deps: ServerDeps) -> list[Tool]:
     """엔진에 실제로 있는 함수만 도구로 낸다(순서 고정 → 프롬프트 캐시 유지)."""
     return [t for t in TOOLS if t.requires is None or deps.st.engine.has(*t.requires)]
@@ -923,7 +1006,7 @@ def ask_of(state: SlotState, lang: str) -> dict:
     return out
 
 
-def context_block(deps: ServerDeps, body: ConciergeRequest, state: SlotState | None = None) -> str:
+def context_block(deps: ServerDeps, body: ConciergeRequest, state: SlotState | None = None, trip: Any = None) -> str:
     names = area_names(deps)
     sel = f"{body.area} ({names.get(body.area, body.area)})" if body.area else "none (infer from the request or ask)"
     areas = ", ".join(f"{k}={v}" for k, v in names.items()) or "jamsil, mapo, yeouido"
@@ -943,6 +1026,8 @@ def context_block(deps: ServerDeps, body: ConciergeRequest, state: SlotState | N
         else:
             req = json.dumps(to_jsonable(state.req), ensure_ascii=False, separators=(",", ":"))
             out += f"slots_missing: none\ncollected_request: {req}\n"
+    if trip is not None:
+        out += trip_mod.context_text(trip) + "\n"
     return out + "</context>"
 
 
@@ -1025,6 +1110,11 @@ def rule_concierge(ctx: ToolCtx, body: ConciergeRequest, reason: str, tool_calls
                    sources: tuple[list, list] | None = None) -> dict:
     """키가 없거나 Claude 호출이 실패하면: 대화 전체를 parse_request 로 읽어(#224) 빠진 조건이 있으면 다음 질문을,
     다 모였으면 plan_packages → 템플릿 답변."""
+    if ctx.trip is not None:  # 여행 중 도움(#276): 규칙 기반도 계획 질문이 아니라 일정·이동 수단 답을 낸다
+        r = trip_mod.rule_reply(ctx.trip, ctx.deps, body.messages[-1].content)
+        return {"model": "rule-based", "fallback": True, "fallback_reason": reason, "lang": body.lang,
+                "packages": None, "request": None, "reply": r["reply"], "cards": ctx.cards + r["cards"],
+                "tool_calls": list(tool_calls or []) + r["tool_calls"]}
     calls = list(tool_calls or [])
     deps = ctx.deps
     # 모델이 중간에 실패해도 그때까지 모은 카드(날씨·막차·출처)는 살린다
@@ -1351,7 +1441,8 @@ def register_ai_routes(app: FastAPI, deps: ServerDeps, service: AiService | None
 
     @app.post(CONCIERGE_PATH)
     def concierge(body: ConciergeRequest, request: Request):
-        out = app.state.ai.concierge(deps, app.state.external, body, request_client(request.scope))
+        extra = {"trip": trip_mod.load_trip(deps, request, body)} if body.booking_id else {}  # 내 예약만(아니면 401/404)
+        out = app.state.ai.concierge(deps, app.state.external, body, request_client(request.scope), **extra)
         if isinstance(out, dict):  # 옛 화면은 cards 를 무시한다. 항상 리스트로 둔다(없으면 [])
             out = {**out, "cards": list(out.get("cards") or [])}
         store = getattr(app.state, "booking_store", None)  # 본선: 컨시어지 패키지도 바로 예약할 수 있게 plan_id

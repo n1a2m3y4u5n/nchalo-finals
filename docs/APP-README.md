@@ -66,7 +66,7 @@ python -m uvicorn server.main:app --port 8765 --reload # 개발 중 자동 재�
 | GET | `/api/realtime/{code}` | 실시간 도시데이터 요약(5초 타임아웃, 60초 캐시, 실패 시 예측값으로 대체) |
 | GET | `/api/models` | |
 | GET | `/api/sources` | `sources.json` + 필수 출처 문구 |
-| POST | `/api/concierge` | O8. `{"messages":[{"role","content"}], "area"?, "lang": ko\|en\|ja\|zh}` → `{reply, packages, request, tool_calls:[{name,input_summary,ok,ms}], model, fallback}`. Claude 가 엔진 함수(parse_request, plan_packages, forecast_congestion, run_course, list_alleys, list_events, simulate_dispersion, get_weather, subway_arrivals)를 도구로 최대 5라운드 호출 |
+| POST | `/api/concierge` | O8. `{"messages":[{"role","content"}], "area"?, "lang": ko\|en\|ja\|zh}` → `{reply, packages, request, tool_calls:[{name,input_summary,ok,ms}], model, fallback}`. Claude 가 엔진 함수(parse_request, plan_packages, forecast_congestion, run_course, list_alleys, list_events, simulate_dispersion, get_weather, subway_arrivals)를 도구로 최대 5라운드 호출. 선택 `booking_id`·`position`(내 예약만)이 있으면 여행 중 도움 도구 get_my_itinerary·replan_remaining·compare_modes 와 카드 replan·modes (contracts/api.md) |
 | POST | `/api/plogging/verify-ai` | O8. `/api/plogging/verify` 와 같은 업로드 제한. Claude 비전 판정과 규칙 판정이 **둘 다** 통과해야 인증(`agreement`, `rule`, `ai`, `suspicious`). AI 가 거절하면 QR 봉투를 사용 처리하지 않는다 |
 | POST | `/api/ai/describe-alley` | O8. `{"code","lang"}` → 2~3문장 골목 소개(가벼운 모델, 24시간 캐시). 키 없으면 템플릿 |
 | GET | `/api/external/status` | 어떤 키가 설정됐는지(true/false만, 값은 절대 안 나감), 어댑터별 마지막 호출 결과·실패 이유, AI 한도·사용량·원화 예산(`ai.budget`: spent_today_won, remaining_won, exhausted, mode) |
