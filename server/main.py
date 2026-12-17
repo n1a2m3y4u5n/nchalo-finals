@@ -42,6 +42,7 @@ from .history import register_history_routes  # noqa: E402  (수집 이력·예�
 from .booking import DEMO_EVENT_BASE, demo_events, register_booking_routes, remember_plan, session_id, shift_demo_times, virtualize_names  # noqa: E402  (본선 예약 흐름)
 from . import multi_event  # noqa: E402  (행사 여러 개: 오늘 밤 목록·같은 밤 합산 #95)
 from .places import attach_real_places  # noqa: E402  (실제 가게 참고 정보, 상세 응답 전용)
+from .live_hooks import install as install_live_hooks  # noqa: E402  (#230)
 from .demo_event import plan_with_demo, prefer_demo_event  # noqa: E402  (시연 행사 규칙 #62·#83)
 from .preference import register_preference_routes  # noqa: E402  (취향 모델 연결, #127)
 from .jsonutil import KoreanJSONResponse, ok  # noqa: E402
@@ -622,6 +623,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
                       sniff_image=sniff_image, check_image_pixels=check_image_pixels,
                       allowed_image_types=ALLOWED_IMAGE_TYPES, round_up_10min=round_up_10min)
     register_external_routes(app, deps)
+    install_live_hooks(app)  # 엔진 자차·택시 길찾기·주차장, 실시간 지하철 (#230)
     register_ai_routes(app, deps)
     register_v2_routes(app, deps)  # SPEC-v2 §3: linger·frontier·externality·exit-waves·bench·route
     register_history_routes(app)  # /api/history·forecast-score·collection → nchalo-collector.internal
