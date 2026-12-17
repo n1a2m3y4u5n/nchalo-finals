@@ -921,9 +921,9 @@ def available_trip_tools(deps: ServerDeps) -> list[Tool]:
 
 def system_blocks(trip: Any) -> list[dict]:
     """시스템 프롬프트. 여행 중 도움 블록(trip_mod.TRIP_SYSTEM)은 예약 맥락이 있을 때만 따로 덧붙인다."""
-    blocks = [{"type": "text", "text": CONCIERGE_SYSTEM, "cache_control": {"type": "ephemeral"}},
-              # 첫 턴 오프닝·가게 리뷰 요약(#275): 기본 프롬프트와 따로 둔 블록(server/tonight.py·reviews.py)
-              {"type": "text", "text": OPENING_BLOCK + REVIEW_BLOCK, "cache_control": {"type": "ephemeral"}}]
+    # 첫 턴 오프닝·가게 리뷰 요약(#275)은 기본 프롬프트 뒤에 이어 붙는 따로 정의된 블록이다(server/tonight.py·reviews.py)
+    blocks = [{"type": "text", "text": CONCIERGE_SYSTEM + OPENING_BLOCK + REVIEW_BLOCK,
+               "cache_control": {"type": "ephemeral"}}]
     if trip is not None:
         blocks.append({"type": "text", "text": trip_mod.TRIP_SYSTEM, "cache_control": {"type": "ephemeral"}})
     return blocks

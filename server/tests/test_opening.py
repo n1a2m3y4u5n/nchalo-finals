@@ -179,7 +179,8 @@ class LlmOpeningTests(OpeningBase):
         b = self.post(event_id="ev-001", home=HOME, home_name="마곡", arrive_by="23:50").json()
         self.assertFalse(b["fallback"], b)
         call = client.messages.calls[0]
-        sys_text = call["system"][0]["text"]
+        sys_text = "\n".join(b["text"] for b in call["system"])  # 기본 프롬프트 + 오프닝·리뷰 블록(따로 둔 블록)
+        self.assertEqual(call["system"][0]["cache_control"], {"type": "ephemeral"})
         self.assertIn("Opening turn", sys_text)
         self.assertIn("Shop reviews from the web", sys_text)
         self.assertIn("collect before planning", sys_text.lower())  # 기존 블록은 그대로
@@ -251,7 +252,7 @@ class ReviewTests(OpeningBase):
         self.assertFalse(b["fallback"], b)
         call = client.messages.calls[0]
         self.assertIn("web_search", [t.get("name") for t in call["tools"]])
-        self.assertIn("never invent ratings", call["system"][0]["text"])
+        self.assertIn("never invent ratings", "\n".join(x["text"] for x in call["system"]))
         self.assertIn("국물이 진하다", b["reply"])
         src = [c for c in b["cards"] if c["type"] == "sources"][0]
         self.assertEqual(src["items"], [{"title": "블로그", "url": "https://blog.example.com/a"}])
