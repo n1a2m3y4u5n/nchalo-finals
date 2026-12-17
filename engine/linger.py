@@ -1115,6 +1115,14 @@ def event_probability(venue_code, date) -> dict:
         i = (d - _dt.date.fromisoformat(table["start"])).days
         if 0 <= i < len(table["p"]):
             p, model_id = table["p"][i], table["model_id"]
+    hier = None
+    if not use_short and not (table and model_id == table.get("model_id")):
+        hier = _hier_forecast(v["code"], d)   # #195·#274: 장소×요일×월 계층 빈도(2025 검증에서 로짓·기준선보다 나음)
+        if hier:
+            if p_logit_ref is None:
+                p_logit_ref = round(float(p), 4)
+            p, model_id = hier["p"], hier["model"]
+            contrib = []
     drivers = [f"{_label(n)} ↑" for n, c in sorted(contrib, key=lambda t: -t[1]) if c > 0.15][:3]
     drivers += [f"{_label(n)} ↓" for n, c in sorted(contrib, key=lambda t: t[1]) if c < -0.15][:2]
     out = {"venue_code": v["code"], "venue": v["name"], "date": d.isoformat(), "weekday": WD_KO[d.weekday()],
@@ -1123,13 +1131,31 @@ def event_probability(venue_code, date) -> dict:
            "holiday_table_assumed": d.year in HOLIDAYS_ASSUMED_YEARS, "drivers": drivers,
            "observed": _observed(store, v["code"], d),
            "validation": fc.get("validation_summary"), "fallback": False, "data_sources": ["OA-12921"]}
-    if choice and choice.get("baseline"):
+    if hier:
+        out["drivers"] = ["장소·요일·월 과거 행사 빈도"]
+        out["served_model"] = {"name": "hier_freq", "model": hier["model"],
+                               "note": "연간 예측은 장소×요일×월 빈도를 요일×시즌·시즌 빈도로 당긴 계층 모델(2025 검증 AUC 0.875·"
+                                       "Brier 0.111, 로짓 0.840·0.132, 기준선 0.859·0.121). 로짓 값은 참고로만 준다."}
+        out["probability_logit_reference"] = p_logit_ref
+    elif choice and choice.get("baseline"):
         out["served_model"] = {"name": "baseline" if served_baseline else "logit",
                                "validation_annual_2025": {"logit": choice["logit"], "baseline": choice["baseline"]},
                                "note": _served_note(choice)}
         if served_baseline:
             out["probability_logit_reference"] = p_logit_ref
     return out
+
+
+def _hier_forecast(code: str, d) -> dict | None:
+    """ml.event_forecast.event_prob(#195). 없거나 오류·기준선 대체(fallback)면 None → 기존 연간 경로."""
+    try:
+        from ml.event_forecast import event_prob  # type: ignore
+        r = event_prob(code, d.isoformat())
+    except Exception:  # noqa: BLE001 - 모델이 없어도 엔진은 돈다
+        return None
+    if not isinstance(r, dict) or "error" in r or r.get("fallback") or not isinstance(r.get("p"), (int, float)):
+        return None
+    return r
 
 
 def _level(p: float) -> str:
