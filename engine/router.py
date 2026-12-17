@@ -19,7 +19,7 @@ import random
 import threading
 from datetime import timedelta
 
-from . import alley_score, capacity, congestion, data, dispersion, enlocal, evidence, geo, grouping, homeplan, pricing, textutil
+from . import alley_score, anywhere, capacity, congestion, data, dispersion, enlocal, evidence, geo, grouping, homeplan, pricing, textutil
 
 MODES = ("event", "daily", "running", "foreign")
 DWELL = {"restaurant": 60, "bar": 70, "cafe": 35, "dessert": 35, "spot": 25}
@@ -87,6 +87,8 @@ def _pois_by_alley(area: str) -> dict:
         for v in idx.values():
             v.sort(key=lambda p: str(p.get("id")))
         return idx
+    if data.is_temp(area):                # 임시 지역(기본 모드): 가게가 바뀔 수 있어 캐시하지 않는다(수십 곳이라 빠름)
+        return build()
     return _cached(("pois", area, data.fingerprint("pois"), data.fingerprint("alleys")), build)
 
 
@@ -218,7 +220,9 @@ class _Ctx:
         self.events = data.events(self.area)
         self._cong: dict = {}
         self._legs: dict = {}
-        self.alleys = {str(a["code"]): a for a in alley_score.scored_alleys(self.area)}
+        self.basic = data.is_temp(self.area)   # 3개 지역 밖 기본 모드: 골목 점수·혼잡 예측 없이 카카오 가게 묶음만
+        self.alleys = {str(a["code"]): a for a in (data.alleys(self.area) if self.basic
+                                                    else alley_score.scored_alleys(self.area))}
         self.guard = True                 # 막차 가드레일(동승 미확정이면 막차 30분 전 역 도착)
         self.relax_last_train = False
         self._lr: dict = {}
@@ -235,6 +239,8 @@ class _Ctx:
         return self._lr[k]
 
     def cong(self, code: str, t) -> float:
+        if self.basic:
+            return 0.4                    # 기본 모드는 혼잡을 점수에 넣지 않는다(중립 값)
         k = (code, int(t.timestamp() // 600))
         v = self._cong.get(k)
         if v is None:
@@ -841,7 +847,8 @@ def _finalize(pkg: dict, ctx: _Ctx | None = None) -> dict:
     pkg["price"]["per_person"] = True
     alleys = {}
     try:
-        alleys = {str(a["code"]): a for a in alley_score.scored_alleys(meta["area"])}
+        if not data.is_temp(meta["area"]):
+            alleys = {str(a["code"]): a for a in alley_score.scored_alleys(meta["area"])}
     except Exception:
         pass
     ex = []
@@ -988,8 +995,14 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
     """req -> Package 목록 (SPEC §5 스키마). 결정적(같은 req → 같은 결과).
 
     ledger: capacity.SeatLedger(행사 밤 골목 좌석 판매 장부). 주면 남은 좌석이 need(기본 = 일행 인원)보다 적은 골목·시간을
-    피하고(같은 구 다음 골목 → 이웃 구), 후보가 모두 차면 패키지에 sold_out_reason 을 붙인다. 없으면 빈 장부."""
+    피하고(같은 구 다음 골목 → 이웃 구), 후보가 모두 차면 패키지에 sold_out_reason 을 붙인다. 없으면 빈 장부.
+
+    area="auto" + center{lat,lng}(또는 place_query): 핵심 3개 지역 안이면 그 지역으로 기존과 똑같이, 밖이면 임시 지역에서
+    기본 모드(_plan_basic, 카카오 가게). 기본 모드로 만들 수 없으면 anywhere.PlanUnavailable(이유 code·message)."""
+    req = anywhere.resolve(req)
     q = _norm_req(req)
+    if data.is_temp(q["area"]):
+        return _plan_basic(q, req, k)
     ctx = _Ctx(q)
     ctx.ledger = ledger if ledger is not None else capacity.SeatLedger(q["area"])
     if getattr(ctx.ledger, "need", None):
@@ -1096,6 +1109,11 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
     user = {"home": q["home"], "gender": q["gender"], "party_size": q["party_size"], "home_name": q["home_name"]}
     out = assign_dispersion(packages, n_buyers, user=user)
     return enlocal.localize_packages(out) if q["lang"] == "en" else out
+
+
+def _plan_basic(q: dict, req: dict, k: int) -> list[dict]:
+    from . import basicplan            # basicplan 이 router 를 import 한다
+    return basicplan.plan(q, req, k)
 
 
 def _default_buyers(q) -> int:
