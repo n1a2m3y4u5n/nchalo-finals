@@ -35,6 +35,7 @@ WX_LABEL = {"ko": {"rain": "비 예보", "snow": "눈 예보", "cold": "강추�
 # 규칙 경로의 오프닝 문장(ko 기준, 그 밖의 언어는 en). 문장마다 조사 문제가 없게 짧은 꼴로 쓴다.
 TEXT = {
     "ko": {"hello": "안녕하세요, 오늘 밤 계획을 같이 짜 볼게요.",
+           "looked": "탑승권 보고 오늘 밤을 미리 살펴봤어요.",
            "event": "{hm}에 끝나는 '{name}' 기준으로 볼게요.",
            "arrive": "{hm}까지 도착해야 하는 점도 반영할게요.",
            "home": "귀가는 {home} 방향으로 알고 있어요.",
@@ -43,6 +44,7 @@ TEXT = {
            "crowd": "{venue} 주변은 종료 무렵 '{label}' 예상이에요.",
            "venue": "공연장", "home_default": "집"},
     "en": {"hello": "Hi, let's plan tonight together.",
+           "looked": "I checked your ticket and looked at tonight ahead.",
            "event": "I'll plan around '{name}', which ends at {hm}.",
            "arrive": "I'll also keep in mind that you need to be there by {hm}.",
            "home": "I have you heading home toward {home}.",
@@ -214,7 +216,9 @@ def opener_text(card: dict | None, state: SlotState, body: Any, question: str, n
                 venue: str | None = None) -> str:
     """규칙 기반(키 없음·호출 실패) 첫 답: 인사 → 아는 것 → 오늘 밤 요약 → 질문 하나. 같은 입력이면 항상 같은 글."""
     t = _t(TEXT, body.lang)
-    c = card or {}
+    if card:  # 카드가 오늘 밤 요약을 보여 주니 글은 한 줄 + 질문만(#294)
+        return " ".join(p for p in (t.get("looked") or t["hello"], note, question) if p)
+    c = {}
     parts = [t["hello"]]
     ev = c.get("event")
     if ev:
@@ -264,4 +268,5 @@ OPENING_BLOCK = """
 === Opening turn (applies only when the context block says opening_turn: true) ===
 This is the user's first message and details are still missing. Be proactive, not passive: in two to four short sentences (a) acknowledge what the app already knows (known_context: the show and when it ends, where they head home, arrive_by), then (b) give a compact "tonight" summary from tonight_card only (event end, weather alert, last train toward home, crowd near the venue; skip every entry that is null and never add numbers that are not in the card), then (c) ask exactly one question about next_slot as usual.
 The app shows tonight_card as a card and starter_suggestions as quick-reply buttons right under your reply, so do not list the suggestions or repeat the card in full; you may mention one suggestion in passing. Do not call tools just to restate the card. If tonight_card is none, just greet briefly and ask the next question.
+카드에 있는 내용은 문장으로 반복하지 말 것 (do not restate anything that is in tonight_card in your sentences).
 === End of opening turn ==="""

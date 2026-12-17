@@ -410,8 +410,67 @@ def missing_slots(deps: Any, messages: Iterable[Any], ctx: Any = None) -> list[s
                       mode=getattr(ctx, "mode", None), weather=getattr(ctx, "weather", None)).missing
 
 
-def question_for(state: SlotState, lang: str = "ko") -> str | None:
-    """다음 슬롯 질문 문장(예시 답 2~4개 포함). 첫 질문에는 '알아서'라고 해도 된다는 말을 붙인다."""
+# 질문마다 화면 알약으로 내는 빠른 답(#294). rec = 추천(첫 화면에서 연한 파랑). ko·en 만 있고 다른 언어는 알약 없이 긴 질문을 쓴다.
+# 알약을 낼 때는 질문 문장에서 "'혼자', '둘이'…처럼 알려 주세요" 같은 예시를 뺀다(같은 말을 두 번 보이지 않게).
+SLOT_OPTIONS = {
+    "ko": {"show": (0, ["공연 보고 나서요", "공연 없이 놀아요"]),
+           "party": (1, ["혼자", "둘이", "3명", "4명 이상"]),
+           "budget": (1, ["3만 원", "5만 원", "10만 원"]),
+           "time": (0, ["8시부터 3시간", "10시부터 2시간", "9시 반부터 4시간"]),
+           "time_dur": (1, ["2시간", "3시간", "4시간"]),
+           "time_dur_event": (1, ["2시간", "3시간", "4시간"]),
+           "time_start": (1, ["8시", "9시 반", "10시"]),
+           "home": (0, ["마곡, 대중교통", "홍대, 택시", "자차로 왔어요"]),
+           "home_place": (0, ["마곡", "홍대", "강남역"]),
+           "drink": (0, ["한잔할 거예요", "안 마셔요"]),
+           "prefs": (0, ["고기에 술 한잔", "조용한 술집", "디저트 카페"])},
+    "en": {"show": (0, ["After the show", "No show tonight"]),
+           "party": (1, ["Just me", "Two of us", "3 people", "4 people"]),
+           "budget": (1, ["30,000 won", "50,000 won", "100,000 won"]),
+           "time": (0, ["From 8 for 3 hours", "From 10 for 2 hours", "From 9:30 for 4 hours"]),
+           "time_dur": (1, ["2 hours", "3 hours", "4 hours"]),
+           "time_dur_event": (1, ["2 hours", "3 hours", "4 hours"]),
+           "time_start": (1, ["8 pm", "9:30", "10 pm"]),
+           "home": (0, ["Magok by subway", "Hongdae by taxi", "I drove"]),
+           "home_place": (0, ["Magok", "Hongdae", "Gangnam"]),
+           "drink": (0, ["Yes, a drink or two", "No drinks"]),
+           "prefs": (0, ["Barbecue and a drink", "A quiet bar", "Dessert cafe"])},
+}
+_EXAMPLES_KO = re.compile(r"\s*'[^']*'(?:\s*,\s*'[^']*')*\s*처럼[^.]*\.")
+_EXAMPLES_EN = re.compile(r"(?:,\s*|\s+)(?:[Ff]or example|Answer)\s+'.*$")
+
+
+def _question_key(state: SlotState) -> str | None:
+    s = state.next_slot
+    if s == "time":
+        if "start" in state.time_parts or state.req.get("mode") == "event":
+            return "time_dur_event" if state.req.get("mode") == "event" else "time_dur"
+        if "dur" in state.time_parts:
+            return "time_start"
+    if s == "home" and state.home_mode_said:
+        return "home_place"
+    return s
+
+
+def options_for(state: SlotState, lang: str = "ko") -> tuple[int, list[str]] | None:
+    """다음 질문의 빠른 답 (추천 위치, 답 목록). 실내 질문은 INDOOR_OPTIONS. 없으면 None."""
+    if state.next_slot == "indoor":
+        opts = INDOOR_OPTIONS.get(lang)
+        return (0, list(opts)) if opts else None
+    got = SLOT_OPTIONS.get(lang, {}).get(_question_key(state) or "")
+    return (got[0], list(got[1])) if got else None
+
+
+def strip_examples(text: str, lang: str) -> str:
+    """질문에서 예시 답 문장을 뺀다(알약이 같은 답을 보여 줄 때)."""
+    out = _EXAMPLES_KO.sub("", text) if lang == "ko" else _EXAMPLES_EN.sub("", text) if lang == "en" else text
+    out = re.sub(r"([을를])\.$", r" 말씀해 주세요.", out.strip())
+    return out if out.endswith((".", "?", "!", "요")) else out + "."
+
+
+def question_for(state: SlotState, lang: str = "ko", short: bool = False) -> str | None:
+    """다음 슬롯 질문 문장(예시 답 2~4개 포함). 첫 질문에는 '알아서'라고 해도 된다는 말을 붙인다.
+    short=True 면 예시 답을 뺀다(알약 빠른 답을 같이 낼 때)."""
     s = state.next_slot
     if s is None:
         return None
@@ -428,6 +487,8 @@ def question_for(state: SlotState, lang: str = "ko") -> str | None:
         text = q["indoor"].format(when=_when(state.weather, lang), what=_what(state.weather, q))
     else:
         text = q[key]
+    if short:
+        text = strip_examples(text, lang)
     if not state.filled and not state.waived:
         text += q["hint"]
     return text
