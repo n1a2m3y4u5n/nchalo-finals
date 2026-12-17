@@ -69,6 +69,9 @@ class PlanRequest(BaseModel):
     lang: Literal["ko", "en"] = "ko"
     district_scope: Literal["same_gu", "any"] | None = Field(
         None, description="골목 범위: same_gu(행사 기본, 행사장과 같은 자치구) | any(구 경계 무시). 없으면 엔진 기본값")
+    center: LatLng | None = Field(None, description="area='auto' 일 때 동선 중심. 3개 지역 밖이면 기본 모드(#226)")
+    place_query: Annotated[str, Field(min_length=1, max_length=60)] | None = Field(
+        None, description="area='auto' 이고 center 가 없을 때 장소 이름(서버가 카카오 키워드 검색으로 좌표화)")
 
 
 class SimulateRequest(BaseModel):
