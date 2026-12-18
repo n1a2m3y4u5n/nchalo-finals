@@ -2,6 +2,7 @@
 // (last-train plan, shared ride, inline gender choice) -> folded details (price breakdown with who funds it
 // and the off-peak reward, crowd spreading, reasons, data) -> sticky "N명 X원 예약하기" -> booking (views/book.js).
 import { homeModesHTML } from '../home-modes.js';
+import { extMapsHTML, estimateNote } from '../ext-maps.js';
 import { t, tt, getLang } from '../i18n.js';
 import { api, MOCK } from '../api.js';
 import { getState, setState, findPackage } from '../state.js';
@@ -102,7 +103,11 @@ export function timelineHTML(pkg) {
     const bikeNote = leg && leg.mode === 'bike' && leg.bike_from ? tt(`${leg.bike_from} 대여소 → ${leg.bike_to}`, `dock ${leg.bike_from} → ${leg.bike_to}`) : '';
     const legRow = leg ? `<li class="tl-leg m-${esc(leg.mode)}"><span class="tl-time"></span><span class="tl-bar" aria-hidden="true"></span>
       <p class="tl-legtxt">${MODE_ICON[leg.mode] || ''}<b>${esc(legLabel(leg.mode))}</b> <span class="num">${esc(mins(leg.minutes))} · ${esc(km(leg.distance_km))}</span>${bikeNote ? `<span>${esc(bikeNote)}</span>` : ''}</p></li>` : '';
-    return stopRow + legRow;
+    // 경로를 못 받은 버스 구간(가게 사이): 외부 지도 대중교통 길 링크(#433). 귀가 구간은 아래 "집까지 가는 방법"이 맡는다.
+    const nextStop = leg ? (pkg.stops || [])[leg.to - 1] : null;
+    const xm = leg && leg.mode === 'bus' && !leg.routed && Number(leg.distance_km) >= 1.5 && nextStop && nextStop.kind !== 'home' && typeof s.lat === 'number' && typeof nextStop.lat === 'number'
+      ? `<li class="tl-leg tl-xm"><span class="tl-time"></span><span class="tl-bar" aria-hidden="true"></span><div>${extMapsHTML(s, nextStop, estimateNote('local'))}</div></li>` : '';
+    return stopRow + legRow + xm;
   }).join('');
 }
 
