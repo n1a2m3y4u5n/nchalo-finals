@@ -17,6 +17,7 @@ const CSS = `
 .pa-img{grid-area:img;align-self:center;justify-self:end;width:104px;height:78px;object-fit:contain}
 .pa-cta{grid-area:cta;display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:10px;border-radius:12px;background:var(--pa-btn,#191f28);color:var(--pa-btn-ink,#fff);font-weight:800;font-size:16px;text-decoration:none}
 .pa-note{grid-area:note;margin:8px 0 0;font-size:15px;color:#6b7684}
+.pa-more{color:inherit;text-decoration:underline;text-underline-offset:2px}
 @media (prefers-reduced-motion:no-preference){.pa-img{animation:pa-in .5s ease-out both}@keyframes pa-in{from{transform:translateX(10px);opacity:0}to{transform:none;opacity:1}}}
 `;
 function ensureStyle() {
@@ -73,8 +74,14 @@ function card(p, ctx) {
     <p class="pa-offer">${p.offer(ctx)}</p>
     ${sub ? `<p class="pa-sub">${esc(sub)}</p>` : ''}
     ${cta ? `<a class="pa-cta" href="${esc(cta.href)}" target="_blank" rel="noopener noreferrer sponsored">${esc(cta.label)}</a>` : ''}
-    <p class="pa-note">${esc(tt(`시연 예시(제휴 전) · 할인 재원: ${p.fund}`, `Demo example (no partnership yet) · funded by: ${p.fund}`))}</p>
+    <p class="pa-note">${esc(tt(`시연 예시(제휴 전) · 할인 재원: ${p.fund}`, `Demo example (no partnership yet) · funded by: ${p.fund}`))}${ctx && ctx.preview ? '' : ` · <a class="pa-more" href="#/partners">${esc(tt('제휴 안내', 'About partners'))}</a>`}</p>
   </aside>`;
+}
+
+/** 제휴 안내 화면(#/partners, #615)의 광고 지면 미리보기: 실제 카드와 같은 모양. kind = taxi|scooter|franchise. */
+export function partnerPreviewHTML(kind, ctx = {}) {
+  const p = PARTNERS[kind];
+  return p ? card(p, { coupon: p.coupon, ...ctx, preview: true }) : '';
 }
 
 const homePlan = (pkg) => (pkg && (pkg.home_plan || (pkg.ride_home && pkg.ride_home.home_plan))) || null;
