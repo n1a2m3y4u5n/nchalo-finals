@@ -83,6 +83,8 @@ PIGOUVIAN_FUNDER = {"ko": "행사 주최·서울시 (분산 보상)", "en": "Eve
 SHARE_RIDES = False
 # 금액권(식당·술집·카페·디저트 정액권, #698)을 쓸지(12-19 끔: 정해진 1인 메뉴로 돌아감)
 VOUCHERS = False
+# 따릉이(공공자전거) 구간을 쓸지(12-19 끔: 가게 사이는 도보, 멀면 버스)
+BIKES = False
 
 
 # =========================================================================== 공통 도우미
@@ -167,6 +169,11 @@ def leg_between(area: str, a, b, mode_hint: str | None = None) -> dict:
            "line": [[la[0], la[1]], [lb[0], lb[1]]]}
     if km <= BIKE_MIN_KM:
         return out
+    if not BIKES:                                  # 따릉이를 끈 동안: 걷기 한도(WALK_MAX_KM)를 넘으면 버스
+        if km <= WALK_MAX_KM:
+            return out
+        m = float(math.ceil(km / 18.0 * 60.0 + 8.0))
+        return {"mode": "bus", "minutes": m, "distance_km": round(km, 2), "line": out["line"]}
     sa, da = _bike_near(area, la)
     sb, db = _bike_near(area, lb)
     av = as_of = None

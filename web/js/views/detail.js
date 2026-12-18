@@ -145,7 +145,7 @@ export function timelineHTML(pkg) {
     // 경로를 못 받은 버스 구간(가게 사이): 외부 지도 대중교통 길 링크(#433). 귀가 구간은 아래 "집까지 가는 방법"이 맡는다.
     const nextStop = leg ? (pkg.stops || [])[leg.to - 1] : null;
     const xm = leg && leg.mode === 'bus' && !leg.routed && Number(leg.distance_km) >= 1.5 && nextStop && nextStop.kind !== 'home' && typeof s.lat === 'number' && typeof nextStop.lat === 'number'
-      ? `<li class="tl-leg tl-xm"><span class="tl-time"></span><span class="tl-bar" aria-hidden="true"></span><div>${extMapsHTML(s, nextStop, estimateNote('local'))}</div></li>` : '';
+      ? `<li class="tl-leg tl-xm m-bus"><span class="tl-time"></span><span class="tl-bar" aria-hidden="true"></span><div>${extMapsHTML(s, nextStop, estimateNote('local'))}</div></li>` : '';
     // 귀가 대중교통: 한 줄("대중교통 30분") 대신 도보 → 9호선 → 환승 → 버스 → 도보를 같은 타임라인에 줄줄이(12-19)
     const steps = nextStop && nextStop.kind === 'home' && (!pkg.home_choice || pkg.home_choice.mode === 'transit') ? homeSteps(pkg) : '';
     return stopRow + (steps || legRow) + xm;
