@@ -1,7 +1,7 @@
 /* 취향 설문과 취향 모델 보이기 (Figma 확인 14 · 2차, 페이지 258:246, #368). 글자는 모두 15px 이상, Pretendard. */
 
 /* ---------------------------------------------------------------- 설문 (259:18 · 259:176 · 259:333) */
-.tt-head .tt-skip { margin-left: auto; min-height: 44px; padding: 0 4px; border: 0; background: none; font: inherit; font-size: 17px; font-weight: 500; color: #6b7684; cursor: pointer; border-radius: 12px; }
+.tt-head .tt-skip { margin-left: auto; min-height: 44px; min-width: 44px; padding: 0 8px; border: 0; background: none; font: inherit; font-size: 17px; font-weight: 500; color: #6b7684; cursor: pointer; border-radius: 12px; }
 .tt-head .tt-skip:hover { color: #4e5968; }
 .tt-head .tt-skip:focus-visible { outline: 3px solid var(--nc-focus); outline-offset: 2px; }
 .tt-grid { display: flex; flex-direction: column; flex: 1 0 auto; }

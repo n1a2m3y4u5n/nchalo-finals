@@ -215,7 +215,7 @@ export async function render(root, { params }) {
   let pkg;
   try { pkg = await getPackage(id); } catch (err) { errorBlock(root, err, () => render(root, { params })); return; }
   if (!pkg) {
-    root.innerHTML = `<header class="page-head"><div><h1>${esc(t('detail.notFound'))}</h1></div></header><div data-role="e"></div>`;
+    root.innerHTML = `<div class="dt-missing"><header class="page-head"><div><h1>${esc(t('detail.notFound'))}</h1></div></header><div data-role="e"></div></div>`;
     emptyBlock(root.querySelector('[data-role="e"]'), tt('이 링크의 패키지는 끝났거나 바뀌었어요', 'This package has ended or changed'), `<a class="btn btn-primary btn-cta" href="#/start">${esc(t('pkg.goStart'))}</a>`, { mascot: true });
     return;
   }
@@ -229,7 +229,8 @@ export async function render(root, { params }) {
   const price = pkg.price || {};
   const r = pkg.ride_home;
   const rideTitle = homePlan(pkg) && !(r && r.matched && r.group_size > 1) ? tt('귀가', 'Getting home') : t('detail.ride');
-  const disc = ((price.breakdown || []).reduce((s, x) => s + Math.max(0, (Number(x.list) || 0) - (Number(x.package) || 0)), 0));
+  // 맨 위 "N원 할인"과 같은 숫자(따로 산 값 - 결제가). 항목별 할인 합은 이용료를 빼기 전 값이라 달라 보인다.
+  const disc = typeof price.list_total === 'number' && typeof price.package_total === 'number' ? Math.max(0, price.list_total - price.package_total) : ((price.breakdown || []).reduce((s, x) => s + Math.max(0, (Number(x.list) || 0) - (Number(x.package) || 0)), 0));
   const party = Math.max(1, Math.min(8, Number((getState().request || {}).party_size) || 1));
   const total = (Number(price.package_total) || 0) * (price.per_person === false ? 1 : party);
   const buyLabel = tt(`${people(party)} ${won(total)} 예약하기`, `Book for ${party} · ${won(total)}`);

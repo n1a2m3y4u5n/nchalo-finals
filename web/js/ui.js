@@ -7,6 +7,8 @@ import { reduced, dur } from './motion.js';
 // ------------------------------------------------------------------ icons (one outline set, 24 grid)
 const svg = (d, extra = '') => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"${extra}>${d}</svg>`;
 export const ICON = {
+  grid: svg('<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>'),
+  logout: svg('<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l4-4-4-4M14 12H4"/>'),
   car: svg('<path d="M5 16v-4.5L7 7h10l2 4.5V16"/><path d="M3.5 16h17v2.5h-17z"/><circle cx="7.5" cy="18.5" r="1.4"/><circle cx="16.5" cy="18.5" r="1.4"/><path d="M5.5 11.5h13"/>'),
   split: svg('<path d="M3 12h3.5c3 0 3-6 7-6H21M6.5 12c3 0 3 6 7 6H21M6.5 12H21"/>'),
   spark: svg('<path d="M12 4v4M12 16v4M4 12h4M16 12h4"/>'),
