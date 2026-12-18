@@ -187,6 +187,13 @@ function prefersReducedMotion() {
   }
 }
 
+/** 홈 첫 소개를 막는가: 발표용 주소 플래그 또는 발표자 계정. */
+function introOff() {
+  if (isForcedOnByQuery()) return false;
+  if (isForcedOffByQuery()) return true;
+  try { const a = getAuth(); return !!(a && a.kind === 'presenter'); } catch (_) { return false; }
+}
+
 /** 자동 표시를 막아야 하는지 판정한다(시연 계정, ?tour=0, ?nologin, ?demo). */
 export function isSuppressed({ state = readState(), force = false } = {}) {
   if (force) return false;
@@ -594,14 +601,16 @@ export function maybeShow(route, { force = false, root = (typeof document !== 'u
   if (!key) return false;
 
   const state = readState();
-  if (isSuppressed({ state, force })) return false;
+  // 로그인 화면에는 소개를 띄우지 않는다: 왼쪽 동선 애니메이션을 가리지 않게(12-18 사장님). 소개는 들어온 뒤 홈에서.
+  if (key === 'login') return false;
   if (hasBlockingDialog(null)) return false;
 
-  // 로그인 화면: 첫 방문 소개(3장)
-  if (key === 'login') {
-    if (!force && state.introDone) return false;
-    return !!openIntro();
+  // 홈 첫 방문: 소개(3장). 데모로 둘러보기로 들어온 손님에게도 보인다. 발표용 주소(?tour=0·?demo·?nologin)와 발표자 계정만 막는다.
+  if (key === 'start' && !force && !state.introDone) {
+    if (introOff()) return false;
+    return !!openIntro({ onStart: () => maybeShow('start') });
   }
+  if (isSuppressed({ state, force })) return false;
 
   // 그 외 화면: 소개를 아직 안 봤고 강제 중단도 아니면 먼저 소개를 보여 주지 않고,
   // (로그인 전 첫 방문에서 이미 봤거나 건너뜀) 해당 화면 단계 말풍선만 확인한다.

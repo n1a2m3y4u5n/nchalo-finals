@@ -118,13 +118,14 @@ globalThis.document = {
 
 const tour = await import('../web/js/tour.js');
 
-function resetEnv({ search = '', auth = null, tourTargets = {} } = {}) {
+function resetEnv({ search = '', auth = null, tourTargets = {}, seen = true } = {}) {
   tour.resetTour();
   bodyChildren.length = 0;
   globalThis.localStorage.clear();
   globalThis.sessionStorage.clear();
   globalThis.location.search = search;
   if (auth) globalThis.localStorage.setItem('nchalo.auth.v1', JSON.stringify(auth));
+  if (seen) tour.writeState({ introDone: true, stopped: false, guided: false, steps: {} });   // 소개를 이미 본 손님(말풍선 시험용). 소개 시험은 seen:false
   targets = new Map();
   for (const [sel, rect] of Object.entries(tourTargets)) {
     targets.set(sel, makeFakeEl('div', { rect }));
@@ -132,8 +133,9 @@ function resetEnv({ search = '', auth = null, tourTargets = {} } = {}) {
 }
 
 test('한 번 본 소개는 다시 뜨지 않는다', () => {
-  resetEnv();
-  assert.equal(tour.maybeShow('/login'), true, '첫 방문 로그인 화면에서는 소개가 떠야 한다');
+  resetEnv({ seen: false });
+  assert.equal(tour.maybeShow('/login'), false, '로그인 화면에는 소개를 띄우지 않는다(왼쪽 애니메이션)');
+  assert.equal(tour.maybeShow('/start'), true, '첫 방문 홈에서는 소개가 떠야 한다');
   const dlg = bodyChildren.find((x) => x.className === 'tour-intro');
   assert.ok(dlg && dlg.open, 'dialog로 열려야 한다');
   assert.equal(dlg.getAttribute('aria-modal'), 'true');
@@ -144,7 +146,7 @@ test('한 번 본 소개는 다시 뜨지 않는다', () => {
   assert.equal(tour.readState().introDone, true);
 
   // 다시 방문해도 뜨지 않는다
-  assert.equal(tour.maybeShow('/login'), false, '한 번 본 뒤에는 다시 뜨지 않아야 한다');
+  assert.equal(tour.maybeShow('/start'), false, '한 번 본 뒤에는 다시 뜨지 않아야 한다');
 });
 
 test('한 번 본 단계 말풍선은 같은 화면에서 다시 뜨지 않는다', () => {
@@ -180,10 +182,13 @@ test('시연 계정(데모) 자동 진입이나 ?nologin=1에서는 발표를 �
     auth: { kind: 'demo', name: '데모 사용자', at: '2026-12-18T12:00:00Z' },
     tourTargets: { '[data-tour="home-ticket"]': { left: 16, top: 200, width: 358, height: 220 } },
   });
-  assert.equal(tour.maybeShow('/start'), false, '시연 계정 기본 진입에서는 말풍선이 자동으로 뜨지 않는다');
+  tour.writeState({ introDone: true, stopped: false, guided: false, steps: {} });
+  assert.equal(tour.maybeShow('/start'), false, '소개를 본 시연 계정은 말풍선이 자동으로 뜨지 않는다');
 
   resetEnv({ search: '?nologin=1' });
-  assert.equal(tour.maybeShow('/login'), false, '?nologin=1에서는 소개가 뜨지 않는다');
+  assert.equal(tour.maybeShow('/start'), false, '?nologin=1에서는 소개가 뜨지 않는다');
+  resetEnv({ auth: { kind: 'presenter', name: '발표', at: '2026-12-18T12:00:00Z' } });
+  assert.equal(tour.maybeShow('/start'), false, '발표자 계정에서는 소개가 뜨지 않는다');
 });
 
 test('대상 요소가 화면에 없으면 조용히 건너뛴다', () => {
@@ -219,9 +224,12 @@ test('말풍선에서 "그만 보기"를 누르면 이후 다른 화면에서도
 
 test('소개 3장 끝까지 보고 "시작하기"를 누르면 데모 로그인 뒤에도 단계 안내가 이어진다', () => {
   resetEnv({
+    seen: false,
     tourTargets: { '[data-tour="home-ticket"]': { left: 16, top: 200, width: 358, height: 220 } },
   });
-  assert.equal(tour.maybeShow('/login'), true);
+  globalThis.localStorage.setItem('nchalo.auth.v1', JSON.stringify({ kind: 'demo', name: '데모 사용자', at: '2026-12-18T12:00:00Z' }));
+  assert.equal(tour.maybeShow('/login'), false, '로그인 화면에는 소개가 없다');
+  assert.equal(tour.maybeShow('/start'), true, '데모로 들어온 첫 홈에서 소개가 뜬다');
   const dlg = bodyChildren.find((x) => x.className === 'tour-intro');
   const next = dlg.querySelector('[data-role="next"]');
   next.dispatch('click'); // 1 -> 2
@@ -231,9 +239,8 @@ test('소개 3장 끝까지 보고 "시작하기"를 누르면 데모 로그인 
   assert.equal(tour.readState().introDone, true);
   assert.equal(tour.readState().guided, true);
 
-  // 데모 로그인 후 홈 진입 시 안내가 1회 뜬다
-  globalThis.localStorage.setItem('nchalo.auth.v1', JSON.stringify({ kind: 'demo', name: '데모 사용자', at: '2026-12-18T12:00:00Z' }));
-  assert.equal(tour.maybeShow('/start'), true);
+  // 시작하기를 누르면 바로 홈 말풍선이 이어진다
+  assert.ok(bodyChildren.some((x) => x.className !== 'tour-intro'), '홈 말풍선이 떠야 한다');
 });
 
 test('금지 표현(활성화되지 않은·비활성·죽은 상권)이 소개 문구에 없다', () => {
