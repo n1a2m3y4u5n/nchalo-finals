@@ -153,6 +153,9 @@ dialog.mn-qr::backdrop { background: rgba(17, 24, 39, 0.48); }
   /* 단건 상세: stage 배치(가운데 큰 지도 · 오른쪽 패널) */
   .my.is-detail { min-height: 0; padding: 0; background: var(--nc-surface); }
   .my.is-detail .tk-col { display: block; max-width: none; padding: 0; }
+  /* 길 안내(이동 중): 지도가 왼쪽 메뉴 바로 옆부터 오른쪽 끝까지 꽉 차게(탑승권 칸 1104px 폭 제한을 풀어 생기던 왼쪽 빈칸을 없앤다) */
+  .my.is-walk { max-width: none; margin: 0; }
+  .my.is-walk .tk-col { display: block; max-width: none; margin: 0; padding: 0; }
   .scr-my { grid-template-columns: minmax(0, 1fr) 460px; gap: 0; }
   .scr-my.no-map { grid-template-columns: minmax(0, 1fr); }
   .scr-my.no-map > .stage-my { display: none; }
