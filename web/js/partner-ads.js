@@ -136,9 +136,7 @@ function card(p, ctx) {
     ${p.img ? `<img class="pa-img" src="${esc(imgUrl(p.img))}" alt="" width="104" height="78" loading="lazy" decoding="async">` : ''}
     <p class="pa-offer">${p.offer(ctx)}</p>
     ${sub ? `<p class="pa-sub">${esc(sub)}</p>` : ''}
-    ${p.terms ? `<dl class="pa-terms">${p.terms(ctx).map(([k, v]) => `<div><dt>${esc(k)}</dt> <dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
     ${cta ? `<a class="pa-cta" href="${esc(cta.href)}" target="_blank" rel="noopener noreferrer sponsored">${esc(cta.label)}</a>` : ''}
-    <p class="pa-note">${esc(tt(`시연 예시(제휴 전) · 할인 재원: ${p.fund}`, `Demo example (no partnership yet) · funded by: ${p.fund}`))}${ctx && ctx.preview ? '' : ` · <a class="pa-more" href="#/partners">${esc(tt('제휴 안내', 'About partners'))}</a>`}</p>
   </aside>`;
 }
 
