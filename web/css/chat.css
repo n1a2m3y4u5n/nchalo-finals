@@ -245,6 +245,7 @@ ol.ac-md-l { list-style: decimal outside; }
 .ci-stats dd.is-accent { color: var(--nc-accent-ink); }
 .ci-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .ci-stop-b { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; row-gap: 0; width: 100%; padding: 8px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 10px; }
+.ci-n.is-bus { width: auto; min-width: 24px; padding: 0 6px; border-radius: 6px; font-size: 13px; letter-spacing: -0.2px; white-space: nowrap; } /* 버스 번호: 둥근 사각형(12-19) */
 .ci-n { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 12px; background: var(--nc-accent); color: #fff; font-size: 15px; line-height: 18px; font-weight: 700; }
 .ci-name { flex: 1; min-width: 0; font-size: 17px; line-height: 24px; font-weight: 700; word-break: keep-all; }
 .ci-kind { margin-left: 8px; font-weight: 400; color: var(--nc-text-muted); }
