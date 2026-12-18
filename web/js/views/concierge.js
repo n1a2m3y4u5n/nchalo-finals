@@ -16,6 +16,8 @@ import { createMap, fit } from '../map.js';
 import { stages, enter } from '../motion.js';
 import { DEFAULT_FORM, conditionRows, eventArea, formFromRequest, homeName, isConfirmPhrase, openConditions, requestFromForm, showIntent } from '../conditions.js';
 
+// 말랑이(마스코트) 40px 원형 아바타. 모자가 원 위로 살짝 나온다. 장식이라 alt를 비운다. 답을 만드는 동안에는 생각 중 얼굴로 바꾼다.
+const MALANG_AVA = '<span class="ac-ava" aria-hidden="true"><img src="assets/mascot/malang-base.svg" alt="" width="48" height="48"></span>';
 const AI_TIMEOUT_MS = 25000;
 const STEPS = 6; // show · party · budget · time · home · prefs
 const A = 'assets/chat/';
@@ -337,7 +339,7 @@ export async function render(root) {
     if (pkgs.length) { const kept = lines.filter((x) => !(/^(?:\d[).]|[-•])\s/.test(x) && /(원|KRW|₩)/.test(x))); if (kept.length) lines = kept; }
     const cards = (Array.isArray(meta.cards) ? meta.cards : []).map((c, k) => cardHTML(c, `${i}-${k}`, pkgs.length > 0)).filter(Boolean);
     const quick = isLast ? quickReplies(ask, en) : [];
-    return `<li class="ac-turn ac-ai">
+    return `<li class="ac-turn ac-ai">${MALANG_AVA}<div class="ac-body">
       <p class="sr-only">${esc(tt('AI 답변', 'AI reply'))}</p>
       ${lines.map((x) => `<p class="ac-say">${esc(noVirtual(x))}</p>`).join('')}
       ${cards.join('')}
@@ -352,7 +354,7 @@ export async function render(root) {
         ${quick.map((o) => `<button type="button" class="ac-pill${o.rec ? ' is-rec' : ''}" data-say="${esc(o.text)}">${esc(noVirtual(o.label))}</button>`).join('')}
         <button type="button" class="ac-pill is-out" data-role="type">${esc(tt('+ 직접 입력', '+ Type my own'))}</button>
       </div>` : ''}
-    </li>`;
+    </div></li>`;
   }
 
   function userHTML(m) {
@@ -466,7 +468,7 @@ export async function render(root) {
     draw();
     const pending = document.createElement('li');
     pending.className = 'ac-turn ac-ai ac-pending';
-    pending.innerHTML = `<p class="ac-say ac-wait"><span class="sr-only">${esc(t('chat.sending'))}</span><span aria-hidden="true">${esc(hidden ? tt('오늘 밤을 살펴보는 중이에요', 'Looking at tonight') : tt('답을 만드는 중이에요', 'Writing your answer'))}</span><span class="ac-wait-s" data-role="stage" aria-hidden="true"></span></p>`;
+    pending.innerHTML = `${MALANG_AVA.replace('malang-base', 'malang-thinking')}<div class="ac-body"><p class="ac-say ac-wait"><span class="sr-only">${esc(t('chat.sending'))}</span><span aria-hidden="true">${esc(hidden ? tt('오늘 밤을 살펴보는 중이에요', 'Looking at tonight') : tt('답을 만드는 중이에요', 'Writing your answer'))}</span><span class="ac-wait-s" data-role="stage" aria-hidden="true"></span></p></div>`;
     log.appendChild(pending);
     const stopStages = stages(pending.querySelector('[data-role="stage"]'), [tt('조건 읽는 중', 'Reading your conditions'), tt('날씨·막차 보는 중', 'Checking weather and trains'), tt('동선 계산 중', 'Calculating routes')]);
     scrollEnd();

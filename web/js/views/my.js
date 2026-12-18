@@ -158,7 +158,7 @@ export async function render(root, { params }) {
     document.body.classList.remove('my-walk');
     if (!bookings.length) {
       seenId = null;
-      hero.innerHTML = `<div class="bk-empty"><p class="panel-h">${esc(tt('아직 예약이 없어요', 'No bookings yet'))}</p><a class="btn btn-primary btn-cta btn-block" href="#/start">${esc(t('pkg.goStart'))}</a></div>`;
+      hero.innerHTML = `<div class="bk-empty"><img class="malang-empty" src="assets/mascot/malang-empty.svg" alt="" width="120" height="120"><p class="panel-h">${esc(tt('아직 예약이 없어요', 'No bookings yet'))}</p><a class="btn btn-primary btn-cta btn-block" href="#/start">${esc(t('pkg.goStart'))}</a></div>`;
       list.innerHTML = '';
       return;
     }

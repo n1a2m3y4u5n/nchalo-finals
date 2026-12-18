@@ -147,7 +147,7 @@ export async function render(root, { params }) {
   try { pkg = await getPackage(id); } catch (err) { errorBlock(root, err, () => render(root, { params })); return; }
   if (!pkg) {
     root.innerHTML = `<header class="page-head"><div><h1>${esc(t('detail.notFound'))}</h1></div></header><div data-role="e"></div>`;
-    emptyBlock(root.querySelector('[data-role="e"]'), tt('이 링크의 패키지는 끝났거나 바뀌었어요', 'This package has ended or changed'), `<a class="btn btn-primary btn-cta" href="#/start">${esc(t('pkg.goStart'))}</a>`);
+    emptyBlock(root.querySelector('[data-role="e"]'), tt('이 링크의 패키지는 끝났거나 바뀌었어요', 'This package has ended or changed'), `<a class="btn btn-primary btn-cta" href="#/start">${esc(t('pkg.goStart'))}</a>`, { mascot: true });
     return;
   }
   const stops = pkg.stops || [];

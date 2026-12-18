@@ -96,7 +96,7 @@ export function errorBlock(el, err, retry) {
   const offerMock = !MOCK && err && (err.kind === 'network' || [404, 502, 503, 504].includes(err.status));
   el.innerHTML = `
     <div class="state-error" role="alert">
-      ${ICON.alert}
+      <img class="malang-oops" src="assets/mascot/malang-oops.svg" alt="" width="64" height="64">
       <div class="msg"><p>${esc(err && err.message ? err.message : t('common.error'))}</p>${detail ? `<p class="detail">${esc(String(detail).slice(0, 160))}</p>` : ''}
         <div class="acts">${retry ? `<button type="button" class="btn btn-sm btn-secondary" data-retry>${esc(t('common.retry'))}</button>` : ''}
         ${offerMock ? `<a class="link small" href="${esc(mockHref(true))}">${esc(t('common.useMock'))}</a>` : ''}</div>
@@ -106,8 +106,9 @@ export function errorBlock(el, err, retry) {
   if (b && retry) b.addEventListener('click', retry);
 }
 
-export function emptyBlock(el, message, action) {
-  el.innerHTML = `<div class="state-empty">${message ? `<p>${esc(message)}</p>` : ''}${action ? `<div class="se-act">${action}</div>` : ''}</div>`;
+/** mascot: true면 말랑이 비어 있어요(120px)를 위에 둔다. 기본은 그림 없이. */
+export function emptyBlock(el, message, action, { mascot = false } = {}) {
+  el.innerHTML = `<div class="state-empty">${mascot ? '<img class="malang-empty" src="assets/mascot/malang-empty.svg" alt="" width="120" height="120">' : ''}${message ? `<p>${esc(message)}</p>` : ''}${action ? `<div class="se-act">${action}</div>` : ''}</div>`;
 }
 
 /**

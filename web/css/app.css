@@ -356,6 +356,9 @@ select.input { appearance: none; padding-right: 44px; cursor: pointer; }
 .state-empty { display: grid; gap: 20px; padding: 12px 0 4px; font-size: var(--nc-fs-s); line-height: 1.5; color: var(--nc-text); }
 .state-empty p { max-width: 32em; }
 .state-empty .se-act .btn-cta { width: 100%; }
+/* 말랑이(마스코트): 빈 화면 120, 오류 64. 장식용 */
+.malang-empty { display: block; width: 120px; height: 120px; margin-left: -8px; }
+.state-error .malang-oops { flex: none; width: 64px; height: 64px; margin: -6px 0 -6px -4px; }
 .sk { display: block; border-radius: var(--nc-radius-sm); background: linear-gradient(90deg, #e9ecef 0%, #f4f6f8 50%, #e9ecef 100%) 0 0 / 200% 100%; animation: sk-shimmer 1.4s linear infinite; }
 @keyframes sk-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 .sk-line { height: 14px; margin: 10px 0; }
