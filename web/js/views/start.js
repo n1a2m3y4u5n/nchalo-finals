@@ -11,8 +11,8 @@ import { venuePin, drawRoutes, loadSampleRoutes, pointsOf } from '../routes-map.
 import { shortTitle } from './packages.js';
 import { ICON, openSheet, closeSheet } from '../ui.js';
 import { DEFAULT_FORM, FALLBACK_EVENT, NO_SHOW, evTitle, isNoShow, dailyStartText, openConditions } from '../conditions.js';
+import { savedHome, saveHome, onboardNeeds, runOnboarding } from './onboard.js';
 
-const HOME_KEY = 'nchalo.home.v1';
 const evName = (e) => evTitle(e);
 
 /** 오늘 밤 공연 고르기 목록: 시연 행사, 오늘 끝나는 공연, 없으면 앞으로 가장 가까운 공연 몇 개. */
@@ -25,8 +25,6 @@ function tonightEvents(all) {
 }
 
 // ------------------------------------------------------------------ 집 (저장 → 현재 위치 → 정하지 않음)
-function savedHome() { try { const h = JSON.parse(localStorage.getItem(HOME_KEY)); return h && typeof h.lat === 'number' ? h : null; } catch (_) { return null; } }
-function saveHome(h) { try { localStorage.setItem(HOME_KEY, JSON.stringify(h)); } catch (_) { /* blocked */ } }
 const presetShort = (p) => (getLang() === 'en' ? p.en : p.ko).replace(/\s*\(.*\)$/, '');
 function homeFromPoint(lat, lng, src) {
   const p = nearestHome({ lat, lng });
@@ -145,6 +143,13 @@ function trendHTML(it, i) {
 }
 
 export async function render(root) {
+  // 첫 진입(Figma 확인 9): 고른 공연·저장한 집이 없으면 그것부터 묻는다(views/onboard.js). 다른 화면으로 떠나면 홈을 그리지 않는다.
+  const need = onboardNeeds();
+  if (need.event || need.home) {
+    root.innerHTML = '<div class="scr scr-onb-wait"></div>';
+    const r = await runOnboarding(need);
+    if (r.left) return undefined;
+  }
   const st = getState();
   const form = { ...DEFAULT_FORM, ...(st.form || {}), gender: st.gender ?? (st.form && st.form.gender) ?? null };
   let events = [];
@@ -177,7 +182,8 @@ export async function render(root) {
               </div>
               <button type="button" class="bp-end bp-to" data-role="home" aria-haspopup="dialog">
                 <b class="bp-big" data-role="to"><span class="sk" aria-hidden="true"></span></b>
-                <span class="bp-sub" data-role="to-sub">${esc(tt('집', 'Home'))}</span>
+                <span class="bp-sub"><span data-role="to-sub">${esc(tt('집', 'Home'))}</span><span class="bp-edit"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13l.6-2.6L10.4 3.6a1.3 1.3 0 0 1 1.9 0l.1.1a1.3 1.3 0 0 1 0 1.9L5.6 12.4z"/></svg><u>${esc(tt('바꾸기', 'Change'))}</u></span></span>
+                <span class="bp-add" aria-hidden="true"><span class="bp-add-plus"><img src="assets/icons/onb-plus.svg" alt="" width="14" height="14"></span><b>${esc(tt('집 정하기', 'Set home'))}</b></span>
               </button>
             </div>
             <dl class="bp-info">
@@ -231,7 +237,8 @@ export async function render(root) {
     set('end', startMin == null ? '—' : hhmm(startMin));
     const span = (form.duration_min || 180) + 20; // 동선 시간 + 귀가 여유 20분
     const arrive = startMin == null ? null : Math.ceil((startMin + span) / 10) * 10;
-    set('arrive', arrive == null ? '—' : tt(`${hhmm(arrive)}까지`, `by ${hhmm(arrive)}`));
+    set('arrive', !home ? tt('아직 몰라요', 'Not yet') : arrive == null ? '—' : tt(`${hhmm(arrive)}까지`, `by ${hhmm(arrive)}`));
+    $('[data-role="arrive"]').classList.toggle('is-unknown', !home);
     set('dur', arrive == null ? '' : spanText(arrive - startMin));
     // 도착: 집
     const toBtn = $('[data-role="home"]');
@@ -240,14 +247,14 @@ export async function render(root) {
       set('to-sub', home.name ? tt('집', 'Home') : tt('현재 위치 기준', 'From your location'));
       toBtn.classList.remove('is-unset');
     } else {
-      set('to', tt('집', 'Home'));
-      set('to-sub', tt('어디예요?', 'Where?'));
+      set('to', '');
+      set('to-sub', '');
       toBtn.classList.add('is-unset');
     }
     // 막차 (태블릿 이상)
     set('last-k', lastTrain ? lastTrain.label : tt('막차', 'Last train'));
     set('last', lastTrain ? lastTrain.value : '—');
-    toBtn.setAttribute('aria-label', tt(`도착 ${home && home.name ? home.name : '집'}, 바꾸기`, `Arrive ${home && home.name ? home.name : 'home'}, change`));
+    toBtn.setAttribute('aria-label', home ? tt(`도착 ${home.name || '집'}, 바꾸기`, `Arrive ${home.name || 'home'}, change`) : tt('집 정하기', 'Set home'));
     $('[data-role="show"]').setAttribute('aria-label', tt(`출발 ${from}, 공연 바꾸기`, `Depart ${from}, change show`));
   }
 
@@ -386,8 +393,8 @@ export async function render(root) {
     });
     dlg.querySelector('[data-role="show-go"]').addEventListener('click', () => {
       const v = dlg.querySelector('input[name="show"]:checked');
-      if (v && v.value === NO_SHOW && !isNoShow(form)) { form.mode = 'daily'; form.event_id = null; setState({ form: { ...form } }); drawTicket(); drawStage(); }
-      else if (v && v.value !== NO_SHOW && (v.value !== form.event_id || form.mode !== 'event')) { form.mode = 'event'; form.event_id = v.value; setState({ form: { ...form } }); drawTicket(); drawStage(); }
+      if (v && v.value === NO_SHOW && !isNoShow(form)) { form.mode = 'daily'; form.event_id = null; form.picked = true; setState({ form: { ...form } }); drawTicket(); drawStage(); }
+      else if (v && v.value !== NO_SHOW && (v.value !== form.event_id || form.mode !== 'event')) { form.mode = 'event'; form.event_id = v.value; form.picked = true; setState({ form: { ...form } }); drawTicket(); drawStage(); }
       closeSheet();
     });
     dlg.querySelector('[data-role="show-other"]').addEventListener('click', () => { closeSheet(); editConditions(); });
@@ -397,31 +404,12 @@ export async function render(root) {
     openConditions({ form, events, onClose: () => { setState({ form: { ...form }, gender: form.gender || null }); if (`${form.mode}:${form.event_id}` !== before) { drawTicket(); drawStage(); } } });
   }
 
-  // ---------------------------------------------------------------- 집이 어디예요?
-  function openHomeSheet() {
-    const cur = home && home.id;
-    const dlg = openSheet({
-      key: 'home',
-      title: tt('집이 어디예요?', 'Where is home?'),
-      body: `<button type="button" class="btn btn-secondary btn-block hs-geo" data-role="geo">${ICON.pin}${esc(tt('지금 위치로 정하기', 'Use my location'))}</button>
-        <p class="hs-geo-msg" data-role="geo-msg" role="status"></p>
-        <div class="show-list" role="radiogroup" aria-label="${esc(tt('귀가 동네', 'Home area'))}">${HOMES.map((h) => `<label class="show-opt"><input type="radio" name="home" value="${h.id}" ${cur === h.id ? 'checked' : ''}><span class="so-t">${esc(getLang() === 'en' ? h.en : h.ko)}</span></label>`).join('')}</div>`,
-      foot: `<button type="button" class="btn btn-primary btn-cta" data-role="home-go">${esc(tt('이 동네로 저장', 'Save'))}</button>`,
-    });
-    const done = (h) => { applyHome(h, { save: true }); closeSheet('home'); drawStage(); };
-    dlg.querySelector('[data-role="geo"]').addEventListener('click', async (e) => {
-      const b = e.currentTarget;
-      b.classList.add('is-busy');
-      const p = await askPosition();
-      b.classList.remove('is-busy');
-      if (p) done(homeFromPoint(p.lat, p.lng, 'geo'));
-      else dlg.querySelector('[data-role="geo-msg"]').textContent = tt('위치를 받지 못했어요. 아래에서 골라 주세요.', 'Could not get your location. Pick one below.');
-    });
-    dlg.querySelector('[data-role="home-go"]').addEventListener('click', () => {
-      const v = dlg.querySelector('input[name="home"]:checked');
-      const p = v && HOMES.find((h) => h.id === v.value);
-      if (p) done({ id: p.id, lat: p.lat, lng: p.lng, name: presetShort(p), src: 'pick' }); else closeSheet('home');
-    });
+  // ---------------------------------------------------------------- 집 정하기·바꾸기: 첫 진입의 ② 화면을 1/1로 연다
+  async function openHomeStep() {
+    const r = await runOnboarding({ home: true }, { single: true });
+    if (gone || r.left || !r.done) return;
+    const h = savedHome();
+    if (h) { applyHome(h); drawStage(); }
   }
 
   // ---------------------------------------------------------------- 하입 지수란?
@@ -439,7 +427,7 @@ export async function render(root) {
 
   // ---------------------------------------------------------------- wiring
   $('[data-role="show"]').addEventListener('click', async () => { await eventsReady; openShowSheet(); });
-  $('[data-role="home"]').addEventListener('click', openHomeSheet);
+  $('[data-role="home"]').addEventListener('click', openHomeStep);
   $('[data-role="hype-what"]').addEventListener('click', openHypeSheet);
   $('[data-role="go"]').addEventListener('click', () => { setState({ form: { ...form } }); location.hash = '#/concierge'; });
   root.addEventListener('click', (e) => {
@@ -452,5 +440,5 @@ export async function render(root) {
   });
   drawTicket();
 
-  return () => { gone = true; if (ro) ro.disconnect(); routeSeq += 1; closeSheet(); closeSheet('home'); closeSheet('hype'); if (map) map.remove(); };
+  return () => { gone = true; if (ro) ro.disconnect(); routeSeq += 1; closeSheet(); closeSheet('hype'); if (map) map.remove(); };
 }

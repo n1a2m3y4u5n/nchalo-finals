@@ -38,6 +38,7 @@ export function findPackage(id) {
 export const HOMES = [
   { id: 'magok', ko: '마곡 (강서)', en: 'Magok (Gangseo)', lat: 37.56, lng: 126.825, kw: ['마곡', '강서'] },
   { id: 'gangnam', ko: '강남역', en: 'Gangnam Stn.', lat: 37.4979, lng: 127.0276, kw: ['강남'] },
+  { id: 'sillim', ko: '신림 (관악)', en: 'Sillim (Gwanak)', lat: 37.4842, lng: 126.9297, kw: ['신림', '관악'] },
   { id: 'hongdae', ko: '홍대입구', en: 'Hongik Univ. Stn.', lat: 37.5572, lng: 126.9245, kw: ['홍대', '연남', '마포'] },
   { id: 'nowon', ko: '노원', en: 'Nowon', lat: 37.6542, lng: 127.0568, kw: ['노원', '상계'] },
   { id: 'bundang', ko: '분당 정자', en: 'Bundang Jeongja', lat: 37.367, lng: 127.108, kw: ['분당', '정자', '판교'] },
