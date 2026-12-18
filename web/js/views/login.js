@@ -3,7 +3,7 @@
 // 데모 계정으로 들어간다. "데모로 둘러보기"는 바로 데모 계정으로 들어간다. 들어가면 늘 쓰던 첫 진입(공연·집 고르기)과 홈으로 이어진다.
 import { tt } from '../i18n.js';
 import { openSheet, closeSheet } from '../ui.js';
-import { getAuth, setAuth } from '../auth.js';
+import { getAuth, startFreshDemo } from '../auth.js';
 import { qrSvg } from '../qr.js';
 
 const KAKAO = '<svg class="lg-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#000" fill-opacity=".9" d="M12 3C6.48 3 2 6.58 2 11c0 2.84 1.87 5.33 4.69 6.75l-.95 3.5c-.08.3.26.54.52.37L10.9 19.2c.36.04.73.06 1.1.06 5.52 0 10-3.58 10-8S17.52 3 12 3z"/></svg>';
@@ -11,10 +11,13 @@ const NAVER = '<svg class="lg-ico" viewBox="0 0 20 20" width="18" height="18" ar
 const GOOGLE = '<svg class="lg-ico" viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
 const QR_FALLBACK = '<svg class="qr" viewBox="0 0 21 21" aria-hidden="true" shape-rendering="crispEdges"><rect width="21" height="21" fill="#fff"/><path fill="#191f28" d="M0 0h7v7H0zm1 1v5h5V1zm1 1h3v3H2zM14 0h7v7h-7zm1 1v5h5V1zm1 1h3v3h-3zM0 14h7v7H0zm1 1v5h5v-5zm1 1h3v3H2zM9 1h1v2H9zm2 0h2v1h-2zm-1 3h2v1h-2zm-1 2h1v2H9zm2 1h2v1h-2zM1 9h2v1H1zm3 0h2v2H4zm4 0h2v1H8zm3 0h2v2h-2zm4 0h2v1h-2zm3 0h3v1h-3zM2 11h1v2H2zm4 1h2v1H6zm3-1h2v2H9zm4 1h2v2h-2zm4-1h2v2h-2zm-8 3h2v1H9zm3 0h1v2h-1zm3 1h2v1h-2zm3-1h2v3h-2zM9 16h2v2H9zm3 1h2v1h-2zm4 0h1v2h-1zm-7 2h1v2H9zm3 0h3v2h-3zm5 1h4v1h-4z"/></svg>';
 
+// 들어갈 때마다 새 사용자처럼: 새 데모 세션(예약·취향 없음) + 이 기기의 앱 기록을 비우고 첫 진입(설문)부터 시작한다.
+let entering = false;
 function enter() {
-  setAuth();
+  if (entering) return;
+  entering = true;
   closeSheet('login', { go: true });
-  location.hash = '#/start';
+  startFreshDemo();
 }
 
 export async function render(root) {

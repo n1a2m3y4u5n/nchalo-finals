@@ -26,3 +26,47 @@ export function needsLogin() {
   if (skipRequested()) { setAuth(); return false; }
   return true;
 }
+
+// ---------------------------------------------------------------- 데모를 처음부터(#demo-fresh)
+// 데모로 들어올 때와 로그아웃할 때 이 기기의 앱 기록(취향 설문, 집, 고르던 코스, 대화, 별명 등)을 지운다.
+// 남기는 것: 기기 설정(언어 nchalo.lang, 지도 nc.map·nc.basemap)과 거점·정책 콘솔이 쓰는 값(nchalo.console.*, nchalo.shop.next).
+const KEEP = /^(?:nchalo\.lang|nchalo\.console\.|nchalo\.shop\.next|nc\.)/;
+const APP = /^(?:nchalo[.-]|nc_idem_)/;
+
+function wipe(store) {
+  try {
+    const ks = [];
+    for (let i = 0; i < store.length; i += 1) ks.push(store.key(i));
+    ks.filter((k) => k && APP.test(k) && !KEEP.test(k)).forEach((k) => store.removeItem(k));
+  } catch (_) { /* storage blocked */ }
+}
+/** 이 기기의 앱 기록을 지운다(기기 설정은 남긴다). 메모리 상태는 다시 불러와야 지워진다. */
+export function resetAppData() { wipe(localStorage); wipe(sessionStorage); }
+
+/** 해시만 바꾸고 페이지를 다시 읽는다: 모듈이 들고 있던 메모리 상태(코스·세션 약속 등)까지 비운다. */
+export function reloadTo(hash) {
+  try {
+    const q = new URLSearchParams(location.search);
+    q.delete('nologin'); // 로그아웃 뒤 바로 다시 들어가지 않게
+    const qs = q.toString();
+    history.replaceState(null, '', `${location.pathname}${qs ? `?${qs}` : ''}${hash}`);
+  } catch (_) { location.hash = hash; }
+  location.reload();
+}
+
+/** 로그인 화면 "데모로 둘러보기": 서버에서 새 데모 관객 세션을 받고(예약·취향이 비어 있다) 앱 기록을 지운 뒤 첫 진입부터 시작한다. */
+export async function startFreshDemo() {
+  resetAppData();
+  try {
+    await fetch('/api/demo/user', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
+  } catch (_) { /* 서버가 없어도(목 모드) 기기 기록은 이미 비웠다 */ }
+  setAuth();
+  reloadTo('#/start');
+}
+
+/** 로그아웃: 앱 기록을 지우고 로그인 화면으로 돌아간다. */
+export function logout() {
+  clearAuth();
+  resetAppData();
+  reloadTo('#/login');
+}

@@ -8,7 +8,7 @@ import { MOCK, mockHref, api } from './api.js';
 import { errorBlock, ensureLibs, loadStyle, openSheet, ICON } from './ui.js';
 import { esc } from './format.js';
 import { tasteSummary } from './taste.js';
-import { getAuth, needsLogin, clearAuth } from './auth.js';
+import { getAuth, needsLogin, logout } from './auth.js';
 import { getState } from './state.js';
 import { stepSummary } from './flow.js';
 
@@ -199,7 +199,7 @@ function renderSide() {
     if (href) a.toggleAttribute('aria-current', location.hash.startsWith(href)) ;
   });
   host.querySelector('[data-side="taste"]')?.addEventListener('click', openTaste);
-  host.querySelector('[data-side="logout"]')?.addEventListener('click', () => { clearAuth(); location.hash = '#/login'; renderSide(); });
+  host.querySelector('[data-side="logout"]')?.addEventListener('click', () => logout());
 }
 async function openTaste() {
   const { runOnboarding } = await import('./views/onboard.js');
@@ -208,7 +208,7 @@ async function openTaste() {
 }
 function wireMenu(dlg) {
   dlg.querySelectorAll('input[name="m-lang"]').forEach((r) => r.addEventListener('change', () => setLang(r.value)));
-  dlg.querySelector('[data-logout]')?.addEventListener('click', () => { clearAuth(); dlg._noReturn = true; dlg.close(); location.hash = '#/login'; });
+  dlg.querySelector('[data-logout]')?.addEventListener('click', () => { dlg._noReturn = true; dlg.close(); logout(); });
   dlg.querySelectorAll('[data-go]').forEach((a) => a.addEventListener('click', () => { dlg._noReturn = true; dlg.close(); }));
   // 내 취향 바꾸기(249:71): 설문만 1/1로 연다. 바꾸면 지금 목록 화면이 같은 요청으로 다시 찾는다(packages.js 가 nchalo:taste 를 듣는다)
   dlg.querySelector('[data-role="taste"]')?.addEventListener('click', async () => {

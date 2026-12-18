@@ -48,6 +48,8 @@ DEMO_ALLEY_ITEMS = ["디저트 세트", "음료 1잔", "안주 세트", "식사 
 # 데모로 둘러보기: 코드 없이 거점·콘솔을 여는 세션. 역할(role)은 서버 auth 표에 남고 2시간 뒤 끝난다.
 DEMO_SESSION_MIN = 120
 DEMO_RATE_PER_MIN = 30
+DEMO_USER_HOURS = 6      # 데모 관객(새로 시작하는 데모 계정) 세션 수명
+DEMO_USER_CAP = 3000     # 데모 관객 세션을 이보다 많이 두지 않는다(오래된 것부터 지운다)
 SHOP_DEMO, ORG_DEMO = "shop_demo", "org_demo"
 DEMO_READONLY_MSG = "데모에서는 실제로 보내지 않아요"
 
@@ -1156,6 +1158,35 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         resp = ok({"ok": True, "demo": True, "expires_in_min": DEMO_SESSION_MIN})
         set_demo_cookie(resp, ORG_COOKIE, demo_token("org", "org", ORG_DEMO), request)
         return resp
+
+    @app.post("/api/demo/user")
+    def demo_user(request: Request):
+        """데모 관객 입구(로그인 화면 "데모로 둘러보기"): 들어올 때마다 새 관객 세션(sd_…)을 준다.
+        이전 데모의 예약·취향이 이어지지 않는다. 6시간 뒤 쿠키가 끝나고, 들어올 때 오래되거나 넘치는 데모 세션을 지운다."""
+        demo_rate(request)
+        prune_demo_users()
+        sid = "sd_" + secrets.token_urlsafe(18)
+        t = iso(now())
+        store.x("INSERT INTO sessions(id, nickname, created_at, last_seen) VALUES(?,?,?,?)", (sid, None, t, t))
+        resp = ok({"session_id": sid, "demo": True, "expires_in_min": DEMO_USER_HOURS * 60})
+        resp.set_cookie(SID_COOKIE, sid, max_age=DEMO_USER_HOURS * 3600, httponly=True, samesite="lax",
+                        secure=request.url.scheme == "https", path="/")
+        return resp
+
+    def prune_demo_users() -> None:
+        """기한(6시간)이 지난 데모 관객 세션과, 최근 DEMO_USER_CAP 개를 넘는 것을 지운다. 예약 행 자체는 남긴다."""
+        cutoff = iso(now() - dt.timedelta(hours=DEMO_USER_HOURS))
+        old = [r["id"] for r in store.q("SELECT id FROM sessions WHERE substr(id, 1, 3)='sd_' AND created_at < ?", (cutoff,))]
+        old += [r["id"] for r in store.q("SELECT id FROM sessions WHERE substr(id, 1, 3)='sd_' AND created_at >= ? "
+                                         "ORDER BY created_at DESC LIMIT -1 OFFSET ?", (cutoff, DEMO_USER_CAP - 1))]
+        for sid in old:
+            store.x("DELETE FROM sessions WHERE id=?", (sid,))
+            store.x("DELETE FROM booking_sessions WHERE session_id=?", (sid,))
+            for tbl in ("pref_users", "pref_surveys"):
+                try:
+                    store.x(f"DELETE FROM {tbl} WHERE party_key=?", (sid,))
+                except sqlite3.Error:
+                    pass  # 취향 모델이 꺼진 서버
 
     @app.get("/api/demo/whoami")
     def demo_whoami(request: Request):
