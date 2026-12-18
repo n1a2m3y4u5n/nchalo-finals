@@ -340,6 +340,7 @@ export class KMap extends Evented {
     this.__kakao = true;
     this.options = { zoomControl: true, dragging: true, scrollWheelZoom: true, doubleClickZoom: true, touchZoom: true, ...opts };
     this._container = el;
+    el.__ncmap = this; // 시험·점검용
     this._layers = new Set();
     el.classList.add('kmap', 'leaflet-container');
     if (!document.getElementById('kmap-css')) {
@@ -349,9 +350,17 @@ export class KMap extends Evented {
       document.head.appendChild(st);
     }
     const center = opts.center ? kll(opts.center) : new (K().LatLng)(37.5665, 126.978);
-    this._k = new (K().Map)(el, { center, level: opts.zoom != null ? lvl(opts.zoom) : 5, draggable: this.options.dragging !== false, scrollwheel: !!this.options.scrollWheelZoom, disableDoubleClickZoom: this.options.doubleClickZoom === false });
+    // 카카오의 scrollwheel 은 '휠 확대'와 '두 손가락 확대'를 한 스위치로 쥔다(false 면 휴대폰 핀치도 꺼진다, 12-18 실기기).
+    // 그래서 확대(휠·터치·더블탭) 중 하나라도 켜져 있으면 켜 두고, 휠만 따로 막는다(페이지 스크롤을 지도가 가로채지 않게).
+    const wheel = !!this.options.scrollWheelZoom;
+    const pinch = this.options.touchZoom !== false;
+    const zoomable = wheel || pinch || this.options.doubleClickZoom !== false;
+    this._k = new (K().Map)(el, { center, level: opts.zoom != null ? lvl(opts.zoom) : 5, draggable: this.options.dragging !== false, scrollwheel: zoomable, disableDoubleClickZoom: this.options.doubleClickZoom === false });
     this._stopScale = hideKakaoScale(el);
-    if (this.options.touchZoom === false && this.options.scrollWheelZoom === false && this.options.doubleClickZoom === false) this._k.setZoomable(false);
+    this._k.setZoomable(zoomable);
+    if (zoomable && !wheel) el.addEventListener('wheel', (e) => e.stopPropagation(), { capture: true });
+    // 끌어서 이동이 꺼진 작은 지도(AI 상담 미니 지도)는 한 손가락은 화면 스크롤, 두 손가락은 지도 확대로 나눈다
+    if (this.options.dragging === false && el.firstElementChild) el.firstElementChild.style.touchAction = 'pan-x pan-y';
     this._root = el.firstElementChild || el;
     this._mapPane = this._root;
     // 선 모양을 읽는 숨은 SVG(.leaflet-pane 안이라 Leaflet 용 CSS 가 그대로 걸린다)

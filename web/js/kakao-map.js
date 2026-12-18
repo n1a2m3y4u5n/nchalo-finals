@@ -116,7 +116,9 @@ export async function kakaoHomeMap(el, { center = [37.5199, 127.1272], zoom = 15
   const level = (z) => Math.max(1, Math.min(14, Math.round(20 - z)));
   let map;
   try {
-    map = new K.Map(el, { center: LL(center), level: level(zoom), scrollwheel: !mobile(), disableDoubleClickZoom: false });
+    // scrollwheel 은 카카오에서 '휠·터치 확대' 한 스위치다. 휴대폰에서 false 로 두면 두 손가락 확대가 통째로 꺼진다(12-18 실기기) → 항상 true
+    map = new K.Map(el, { center: LL(center), level: level(zoom), scrollwheel: true, disableDoubleClickZoom: false });
+    map.setZoomable(true);
   } catch (_) { return null; }
   const stopScale = hideKakaoScale(el);
   const zoomOf = () => 20 - map.getLevel();
@@ -156,10 +158,13 @@ export async function kakaoHomeMap(el, { center = [37.5199, 127.1272], zoom = 15
     kakao: true,
     zoom: zoomOf,
     relayout() { if (alive) map.relayout(); },
+    /** 마지막 틀 맞추기를 다시(티켓 시트 높이가 바뀐 뒤 동선이 보이게). */
+    refit() { if (alive && api._last) api.frame(api._last[0], api._last[1]); },
     setView(p, z) { map.setLevel(level(z)); map.setCenter(LL(p)); },
     /** stage.js frame 과 같은 뜻: pts 가 위 top, 아래 under, 옆 side px 를 비운 보이는 칸에 들어오게, 최대 확대 maxZoom. */
     frame(pts, { top = 96, under = 40, side = 40, maxZoom = 16 } = {}) {
       if (!pts.length) return;
+      api._last = [pts, { top, under, side, maxZoom }];
       const fit = () => {
         if (!alive) return;
         const b = new K.LatLngBounds();
