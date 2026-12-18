@@ -11,6 +11,7 @@ import { stageMap, frame, distM, KSPO, STATIONS } from '../stage.js';
 import { venuePin, drawRoutes, loadSampleRoutes, pointsOf } from '../routes-map.js';
 import { openPlaceSheet } from '../place-sheet.js';
 import { shortTitle } from './packages.js';
+import { resumeRowHTML } from '../flow.js';
 import { ICON, openSheet, closeSheet } from '../ui.js';
 import { venueNowForEvent, fillWhenReady } from '../venue-now.js';
 import { DEFAULT_FORM, FALLBACK_EVENT, NO_SHOW, evTitle, isNoShow, dailyStartText, openConditions } from '../conditions.js';
@@ -164,8 +165,10 @@ export async function render(root) {
   let labeling = false;
   let lastTrain = null; // { label, value }
 
+  const resume = resumeRowHTML(); // 고르던 코스가 있으면 맨 위 한 줄(#/packages 로)
   root.innerHTML = `
-  <div class="scr scr-home scr-bp">
+  <div class="scr scr-home scr-bp${resume ? ' has-resume' : ''}">
+    ${resume}
     <div class="stage stage-home">
       <div class="stage-el" data-role="map" aria-label="${esc(tt('공연장에서 갈 수 있는 동선 지도', 'Map of routes from the venue'))}"></div>
     </div>
@@ -548,7 +551,7 @@ export async function render(root) {
   root.addEventListener('click', (e) => {
     const go = e.target.closest('[data-open]');
     const r = go && routes.find((x) => x.id === go.dataset.open);
-    if (r && r.pkg) setState({ request: r.req || getState().request, packages: [r.pkg] });
+    if (r && r.pkg) setState({ request: r.req || getState().request, packages: [r.pkg], planAt: 0 }); // 지금 뜨는 동선은 '고르던 코스'가 아니라서 이어 보기에 올리지 않는다
   });
   drawTicket();
 

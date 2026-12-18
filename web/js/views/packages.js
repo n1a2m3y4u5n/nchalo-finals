@@ -2,7 +2,9 @@
 // 고른 동선은 파란 테두리 카드(출발→귀가, 구간 막대, 1인 가격), 나머지는 한 줄씩. 줄을 누르면 그 동선으로 바뀌고 지도도 다시 그린다.
 // 인원 바꾸기와 같은 성별 동승 그룹 다시 계산은 같은 요청을 /api/plan으로 다시 보낸다. 이전 홈 ②③(98:791)의 세 동선 겹침 지도는 이 화면에서 뺐다.
 import { t, tt, getLang, setLang } from '../i18n.js';
-import { api, MOCK, goodRoute } from '../api.js';
+import { api, goodRoute } from '../api.js';
+import { stepSummary } from '../flow.js';
+import { planEmptyHTML, fillPlanSoon } from '../plan-empty.js';
 import { getState, setState, nearestHome } from '../state.js';
 import { esc, won, hm, dateLabel, matchChance } from '../format.js';
 import { drawPackage } from '../map.js';
@@ -20,8 +22,6 @@ import { venueNowForRequest, fillWhenReady } from '../venue-now.js';
 import { runOnboarding } from './onboard.js';
 import { agesOf, bindParty, hasMinor, partyLabel, partyRowsHTML, totalOf } from '../party.js';
 import { emptyBlock, errorBlock, ICON, modeLabel, toast, pickLang, homePlan, soldOutHTML, kindLabel, openSheet, closeSheet, legLabel } from '../ui.js';
-
-const SAMPLE_TEXT = '12월 12일 잠실 콘서트 끝나고 둘이서 3시간, 1인 5만원, 마곡 귀가';
 
 export function requestSummary(req, events = []) {
   if (!req) return '';
@@ -222,7 +222,7 @@ export async function render(root) {
   const st = getState();
   let sel = Math.max(0, Number(st.pick) || 0);
   let open = false; // 폰: 반쯤 펼침(false) ↔ 다 펼침(true). 넓은 화면은 CSS가 항상 펼쳐 보인다.
-  const said = st.text ? `“${st.text}”` : requestSummary(st.request);
+  const said = stepSummary(st.request) || (st.text ? `“${st.text}”` : '');
   // 확인 16 A 2차: 지도에 세 코스를 겹쳐 그리고(고른 코스만 파랑), 시트 위쪽에 코스 비교 탭, 아래에 자세히 보기.
   root.innerHTML = `
     <div class="scr scr-pk2">
@@ -486,8 +486,10 @@ export async function render(root) {
     if (!packages || !packages.length) { // A안 빈 상태: 제목 한 줄 + 큰 단추(설명 줄 없음)
       root.querySelector('.stage').hidden = true;
       root.querySelector('[data-role="said"]').hidden = true;
-      body.innerHTML = `<div class="ps-empty"><h1 class="hs-h" tabindex="-1" data-role="h1">${esc(tt('아직 만든 동선이 없어요', 'No routes yet'))}</h1></div>`;
-      emptyBlock(body.firstElementChild, '', `<a class="btn btn-primary btn-cta btn-block" href="#/start">${esc(t('pkg.goStart'))}</a>`);
+      // 탭이 아니라 흐름의 한 단계라서, 계획 없이 열면(딥링크) 자동으로 만들지 않고, 홈으로 가는 단추만 둔다
+      scr.classList.add('is-empty');
+      body.innerHTML = planEmptyHTML();
+      fillPlanSoon(body);
       return;
     }
     if (sel >= packages.length) sel = 0;
@@ -504,7 +506,8 @@ export async function render(root) {
     scr.classList.toggle('has-place', !!placeStop);
     body.innerHTML = `
       <button type="button" class="ps-grab-btn" data-role="grab" aria-expanded="${open}" aria-controls="pk-detail" aria-label="${esc(open ? tt('접기', 'Collapse') : tt('자세히 보기', 'Show details'))}"><span class="ps-grab"></span></button>
-      <h1 class="ps-h cb-title" tabindex="-1" data-role="h1">${esc(tt('오늘 밤 코스', 'Tonight’s route'))}</h1>
+      <h1 class="ps-h cb-title" tabindex="-1" data-role="h1">${esc(tt('코스 고르기', 'Choose a route'))}</h1>
+      <p class="pk-sum">${esc(stepSummary(req))}</p>
       ${placeStop ? placeSheetHTML(cur, placeStop, sel, party) : ''}
       <div class="cb-top">
         ${routeLineHTML(cur, choices[cur.id])}
@@ -645,19 +648,6 @@ export async function render(root) {
   if (st.packages && st.packages.length) {
     draw(st.packages);
     drawMap(st.packages);
-  } else if (MOCK) {
-    // In mock mode, show the sample plan directly so every screen is reachable.
-    body.innerHTML = `<div class="ps-list-wrap"><div class="picks">${'<div class="sk-card" aria-hidden="true"></div>'.repeat(3)}</div></div>`;
-    try {
-      const req = await api.post('/api/parse', { text: SAMPLE_TEXT });
-      const res = await api.post('/api/plan', req);
-      setState({ request: res.request, packages: res.packages, text: SAMPLE_TEXT });
-      root.querySelector('.said-t').textContent = `“${SAMPLE_TEXT}”`;
-      draw(res.packages);
-      drawMap(res.packages);
-    } catch (err) {
-      errorBlock(body, err, () => render(root));
-    }
   } else {
     draw([]);
   }

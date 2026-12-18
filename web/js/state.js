@@ -9,15 +9,18 @@ function load() {
   } catch (_) { return {}; }
 }
 
-const state = { request: null, packages: null, text: '', form: null, gender: null, chat: [], chatPackages: {}, ...load() };
+const state = { request: null, packages: null, planAt: 0, text: '', form: null, gender: null, chat: [], chatPackages: {}, ...load() };
 
 export function getState() { return state; }
 
 export function setState(patch) {
+  // 코스가 새로 만들어진(바뀐) 시각: 홈의 '고르던 코스 이어서 보기'가 쓴다. 호출한 쪽이 planAt 을 직접 주면 그 값을 따른다.
+  if (patch && patch.packages && patch.packages.length && !('planAt' in patch)) patch = { ...patch, planAt: Date.now() };
   Object.assign(state, patch);
+  try { window.dispatchEvent(new Event('nchalo:state')); } catch (_) { /* no window */ }
   try {
     sessionStorage.setItem(KEY, JSON.stringify({
-      request: state.request, packages: state.packages, text: state.text, form: state.form,
+      request: state.request, packages: state.packages, planAt: state.planAt, text: state.text, form: state.form,
       gender: state.gender, chat: (state.chat || []).slice(-20), chatPackages: state.chatPackages || {},
     }));
   } catch (_) { /* storage blocked or full; keep in memory */ }

@@ -1,6 +1,6 @@
 // Hash router and shell wiring. Views are ES modules loaded on first visit; Leaflet and Chart.js are
 // loaded only for the routes that draw maps or charts. #/dashboard stays the policy console (W2).
-// v3 shell: one top bar (phone 56px, desktop 64px with the four sections inline), a 4-tab bar on phones,
+// v3 shell: one top bar (phone 56px, desktop 64px with the three sections inline), a 3-tab bar on phones (홈 · AI 상담 · 내 예약),
 // and a menu sheet for data sources, language and mock mode.
 import './version-check.js';
 import { t, tt, getLang, setLang, onLang, applyI18n } from './i18n.js';
@@ -9,14 +9,18 @@ import { errorBlock, ensureLibs, loadStyle, openSheet, ICON } from './ui.js';
 import { esc } from './format.js';
 import { tasteSummary } from './taste.js';
 import { getAuth, needsLogin, clearAuth } from './auth.js';
+import { getState } from './state.js';
+import { stepSummary } from './flow.js';
 
 const ROUTES = [
   { re: /^\/login$/, load: () => import('./views/login.js'), nav: 'login', css: ['css/login.css'], wide: true }, // 맨 앞 로그인(시연용, 확인 19)
   { re: /^\/?(?:start)?$/, load: () => import('./views/start.js'), nav: 'start', libs: ['leaflet'], stage: true },
   { re: /^\/how$/, load: () => import('./views/how.js'), nav: 'start', back: () => ({ href: '#/start', label: tt('홈으로', 'Back to home') }) },
-  { re: /^\/packages$/, load: () => import('./views/packages.js'), nav: 'packages', libs: ['leaflet'], stage: true, back: () => ({ href: '#/start', label: tt('뒤로', 'Back'), history: true, phoneOnly: true }) },
-  { re: /^\/package\/(.+)$/, load: () => import('./views/detail.js'), nav: 'packages', libs: ['leaflet'], stage: true, back: () => detailBack() },
-  { re: /^\/book\/([^/]+)(?:\/pay\/([^/]+))?$/, load: () => import('./views/book.js'), nav: 'packages', libs: ['leaflet'], css: ['css/book.css'], back: (p) => ({ href: `#/package/${p[0]}`, label: tt('패키지로 돌아가기', 'Back to the package') }) },
+  // 패키지는 탭이 아니라 흐름의 한 단계(조건 확정 → 코스 고르기 → 예약)다. 탭 강조는 부모인 홈(tab)에 준다. step: 휴대폰 위 바에 단계 제목과 요청 요약을 보인다.
+  { re: /^\/packages$/, load: () => import('./views/packages.js'), nav: 'packages', tab: 'start', libs: ['leaflet'], stage: true, back: () => ({ href: '#/start', label: tt('뒤로', 'Back'), history: true, phoneOnly: true }),
+    step: () => (getState().packages && getState().packages.length ? { title: tt('코스 고르기', 'Choose a route'), sub: stepSummary(getState().request) } : null) },
+  { re: /^\/package\/(.+)$/, load: () => import('./views/detail.js'), nav: 'packages', tab: 'start', libs: ['leaflet'], stage: true, back: () => detailBack() },
+  { re: /^\/book\/([^/]+)(?:\/pay\/([^/]+))?$/, load: () => import('./views/book.js'), nav: 'packages', tab: 'start', libs: ['leaflet'], css: ['css/book.css'], back: (p) => ({ href: `#/package/${p[0]}`, label: tt('패키지로 돌아가기', 'Back to the package') }) },
   { re: /^\/my(?:\/(find))?$/, load: () => import('./views/my.js'), nav: 'my', libs: ['leaflet'], stage: true, back: () => ({ href: '#/start', label: tt('홈으로', 'Back to home'), phoneOnly: true }) },
   { re: /^\/shop(?:\/(scan))?$/, load: () => import('./views/shop.js'), nav: 'shop' },
   { re: /^\/checkin\/(.+)$/, load: () => import('./views/shop.js').then((m) => ({ render: m.renderCheckin })), nav: 'shop' },
@@ -61,7 +65,7 @@ function detailBack() {
   let from = '';
   try { from = sessionStorage.getItem(FROM_KEY) || ''; } catch (_) { /* ignore */ }
   if (from === 'chat') return { href: '#/concierge', label: tt('대화로 돌아가기', 'Back to chat') };
-  if (from === 'packages') return { href: '#/packages', label: tt('패키지 목록으로', 'Back to packages') };
+  if (from === 'packages') return { href: '#/packages', label: tt('코스 고르기로', 'Back to routes') };
   return { href: '#/start', label: tt('홈으로', 'Back to home') };
 }
 
@@ -81,11 +85,26 @@ backBtn?.addEventListener('click', (e) => {
   if (backBtn.dataset.history === '1' && history.length > 1) { e.preventDefault(); history.back(); }
 });
 
-function markNav(nav) {
+function markNav(nav, tab = nav) {
   document.querySelectorAll('[data-route]').forEach((a) => {
-    if (a.dataset.route === nav) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    if (a.dataset.route === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   document.body.dataset.route = nav;
+}
+
+// 단계 화면(코스 고르기)의 위 바: 휴대폰은 [←] 제목 / 요청 요약, PC는 왼쪽 메뉴라 화면 안 제목만 쓴다(css/flow-step.css).
+const stepEl = document.querySelector('.topbar [data-role="step"]');
+let stepNow = null; // 지금 화면의 단계 정보를 다시 만드는 함수(인원을 바꿔 다시 계산하면 요약도 바뀐다)
+window.addEventListener('nchalo:state', () => { if (stepNow) markStep(stepNow()); });
+function markStep(info) {
+  document.body.classList.toggle('has-step', !!info);
+  if (!stepEl) return;
+  stepEl.hidden = !info;
+  if (!info) return;
+  stepEl.querySelector('.tb-step-t').textContent = info.title;
+  const sub = stepEl.querySelector('.tb-step-s');
+  sub.textContent = info.sub || '';
+  sub.hidden = !info.sub;
 }
 
 async function route({ keepFocus = false } = {}) {
@@ -97,8 +116,10 @@ async function route({ keepFocus = false } = {}) {
   const path = location.hash.replace(/^#/, '') || '/';
   if (path !== curPath) { rememberFrom(curPath, path); curPath = path; }
   const r = match(location.hash);
-  markNav(r.nav);
+  markNav(r.nav, r.tab);
   markBack(r);
+  stepNow = null;
+  markStep(null);
   document.body.classList.toggle('wide', !!r.wide);
   document.body.classList.toggle('staged', !!r.stage);
   if (!keepFocus) window.scrollTo(0, 0);
@@ -110,6 +131,7 @@ async function route({ keepFocus = false } = {}) {
       ...(r.css || []).map((href) => loadStyle(href)),
     ]);
     if (my !== token) return;
+    if (r.step) { stepNow = () => r.step(); markStep(stepNow()); }
     const c = await mod.render(view, { params: r.params });
     if (my === token) cleanup = c; else if (typeof c === 'function') c();
   } catch (err) {
