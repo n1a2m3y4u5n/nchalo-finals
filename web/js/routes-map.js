@@ -642,8 +642,28 @@ export async function loadSampleRoutes(ev, { max = 8, onChange, home, alive, sta
     if (age >= TTL) routes.refresh = fetchSample(key, base, { max, alive }).then((n) => (n && n.length && !n.failed ? n : null)).catch(() => null);
     return routes;
   }
+  // 설문에서 정한 '내 집' 기준은 처음이면 서버가 새로 계산해 5~11초 걸린다(12-19).
+  // 서버가 공연마다 미리 계산해 둔 기본 귀가지(마곡) 동선을 먼저 그리고, 내 집 기준은 뒤에서 받아 바꿔 그린다.
+  if (home && typeof home.lat === 'number') {
+    const d = sampleArgs(ev, { start, when });
+    const dh = unstash(d.key);
+    let quick = dh && Array.isArray(dh.routes) && dh.routes.length && Date.now() - dh.t < KEEP ? dh.routes : null;
+    if (!quick) {
+      quick = await Promise.race([fetchSample(d.key, d.base, { max, alive }).catch(() => null), new Promise((ok) => setTimeout(() => ok(null), QUICK_MS))]);
+    }
+    if (quick && quick.length && !quick.failed) {
+      const hm = { lat: home.lat, lng: home.lng };
+      const routes = quick.map((r) => ({ ...r, req: r.req ? { ...r.req, home: hm } : r.req })); // 자세히 보기는 내 집 기준으로 다시 짠다
+      routes.cached = true;
+      routes.failed = false;
+      routes.provisional = true; // 내 집 기준이 오면 같은 가게여도 바꿔 그린다(귀갓길·막차가 다르다)
+      routes.refresh = fetchSample(key, base, { max, alive }).then((n) => (n && n.length && !n.failed ? n : null)).catch(() => null);
+      return routes;
+    }
+  }
   return fetchSample(key, base, { max, onChange, alive });
 }
+const QUICK_MS = 2500; // 기본 귀가지 동선을 이만큼만 기다린다(서버 캐시면 1초 안)
 
 /** 드롭다운에 보이는 공연 몇 개를 미리 받아 둔다(남긴 것이 없을 때만, 한 번에 하나씩). 바꾸는 즉시 그릴 수 있다. */
 export async function prefetchSampleRoutes(evs, { home, limit = 2 } = {}) {

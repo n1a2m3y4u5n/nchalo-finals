@@ -520,7 +520,7 @@ export async function render(root) {
       if (my !== routeSeq) return;
       paintRoutes(rs, ev, sp, v, my);
       // 이 브라우저에 남긴 동선을 먼저 그렸으면, 뒤에서 새로 받은 것이 다를 때만 바꿔 그린다
-      if (rs.refresh) rs.refresh.then((n) => { if (n && my === routeSeq && !gone && routesSig(n) !== routesSig(routes)) { if (ctl) ctl.remove(); ctl = null; picked = -1; paintRoutes(n, ev, sp, v, my); } });
+      if (rs.refresh) rs.refresh.then((n) => { if (n && my === routeSeq && !gone && (rs.provisional || routesSig(n) !== routesSig(routes))) { if (ctl) ctl.remove(); ctl = null; picked = -1; paintRoutes(n, ev, sp, v, my); } });
     } catch (_) { routes = []; routesFailed = true; drawLast(v, []); drawTrend(); }
   }
   function paintRoutes(rs, ev, sp, v, my) {

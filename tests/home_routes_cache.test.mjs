@@ -76,7 +76,10 @@ test('10분이 지났으면 남긴 것을 먼저 주고 뒤에서 새로 받는�
 });
 
 test('새로 들어오면(fresh-visit) 마곡 예시 동선은 남기고, 정한 집으로 받은 동선은 지운다', async () => {
-  await (await loadSampleRoutes(EV, { home: { lat: 37.501, lng: 127.002 } })).done;
+  const r = await loadSampleRoutes(EV, { home: { lat: 37.501, lng: 127.002 } });
+  assert.equal(r.provisional, true, '내 집 기준이 없으면 마곡 예시 동선을 먼저 준다');
+  assert.equal(r[0].req.home.lat, 37.501, '자세히 보기는 내 집 기준');
+  await (await r.refresh).done;
   const keys = () => [...localStorage.m.keys()].filter((x) => x.startsWith('nchalo.home.routes.v4:'));
   assert.ok(keys().some((x) => x.startsWith('nchalo.home.routes.v4:magok:')));
   assert.ok(keys().some((x) => x.startsWith('nchalo.home.routes.v4:37.501,127.002:')));
