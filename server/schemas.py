@@ -174,6 +174,9 @@ class ConciergeRequest(BaseModel):
     # area="auto"(핵심 3개 지역 밖 공연, #309)일 때 공연장 좌표. 없으면 event_id 로 찾은 공연의 좌표를 쓴다
     center: LatLng | None = None
     arrive_by: str | None = Field(None, max_length=40, description="귀가 도착 희망 시각(HH:MM 또는 ISO 8601)")
+    # 앱(홈 탑승권)에서 고른 날짜·시작 시각(공연 없이 이용, ISO 8601, #756). 있으면 시작 시각을 다시 묻지 않고,
+    # 대화에서 '10시부터'처럼 시각만 말하면 이 날짜의 그 시각으로 읽는다
+    start: str | None = Field(None, max_length=40, description="앱이 고른 시작 시각(ISO 8601)")
     # 앱이 이미 아는 일행 연령 구성(#379). 있으면 인원을 다시 묻지 않고, 청소년·어린이 규칙을 컨텍스트로 모델에 알린다
     party_ages: PartyAges | None = None
     # 확인 15: AI가 25초 안에 답하지 못했을 때 화면이 같은 말을 규칙으로만 다시 계산하게 한다(Claude 를 부르지 않는다)

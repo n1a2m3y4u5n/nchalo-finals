@@ -19,7 +19,7 @@ import { stages, enter } from '../motion.js';
 import { wave, HOLD } from '../wave.js';
 import { traceHTML, onTraceClick } from '../ai-trace.js';
 import { streamConcierge, createLive, liveHTML } from '../ai-live.js';
-import { DEFAULT_FORM, conditionRows, eventArea, evTitle, formFromRequest, homeName, isConfirmPhrase, isNoShow, openConditions, requestFromForm, showIntent } from '../conditions.js';
+import { DEFAULT_FORM, conditionRows, dailyStart, eventArea, evTitle, formFromRequest, homeName, isConfirmPhrase, isNoShow, openConditions, requestFromForm, showIntent } from '../conditions.js';
 import { mdLines } from '../md.js';
 import { agesOf, hasMinor } from '../party.js';
 import { savedHome } from './onboard.js';
@@ -273,11 +273,32 @@ function quickReplies(ask, en) {
     if (!q) return [];
     opts = en ? q.en : q.ko;
     rec = q.rec;
+    if (key === 'timeDaily') { opts = futureOpts(opts, en); rec = Math.min(rec, opts.length - 1); } // 지난 시각 빼기(#756)
     // 귀가지를 이미 알면(홈 탑승권·온보딩) 그 이름으로 묻는다. 지어낸 동네(마곡·홍대)를 알약으로 내지 않는다(#649)
     const known = key === 'home' ? knownHomeName() : null;
     if (known) opts = en ? [`${known}, by subway or bus`, `${known}, by taxi`, 'I drove', 'A different place'] : [`${known}, 대중교통`, `${known}, 택시`, '자차예요', '다른 곳이에요'];
   }
   return opts.slice(0, 6).map((o, i) => ({ label: label(o), text: sendText(o), rec: i === rec })).filter((o) => o.label);
+}
+
+/** 밤 기준 시각이 든 빠른 답 중 이미 지난 것을 뺀다(#756, N02: 밤 11시 40분에 '10시부터 2시간'). 미래 날짜를 골랐으면 그대로. */
+function futureOpts(opts, en) {
+  const f = getState().form || {};
+  const st = isNoShow(f) ? dailyStart(f) : undefined;
+  const now = new Date();
+  if (st && new Date(st).getTime() - now.getTime() > 6 * 3600 * 1000) return opts;
+  const [h0, m0] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now).split(':').map(Number);
+  const nowm = h0 * 60 + m0 + (h0 < 6 ? 1440 : 0);
+  const out = opts.filter((o) => {
+    if (/지금|now/i.test(o)) return true;
+    const m = /(?<!\d)(\d{1,2})(?!\d|\s*(?:시간|hours?))/.exec(o);
+    if (!m) return true;
+    let h = Number(m[1]);
+    h = h < 6 ? h + 24 : h < 12 ? h + 12 : h;
+    return h * 60 - (/전에|before/i.test(o) ? 60 : 0) > nowm;
+  });
+  const now2 = en ? 'From now for 2 hours' : '지금부터 2시간';
+  return out.length < opts.length && !out.includes(now2) ? [...out, now2] : out;
 }
 
 /** 사용자가 이미 알려 준 귀가지 이름: 홈 탑승권에서 고른 곳, 없으면 온보딩에 저장한 곳. 없으면 null. */
@@ -310,6 +331,9 @@ function ticketContext(f) {
   if (f && f.party_ages && hasMinor(f.party_ages)) out.party_ages = agesOf(f);
   const ab = (f && (f.arrive_by || f.arriveBy)) || getState().arrive_by;
   if (typeof ab === 'string' && ab) out.arrive_by = ab;
+  // 홈에서 고른 날짜·시작 시각(#756, N01): 공연 없이 이용일 때 보낸다. 오늘·시각 미선택이면 비워 둔다(서버가 지금으로)
+  const st = f && isNoShow(f) ? dailyStart(f) : undefined;
+  if (st) out.start = st;
   return out;
 }
 

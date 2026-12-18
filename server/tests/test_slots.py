@@ -213,9 +213,11 @@ def test_taxi_then_place(deps):
 
 
 # ---------------------------------------------------------------- 알약 빠른 답(#294)
-def test_every_pill_answers_its_question(app):
+def test_every_pill_answers_its_question(app, monkeypatch):
     """질문마다 내는 알약을 누르면(그 말을 보내면) 그 조건이 채워져 다음 질문으로 넘어간다. 질문에는 예시가 없다."""
+    from server import slots as _slots
     from server.slots import SLOT_OPTIONS
+    monkeypatch.setattr(_slots, "_future_options", lambda opts, *a, **k: opts)  # 지난 시각 빼기(#756)는 시계 따라 달라서 끈다
     app.state.external.wx = None
     lead = {"show": [], "party": ["공연 없이 놀아요"], "budget": ["공연 없이 놀아요", "둘이"],
             "time": ["공연 없이 놀아요", "둘이", "5만 원"], "home": ["공연 없이 놀아요", "둘이", "5만 원", "8시부터 3시간"],

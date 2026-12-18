@@ -191,6 +191,26 @@ def _now_start(deps: Any) -> str:
     return (now + dt.timedelta(minutes=(-now.minute) % 10)).isoformat()
 
 
+def _iso(v: Any) -> dt.datetime | None:
+    if not isinstance(v, str) or not v:
+        return None
+    try:
+        return dt.datetime.fromisoformat(v)
+    except ValueError:
+        return None
+
+
+def _on_day(v: str, day0: dt.datetime | None) -> str:
+    """대화에서 들은 시각을 앱이 고른 날짜로 옮긴다(#756). 새벽(0~5시)은 그 날 밤의 다음 날. 날짜가 없으면 그대로."""
+    t = _iso(v)
+    if t is None or day0 is None:
+        return v
+    out = day0.replace(hour=t.hour, minute=t.minute, second=0, microsecond=0)
+    if t.hour < 6 <= day0.hour:
+        out += dt.timedelta(days=1)
+    return out.isoformat()
+
+
 def alcohol_free(req: dict | None) -> bool:
     """술을 빼야 하는 대화인가(#649): 술을 빼 달라고 했거나, 마시지 않는다고 했거나, 청소년·어린이가 같이 간다."""
     r = req or {}
@@ -244,7 +264,7 @@ def weather_alert(w: Any) -> dict | None:
 
 def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, event_id: str | None = None,
                mode: str | None = None, weather: dict | None = None, home: dict | None = None,
-               home_name: str | None = None, party_ages: dict | None = None) -> SlotState:
+               home_name: str | None = None, party_ages: dict | None = None, app_start: str | None = None) -> SlotState:
     """대화 전체(사용자 말)를 읽어 슬롯 상태를 만든다. 엔진이 없으면 ApiError 를 그대로 올린다.
     home·home_name: 앱(홈 탑승권)이 이미 아는 귀가지(#275). 있으면 home 슬롯은 묻지 않는다(말로 바꾸면 그 말을 따른다)."""
     users: list[tuple[str, bool]] = []  # (사용자 말, 바로 앞에 AI 질문이 있었나)
@@ -267,6 +287,11 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
     elif event_id or mode == "event":
         filled["show"] = "event"
         fields.update({"mode": "event", "event_id": event_id})
+
+    day0 = _iso(app_start)
+    if day0 is not None:   # 앱에서 고른 날짜·시작 시각(#756, N01): 다시 묻지 않는다. 말로 바꾸면 그 말을 따른다
+        fields["start"] = day0.isoformat()
+        tparts.add("start")
 
     if party_ages and sum(int(party_ages.get(k) or 0) for k in ("adult", "teen", "child")) >= 1:
         # 앱이 이미 아는 일행 연령 구성(#379): 인원을 다시 묻지 않는다(말로 바꾸면 그 말을 따른다)
@@ -359,10 +384,10 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
 
         # ---- time
         if m.get("time") and p.get("start"):
-            fields["start"] = p["start"]
+            fields["start"] = _on_day(p["start"], day0)
             tparts.add("start")
         if m.get("home_by") and p.get("home_by"):   # 귀가 마감은 시작 시각과 따로 둔다(#649)
-            fields["home_by"] = p["home_by"]
+            fields["home_by"] = _on_day(p["home_by"], day0)
         if "start" not in tparts and not m.get("time") and ((expected == "time" and NOW_START_RE.search(text)) or NOW_EXPLICIT_RE.search(text)):
             tparts.add("start")   # '지금 바로'·'공연 끝나고 바로': 시작은 지금(행사면 행사 끝)
             if not _event_ready(fields):
@@ -454,6 +479,12 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
         fields["mode"] = "foreign"
     if fields.get("party_ages") and sum(fields["party_ages"].values()) != fields.get("party_size"):
         fields.pop("party_ages")           # 대화에서 인원을 바꿔 말했으면 연령 구성은 더 이상 맞지 않는다
+    # 지난 시각으로 시작하지 않는다(#756, N02): 밤 11시 40분에 '10시부터'라고 하면 지금(10분 올림)부터
+    st = _iso(fields.get("start"))
+    if st is not None and fields.get("mode") != "event":
+        now = _iso(_now_start(deps))
+        if now is not None and st.tzinfo is not None and now.tzinfo is not None and st < now - dt.timedelta(minutes=10):
+            fields["start"] = now.isoformat()
     req = {k: v for k, v in fields.items() if v is not None or k == "event_id"}
     if req.get("mode") == "event":
         req.pop("start", None)  # 행사 모드는 행사 종료 시각에서 시작한다
@@ -520,7 +551,40 @@ def options_for(state: SlotState, lang: str = "ko") -> tuple[int, list[str]] | N
     if key == "prefs" and alcohol_free(state.req) and lang in DRY_PREFS:
         return DRY_PREFS[lang][0], list(DRY_PREFS[lang][1])
     got = SLOT_OPTIONS.get(lang, {}).get(key)
-    return (got[0], list(got[1])) if got else None
+    if not got:
+        return None
+    opts = list(got[1])
+    if key in ("time", "time_start") and state.req.get("mode") != "event":
+        opts = _future_options(opts, lang, state.req.get("start"), short=key == "time_start")
+    return (min(got[0], max(0, len(opts) - 1)), opts)
+
+
+def _future_options(opts: list[str], lang: str, start: str | None, short: bool = False) -> list[str]:
+    """시각이 든 빠른 답 중 이미 지난 것은 뺀다(#756, N02: 밤 11시 40분에 '10시부터 2시간'). 미래 날짜를 고른 대화는 그대로."""
+    from .clock import app_now
+    now = app_now()
+    st = _iso(start)
+    if st is not None and st.tzinfo is not None and now.tzinfo is not None and st.date() > now.date():
+        return opts
+    nowm = now.hour * 60 + now.minute + (1440 if now.hour < 6 else 0)
+    out = []
+    for o in opts:
+        if "지금" in o or "now" in o.lower():
+            out.append(o)
+            continue
+        m = re.search(r"(?<!\d)(\d{1,2})(?!\d|\s*(?:시간|hours?))", o)   # 시각(10시·11·9:30), 길이(2시간)는 아님
+        if not m:
+            out.append(o)
+            continue
+        h = int(m.group(1))
+        h = h + 12 if h < 12 and h >= 6 else (h + 24 if h < 6 else h)  # 밤 기준: 8시→20시, 1시→25시
+        need = 60 if ("전에" in o or "before" in o.lower()) else 0  # '11시 전에 집에': 적어도 한 시간은 놀 수 있어야
+        if h * 60 - need > nowm:
+            out.append(o)
+    now_opt = ("지금 바로" if lang == "ko" else "Right now") if short else ("지금부터 2시간" if lang == "ko" else "From now for 2 hours")
+    if len(out) < len(opts) and now_opt not in out:
+        out.append(now_opt)
+    return out
 
 
 def strip_examples(text: str, lang: str) -> str:
