@@ -8,12 +8,12 @@ import { homePlanOf, lastTrainAt, destOf, ordinal } from './my-ticket.js';
 const MIN = 60000;
 const ms = (iso) => (iso ? new Date(iso).getTime() : NaN);
 const KEY = (id) => `nchalo.move.v1.${id}`;
-const blank = () => ({ arrived: [], left: [], plan: null });
+const blank = () => ({ arrived: [], left: [], plan: null, undo: [] });
 
 export function loadMove(id) {
   try {
     const v = JSON.parse(localStorage.getItem(KEY(id)) || 'null');
-    if (v && typeof v === 'object') return { arrived: Array.isArray(v.arrived) ? v.arrived : [], left: Array.isArray(v.left) ? v.left : [], plan: v.plan || null };
+    if (v && typeof v === 'object') return { arrived: Array.isArray(v.arrived) ? v.arrived : [], left: Array.isArray(v.left) ? v.left : [], plan: v.plan || null, undo: Array.isArray(v.undo) ? v.undo : [] };
   } catch (_) { /* 저장소가 막혀 있으면 빈 상태 */ }
   return blank();
 }
@@ -22,6 +22,10 @@ export function saveMove(id, v) {
   window.dispatchEvent(new CustomEvent('nchalo:move', { detail: { id } }));
 }
 export function updateMove(id, fn) { const v = loadMove(id); fn(v); saveMove(id, v); }
+/** 사람이 누른 한 걸음(도착·출발). 되돌릴 수 있게 앞 상태를 10개까지 쌓는다. */
+export function stepMove(id, fn) { updateMove(id, (v) => { v.undo = [...v.undo, { arrived: v.arrived.slice(), left: v.left.slice() }].slice(-10); fn(v); }); }
+export function undoMove(id) { updateMove(id, (v) => { const u = v.undo.pop(); if (u) { v.arrived = u.arrived; v.left = u.left; } }); }
+export const canUndo = (id) => loadMove(id).undo.length > 0;
 
 /** "23:46" -> ISO. 기준 시각보다 6시간 넘게 이르면 다음 날로 본다(자정 넘김). */
 export function hhmmIso(t, ref) {

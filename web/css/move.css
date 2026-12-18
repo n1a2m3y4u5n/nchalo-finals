@@ -152,3 +152,12 @@
   .wk.mv.is-full .mv-fabs > * { pointer-events: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .wk.mv .mv-sheet, .mv-primary { transition: none; } }
+
+/* 이동 중 화면: 내 위치 단추(지도 위 흰 알약), 근처 안내, 되돌리기 */
+.mv-fabs .loc-ctl .loc-btn, .mv-fabs .loc-ctl .loc-note { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16); }
+.mv-fabs .loc-ctl .loc-note { max-width: 240px; padding: 8px 14px; }
+.wk.has-live .wk-me { display: none; }
+.mv-near { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0 4px; }
+.mv-near p { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--nc-accent); }
+.mv-near .mz-b { flex: none; }
+.mv-back { display: block; margin: 4px 0 0; }
