@@ -53,6 +53,7 @@
 
 .mv-primary { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; margin-top: 16px; border: 0; border-radius: 14px; background: var(--mv-blue); color: #fff; font: inherit; font-size: 17px; font-weight: 700; box-shadow: 0 8px 12px rgba(31, 91, 255, 0.18), 0 4px 0 #1240c4; cursor: pointer; transition: transform 0.12s, box-shadow 0.12s; }
 .mv-primary:active { transform: translateY(3px); box-shadow: 0 2px 6px rgba(31, 91, 255, 0.18), 0 1px 0 #1240c4; }
+.mv-hold { margin: 16px 0 0; font-size: 16px; font-weight: 600; line-height: 1.45; color: #4b5563; }
 .mv-hr { height: 0; margin: 16px 0 4px; border: 0; border-top: 1px solid var(--mv-line); }
 
 /* 남은 일정 목록: 시각 칸 | 점 칸(가운데 110px) | 글자 */

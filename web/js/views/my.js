@@ -7,7 +7,7 @@ import { fixJosa } from '../format.js';
 import { myBookings, lookupBooking, cancelBooking, statusOf, localNoteHTML } from '../booking.js';
 import { qrSvg } from '../qr.js';
 import { api } from '../api.js';
-import { isWalking, walkHTML, mountWalk } from '../my-walk.js';
+import { isWalking, canGuide, walkHTML, mountWalk } from '../my-walk.js';
 import { moveView } from '../my-move.js';
 import { aiPillHTML, mountAi } from '../my-move-ai.js';
 import { reviewsHTML, bindReviews, reviewsAvailable } from '../pref.js';
@@ -78,6 +78,14 @@ function lastTrainWarn(b) {
     : tt('출발이 늦어져 막차 시간이 빠듯해요. 마지막 가게는 짧게 머물러 주세요.', 'Your departure moved; the last train is tight.');
 }
 
+/** 길 안내 입구: 이동 중이면 "이동 중 화면 보기", 출발 전이면 미리 보는 "길 안내 보기"(읽기 전용). 갈 가게가 없으면 없다. */
+function guideBtn(b) {
+  const mv = moveView(b);
+  if (isWalking(mv)) return `<button type="button" class="btn btn-secondary btn-block" data-walk-open>${ICON.walk}${esc(tt('이동 중 화면 보기', 'Show the walking view'))}</button>`;
+  if (canGuide(mv)) return `<button type="button" class="btn btn-primary btn-cta btn-block" data-walk-preview>${ICON.walk}${esc(tt('길 안내 보기', 'See your route'))}</button>`;
+  return '';
+}
+
 /** 티켓 화면: 상태 안내, 티켓, 모이는 곳·출발까지, 2차→3차, 막차 이후 안내, 취소. */
 function heroHTML(b) {
   const st = statusOf(b);
@@ -87,7 +95,7 @@ function heroHTML(b) {
   if (b.status === 'cancelled') return pastHTML(b, true);
   return `<div class="tk-wrap" data-id="${esc(b.booking_id)}">
     <h1 class="sr-only">${esc(tt('내 예약', 'My booking'))}</h1>
-    <div class="tk-lead">${leadHTML(b, st)}${isWalking(moveView(b)) ? `<button type="button" class="btn btn-secondary btn-block" data-walk-open>${ICON.walk}${esc(tt('이동 중 화면 보기', 'Show the walking view'))}</button>` : ''}</div>
+    <div class="tk-lead">${leadHTML(b, st)}${guideBtn(b)}</div>
     ${live && b.package.late_for_last_train ? `<p class="ht-warn">${ICON.alert}<span>${esc(lastTrainWarn(b))}</span></p>` : ''}
     ${ticketHTML(b)}
     ${metaCardsHTML(b)}
@@ -145,7 +153,7 @@ export async function render(root, { params }) {
   const list = $('[data-role="list"]');
   let known = null; // booking_id -> 마지막으로 본 예약
   let alive = true;
-  let mode = 'auto'; // 'ticket'이면 이동 중이어도 티켓을 보여 준다(✕를 눌렀을 때)
+  let mode = 'auto'; // 'ticket'이면 이동 중이어도 티켓을 보여 준다(✕를 눌렀을 때). 'preview'면 출발 전이어도 길 안내를 연다
   let walk = null;
   const seen = new Map(); // 15초 갱신에서 바뀐 값만 슬라이드하려고 지난 글자를 기억한다
   let seenId = null; // 지금 티켓을 보여 주는 예약(다른 예약이나 화면 전환이면 새로 등장시킨다)
@@ -165,14 +173,14 @@ export async function render(root, { params }) {
     }
     const main = bookings.find(isLive) || bookings[0];
     const mv = moveView(main); // 이 기기의 도착·출발 기록과 고른 AI 안을 합친 예약(서버 예약은 그대로)
-    if (mode === 'auto' && isWalking(mv)) {
+    if ((mode === 'auto' && isWalking(mv)) || (mode === 'preview' && canGuide(mv))) {
       seenId = null;
       root.querySelector('.my').classList.add('is-walk');
       document.body.classList.add('my-walk');
       hero.innerHTML = walkHTML(mv, reviewsOn ? reviewsHTML(main) : '', aiPillHTML());
       const w = mountWalk(hero.querySelector('.wk'), mv);
       const ai = mountAi(hero.querySelector('.wk'), mv, w.model);
-      walk = { refresh: w.refresh, dispose: () => { ai.dispose(); w.dispose(); } };
+      walk = { refresh: w.refresh, preview: w.preview, watch: w.watch, dispose: () => { ai.dispose(); w.dispose(); } };
       hero.querySelector('[data-walk-close]').addEventListener('click', () => { mode = 'ticket'; draw([...known.values()]); window.scrollTo(0, 0); });
       return;
     }
@@ -181,6 +189,7 @@ export async function render(root, { params }) {
     if (seenId !== main.booking_id) { seen.clear(); hero.querySelector('.tk')?.classList.add('tk-in'); seenId = main.booking_id; }
     tickScan(hero, seen);
     hero.querySelector('[data-walk-open]')?.addEventListener('click', () => { mode = 'auto'; draw([...known.values()]); window.scrollTo(0, 0); });
+    hero.querySelector('[data-walk-preview]')?.addEventListener('click', () => { mode = 'preview'; draw([...known.values()]); window.scrollTo(0, 0); });
     const rest = bookings.filter((b) => b !== main);
     const past = main.status === 'cancelled' ? [] : rest.filter((b) => b.status === 'cancelled').slice(0, 1); // 지난 예약은 가장 최근 하나만 탑승권으로
     const other = rest.filter((b) => b.status !== 'cancelled');
@@ -200,7 +209,7 @@ export async function render(root, { params }) {
     fillWalk(root, main);
   }
   // 이동 중 화면은 [data-left] 가 없어도 20초마다 다시 센다(지금 바늘·막차 여유가 AI 알림과 같은 값이게, 확인 15)
-  const tick = setInterval(() => { root.querySelectorAll('[data-left]').forEach((el) => tickText(el, leftText(el.dataset.left))); if (walk) walk.refresh(); }, 20000);
+  const tick = setInterval(() => { root.querySelectorAll('[data-left]').forEach((el) => tickText(el, leftText(el.dataset.left))); if (walk) { if (walk.preview && known && walk.watch()) draw([...known.values()]); else walk.refresh(); } }, 20000); // 미리보기 중 출발 시각이 되면 이동 중 화면으로 바꾼다
 
   async function refresh({ first = false } = {}) {
     let res;
