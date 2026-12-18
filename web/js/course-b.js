@@ -287,7 +287,7 @@ export function timelineHTML(p, choice, { compact = false } = {}) {
       : !r.ride && GLYPH[r.mode] ? `<span class="cb-mi mi-${r.mode}">${GLYPH[r.mode]}</span>` : '';
     const out = `<li class="cb-r ${r.type === 'stop' ? 'is-stop' : 'is-move'}${r.ride ? ' is-ride' : ''}"${r.place != null ? ` data-place="${esc(String(r.place))}"` : ''}>
       <span class="cb-t num">${r.t ? esc(hm(r.t)) : ''}</span>
-      <span class="cb-rail" aria-hidden="true">${half(r.type === 'move' ? dn : up)}${mk}${half(dn)}</span>
+      <span class="cb-rail" aria-hidden="true">${half(r.type === 'move' ? dn : up)}${mk}${r.mk === 'xfer' && dn ? `<i class="cb-dot" style="--c:${dn.c}"></i>` : half(dn)}</span>
       <div class="cb-b">${r.body}</div>${r.right ? `<span class="cb-v num">${esc(r.right)}</span>` : ''}</li>`;
     up = dn;
     return out;

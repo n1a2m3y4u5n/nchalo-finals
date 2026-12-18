@@ -34,6 +34,8 @@
 .cb-rail { flex: none; display: flex; flex-direction: column; align-items: center; width: 24px; }
 .cb-rail > i { flex: 1 1 0; min-height: 4px; display: block; border-radius: 0; }
 .cb-rail > i.cb-none { visibility: hidden; }
+/* 갈아타는 곳 아래: 실선 대신 가운데 맞춘 동그란 점 줄(다음 노선 색) */
+.cb-rail > i.cb-dot { width: 6px; align-self: center; background: radial-gradient(circle at 50% 50%, var(--c, #111827) 2.6px, transparent 3px) center 3px / 6px 9px repeat-y; }
 .cb-b { flex: 1 1 0; min-width: 0; padding: 6px 0; }
 .cb-v { flex: none; padding: 6px 0; font-size: 16px; line-height: 24px; color: #374151; white-space: nowrap; }
 .cb-tl.is-compact .cb-t, .cb-tl.is-compact .cb-b { padding: 7px 0; }
