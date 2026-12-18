@@ -65,15 +65,29 @@
 .bx-pm-dot { position: relative; flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--nc-accent); }
 .bx-pm-dot::after { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: #fff; }
 
-/* 요금 */
+/* 요금: 가게별 줄 → 교통비 → 이용료 → 합계. 묶음 사이에만 1px 선, 상자·색 판 없음 */
 [data-role="fee"] { display: grid; gap: 16px; }
-.bx-fee-rows { display: grid; gap: 12px; }
-.bx-fee-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: var(--nc-fs-s); line-height: 1.45; }
-.bx-fee-row b { flex: none; font-weight: 700; }
+.bx-fee-hd { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.bx-fee-hd h2 { font-size: 20px; font-weight: 700; line-height: 1.45; }
+.bx-fee-unit { font-size: var(--nc-fs-s); font-weight: 500; color: var(--nc-text-sub); }
+.bx-fee-tg { flex: none; min-height: 44px; padding: 0 4px; border: 0; background: none; font: inherit; font-size: var(--nc-fs-s); font-weight: 700; color: var(--nc-accent-ink); cursor: pointer; }
+.bx-fee-body { display: grid; gap: 0; }
+.bx-fee-body[hidden] { display: none; }
+.bx-fee-grp { display: grid; gap: 12px; padding: 16px 0; border-top: 1px solid var(--nc-border); }
+.bx-fee-grp h3 { margin: 0; font-size: var(--nc-fs-s); font-weight: 700; line-height: 1.45; }
+.bx-fee-grp ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.bx-fee-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; font-size: var(--nc-fs-s); line-height: 1.45; }
+.bx-fee-nm { min-width: 0; overflow-wrap: anywhere; }
+.bx-fee-v { display: flex; flex: none; align-items: baseline; gap: 8px; }
+.bx-fee-was { font-size: var(--nc-fs-cap); font-weight: 400; color: var(--nc-text-muted); }
+.bx-fee-v b { font-weight: 700; }
 .bx-fee-row.is-save b { color: var(--nc-accent-ink); }
-.bx-fee-sum { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 4px; padding-top: 16px; border-top: 1px solid var(--nc-border); }
-.bx-fee-sum span { font-size: 18px; font-weight: 700; }
-.bx-fee-sum strong { font-size: 26px; font-weight: 900; line-height: 1.45; }
+.bx-fee-tot { display: grid; gap: 4px; padding-top: 16px; border-top: 1px solid var(--nc-border); text-align: right; }
+.bx-fee-pay { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.bx-fee-pay span { font-size: 18px; font-weight: 700; }
+.bx-fee-pay strong { font-size: 26px; font-weight: 900; line-height: 1.45; }
+.bx-fee-all, .bx-fee-save { margin: 0; font-size: var(--nc-fs-s); line-height: 1.5; }
+.bx-fee-save { font-weight: 700; color: var(--nc-accent-ink); }
 .bx-note { margin: 0; font-size: var(--nc-fs-cap); line-height: 1.5; color: var(--nc-text-muted); }
 
 /* 폰: 바닥에 붙는 결제 막대 */
@@ -114,3 +128,4 @@
   .bx-done-p, .bx-done-tk { padding-left: 0; padding-right: 0; }
   .bx-done-act { padding: 24px 0 0; max-width: 360px; }
 }
+.bx-fee-body > .bx-fee-grp:first-child { padding-top: 0; border-top: 0; }
