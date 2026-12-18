@@ -5,7 +5,7 @@
 // 지도 위에 한 줄 안내(인터넷이 돌아오면 타일을 다시 부른다).
 import { esc } from './format.js';
 import { tt } from './i18n.js';
-import { leafletReady } from './map.js';
+import { leafletReady, sealMap } from './map.js';
 import { addBasemap } from './basemap.js';
 
 export const KSPO = { lat: 37.5199, lng: 127.1272, name: 'KSPO DOME' };
@@ -41,13 +41,13 @@ export function stageMap(el, { center = [KSPO.lat, KSPO.lng], zoom = 15 } = {}) 
   el.classList.add('stage-map');
   if (!leafletReady()) { mapOff(el); return null; }
   const L = window.L;
-  const map = L.map(el, {
+  const map = sealMap(L.map(el, {
     // 확대·이동: 끌어서 이동은 휴대폰·PC 모두(사장님 12-18: 이동이 안 된다), 두 손가락 확대 + 오른쪽 위 +/− 버튼.
     // 휠 확대는 PC만(휴대폰은 화면 스크롤과 겹친다). 휴대폰 지도는 화면 62% 높이라 지도 밖을 밀면 화면이 스크롤된다.
     zoomControl: false, attributionControl: true, dragging: true, touchZoom: true, scrollWheelZoom: !L.Browser.mobile,
     doubleClickZoom: true, boxZoom: false, keyboard: true, tap: false, zoomSnap: 0.25,
     zoomAnimation: false, markerZoomAnimation: false, // a view that leaves mid-zoom must not throw (_leaflet_pos)
-  });
+  }));
   el.__ncmap = map; // 시험·점검용: 컨테이너에서 지도를 집어 확대 단계를 읽는다
   const tiles = addBasemap(map);
   watchTiles(map, tiles, el);
