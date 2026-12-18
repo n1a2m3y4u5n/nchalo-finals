@@ -131,7 +131,8 @@ function liveChart(lv, stale) {
 
 /** 예측(2025 역 승하차 판정): 같은 요일·달 붐빈 밤 비율, 행사 밤 승차 배수. [이름, 값] 쌍. */
 function predRows(pr) {
-  const rows = [['같은 요일·달 붐빈 밤', `${num(`${Math.round(pr.p * 100)}%`)}`]];
+  const pct = Math.round(pr.p * 100);
+  const rows = pct > 0 ? [['같은 요일·달 밤 중 붐빈 비율', num(`${pct}%`)]] : [];   // 0%는 깨진 숫자처럼 보여 숨긴다
   if (pr.vs_med && pr.vs_med >= 1.05) rows.push(['행사가 있던 밤 21~23시', `평소의 ${num(x(pr.vs_med))}`]);
   return rows;
 }
@@ -193,7 +194,7 @@ export async function renderVenueNow(el, at, day = new Date()) {
   if (mo) rows.push(...monthRows(mo));
   else if (pr) rows.push(...recentRows(pr.stations.find((s) => s.recent)));
   if (pr) rows.push(...predRows(pr));
-  const more = rows.length ? `<dl class="vn-rows">${rows.map(([k, v]) => `<div class="vn-row"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><p class="vn-src">${sourceText(null, false, pr, mo, true)}</p>` : '';
+  const more = rows.length ? `<dl class="vn-rows">${rows.map(([k, v]) => `<div class="vn-row"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><p class="vn-src">${sourceText(null, false, pr && Math.round(pr.p * 100) > 0 ? pr : null, mo, true)}</p>` : '';
   if (!lv) {   // 실시간이 없으면 말이 본문이다
     el.innerHTML = `<section class="vn" aria-label="${esc(title)}"><h2 class="vn-h">${esc(title)}</h2>${more}</section>`;
     return;
