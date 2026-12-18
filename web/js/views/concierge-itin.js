@@ -1,9 +1,8 @@
-// AI 대화 답 속 자세한 일정(Figma 확인 13 · 3차 A안, #394).
-//  A1 276:4   답: 결론 한 줄 → 큰 숫자 세 칸(도착·1인·막차 여유) → 번호 일정(시각·이름·종류 / 1인 가격·머무는 시간) 사이사이 이동 줄 → 길 전체 보기 → 이 코스로 정하기
-//  A2 276:119 가게를 누르면 장소 패널(아래 시트, PC는 오른쪽 패널)
-//  A3 276:591 길 전체 보기를 누르면 작은 지도 + 단계 목록(구글 지도식)
+// AI 대화 답 속 일정(Figma 확인 13 · B안 2차 "숫자 먼저, 글은 짧게").
+//  B2차-1 285:206 답 카드: 지도 + 결론 한 줄 + 큰 숫자 셋 + 들르는 곳(번호 · 이름 · 시각) + 자료 · 길 단계 보기 → 이 코스로 정하기
+//  B2차-2 286:15 / 286:130 장소 시트: 위 지도 + 개요·메뉴 탭(줄은 "아이콘 · 이름 · 값(오른쪽)")
+//  B2차-4 288:19 길 단계: 막차 여유 한 줄 + 숫자 셋 + 수단 막대 + 시각 목록. PC 288:415 는 오른쪽 패널
 // 서버가 준 패키지 값만 쓴다. 사진·별점·리뷰 수·영업시간은 서버에 없으니 그리지 않는다(없는 칸은 줄째 뺀다).
-// B안에서 고른 읽기 규칙: 덩어리마다 첫 줄이 결론, 핵심 숫자는 큰 값 + 작은 라벨, 줄은 "아이콘 · 라벨 · 값(오른쪽)", 고른 이유는 한 줄.
 import { tt } from '../i18n.js';
 import { esc, hm, won } from '../format.js';
 import { ICON, homePlan, openSheet, closeSheet, toast } from '../ui.js';
@@ -18,6 +17,7 @@ const IC = {
   map: svg('<path d="M9 5 4 7v12l5-2 6 2 5-2V5l-5 2z"/><path d="M9 5v12M15 7v12"/>'),
   nav: svg('<path d="M12 3.5 19 20l-7-3.5L5 20z"/>'),
   dot: svg('<circle cx="12" cy="12" r="6"/>'),
+  doc: svg('<path d="M6.5 3.5h7l4 4v13h-11z"/><path d="M13.5 3.5v4h4"/>'),
 };
 const MODE_IC = { walk: 'walk', bike: 'bike', run: 'run', subway: 'train', bus: 'bus', taxi: 'car', taxi_share: 'car', car: 'car' };
 const MODE_KO = { walk: ['걷기', 'Walk'], bike: ['따릉이', 'Bike'], run: ['달리기', 'Run'], subway: ['지하철', 'Subway'], bus: ['버스', 'Bus'], taxi: ['택시', 'Taxi'], taxi_share: ['동승 택시', 'Shared taxi'], car: ['차', 'Car'] };
@@ -91,79 +91,326 @@ function lastTrainLine(r) {
   if (r.marginAt) return tt(`${r.marginAt.station}역 갈아타는 막차 ${r.marginAt.last}보다 ${span(r.margin)} 일찍`, `${span(r.margin)} before the last connection at ${r.marginAt.station} (${r.marginAt.last})`);
   return r.last ? tt(`막차 ${r.last}보다 ${span(r.margin)} 일찍`, `${span(r.margin)} before the last train (${r.last})`) : '';
 }
-const homeLabel = (r) => (r.home ? noVirtual(r.home.name || '') : '');
 
-/** 결론 한 줄(B 규칙: 덩어리 첫 줄이 결론). */
+const homeLabel = (r) => (r.home ? noVirtual(r.home.name || '') : '');
+const partyOf = (pkg, party) => (isNum(party) && party > 0 ? party : (pkg && isNum(pkg.party_size) ? pkg.party_size : 2));
+const minText = (m) => tt(`${m}분`, `${m} min`);
+const lineNo = (line) => String(line || '').replace(/\D/g, '') || 'M';
+
+/** 결론 한 줄(B2차: 첫 줄이 답). */
 function headline(pkg, r) {
-  if (r.margin != null && r.station) return tt(`${r.station}역에서 막차 ${span(r.margin)} 전에 타요`, `Board at ${r.station} ${span(r.margin)} before the last train`);
+  if (r.margin != null && r.last) return tt(`막차 ${r.last} 전에 끝나요`, `Done before the last train at ${r.last}`);
   if (r.home && r.home.arrive) return tt(`${homeLabel(r)} ${hm(r.home.arrive)} 도착`, `Home in ${homeLabel(r)} by ${hm(r.home.arrive)}`);
   return noVirtual(pkg.title || '');
 }
 
-/** 큰 숫자 세 칸: 도착 · 1인 · 막차 여유. 값이 없는 칸은 뺀다. */
-function statsHTML(pkg, r) {
-  const cells = [];
-  if (r.home && r.home.arrive) cells.push([tt(`${homeLabel(r)} 도착`, `Home by`), hm(r.home.arrive), '']);
-  const pp = perPerson(pkg);
-  if (pp != null) cells.push([tt('1인', 'Per person'), won(pp), '']);
-  if (r.margin != null) cells.push([tt('막차 여유', 'Last train'), span(r.margin), 'is-accent']);
-  if (!cells.length) return '';
-  return `<dl class="ci-stats">${cells.map(([k, v, c]) => `<div><dt>${esc(k)}</dt><dd class="num ${c}">${esc(v)}</dd></div>`).join('')}</dl>`;
+/** 큰 숫자 한 줄(블록마다 숫자). cells = [[라벨, 값, 강조 클래스]]. */
+function statsRow(cells) {
+  const c = cells.filter((x) => x && x[1]);
+  if (!c.length) return '';
+  return `<dl class="ci-stats">${c.map(([k, v, cls]) => `<div><dt>${esc(k)}</dt><dd class="num ${cls || ''}">${esc(v)}</dd></div>`).join('')}</dl>`;
 }
 
-function stopSub(s) {
-  const p = priceOf(s);
-  const d = dwellOf(s);
-  return [p != null ? tt(`1인 ${won(p)}`, `${won(p)} each`) : null, d != null ? tt(`${d}분 머물러요`, `${d} min stay`) : null,
-    s.close_by ? tt(`${s.close_by} 전 마무리`, `wrap up by ${s.close_by}`) : null].filter(Boolean).join(' · ');
+function mainStats(pkg, r, party) {
+  const pp = perPerson(pkg, party);
+  return statsRow([
+    r.home && r.home.arrive ? [tt(`${homeLabel(r)} 도착`, 'Home by'), hm(r.home.arrive)] : null,
+    pp != null ? [tt('1인', 'Per person'), won(pp)] : null,
+    r.margin != null ? [tt('막차 여유', 'Last train'), span(r.margin), 'is-accent'] : null,
+  ]);
 }
 
-/** 답 속 일정(A1). i = 대화 속 메시지 번호. 그릴 게 없으면 ''. */
-export function itinHTML(pkg, i, { more = '' } = {}) {
+function walkLine(leg) {
+  if (!leg) return '';
+  const m = minOf(leg.minutes || 0);
+  const t = leg.mode === 'walk' ? tt(`걸어서 ${m}분`, `${m} min walk`) : tt(`${modeName(leg.mode)} ${m}분`, `${modeName(leg.mode)} ${m} min`);
+  return `<li class="ci-leg">${ico(MODE_IC[leg.mode] || 'walk')}<span>${esc(t)}</span></li>`;
+}
+
+/** 답 카드(B2차-1 285:206): 지도 + 결론 + 숫자 셋 + 들르는 곳 + 자료 · 길 단계 보기. i = 대화 속 메시지 번호. */
+export function itinHTML(pkg, i, { more = '', party = null, sources = 0 } = {}) {
   const visits = visitsOf(pkg);
   if (!pkg || !visits.length) return '';
   const r = homeRide(pkg);
+  const pt = partyOf(pkg, party);
   const rows = [];
   visits.forEach((s, k) => {
-    if (k > 0) {
-      const leg = legTo(pkg, s.order);
-      if (leg) rows.push(`<li class="ci-leg" style="--rail:${leg.mode === 'bike' ? 'var(--nc-mode-bike)' : '#c5cbd3'}">${ico(MODE_IC[leg.mode] || 'walk')}<span>${esc(legText(leg))}</span></li>`);
-    }
+    if (k > 0) rows.push(walkLine(legTo(pkg, s.order)));
     const kind = kindOf(s);
-    const sub = stopSub(s);
     rows.push(`<li class="ci-stop"><button type="button" class="ci-stop-b" data-itin-place="${i}:${s.order}" aria-haspopup="dialog">
       <span class="ci-n num" aria-hidden="true">${k + 1}</span>
-      <span class="ci-stop-t"><span class="ci-l1"><b class="ci-time num">${esc(hm(s.arrive))}</b> <span class="ci-name">${esc(placeName(s))}</span>${kind ? ` <span class="ci-kind">${esc(kind)}</span>` : ''}</span>
-        ${sub ? `<span class="ci-l2">${esc(sub)}</span>` : ''}</span>
-      ${ico('chevR')}</button></li>`);
+      <span class="ci-name">${esc(placeName(s))}${kind ? `<span class="ci-kind">${esc(kind)}</span>` : ''}</span>
+      <b class="ci-time num">${esc(hm(s.arrive))}</b></button></li>`);
   });
   if (r.station) {
-    const walk = r.hp && isNum(r.hp.walk_min) ? r.hp.walk_min : null;
-    if (walk != null) rows.push(`<li class="ci-leg" style="--rail:#c5cbd3">${ico('walk')}<span>${esc(tt(`걷기 ${minOf(walk)}분`, `Walk ${minOf(walk)} min`))}</span></li>`);
-    const dir = r.hp.direction ? tt(`${r.hp.direction} 방면`, `towards ${r.hp.direction}`) : '';
-    const lt = lastTrainLine(r);
+    const dir = r.hp && r.hp.direction ? tt(`${r.hp.direction} 방면`, `towards ${r.hp.direction}`) : (r.line || '');
     rows.push(`<li class="ci-stop is-station"><div class="ci-stop-b">
-      <span class="ci-n num" aria-hidden="true">${visits.length + 1}</span>
-      <span class="ci-stop-t"><span class="ci-l1">${r.board ? `<b class="ci-time num">${esc(hm(r.board))}</b> ` : ''}<span class="ci-name">${esc(tt(`${r.station}역`, `${r.station} Stn`))}${r.line ? ` ${esc(r.line)}` : ''}</span>${dir ? ` <span class="ci-kind">${esc(dir)}</span>` : ''}</span>
-        ${lt ? `<span class="ci-l2">${esc(lt)}</span>` : ''}</span></div></li>`);
+      <span class="ci-n num" style="background:${lineColor(r.line)}" aria-hidden="true">${esc(lineNo(r.line))}</span>
+      <span class="ci-name">${esc(tt(`${r.station}역${r.last ? ' 막차' : ''}`, `${r.station} Stn`))}${dir ? `<span class="ci-kind">${esc(dir)}</span>` : ''}</span>
+      <b class="ci-time num is-plain">${esc(r.last || (r.board ? hm(r.board) : ''))}</b></div></li>`);
   } else {
     const h = homePlan(pkg);
     if (h) rows.push(`<li class="ci-leg is-home${h.warn ? ' is-warn' : ''}">${ico(h.icon || 'home')}<span>${esc(h.v)}</span></li>`);
   }
-  const arrive = r.home && r.home.arrive ? tt(`${homeLabel(r)} ${hm(r.home.arrive)} 도착`, `${homeLabel(r)} by ${hm(r.home.arrive)}`) : tt('길 단계', 'Route steps');
   return `<section class="ci" aria-label="${esc(tt('오늘 밤 일정', 'Tonight’s plan'))}">
-    <h3 class="ci-h">${esc(headline(pkg, r))}</h3>
-    ${statsHTML(pkg, r)}
-    <ol class="ci-list">${rows.join('')}</ol>
-    <div class="ci-sum"><b>${esc(arrive)}</b><button type="button" class="ci-more" data-itin-route="${i}" aria-haspopup="dialog">${esc(tt('길 전체 보기', 'Full route'))}${ico('chevR')}</button></div>
-    <a class="ci-go" href="#/package/${encodeURIComponent(pkg.id)}" data-open="${esc(pkg.id)}" data-msg="${i}">${esc(tt('이 코스로 정하기', 'Choose this plan'))}</a>
-    <div class="ci-acts">
-      <button type="button" class="ci-act" data-itin-act="share:${i}" aria-label="${esc(tt('일정 공유', 'Share plan'))}">${ico('share')}</button>
-      <button type="button" class="ci-act" data-itin-act="copy:${i}" aria-label="${esc(tt('일정 복사', 'Copy plan'))}">${ico('copy')}</button>
-      <button type="button" class="ci-act" data-itin-act="redo:${i}" aria-label="${esc(tt('다시 답하기', 'Answer again'))}">${ico('refresh')}</button>
+    <div class="ci-card">
+      <div class="ci-cmap" data-itin-map="${i}" aria-hidden="true"></div>
+      <div class="ci-cin">
+        <h3 class="ci-h">${esc(headline(pkg, r))}</h3>
+        ${mainStats(pkg, r, pt)}
+        <ol class="ci-list">${rows.join('')}</ol>
+        <div class="ci-sum">${sources > 0 ? `<span class="ci-src-n">${ico('doc')}${esc(tt(`자료 ${sources}곳`, `${sources} sources`))}</span>` : '<span></span>'}
+          <button type="button" class="ci-more" data-itin-route="${i}" aria-haspopup="dialog">${esc(tt('길 단계 보기', 'Route steps'))}${ico('chevR')}</button></div>
+      </div>
     </div>
+    <a class="ci-go" href="#/package/${encodeURIComponent(pkg.id)}" data-open="${esc(pkg.id)}" data-msg="${i}">${esc(tt('이 코스로 정하기', 'Choose this plan'))}</a>
     ${more}
   </section>`;
+}
+
+// ------------------------------------------------------------------ 지도(카드 · 시트 공용). 선은 routes-map 이 그린다
+function drawMiniMap(el, pkg) {
+  const route = routeOf(pkg);
+  const pts = pointsOf([route]);
+  const visits = visitsOf(pkg).filter((s) => isNum(s.lat) && isNum(s.lng));
+  if (!window.L || (!pts.length && !visits.length)) { el.remove(); return null; }
+  const map = createMap(el, { center: (visits[0] && [visits[0].lat, visits[0].lng]) || pts[0], zoom: 15, interactive: false, label: tt('길 지도', 'Route map') });
+  if (!map) { el.remove(); return null; }
+  const L = window.L;
+  try { drawRoutes(map, [route], { selected: 0, intro: false }); } catch (e) { console.warn('route draw', e); }
+  visits.forEach((s, k) => L.marker([s.lat, s.lng], { icon: L.divIcon({ className: 'ci-mk', html: `<span>${k + 1}</span>`, iconSize: [28, 28], iconAnchor: [14, 14] }), interactive: false, keyboard: false, zIndexOffset: 900 }).addTo(map));
+  const o = stopsOf(pkg)[0];
+  if (o && isNum(o.lat) && isNum(o.lng)) L.marker([o.lat, o.lng], { icon: L.divIcon({ className: 'ci-mk-o', html: `<i></i><b>${esc(placeName(o))}</b>`, iconSize: [16, 16], iconAnchor: [8, 8] }), interactive: false, keyboard: false, zIndexOffset: 880 }).addTo(map);
+  const all = [...pts, ...visits.map((s) => [s.lat, s.lng]), ...(o && isNum(o.lat) ? [[o.lat, o.lng]] : [])];
+  if (all.length > 1) fit(map, L.latLngBounds(all), { padding: [28, 28], maxZoom: 16 });
+  return map;
+}
+
+/** 대화 속 답 카드 지도들을 그린다. 그린 지도 목록을 돌려준다(다시 그릴 때 remove). */
+export function drawItinMaps(root, pkgOf) {
+  const out = [];
+  root.querySelectorAll('[data-itin-map]').forEach((el) => {
+    const pkg = pkgOf(Number(el.dataset.itinMap));
+    const m = pkg ? drawMiniMap(el, pkg) : (el.remove(), null);
+    if (m) out.push(m);
+  });
+  return out;
+}
+
+function sheetMap(dlg, pkg) {
+  dlg.querySelector('.ci-map')?.remove();
+  const el = document.createElement('div');
+  el.className = 'ci-map';
+  dlg.insertBefore(el, dlg.firstChild);
+  const map = drawMiniMap(el, pkg);
+  if (map) dlg.addEventListener('close', () => { try { map.remove(); } catch (_) { /* gone */ } }, { once: true });
+}
+
+/** PC(1024px 이상): 오른쪽 패널이 열려 있는 동안 대화 칸을 왼쪽으로 비켜 둔다(B2차-PC 288:415). */
+function dock(dlg) {
+  document.body.classList.add('ci-docked');
+  if (dlg._ciDock) return;
+  dlg._ciDock = true;
+  dlg.addEventListener('close', () => document.body.classList.remove('ci-docked'));
+}
+
+function roundHead(dlg, extra) {
+  const close = dlg.querySelector('.sheet-head [data-close]');
+  if (!close) return;
+  close.classList.add('ci-round');
+  if (extra) close.before(extra);
+}
+
+const pickPkg = (pkg, onPick) => { closeSheet('ci', { go: true }); onPick(pkg); };
+
+// ------------------------------------------------------------------ 장소 시트(B2차-2 286:15 개요 · 286:130 메뉴)
+function reasonOf(s) {
+  const bits = [];
+  const it = s.item;
+  if (it && isNum(it.list) && isNum(it.package) && it.list > it.package) {
+    const rate = isNum(it.discount_rate) ? Math.round(it.discount_rate * 100) : Math.round((1 - it.package / it.list) * 100);
+    bits.push(tt(`정가보다 ${rate}% 싸요`, `${rate}% below list price`));
+  }
+  const lv = s.congestion && s.congestion.level;
+  if (lv) bits.push(tt(`이 시간 혼잡은 ${lv}`, `crowd: ${lv}`));
+  return bits.join(', ');
+}
+
+/** 줄: 아이콘 · 이름 · 값(오른쪽). */
+function infoRow(icon, k, v, cls = '') {
+  return v ? `<div class="ci-row ${cls}">${icon ? ico(icon) : ''}<dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>` : '';
+}
+
+function overviewTab(pkg, s) {
+  const rp = s.real_place || {};
+  const next = legFrom(pkg, s.order);
+  const nextStop = next ? stopsOf(pkg).find((x) => x.order === next.to) : null;
+  const why = reasonOf(s);
+  const rows = [
+    infoRow('coin', tt('1인 가격', 'Per person'), priceOf(s) != null ? won(priceOf(s)) : ''),
+    infoRow('group', tt('이 시간 혼잡', 'Crowd'), s.congestion && s.congestion.level),
+    infoRow('pin', tt('위치', 'Location'), rp.address || (s.alley_name ? tt(`${noVirtual(s.alley_name)} 골목`, noVirtual(s.alley_name)) : '')),
+    infoRow('clock', tt('마무리', 'Wrap up'), s.close_by ? tt(`${s.close_by} 전`, `by ${s.close_by}`) : ''),
+    infoRow('chat', tt('전화', 'Phone'), rp.phone || ''),
+    infoRow(MODE_IC[next && next.mode] || 'walk', tt('다음 곳까지', 'To next'), next && nextStop && nextStop.kind !== 'home' ? legText(next) : ''),
+  ].join('');
+  return `${statsRow([
+      [tt('도착', 'Arrive'), hm(s.arrive), 'is-accent'],
+      priceOf(s) != null ? [tt('1인', 'Per person'), won(priceOf(s))] : null,
+      dwellOf(s) != null ? [tt('머무는 시간', 'Stay'), minText(dwellOf(s))] : null,
+    ])}
+    ${why ? `<p class="ci-why"><b>${esc(tt('고른 이유', 'Why'))}</b>${esc(why)}</p>` : ''}
+    ${rows ? `<dl class="ci-rows">${rows}</dl>` : ''}`;
+}
+
+function menuTab(pkg, s, party) {
+  const it = s.item || {};
+  if (!it.name) return '';
+  const each = isNum(it.package) ? it.package : null;
+  const total = each != null ? each * party : null;
+  const who = party === 2 ? tt('둘이', 'For two,') : tt(`${party}명이`, `For ${party},`);
+  const rp = s.real_place || {};
+  const review = isHttp(s.review_url) ? s.review_url : isHttp(rp.place_url) ? rp.place_url : null;
+  return `${total != null ? `<h3 class="ci-tab-h">${esc(tt(`${who} ${won(total)}이면 충분해요`, `${who} ${won(total)} is enough`))}</h3>` : ''}
+    <p class="ci-sub-h">${esc(tt('AI 추천 주문', 'Suggested order'))}</p>
+    <dl class="ci-rows">
+      ${infoRow('', `${noVirtual(it.name)}${party > 1 ? ` × ${party}` : ''}`, total != null ? won(total) : tt('가게에서 확인', 'Ask at the shop'))}
+      ${isNum(it.list) && each != null && it.list > each ? infoRow('', tt('정가로 사면', 'At list price'), won(it.list * party)) : ''}
+      ${total != null ? infoRow('', tt(`합계 · ${party}명`, `Total · ${party}`), won(total), 'is-total') : ''}
+    </dl>
+    ${review ? `<a class="ci-link" href="${esc(review)}" target="_blank" rel="noopener noreferrer">${esc(tt('카카오맵에서 전체 메뉴 보기', 'Full menu on Kakao Map'))}${ico('chevR')}</a>` : ''}`;
+}
+
+/** 가게 하나의 장소 시트. onAlt(말) = 다른 곳, onPick(pkg) = 이 코스로. */
+export function openPlace(pkg, order, { onAlt, onPick, party = null } = {}) {
+  const s = stopsOf(pkg).find((x) => x.order === order);
+  if (!s) return;
+  const pt = partyOf(pkg, party);
+  const kind = kindOf(s);
+  const menu = menuTab(pkg, s, pt);
+  const ll = isNum(s.lat) && isNum(s.lng) ? `${encodeURIComponent(placeName(s))},${s.lat},${s.lng}` : null;
+  const tabs = [['ov', tt('개요', 'Overview'), overviewTab(pkg, s)], menu ? ['mn', tt('메뉴', 'Menu'), menu] : null].filter(Boolean);
+  const dlg = openSheet({
+    key: 'ci', title: placeName(s), sub: [kind, s.alley_name ? noVirtual(s.alley_name) : ''].filter(Boolean).join(' · '),
+    body: `<div class="ci-tabs" role="tablist">${tabs.map(([k, l], n) => `<button type="button" role="tab" class="ci-tab" data-ci-tab="${k}" aria-selected="${n === 0}">${esc(l)}</button>`).join('')}${ll ? `<a class="ci-tab" href="https://map.kakao.com/link/to/${ll}" target="_blank" rel="noopener noreferrer">${esc(tt('길찾기', 'Directions'))}</a>` : ''}</div>
+      ${tabs.map(([k, , html], n) => `<div class="ci-pane" role="tabpanel" data-ci-pane="${k}"${n ? ' hidden' : ''}>${html}</div>`).join('')}`,
+    foot: `<button type="button" class="btn btn-secondary" data-place-alt>${esc(tt('다른 곳', 'Somewhere else'))}</button>
+      <button type="button" class="btn btn-primary" data-place-pick>${esc(tt('여기 갈게요', 'Go here'))}</button>`,
+  });
+  dlg.classList.add('ci-panel');
+  dlg.classList.remove('ci-route');
+  dock(dlg);
+  sheetMap(dlg, pkg);
+  const share = document.createElement('button');
+  share.type = 'button';
+  share.className = 'icon-btn ci-round';
+  share.setAttribute('aria-label', tt('공유', 'Share'));
+  share.innerHTML = ico('share');
+  share.addEventListener('click', () => shareText([placeName(s), kind, hm(s.arrive), priceOf(s) != null ? tt(`1인 ${won(priceOf(s))}`, won(priceOf(s))) : ''].filter(Boolean).join(' · '), placeName(s)));
+  roundHead(dlg, share);
+  dlg.querySelectorAll('[data-ci-tab]').forEach((b) => b.addEventListener('click', () => {
+    dlg.querySelectorAll('[data-ci-tab]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+    dlg.querySelectorAll('[data-ci-pane]').forEach((p) => { p.hidden = p.dataset.ciPane !== b.dataset.ciTab; });
+  }));
+  dlg.querySelector('[data-place-alt]').addEventListener('click', () => { closeSheet('ci'); if (onAlt) onAlt(tt(`${placeName(s)} 말고 다른 곳으로 바꿔 줘`, `Swap ${placeName(s)} for somewhere else`)); });
+  dlg.querySelector('[data-place-pick]').addEventListener('click', () => pickPkg(pkg, onPick));
+}
+
+// ------------------------------------------------------------------ 길 단계(B2차-4 288:19)
+function stepRow({ time = '', mark = '', name, right = '', plain = false }) {
+  return `<li class="ci-st"><span class="ci-st-t num${plain ? ' is-plain' : ''}">${esc(time)}</span><span class="ci-st-m" aria-hidden="true">${mark}</span><b class="ci-st-n">${esc(name)}</b>${right ? `<span class="ci-st-r">${esc(right)}</span>` : ''}</li>`;
+}
+const RING = '<i class="ci-o"></i>';
+const lineMark = (line) => `<span class="ci-n num" style="background:${lineColor(line)}">${esc(lineNo(line))}</span>`;
+
+/** 이동 구간들 [[mode, minutes, line]]: 막대와 요약 줄에 쓴다. */
+function modeParts(pkg, r) {
+  const out = [];
+  legsOf(pkg).forEach((leg) => {
+    if (!leg) return;
+    const toHome = r.home && leg.to === r.home.order;
+    if (toHome && r.segs.length && r.station) r.segs.forEach((g) => { if (g && g.minutes >= 0.5) out.push([g.mode, g.minutes, g.line]); });
+    else out.push([leg.mode, leg.minutes || 0, leg.line]);
+  });
+  return out.filter(([, m]) => isNum(m) && m > 0);
+}
+const partColor = (mode, line) => (mode === 'subway' ? lineColor(line) : mode === 'bike' ? 'var(--nc-mode-bike)' : '#b0b8c1');
+
+function routeList(pkg, r) {
+  const out = [];
+  let n = 0;
+  stopsOf(pkg).forEach((s, k) => {
+    if (s.kind === 'home') {
+      out.push(stepRow({ time: hm(s.arrive), mark: ico('pin'), name: tt(`${homeLabel(r)} 도착`, `Arrive ${homeLabel(r)}`) }));
+      return;
+    }
+    if (k === 0) out.push(stepRow({ time: hm(s.depart || s.arrive), mark: RING, name: placeName(s), right: tt('출발', 'Start') }));
+    else {
+      n += 1;
+      out.push(stepRow({ time: hm(s.arrive), mark: `<span class="ci-n num">${n}</span>`, name: placeName(s), right: dwellOf(s) != null ? tt(`${dwellOf(s)}분 머물기`, `${dwellOf(s)} min stay`) : '' }));
+    }
+    const leg = legFrom(pkg, s.order);
+    if (!leg) return;
+    const toHome = r.home && leg.to === r.home.order;
+    if (toHome && r.station && r.segs.length) {
+      let first = true;
+      r.segs.forEach((g, gi) => {
+        if (!g) return;
+        if (g.mode === 'walk') { if (g.minutes >= 0.5 && gi === 0) out.push(walkLine(g)); return; }
+        if (g.mode !== 'subway') return;
+        if (first) {
+          out.push(stepRow({ time: r.board ? hm(r.board) : '', mark: RING, name: tt(`${g.from || r.station}역`, `${g.from || r.station} Stn`), right: r.last ? tt(`막차 ${r.last}`, `Last ${r.last}`) : '' }));
+          const dir = r.hp && r.hp.direction ? tt(` · ${r.hp.direction} 방면`, ` towards ${r.hp.direction}`) : '';
+          out.push(stepRow({ mark: lineMark(g.line), name: `${g.line || ''}${dir}`.trim(), right: minText(minOf(g.minutes)) }));
+        } else {
+          out.push(stepRow({ mark: lineMark(g.line), name: tt(`${g.from}역에서 ${g.line || ''} 갈아타기`, `Change at ${g.from} to ${g.line || ''}`), right: minText(minOf(g.minutes)) }));
+        }
+        first = false;
+      });
+      return;
+    }
+    out.push(walkLine(leg));
+  });
+  return out.join('');
+}
+
+/** 길 단계 보기(B2차-4): 위 지도 + 막차 여유 한 줄 + 숫자 셋 + 수단 막대 + 시각 목록. */
+export function openRoute(pkg, { onPick, party = null } = {}) {
+  const r = homeRide(pkg);
+  const pt = partyOf(pkg, party);
+  const o = stopsOf(pkg)[0];
+  const parts = modeParts(pkg, r);
+  const sumMin = parts.reduce((a, [, m]) => a + m, 0) || 1;
+  const walk = parts.filter(([m]) => m === 'walk').reduce((a, [, m]) => a + m, 0);
+  const byLine = [];
+  parts.filter(([m]) => m === 'subway').forEach(([, m, line]) => { const f = byLine.find((x) => x[0] === line); if (f) f[1] += m; else byLine.push([line, m]); });
+  const others = [];
+  parts.filter(([m]) => m !== 'walk' && m !== 'subway').forEach(([m, v]) => { const f = others.find((x) => x[0] === m); if (f) f[1] += v; else others.push([m, v]); });
+  const pp = perPerson(pkg, pt);
+  const sumLine = [
+    walk ? esc(tt(`걷기 ${minOf(walk)}분`, `Walk ${minOf(walk)} min`)) : '',
+    ...others.map(([m, v]) => esc(`${modeName(m)} ${minText(minOf(v))}`)),
+    ...byLine.map(([line, v]) => `<b style="color:${lineColor(line)}">${esc(`${line || modeName('subway')} ${minText(minOf(v))}`)}</b>`),
+    pp != null ? esc(tt(`1인 ${won(pp)}`, `${won(pp)} each`)) : '',
+  ].filter(Boolean).join(' · ');
+  const stats = statsRow([
+    o ? [tt('출발', 'Leave'), hm(o.depart || o.arrive)] : null,
+    r.station && r.board ? [tt(`${r.station}역`, r.station), hm(r.board)] : null,
+    r.home && r.home.arrive ? [tt(`${homeLabel(r)} 도착`, 'Home by'), hm(r.home.arrive)] : null,
+  ]);
+  const bar = parts.length ? `<div class="ci-bar" aria-hidden="true">${parts.map(([m, v, line]) => `<i style="flex:${Math.max(v / sumMin, 0.05).toFixed(3)};background:${partColor(m, line)}"></i>`).join('')}</div>` : '';
+  const title = r.margin != null ? tt(`막차까지 ${span(r.margin)} 여유`, `${span(r.margin)} to the last train`) : (r.home && r.home.arrive ? tt(`${homeLabel(r)} ${hm(r.home.arrive)} 도착`, `${homeLabel(r)} by ${hm(r.home.arrive)}`) : tt('길 단계', 'Route steps'));
+  const dlg = openSheet({
+    key: 'ci', title, label: title,
+    body: `${stats}${bar}${sumLine ? `<p class="ci-modes">${sumLine}</p>` : ''}<ol class="ci-steps">${routeList(pkg, r)}</ol>`,
+    foot: `<button type="button" class="btn btn-primary" data-route-pick>${esc(tt('이 코스로 정하기', 'Choose this plan'))}</button>`,
+  });
+  if (r.margin != null) dlg.querySelector('.sheet-head h2').innerHTML = `${esc(tt('막차까지 ', 'Last train: '))}<span class="is-accent">${esc(tt(`${span(r.margin)} 여유`, `${span(r.margin)} to spare`))}</span>`;
+  dlg.classList.add('ci-panel', 'ci-route');
+  dock(dlg);
+  roundHead(dlg, null);
+  sheetMap(dlg, pkg);
+  dlg.querySelector('[data-route-pick]').addEventListener('click', () => pickPkg(pkg, onPick));
 }
 
 /** 복사·공유용 글. */
@@ -172,7 +419,7 @@ export function itinText(pkg) {
   const lines = [headline(pkg, r)];
   visitsOf(pkg).forEach((s, k) => {
     if (k > 0) { const leg = legTo(pkg, s.order); if (leg) lines.push(`  ${legText(leg)}`); }
-    lines.push(`${k + 1}. ${hm(s.arrive)} ${placeName(s)}${kindOf(s) ? ` (${kindOf(s)})` : ''}${stopSub(s) ? ` · ${stopSub(s)}` : ''}`);
+    lines.push(`${k + 1}. ${hm(s.arrive)} ${placeName(s)}${kindOf(s) ? ` (${kindOf(s)})` : ''}`);
   });
   if (r.station) lines.push(`${r.board ? `${hm(r.board)} ` : ''}${r.station}역${r.line ? ` ${r.line}` : ''}${lastTrainLine(r) ? ` · ${lastTrainLine(r)}` : ''}`);
   if (r.home && r.home.arrive) lines.push(tt(`${homeLabel(r)} ${hm(r.home.arrive)} 도착`, `${homeLabel(r)} by ${hm(r.home.arrive)}`));
@@ -186,199 +433,4 @@ export async function shareText(text, title) {
     if (navigator.share) { await navigator.share({ title, text }); return; }
   } catch (e) { if (e && e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(text); toast(tt('일정을 복사했어요', 'Plan copied')); } catch (_) { toast(tt('복사하지 못했어요', 'Could not copy')); }
-}
-
-// ------------------------------------------------------------------ A2 장소 패널
-/** 고른 이유 한 줄: 서버 값으로만(할인·혼잡·막차 가드). */
-function reasonOf(s) {
-  const bits = [];
-  const it = s.item;
-  if (it && isNum(it.list) && isNum(it.package) && it.list > it.package) {
-    const rate = isNum(it.discount_rate) ? Math.round(it.discount_rate * 100) : Math.round((1 - it.package / it.list) * 100);
-    bits.push(tt(`정가보다 ${rate}% 싸요`, `${rate}% below list price`));
-  }
-  const lv = s.congestion && s.congestion.level;
-  if (lv) bits.push(tt(`이 시간 혼잡은 ${lv}`, `crowd: ${lv}`));
-  return bits.join(tt(', ', ', '));
-}
-
-function infoRow(icon, k, v) {
-  return v ? `<div class="ci-row">${ico(icon)}<dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>` : '';
-}
-
-function placeBody(pkg, s) {
-  const rp = s.real_place || {};
-  const it = s.item || {};
-  const cells = [[tt('도착', 'Arrive'), hm(s.arrive)]];
-  if (priceOf(s) != null) cells.push([tt('1인', 'Per person'), won(priceOf(s))]);
-  if (dwellOf(s) != null) cells.push([tt('머무는 시간', 'Stay'), tt(`${dwellOf(s)}분`, `${dwellOf(s)} min`)]);
-  const why = reasonOf(s);
-  const next = legFrom(pkg, s.order);
-  const nextStop = next ? stopsOf(pkg).find((x) => x.order === next.to) : null;
-  const nextText = next && nextStop && nextStop.kind !== 'home' ? `${legText(next)} → ${placeName(nextStop)}` : '';
-  const menu = it.name ? [it.name, isNum(it.package) ? won(it.package) : null].filter(Boolean).join(' ') : '';
-  const list = isNum(it.list) && isNum(it.package) && it.list > it.package ? won(it.list) : '';
-  const rows = [
-    infoRow('bag', tt('메뉴', 'Menu'), menu),
-    infoRow('coin', tt('정가', 'List price'), list),
-    infoRow('group', tt('이 시간 혼잡', 'Crowd'), s.congestion && s.congestion.level),
-    infoRow('pin', tt('골목', 'Alley'), s.alley_name ? tt(`${noVirtual(s.alley_name)} 골목`, noVirtual(s.alley_name)) : ''),
-    infoRow('clock', tt('마무리', 'Wrap up'), s.close_by ? tt(`${s.close_by} 전`, `by ${s.close_by}`) : ''),
-    infoRow('store', tt('개업', 'Opened'), isNum(rp.opened_year) ? tt(`${rp.opened_year}년`, String(rp.opened_year)) : ''),
-    infoRow('chat', tt('전화', 'Phone'), rp.phone || ''),
-    infoRow('home', tt('주소', 'Address'), rp.address || ''),
-    infoRow(MODE_IC[next && next.mode] || 'walk', tt('다음 이동', 'Next'), nextText),
-  ].join('');
-  const review = isHttp(s.review_url) ? s.review_url : isHttp(rp.place_url) ? rp.place_url : null;
-  const ll = isNum(s.lat) && isNum(s.lng) ? `${encodeURIComponent(placeName(s))},${s.lat},${s.lng}` : null;
-  const src = rp.source === 'license' ? tt('가게 정보: 지방행정 인허가 데이터', 'Shop data: local business licences') : '';
-  return `<div class="ci-acts3">
-      ${ll ? `<a class="ci-a3" href="https://map.kakao.com/link/map/${ll}" target="_blank" rel="noopener noreferrer">${ico('map')}<span>${esc(tt('지도', 'Map'))}</span></a>
-      <a class="ci-a3" href="https://map.kakao.com/link/to/${ll}" target="_blank" rel="noopener noreferrer">${ico('nav')}<span>${esc(tt('길찾기', 'Directions'))}</span></a>` : ''}
-      <button type="button" class="ci-a3" data-place-share>${ico('share')}<span>${esc(tt('공유', 'Share'))}</span></button>
-    </div>
-    <dl class="ci-stats">${cells.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd class="num">${esc(v)}</dd></div>`).join('')}</dl>
-    ${why ? `<p class="ci-why"><b>${esc(tt('고른 이유', 'Why'))}</b> ${esc(why)}</p>` : ''}
-    ${rows ? `<dl class="ci-rows">${rows}</dl>` : ''}
-    ${review ? `<a class="ci-link" href="${esc(review)}" target="_blank" rel="noopener noreferrer">${esc(tt('카카오맵에서 리뷰 보기', 'Reviews on Kakao Map'))}</a>` : ''}
-    ${src ? `<p class="ci-src">${esc(src)}</p>` : ''}`;
-}
-
-/** PC(1024px 이상): 오른쪽 패널이 열려 있는 동안 대화 칸을 왼쪽으로 비켜 둔다(A-PC 278:281). */
-function dock(dlg) {
-  document.body.classList.add('ci-docked');
-  if (dlg._ciDock) return;
-  dlg._ciDock = true;
-  dlg.addEventListener('close', () => document.body.classList.remove('ci-docked'));
-}
-
-const pickPkg = (pkg, onPick) => { closeSheet('ci', { go: true }); onPick(pkg); };
-
-/** 가게 하나의 장소 패널. onAlt(말) = 다른 곳 보기, onPick(pkg) = 이 코스로. */
-export function openPlace(pkg, order, { onAlt, onPick } = {}) {
-  const s = stopsOf(pkg).find((x) => x.order === order);
-  if (!s) return;
-  const kind = kindOf(s);
-  const dlg = openSheet({
-    key: 'ci', title: placeName(s), sub: [kind, s.alley_name ? noVirtual(s.alley_name) : ''].filter(Boolean).join(' · '),
-    body: placeBody(pkg, s),
-    foot: `<button type="button" class="btn btn-secondary" data-place-alt>${esc(tt('다른 곳 보기', 'Something else'))}</button>
-      <button type="button" class="btn btn-primary" data-place-pick>${esc(tt('이 코스로 정하기', 'Choose this plan'))}</button>`,
-  });
-  dlg.classList.add('ci-panel');
-  dlg.classList.remove('ci-route');
-  dock(dlg);
-  dlg.querySelector('.ci-map')?.remove();
-  dlg.querySelector('[data-place-alt]').addEventListener('click', () => { closeSheet('ci'); if (onAlt) onAlt(tt(`${placeName(s)} 말고 다른 곳으로 바꿔 줘`, `Swap ${placeName(s)} for somewhere else`)); });
-  dlg.querySelector('[data-place-pick]').addEventListener('click', () => pickPkg(pkg, onPick));
-  dlg.querySelector('[data-place-share]').addEventListener('click', () => shareText([placeName(s), kind, hm(s.arrive), priceOf(s) != null ? tt(`1인 ${won(priceOf(s))}`, won(priceOf(s))) : ''].filter(Boolean).join(' · '), placeName(s)));
-}
-
-// ------------------------------------------------------------------ A3 길 단계
-function step({ mark, title, time = '', timeAccent = false, sub = [], top = null, bottom = null }) {
-  return `<li class="ci-st" style="${top ? `--top:${top};` : ''}${bottom ? `--bot:${bottom};` : ''}">
-    <span class="ci-rail${top ? ' has-top' : ''}${bottom ? ' has-bot' : ''}" aria-hidden="true">${mark}</span>
-    <span class="ci-st-b"><span class="ci-st-l1"><b>${esc(title)}</b>${time ? `<span class="num${timeAccent ? ' is-accent' : ''}">${esc(time)}</span>` : ''}</span>
-    ${sub.filter(Boolean).join('')}</span></li>`;
-}
-function move(icon, text, color, wide) {
-  return `<li class="ci-mv" style="--rail:${color};--rw:${wide ? 4 : 2}px"><span class="ci-rail" aria-hidden="true"></span><span class="ci-mv-b">${ico(icon)}<span>${esc(text)}</span></span></li>`;
-}
-const GRAY = '#c5cbd3';
-const GREEN = 'var(--nc-mode-bike)';
-const colorOf = (mode) => (mode === 'bike' ? GREEN : GRAY);
-
-function routeSteps(pkg) {
-  const st = stopsOf(pkg);
-  const r = homeRide(pkg);
-  const out = [];
-  const summary = [];
-  let n = 0;
-  st.forEach((s, k) => {
-    const inLeg = k > 0 ? legTo(pkg, s.order) : null;
-    const outLeg = legFrom(pkg, s.order);
-    const top = inLeg ? (inLeg.mode === 'subway' ? null : colorOf(inLeg.mode)) : null;
-    if (s.kind === 'home') {
-      const lastSeg = r.segs.filter((x) => x && x.minutes >= 0.5).pop();
-      const color = lastSeg && lastSeg.mode === 'subway' ? lineColor(lastSeg.line) : GRAY;
-      out.push(step({ mark: ico('pin'), title: tt(`${homeLabel(r)} 도착`, `Arrive ${homeLabel(r)}`), time: hm(s.arrive), top: color }));
-      return;
-    }
-    const bottom = outLeg && outLeg.to && stopsOf(pkg).find((x) => x.order === outLeg.to && x.kind === 'home') && r.station ? GRAY : outLeg ? colorOf(outLeg.mode) : null;
-    if (k === 0) {
-      out.push(step({ mark: `<i class="ci-o"></i>`, title: placeName(s), time: hm(s.depart || s.arrive), bottom }));
-    } else {
-      n += 1;
-      out.push(step({ mark: `<span class="ci-n num">${n}</span>`, title: placeName(s), time: hm(s.arrive), top, bottom }));
-      const stay = [dwellOf(s) != null ? tt(`${dwellOf(s)}분 머물기`, `${dwellOf(s)} min stay`) : null, priceOf(s) != null ? tt(`1인 ${won(priceOf(s))}`, `${won(priceOf(s))} each`) : null].filter(Boolean).join(' · ');
-      if (stay) out.push(move('clock', stay, GRAY, false));
-    }
-    if (!outLeg) return;
-    const toHome = stopsOf(pkg).find((x) => x.order === outLeg.to && x.kind === 'home');
-    if (toHome && r.segs.length && r.station) { // 집 가는 지하철: 구간을 풀어서
-      let firstSub = true;
-      r.segs.forEach((g, gi) => {
-        if (!g) return;
-        if (g.mode === 'walk') {
-          if (g.minutes >= 0.5) {
-            const t2 = gi === 0 ? tt(`걷기 ${minOf(g.minutes)}분`, `Walk ${minOf(g.minutes)} min`) : gi === r.segs.length - 1 ? tt(`내려서 걷기 ${minOf(g.minutes)}분`, `Walk ${minOf(g.minutes)} min`) : tt(`갈아타기 걷기 ${minOf(g.minutes)}분`, `Transfer walk ${minOf(g.minutes)} min`);
-            out.push(move('walk', t2, GRAY, false));
-            summary.push(['walk', String(minOf(g.minutes))]);
-          }
-          return;
-        }
-        if (g.mode !== 'subway') return;
-        const c = lineColor(g.line);
-        const subs = [`<span class="ci-st-s"><b style="color:${c}">${esc(g.line || '')}</b> ${esc(tt(`${g.to || ''}까지${isNum(g.stations) ? ` ${g.stations}개 역` : ''}`, `to ${g.to || ''}${isNum(g.stations) ? `, ${g.stations} stops` : ''}`))}</span>`];
-        const lt = firstSub ? lastTrainLine(r) : (r.marginAt && r.marginAt.station === g.from ? '' : '');
-        if (lt) subs.push(`<span class="ci-st-s is-accent">${esc(lt)}${esc(tt(' 타요', ''))}</span>`);
-        out.push(step({ mark: `<span class="ci-n num" style="background:${c}">${esc(String(g.line || '').replace(/\D/g, '') || 'M')}</span>`, title: tt(`${g.from}역`, `${g.from} Stn`), time: firstSub && r.board ? hm(r.board) : '', timeAccent: true, sub: subs, top: GRAY, bottom: c }));
-        out.push(move('train', tt(`열차 안 ${minOf(g.minutes)}분`, `${minOf(g.minutes)} min on the train`), c, true));
-        summary.push(['train', `${g.line || ''} ${minOf(g.minutes)}`]);
-        firstSub = false;
-      });
-      return;
-    }
-    let text = legText(outLeg);
-    if (outLeg.mode === 'bike' && outLeg.bike_from) text += tt(`, ${noVirtual(outLeg.bike_from)}에서 빌려요`, `, from ${noVirtual(outLeg.bike_from)}`);
-    out.push(move(MODE_IC[outLeg.mode] || 'walk', text, colorOf(outLeg.mode), outLeg.mode === 'bike'));
-    summary.push([MODE_IC[outLeg.mode] || 'walk', String(minOf(outLeg.minutes || 0))]);
-  });
-  return { list: out.join(''), summary };
-}
-
-/** 길 전체 보기(A3): 작은 지도 + 단계 목록. */
-export function openRoute(pkg, { onPick } = {}) {
-  const r = homeRide(pkg);
-  const { list, summary } = routeSteps(pkg);
-  const title = r.home && r.home.arrive ? tt(`${homeLabel(r)} ${hm(r.home.arrive)} 도착`, `${homeLabel(r)} by ${hm(r.home.arrive)}`) : noVirtual(pkg.title || '');
-  const sum = summary.length ? `<p class="ci-modes" aria-label="${esc(tt('이동 요약', 'Ways to go'))}">${summary.map(([icon, v], k) => `${k ? ico('chevR') : ''}<span>${ico(icon)}<b class="num">${esc(v.trim())}</b></span>`).join('')}</p>` : '';
-  const dlg = openSheet({
-    key: 'ci', title, label: title,
-    body: `${sum}<ol class="ci-steps">${list}</ol>`,
-    foot: `<button type="button" class="btn btn-primary" data-route-pick>${esc(tt('이 코스로 정하기', 'Choose this plan'))}</button>`,
-  });
-  dlg.classList.add('ci-panel', 'ci-route');
-  dock(dlg);
-  dlg.querySelector('.ci-map')?.remove();
-  dlg.querySelector('[data-route-pick]').addEventListener('click', () => pickPkg(pkg, onPick));
-  // 작은 지도: 걷기·따릉이 구간(routes-map 이 그리는 길) + 번호
-  const el = document.createElement('div');
-  el.className = 'ci-map';
-  dlg.insertBefore(el, dlg.querySelector('.sheet-head'));
-  const route = routeOf(pkg);
-  const pts = pointsOf([route]);
-  const visits = visitsOf(pkg).filter((s) => isNum(s.lat) && isNum(s.lng));
-  if (!pts.length && !visits.length) { el.remove(); return; }
-  const map = createMap(el, { center: (visits[0] && [visits[0].lat, visits[0].lng]) || pts[0], zoom: 15, interactive: false, label: tt('길 지도', 'Route map') });
-  if (!map) { el.remove(); return; }
-  const L = window.L;
-  try { drawRoutes(map, [route], { selected: 0, intro: false }); } catch (e) { console.warn('route draw', e); }
-  visits.forEach((s, k) => L.marker([s.lat, s.lng], { icon: L.divIcon({ className: 'ci-mk', html: `<span>${k + 1}</span>`, iconSize: [28, 28], iconAnchor: [14, 14] }), interactive: false, keyboard: false, zIndexOffset: 900 }).addTo(map));
-  const o = stopsOf(pkg)[0];
-  if (o && isNum(o.lat) && isNum(o.lng)) L.marker([o.lat, o.lng], { icon: L.divIcon({ className: 'ci-mk-o', html: '<i></i>', iconSize: [16, 16], iconAnchor: [8, 8] }), interactive: false, keyboard: false, zIndexOffset: 880 }).addTo(map);
-  const all = [...pts, ...visits.map((s) => [s.lat, s.lng]), ...(o && isNum(o.lat) ? [[o.lat, o.lng]] : [])];
-  fit(map, L.latLngBounds(all), { padding: [24, 24], maxZoom: 16 });
-  const stop = () => { try { map.remove(); } catch (_) { /* gone */ } };
-  dlg.addEventListener('close', stop, { once: true });
 }

@@ -68,7 +68,7 @@ export async function streamConcierge(body, onEvent, { timeout = 25000 } = {}) {
 
 /** 진행 상태. push(ev)로 넣고, finish()는 쌓인 줄을 다 보여 준 뒤 끝난다. */
 export function createLive(onChange, { first = '질문을 읽고 생각하는 중' } = {}) {
-  const st = { steps: first ? [{ id: 'init', name: 'model', label: first, state: 'run' }] : [], thought: '', fresh: first ? 'init' : null };
+  const st = { steps: first ? [{ id: 'init', name: 'model', label: first, state: 'run' }] : [], thought: '', fresh: first ? 'init' : null, t0: Date.now() };
   const queue = [];
   let timer = null;
   let idle = null;
@@ -77,12 +77,12 @@ export function createLive(onChange, { first = '질문을 읽고 생각하는 �
     if (ev.type === 'tool_start') {
       const init = st.steps.find((s) => s.id === 'init');
       if (init) st.steps.splice(st.steps.indexOf(init), 1);
-      st.steps.push({ id: ev.id, name: ev.name, label: ev.label || '계산하는 중', state: 'run' });
+      st.steps.push({ id: ev.id, name: ev.name, label: ev.label || '계산하는 중', state: 'run', t0: Date.now() });
       st.fresh = ev.id;
     } else if (ev.type === 'tool_done') {
       const s = st.steps.find((x) => x.id === ev.id);
       if (s && MODEL_STEPS.has(s.name)) st.steps.splice(st.steps.indexOf(s), 1);
-      else if (s) Object.assign(s, { label: ev.label || s.label, summary: ev.summary || '', state: ev.ok === false ? 'off' : 'done' });
+      else if (s) Object.assign(s, { label: ev.label || s.label, summary: ev.summary || '', state: ev.ok === false ? 'off' : 'done', ms: s.t0 ? Date.now() - s.t0 : null });
     } else if (ev.type === 'thinking' && ev.text) {
       st.thought = String(ev.text);
       st.fresh = 'thought';
@@ -103,14 +103,17 @@ export function createLive(onChange, { first = '질문을 읽고 생각하는 �
 }
 
 const ICON = {
-  done: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 5"/></svg>',
+  done: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle class="lv-dot" cx="8" cy="8" r="8"/><path d="M4.6 8.3 7 10.6 11.4 5.8"/></svg>',
   off: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 8h7"/></svg>',
 };
+const secText = (ms) => (typeof ms === 'number' && ms >= 0 ? `${(Math.max(ms, 100) / 1000).toFixed(1)}초` : '');
 
-/** 진행 목록 HTML. 왼쪽 정렬, 한 줄에 상태 표시 하나와 문장. 가장 새 줄만 들어오며 움직인다. */
+/** 진행 목록 HTML(확인 22 A안): 위에 "계산하는 중"과 걸린 시간, 줄마다 체크 · 한 일 · 결과 · 시간(오른쪽). 가장 새 줄만 들어오며 움직인다. */
 export function liveHTML(st) {
   if (!st) return '';
-  const rows = st.steps.map((s) => `<li class="lv-row is-${s.state}${st.fresh === s.id ? ' is-new' : ''}"><span class="lv-ic">${s.state === 'run' ? '<span class="lv-spin" aria-hidden="true"></span>' : ICON[s.state] || ''}</span><span class="lv-t">${esc(s.label)}${s.summary ? `<span class="lv-sum">${esc(s.summary)}</span>` : ''}</span></li>`);
+  const tools = st.steps.some((s) => s.id !== 'init');
+  const head = tools ? `<p class="lv-head"><span>계산하는 중</span><span class="lv-sec">${esc(secText(Date.now() - (st.t0 || Date.now())))}</span></p>` : '';
+  const rows = st.steps.map((s) => `<li class="lv-row is-${s.state}${st.fresh === s.id ? ' is-new' : ''}"><span class="lv-ic">${s.state === 'run' ? '<span class="lv-spin" aria-hidden="true"></span>' : ICON[s.state] || ''}</span><span class="lv-t">${esc(s.label)}${s.summary ? `<span class="lv-sum">${esc(s.summary)}</span>` : ''}</span>${s.state !== 'run' && s.ms != null ? `<span class="lv-sec">${esc(secText(s.ms))}</span>` : ''}</li>`);
   const thought = st.thought ? `<p class="lv-think${st.fresh === 'thought' ? ' is-new' : ''}">${esc(st.thought)}</p>` : '';
-  return `<div class="lv" role="status" aria-live="polite"><ol class="lv-list">${rows.join('')}</ol>${thought}</div>`;
+  return `<div class="lv" role="status" aria-live="polite">${head}<ol class="lv-list">${rows.join('')}</ol>${thought}</div>`;
 }
