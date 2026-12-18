@@ -228,6 +228,26 @@ function lastInside(map, line, padPx = 48) {
 }
 
 /** 지도에 그린다. 반환: { pts: 화면 틀에 넣을 점(마지막 가게 → 타는 역), place(): 틀이 정해진 뒤 방향 글을 놓는다 }. */
+// 버스 노선 좌표를 도로 모양으로(12-19): 카카오 버스 path 는 20km 노선도 점 7~8개라 점 사이가 직선이었다.
+// 점 사이가 ROAD_GAP_KM 보다 먼 곳만 자동차 도로 경로(POST /api/route mode car, 서버 24시간 캐시)로 메운다. 크게 돌아가면 그 조각은 그대로.
+const ROAD_GAP_KM = 0.3;
+const gapKm = (p, q) => Math.hypot(p[0] - q[0], (p[1] - q[1]) * Math.cos((p[0] * Math.PI) / 180)) * 111.2;
+const pathKm = (line) => line.reduce((s, p, i) => (i ? s + gapKm(line[i - 1], p) : 0), 0);
+export async function roadifyBus(path, area = 'mapo') {
+  if (!Array.isArray(path) || path.length < 2) return null;
+  const pieces = await Promise.all(path.slice(1).map(async (q, i) => {
+    const p = path[i];
+    const d = gapKm(p, q);
+    if (d < ROAD_GAP_KM) return null;
+    const r = await api.route(area, { lat: p[0], lng: p[1] }, { lat: q[0], lng: q[1] }, 'car').catch(() => null);
+    return goodRoute(r) && pathKm(r.line) <= d * 1.6 + 0.3 ? r.line.slice(1, -1) : null;
+  }));
+  if (!pieces.some(Boolean)) return null;
+  const out = [path[0]];
+  path.slice(1).forEach((q, i) => { if (pieces[i]) out.push(...pieces[i]); out.push(q); });
+  return out;
+}
+
 export function drawHome(L, layer, hr, map, { home = true, avoid = [], labels = true } = {}) {
   const none = { pts: [], place() {} };
   if (!L || !layer || !hr || !hr.from) return none;
@@ -303,9 +323,10 @@ export function drawHome(L, layer, hr, map, { home = true, avoid = [], labels = 
     rides.push(s);
   });
   const rideW = (s) => (s.mode === 'bus' ? 8 : 6.5);   // 버스는 더 굵게(12-19)
-  rides.forEach((s) => add(L.polyline(s.path, { ...pane, color: '#fff', weight: rideW(s) + 4.5, opacity: 1, lineCap: 'round', lineJoin: 'round' })));
-  rides.forEach((s) => {
-    add(L.polyline(s.path, { ...pane, color: lineColor(s), weight: rideW(s), opacity: 1, lineCap: 'round', lineJoin: 'round' }));
+  const cases = rides.map((s) => add(L.polyline(s.path, { ...pane, color: '#fff', weight: rideW(s) + 4.5, opacity: 1, lineCap: 'round', lineJoin: 'round' })));
+  rides.forEach((s, i) => {
+    const ln = add(L.polyline(s.path, { ...pane, color: lineColor(s), weight: rideW(s), opacity: 1, lineCap: 'round', lineJoin: 'round' }));
+    if (s.mode === 'bus') roadifyBus(s.path, hr.area || 'mapo').then((p) => { if (p && ln._map) { ln.setLatLngs(p); cases[i].setLatLngs(p); } });
   });
   // 타는 곳 · 환승 · 내리는 곳: 내리는 곳은 흰 원 + 노선색 테두리, 타는 곳은 아래 이동수단 표지가 덮는다. 역 이름 15px
   rides.forEach((s, k) => {
