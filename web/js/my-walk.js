@@ -134,11 +134,22 @@ function listHTML(b, m, walkInfo, hr) {
   const nowText = m.preview ? tt(`출발 · ${exitName(b) ? `${exitName(b)}에서 ` : ''}${ph.stop.name}까지`, `Leave · to ${ph.stop.name}`) : ph.kind === 'walk' ? tt(`지금 · ${ph.stop.name}까지 걷는 중`, `Now · walking to ${ph.stop.name}`) : tt(`지금 · ${ph.stop.name}에 있어요`, `Now · at ${ph.stop.name}`);
   rows.push(`<li class="mv-row now"><span class="mv-t num">${esc(t2(m.now))}</span><span class="mv-dot now" aria-hidden="true"><i></i></span><span class="mv-name">${esc(nowText)}</span></li>`);
   const leg = (text, cls = '') => `<li class="mv-leg ${cls}"><span class="mv-line" aria-hidden="true"></span><span class="mv-legt">${cls.includes('ride') ? ICON.train : ICON.walk}${esc(text)}</span></li>`;
+  // 걷는 줄에 거리도(12-19): 앞 가게 → 다음 가게 좌표 거리 × 1.3(길 굽이), 좌표가 없으면 걷는 분 × 75m
+  let prevStop = null;
+  const kmText = (km) => (km < 1 ? `${Math.max(10, Math.round((km * 1000) / 10) * 10)}m` : `${km.toFixed(1)}km`);
+  const walkDist = (s) => {
+    const a = prevStop, z = s.to;
+    if (a && z && typeof a.lat === 'number' && typeof z.lat === 'number') {
+      return kmText(Math.hypot(z.lat - a.lat, (z.lng - a.lng) * Math.cos((a.lat * Math.PI) / 180)) * 111.2 * 1.3);
+    }
+    return s.min ? kmText((s.min * 75) / 1000) : '';
+  };
   m.segs.forEach((s) => {
     const wmin = Math.max(1, Math.round((s.b - s.a) / MIN));
+    if (s.kind === 'stay') prevStop = s.s;
     if (s.kind === 'walk' && s.cur) rows.push(leg([tt(`걸어서 ${fmtDur(wmin)}`, `${fmtDur(wmin)} walk`), walkInfo.dist].filter(Boolean).join(' · '), 'cur'));
     else if (s.kind === 'walk' && s.toStation && hr) trip();
-    else if (s.kind === 'walk') rows.push(leg(s.toStation && m.train ? tt(`걸어서 ${fmtDur(s.min)} · ${m.train.station}`, `${fmtDur(s.min)} walk · ${m.train.station}`) : tt(`걸어서 ${fmtDur(s.min)}`, `${fmtDur(s.min)} walk`)));
+    else if (s.kind === 'walk') rows.push(leg(s.toStation && m.train ? tt(`걸어서 ${fmtDur(s.min)} · ${walkDist(s)} · ${m.train.station}`, `${fmtDur(s.min)} walk · ${walkDist(s)} · ${m.train.station}`) : [tt(`걸어서 ${fmtDur(s.min)}`, `${fmtDur(s.min)} walk`), walkDist(s)].filter(Boolean).join(' · ')));
     else if (s.kind === 'stay') {
       const target = s.s.index === ph.stop.index;
       const st = spanText(s.a, s.b);
@@ -453,14 +464,42 @@ export function mountWalk(el, b) {
   el.classList.toggle('has-live', !!locFix());
   // 가게 줄을 누르면 가게 정보(이름·가격·도착·다음 곳·리뷰 링크)를 띄운다(12-19 사장님). 닫기는 시트의 ✕
   let placeHost = null;
+  // 예약 스냅숏 가게(index·eta·category)를 가게 시트가 읽는 모양(order·arrive·biz·legs)으로 바꾼다(12-19: 이름만 나오던 것)
+  const sheetPkg = () => {
+    const list = ((b.package && b.package.stops) || []).filter((x) => typeof x.lat === 'number' && typeof x.lng === 'number');
+    const stops = list.map((x, k) => {
+      const nx = list[k + 1];
+      const out = { ...x, kind: x.kind || 'alley', order: k + 1, biz: x.biz || x.category || '', arrive: x.arrive || x.eta || null };
+      if (nx && x.eta && nx.eta) {
+        const km = Math.hypot(nx.lat - x.lat, (nx.lng - x.lng) * Math.cos((x.lat * Math.PI) / 180)) * 111.2 * 1.3;
+        const walk = Math.max(1, Math.round((km / 4.5) * 60));
+        const gap = (ms(nx.eta) - ms(x.eta)) / MIN - walk;
+        if (gap > 0) out.dwell_min = Math.round(gap);
+      }
+      return out;
+    });
+    const legs = stops.slice(1).map((y, k) => {
+      const x = stops[k];
+      const km = Math.hypot(y.lat - x.lat, (y.lng - x.lng) * Math.cos((x.lat * Math.PI) / 180)) * 111.2 * 1.3;
+      return { from: x.order, to: y.order, mode: 'walk', minutes: Math.max(1, Math.round((km / 4.5) * 60)), distance_km: Math.round(km * 100) / 100 };
+    });
+    return { ...b.package, stops, legs };
+  };
+  const openAt = (k) => {
+    const pk = sheetPkg();
+    if (!pk.stops.length) return;
+    const stop = pk.stops[((k % pk.stops.length) + pk.stops.length) % pk.stops.length];
+    if (!placeHost) { placeHost = document.createElement('div'); placeHost.className = 'pk-place-host wk-place-host'; el.appendChild(placeHost); }
+    openPlaceSheet(stop, { anchor: placeHost, pkg: pk, idx: 0, party: b.party_size || 1, pick: false, onNext: () => openAt(stop.order) });   // 다음 가게(마지막이면 처음으로)
+  };
   const openStop = (row) => {
     const i = Number(row.dataset.stopI);
     const name = row.dataset.stopName || '';
-    const stops = (b.package && b.package.stops) || [];
-    const stop = stops.find((x) => x.index === i && (!name || x.name === name)) || stops.find((x) => x.name === name) || stops.find((x) => x.index === i);
-    if (!stop) return;
-    if (!placeHost) { placeHost = document.createElement('div'); placeHost.className = 'pk-place-host wk-place-host'; el.appendChild(placeHost); }
-    openPlaceSheet(stop, { anchor: placeHost, pkg: b.package, idx: 0, party: b.party_size || 1, pick: false });
+    const pk = sheetPkg();
+    let k = pk.stops.findIndex((x) => x.index === i && (!name || x.name === name));
+    if (k < 0) k = pk.stops.findIndex((x) => x.name === name);
+    if (k < 0) k = pk.stops.findIndex((x) => x.index === i);
+    if (k >= 0) openAt(k);
   };
   const onRow = (e) => {
     const row = e.target.closest && e.target.closest('.mv-row.stop[data-stop-i]');
