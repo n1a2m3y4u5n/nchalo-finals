@@ -126,10 +126,21 @@ def test_end_by_too_early_fails_with_a_sentence(plan):
 
 
 def test_end_by_is_respected_after_finishing(plan):
-    r = revise.revise_package(REQ, plan, [{"op": "end_by", "time": "00:30"}])
-    assert r["ok"]
-    arr, _ = revise.home_arrival(r["package"])
-    assert arr.strftime("%H:%M") <= "00:31" or arr.hour >= 6
+    # 마감 시각을 고정값(00:30)으로 두면 고르는 행사·막차 자료에 따라 결과가 바뀐다(12-18 저녁 CI 실패).
+    # 원래 도착보다 1시간 이상 앞당긴 마감 몇 개로 묻고: 하나는 반드시 되고, 된 것은 모두 마감을 지키고, 안 된 것은 이유가 있어야 한다.
+    from datetime import timedelta
+    arr0, _ = revise.home_arrival(plan)
+    oks = 0
+    for m in (60, 80, 100):
+        due = arr0 - timedelta(minutes=m)
+        r = revise.revise_package(REQ, plan, [{"op": "end_by", "time": due.strftime("%H:%M")}])
+        if r["ok"] and r["package"]:
+            arr, _ = revise.home_arrival(r["package"])
+            assert arr <= due + timedelta(minutes=1), (m, arr, due)
+            oks += 1
+        else:
+            assert r["reason"]
+    assert oks >= 1
 
 
 def test_budget_max_respected_or_refused(plan):
