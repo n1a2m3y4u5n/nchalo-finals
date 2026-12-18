@@ -98,13 +98,23 @@ export function routeOf(pkg) {
 /** 대충 그어 둔 구간(점 4개 이하)을 길 따라 다시 받아 온다. 하나 받을 때마다 onChange. 서버가 직선 근사(fallback)로 답하면 받지 않는다.
  * 첫 시도가 비면(외부 라우터가 잠깐 실패) 4·12·30초 뒤에 다시 묻는다(서버 캐시를 거치므로 공개 서버 부담 없음, #404).
  * 반환 promise 는 첫 시도까지만 기다린다(화면은 곧 그려진다). 다시 묻기까지 끝나면 반환값의 .all 이 끝난다. alive()가 false 면 그만둔다. */
+// 받은 길이 곧은 거리보다 터무니없이 길면(밤길 모드가 큰길로 돌아 강변북로를 한 바퀴 도는 등, 30m 구간이 1km) 쓰지 않는다.
+const kmOf = (p, q) => Math.hypot(p[0] - q[0], (p[1] - q[1]) * Math.cos((p[0] * Math.PI) / 180)) * 111.2;
+const lineKm = (line) => line.reduce((s, p, i) => (i ? s + kmOf(line[i - 1], p) : 0), 0);
+const sane = (l, r) => { const d = kmOf([l.a.lat, l.a.lng], [l.b.lat, l.b.lng]); return lineKm(r.line) <= Math.max(2.5 * d, d + 0.4); };
 export function refineLegs(route, onChange, { alive = () => true } = {}) {
   const apply = (l, r) => { l.line = r.line; l.rough = false; if (onChange) onChange(route); };
+  const keep = (l) => { l.rough = false; if (onChange) onChange(route); }; // 돌아가는 길뿐이면 받은 선(짧은 구간)을 그대로 확정
   const later = [];
   const first = Promise.all(route.legs.filter((l) => l.rough && ON_FOOT[l.mode]).map(async (l) => {
     const r = await api.route(route.area, l.a, l.b, ON_FOOT[l.mode]);
-    if (goodRoute(r)) { apply(l, r); return; }
-    later.push(api.routeRetry(route.area, l.a, l.b, ON_FOOT[l.mode], { alive }).then((x) => { if (x && alive()) apply(l, x); }));
+    if (goodRoute(r) && sane(l, r)) { apply(l, r); return; }
+    if (goodRoute(r)) { // 밤길 모드가 크게 돌면 보통 걷기 길로 한 번 더
+      const w = ON_FOOT[l.mode] !== 'walk' ? await api.route(route.area, l.a, l.b, 'walk') : null;
+      if (goodRoute(w) && sane(l, w)) apply(l, w); else keep(l);
+      return;
+    }
+    later.push(api.routeRetry(route.area, l.a, l.b, ON_FOOT[l.mode], { alive }).then((x) => { if (x && alive()) { if (sane(l, x)) apply(l, x); else keep(l); } }));
   })).then(() => undefined);
   first.all = first.then(() => Promise.all(later)).then(() => !route.legs.some((l) => l.rough));
   return first;

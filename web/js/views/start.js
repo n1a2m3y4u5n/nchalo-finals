@@ -8,7 +8,7 @@ import { getState, setState, HOMES, nearestHome } from '../state.js';
 import { rememberStartName } from '../trip.js';
 import { esc, hm, dayKey, dateLabel, fmtDur, priceHTML } from '../format.js';
 import { stageMap, frame, distM, KSPO, STATIONS } from '../stage.js';
-import { venuePin, drawRoutes, loadSampleRoutes, pointsOf } from '../routes-map.js';
+import { venuePin, drawRoutes, loadSampleRoutes } from '../routes-map.js';
 import { openPlaceSheet } from '../place-sheet.js';
 import { shortTitle } from './packages.js';
 import { resumeRowHTML } from '../flow.js';
@@ -477,9 +477,16 @@ export async function render(root) {
       const startAt = { ll: [v.lat, v.lng], name: ev ? shortPlace(ev.venue_name || ev.hall) : sp ? shortPlace(sp.name) : '' };
       const fr = (pts) => (kmap ? kmap.frame(pts, opts) : frame(map, pts, opts));
       if (map) map.invalidateSize();
-      fr([[v.lat, v.lng], ...pointsOf(rs)]); // 그리기 전에 틀을 맞춰 두면 그리는 중 확대가 없다
+      // 처음 틀은 출발점과 가게 핀만으로 맞춘다(선·막차역·귀가 구간은 화면 밖으로 나가도 된다): 코스 묶음이 지도를 크게 채운다
+      // 멀리 떨어진 핀(출발에서 핀 거리 중앙값의 1.25배, 적어도 500m 넘게 먼 곳)은 처음 틀에서 빼서 묶음을 한 단계 더 크게 보인다
+      const pins = rs.flatMap((r) => r.pins.map((p) => [p.lat, p.lng]));
+      const dist = (p) => Math.hypot(p[0] - v.lat, (p[1] - v.lng) * 0.8);
+      const ds = pins.map(dist).sort((a, b) => a - b);
+      const cut = ds.length >= 4 ? Math.max(0.0045, 1.25 * ds[Math.floor(ds.length / 2)]) : Infinity; // 0.0045° ≈ 500m
+      const cluster = [[v.lat, v.lng], ...pins.filter((p) => dist(p) <= cut)];
+      fr(cluster); // 그리기 전에 틀을 맞춰 두면 그리는 중 확대가 없다
       ctl = kmap ? kmap.drawRoutes(rs, { onPin: openHomePlace, start: startAt }) : drawRoutes(map, rs, { labels: true, onPin: openHomePlace, start: startAt, bottom: () => { const m = map.getContainer().getBoundingClientRect(); const t = tk.getBoundingClientRect(); return t.left < m.right && t.right > m.left && t.top < m.bottom && t.bottom > m.top ? Math.max(10, Math.round(m.bottom - t.top) + 10) : 10; } });
-      const refit = () => fr([[v.lat, v.lng], ...(ctl ? ctl.points() : [])]);
+      const refit = () => fr(cluster);
       refit();
       rs.done?.then(() => { if (my === routeSeq) { ctl.sync(); refit(); } });
     } catch (_) { routes = []; drawLast(v, []); drawTrend(); }
