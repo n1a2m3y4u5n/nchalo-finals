@@ -488,7 +488,7 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 .ac-vn .vn { margin: 8px 0 12px; }
 /* 집까지 가는 방법(#419): 상자 없는 한 줄 목록. 수단 이름 왼쪽, 시간 오른쪽, 아래 줄에 요금과 핵심 한 가지. */
 .hm { margin: 16px 0; }
-.hm-h { margin: 0 0 4px; font-size: 18px; font-weight: 600; line-height: 1.4; color: var(--nc-text); }
+.hm-h { margin: 0 0 12px; font-size: 18px; font-weight: 600; line-height: 1.4; color: var(--nc-text); }
 .hm-list { margin: 0; padding: 0; list-style: none; }
 .hm-r { padding: 12px 0 12px 12px; border-left: 2px solid transparent; border-top: 1px solid var(--nc-border); }
 .hm-r:first-child { border-top: 0; }
@@ -528,7 +528,6 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 .rcap.is-ep-hide .rcap-t { display: none; }
 
 /* 집까지 가는 방법: 고를 수 있는 라디오 카드(코스 시트 귀가 카드 #544와 같은 모양). 고른 값은 state.homePick */
-.hm-hint { margin: 0 0 12px; font-size: 15px; line-height: 1.5; color: #6b7280; }
 .hm-list { display: grid; gap: 8px; }
 .hm-r, .hm-r:first-child { padding: 0; border: 0; }
 .hm-b { box-sizing: border-box; display: grid; grid-template-columns: 20px 1fr; align-items: start; column-gap: 12px; width: 100%; min-height: 56px; margin: 0; padding: 14px 16px; border: 1px solid #E5E8EB; border-radius: 12px; background: #fff; color: inherit; font: inherit; text-align: left; cursor: pointer; appearance: none; transition: border-color .15s ease, background-color .15s ease; }
