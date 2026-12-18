@@ -6,6 +6,7 @@ import { tt } from './i18n.js';
 import { esc, fmtDur } from './format.js';
 import { extMapsHTML, estimateNote } from './ext-maps.js';
 import { homeRoute, legsHTML } from './move-transit.js';
+import { partnerSlotHTML } from './partner-ads.js';
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const m0 = (v) => Math.round(v);
@@ -99,5 +100,6 @@ export function homeModesHTML(pkg, { open = true } = {}) {
     ${lmText && !(steps && lm.mode === 'walk') ? `<p class="hm-lm">${esc(lmText)}${lm.note ? ` ${esc(lm.note)}` : ''}</p>` : ''}
     ${carSrc ? `<p class="hm-src">${esc(carSrc)}</p>` : ''}
     ${extLinksHTML(pkg, hp)}
+    ${partnerSlotHTML('home', pkg)}
   </section>`;
 }
