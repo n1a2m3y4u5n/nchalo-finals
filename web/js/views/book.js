@@ -381,12 +381,11 @@ function renderDone(root, b, src) {
   root.innerHTML = `<div class="bx bx-done">
     <p class="bx-done-p">${esc(tt(`${won(total)} 결제를 마쳤어요.`, `${won(total)} paid.`))}</p>
     <div class="bx-done-tk">${ticketHTML(b)}</div>
-    ${partnerSlotHTML('done', b.package)}
     <div class="bx-done-act">
-      <a class="btn btn-primary btn-cta btn-block" href="${detailHref}" data-role="to-my">${esc(tt('상세 보기', 'View details'))}</a>
-      <p>${esc(tt('길 안내도 상세 화면에서 미리 볼 수 있어요.', 'You can preview the route guide in the details too.'))}</p>
+      <a class="btn btn-primary btn-cta btn-block" href="${detailHref}" data-role="to-my">${esc(tt('이 예약 자세히 보기 · 길 안내', 'Details and route guide'))}</a>
     </div>
-  </div>`;
+    <div class="bx-done-ad">${partnerSlotHTML('done', b.package)}</div>
+  </div>`;   // 버튼은 탑승권 바로 아래(이 예약의 버튼으로 읽히게), 광고는 맨 아래(12-18 사장님)
   window.scrollTo(0, 0);
   const tk = root.querySelector('.tk');
   if (tk) tk.classList.add('tk-in');

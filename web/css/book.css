@@ -110,7 +110,9 @@
 .bx-done .bx-head h1 { font-size: var(--nc-fs-title); }
 .bx-done-p { margin: 0 0 20px; padding: 16px 20px 0; font-size: var(--nc-fs-s); line-height: 1.6; }
 .bx-done-tk { padding: 0 16px; }
-.bx-done-act { display: grid; gap: 12px; padding: 24px 20px 0; }
+.bx-done-act { display: grid; gap: 12px; padding: 12px 16px 0; }
+.bx-done-ad { padding-top: 32px; }
+.bx-done-ad:empty { display: none; }
 .bx-done-act p { margin: 0; font-size: var(--nc-fs-cap); line-height: 1.5; color: var(--nc-text-muted); text-align: center; }
 @media (max-width: 1023px) { .bx-done { background: var(--nc-surface-2); margin-bottom: calc(-1 * (var(--nc-tabbar-h) + 40px + env(safe-area-inset-bottom))); padding-bottom: calc(var(--nc-tabbar-h) + 56px + env(safe-area-inset-bottom)); min-height: calc(100dvh - var(--app-top)); } }
 
@@ -129,7 +131,8 @@
   .bx-done { --tk-page: var(--nc-bg); }
   .bx-done .tk-city, .bx-done .tk-city.long { font-size: 36px; line-height: 44px; }
   .bx-done-p, .bx-done-tk { padding-left: 0; padding-right: 0; }
-  .bx-done-act { padding: 24px 0 0; max-width: 360px; }
+  .bx-done-act { display: flex; justify-content: flex-end; padding: 16px 0 0; }   /* PC: 탑승권 오른쪽 QR 쪽 바로 아래 */
+  .bx-done-act .btn { width: 360px; }
 }
 .bx-fee-body > .bx-fee-grp:first-child { padding-top: 0; border-top: 0; }
 .bx-fee-row.is-apart .bx-fee-nm, .bx-fee-row.is-apart .bx-fee-v { color: #6b7280; font-weight: 400; }
