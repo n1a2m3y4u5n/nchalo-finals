@@ -115,14 +115,16 @@ def _walk_piece(area: str, a, b, road: bool) -> dict | None:
 
 
 def _ride_path(pkg: dict, lg: dict, b: dict) -> list | None:
-    """ODsay 탈것 좌표: 귀가면 home_plan.route.sections(#297), 아니면 구간 path(transit_route._summary)."""
+    """대중교통 탈것 좌표: 귀가면 home_plan.route.sections(#297), 아니면 구간 path(transit_route._summary)."""
     if b.get("kind") == "home":
         hp = pkg.get("home_plan") or (pkg.get("ride_home") or {}).get("home_plan") or {}
         secs = (hp.get("route") or {}).get("sections") or []
         pts = [p for s in secs if s.get("mode") in ("subway", "bus") for p in (s.get("path") or [])]
         if len(pts) >= 2:
             return pts
-    if lg.get("source") == "odsay" and isinstance(lg.get("path"), list) and len(lg["path"]) >= 4:
+    # 대중교통 길찾기로 받은 구간(카카오·서울시·자체·ODsay)이면 노선 좌표를 쓴다. 예전에는 ODsay 만 받아서
+    # 카카오가 1순위가 된 뒤(#565) 가게 사이 버스 구간이 노선을 받고도 직선으로 그려졌다(12-19).
+    if lg.get("routed") and isinstance(lg.get("path"), list) and len(lg["path"]) >= 4:
         return lg["path"][1:-1]                      # _summary 가 앞뒤에 붙인 출발·도착점은 뺀다
     return None
 
