@@ -13,7 +13,9 @@ import { api } from '../api.js';
 import { tasteToast } from '../taste.js';
 import { qrSvg } from '../qr.js';
 import { agesOf, bindParty, hasMinor, partyLabel, partyRowsHTML, totalOf, MAX_PARTY } from '../party.js';
-import { ticketHTML, lastTrainAt, durationText, dayText } from '../my-ticket.js';
+import { ticketHTML, lastTrainBlock, dayText } from '../my-ticket.js';
+import { labelForName } from '../place-label.js';
+import { bookingFromPackage, ordinal, startNameOf, departOf, homeArriveOf, tripSpan, shortPlace } from '../trip.js';
 
 const NICK_KEY = 'nchalo.nickname';
 const HOLD_MIN = 30; // server/booking.py PENDING_HOLD_MIN: 결제 대기 예약이 자리를 잡아 두는 시간
@@ -53,36 +55,27 @@ export async function render(root, { params }) {
 }
 
 // ------------------------------------------------------------------ 탑승권(결제 전) 값
-const when = (s) => s.arrive || s.eta || s.depart;
-const stem = (s) => String(s || '').split('(')[0].trim().replace(/역.*$/, '').split(/\s+/)[0];
-const nth = (i) => tt(`${i + 2}차`, `Stop ${i + 2}`);
+// 값은 모두 trip.js·my-ticket.js 한 곳에서 온다(결제 완료·내 예약과 같은 값, 같은 차수 표기). 여기서 따로 셈하지 않는다.
+const shopsOf = (pkg) => ((pkg && pkg.stops) || []).filter((s) => s.kind !== 'anchor' && s.kind !== 'home');
 
-/** 패키지(예약 전)나 예약 속 패키지(결제 전) 어느 쪽에서든 같은 모양의 탑승권 값을 만든다. */
-function ticketModel(src) {
-  const stops = src.stops || [];
-  const anchor = stops.find((s) => s.kind === 'anchor');
-  const homeStop = stops.find((s) => s.kind === 'home') || src.home || null;
-  const inner = stops.filter((s) => s.kind !== 'home' && s.kind !== 'anchor');
-  const hp = src.home_plan || (src.ride_home && src.ride_home.home_plan) || null;
-  const first = anchor || inner[0] || {};
-  const event = src.mode === 'event' && anchor;
-  const t0 = event ? anchor.depart : (first.arrive || first.eta || first.depart);
-  const train = hp && hp.mode === 'subway' && hp.station && hp.last_train ? { station: hp.station, time: hp.last_train, at: lastTrainAt(hp) } : null;
-  const homeAt = homeStop && (homeStop.arrive_iso || homeStop.arrive || homeStop.eta);
-  const t1 = train && train.at ? train.at : (homeAt && !Number.isNaN(new Date(homeAt).getTime()) ? homeAt : null);
-  const homeName = homeStop && homeStop.name && !/^(집|home)$/i.test(homeStop.name) ? stem(homeStop.name) : '';
+/** 결제 전 탑승권 값. bk = 예약 모양(예약 이어 결제하면 그 예약, 아니면 패키지를 예약 모양으로 바꾼 것). */
+function ticketModel(bk, rawShops) {
+  const p = bk.package;
+  const t0 = departOf(bk);
+  const t1 = homeArriveOf(bk);
+  const lt = lastTrainBlock(bk);
+  const venue = p.origin && p.origin.name ? shortPlace(p.origin.name) : '';
+  const home = p.home && p.home.name && !/^(집|home)$/i.test(p.home.name) ? p.home.name : '';
   const rows = [];
-  if (anchor) rows.push({ t: hm(event ? anchor.depart : when(anchor)), text: event ? tt('공연 끝 · 출발', 'Show ends') : tt(`1차 · ${anchor.name}`, `Stop 1 · ${anchor.name}`) });
-  inner.forEach((s, i) => rows.push({ t: hm(when(s)), text: tt(`${nth(i)} · ${s.name}`, `${nth(i)} · ${s.name}`), stop: s }));
-  if (train) {
-    const margin = train.at && hp.leave_by ? diffMin(hp.leave_by, train.at) : null;
-    rows.push({ t: train.time, accent: true, text: `${tt(`${train.station}역 막차`, `${train.station} Stn last train`)}${margin != null && margin > 0 ? tt(` · ${fmtDur(margin)} 여유`, ` · ${fmtDur(margin)} spare`) : ''}` });
-  } else if (homeAt) rows.push({ t: hm(homeAt), accent: true, text: tt(homeStop.name && !/^(집|home)$/i.test(homeStop.name) ? `${homeStop.name} 도착` : '집 도착', 'Home') });
+  if (t0) rows.push({ t: hm(t0), text: venue ? tt(`${bk.event_id || p.mode === 'event' ? '공연 끝' : '출발'} · ${venue}`, `Start · ${venue}`) : tt('출발', 'Start') });
+  (p.stops || []).forEach((s, i) => rows.push({ t: hm(s.eta), text: `${ordinal(i)} · ${s.name}`, stop: rawShops[i] }));
+  if (lt && lt.time) rows.push({ t: lt.time, accent: true, text: `${lt.title}${lt.margin ? ` · ${lt.margin}` : ''}` });
+  if (t1) rows.push({ t: hm(t1), text: home ? tt(`${home} 집 도착`, `Home, ${home}`) : tt('집 도착', 'Home') });
   return {
-    from: stem(first.alley_name) || stem(first.name) || tt('출발', 'Start'),
-    to: homeName || (train ? `${train.station}${/역$/.test(train.station) ? '' : tt('역', '')}` : tt('집', 'Home')),
-    dur: t0 && t1 ? durationText(t0, t1) : '', day: t0 ? dayText(t0) : '', rows, inner,
-    barStops: inner.filter((s) => s.poi_kind === 'bar'),
+    from: startNameOf({ event_id: bk.event_id, area: p.area, venue: p.origin && p.origin.name }),
+    to: home ? labelForName(home) : tt('집', 'Home'),
+    dur: tripSpan(bk).text, day: t0 ? dayText(t0) : '', rows,
+    inner: rawShops, barStops: rawShops.filter((x) => x.poi_kind === 'bar'),
   };
 }
 
@@ -147,7 +140,7 @@ function feeHTML(pr, n, price, open) {
     const free = l.pay === 0;
     const deal = l.list > 0 && l.list > l.pay && l.pay > 0;
     const val = l.pay < 0 ? `−${won(-l.pay)}` : free ? tt('무료', 'Free') : won(l.pay);
-    return `<li class="bx-fee-row${l.pay < 0 ? ' is-save' : ''}"><span class="bx-fee-nm">${esc(l.name)}</span><span class="bx-fee-v">${deal ? priceHTML({ list: l.list, pay: l.pay, off: false }) : `<b class="num">${esc(val)}</b>`}</span></li>`;
+    return `<li class="bx-fee-row${l.pay < 0 ? ' is-save' : ''}"><span class="bx-fee-nm">${esc(l.name)}${l.fee && l.pay > 0 ? `<span class="bx-fee-sub">${esc(tt('N차로 이용료', 'N-charo fee'))}</span>` : ''}</span><span class="bx-fee-v">${deal ? priceHTML({ list: l.list, pay: l.pay, off: false }) : `<b class="num">${esc(val)}</b>`}</span></li>`;
   };
   const body = groups.map((g) => `<div class="bx-fee-grp">${g.title ? `<h3>${esc(g.title)}</h3>` : ''}<ul>${g.lines.map(line).join('')}</ul></div>`).join('');
   return `<div class="bx-fee-hd"><h2 id="bx-h-fee">${esc(tt('요금', 'Price'))}<span class="bx-fee-unit">${esc(tt(' · 1인 기준', ' · per person'))}</span></h2>${fold ? `<button type="button" class="bx-fee-tg" aria-expanded="${open}" aria-controls="bx-fee-body">${esc(open ? tt('접기', 'Hide') : tt('자세히', 'Details'))}</button>` : ''}</div>
@@ -157,7 +150,7 @@ function feeHTML(pr, n, price, open) {
       <p class="bx-fee-all num">${esc(tt(`총 ${people(n)} · 합계 ${won(pr.per * n)}`, `${people(n)} total · ${won(pr.per * n)}`))}</p>
       ${pr.saving > 0 ? `<p class="bx-fee-save">${esc(tt(`정가보다 ${won(pr.saving)} 아껴요`, `${won(pr.saving)} less than list price`))}</p>` : ''}
     </div>
-    <p class="bx-note">${esc(tt('결제 수수료는 없고, 첫 가게에 체크인하기 전까지 전액 환불돼요.', 'No payment fee. Full refund until your first check-in.'))}</p>`;
+    <p class="bx-note">${esc(tt('첫 가게에 체크인하기 전까지 전액 환불돼요.', 'Full refund until your first check-in.'))}</p>`;
 }
 
 // ------------------------------------------------------------------ 한 장
@@ -181,7 +174,9 @@ async function renderBook(root, pkgId, bookingId) {
     emptyBlock(root.querySelector('[data-role="e"]'), tt('이 패키지는 계산한 지 오래돼 예약할 수 없어요. 다시 만들어 주세요.', 'This package is too old to book. Please build it again.'), startOver());
     return undefined;
   }
-  const model = ticketModel(resumed ? resumed.package : src);
+  const req0 = getState().request || {};
+  const bkNow = (n) => (resumed ? { ...resumed, party_size: n } : bookingFromPackage(src, { party: n, homeName: homeForBooking().home_name || '', eventId: req0.event_id || null, mode: req0.mode || '' }));
+  const model = ticketModel(bkNow(0), shopsOf(resumed ? resumed.package : src));
   const KEY_SLOT = slotOf(src);
   const PARTY_SLOT = `${KEY_SLOT}_party`;
   const price = resumed ? resumed.price : (src.price || {});
@@ -215,7 +210,7 @@ async function renderBook(root, pkgId, bookingId) {
           <div class="bx-nick">
             <label for="bk-nick">${esc(tt('예약자 닉네임', 'Booked under'))}</label>
             <input id="bk-nick" class="input" maxlength="12" required autocomplete="nickname" value="${esc(resumed ? resumed.nickname : savedNick())}" aria-describedby="bk-nick-h">
-            <p class="bx-hint" id="bk-nick-h">${esc(tt('가게에서 이 이름으로 불러 드려요', 'The shop calls you by this name'))}</p>
+            <p class="bx-hint" id="bk-nick-h" data-hint="${esc(tt('가게에서 이 이름으로 불러 드려요', 'The shop calls you by this name'))}">${esc(tt('가게에서 이 이름으로 불러 드려요', 'The shop calls you by this name'))}</p>
           </div>
         </section>
         <section class="bx-sec" aria-labelledby="bx-h-pay">
@@ -282,13 +277,23 @@ async function renderBook(root, pkgId, bookingId) {
   const timer = setInterval(tick, 20000);
 
   let idemKey = store.get(KEY_SLOT) || store.set(KEY_SLOT, newIdempotencyKey());
+  const nickEl = $('#bk-nick');
+  const nickHint = $('#bk-nick-h');
+  const nickOk = () => { nickEl.classList.remove('is-bad'); nickEl.removeAttribute('aria-invalid'); nickHint.classList.remove('is-bad'); nickHint.textContent = nickHint.dataset.hint; };
+  nickEl.addEventListener('input', nickOk);
   const say = (msg, more = '') => { $('[data-role="err"]').innerHTML = `<div class="state-error" role="alert">${ICON.alert}<div class="msg"><p>${esc(msg)}</p>${more}</div></div>`; };
   const sameAsResumed = (nick) => resumed && nick === resumed.nickname && ['adult', 'teen', 'child'].every((k) => (ages[k] || 0) === (startAges[k] || 0));
 
   btn.addEventListener('click', async () => {
     const nick = $('#bk-nick').value.trim();
     $('[data-role="err"]').innerHTML = '';
-    if (!nick) { say(tt('닉네임을 넣어 주세요.', 'Please enter a nickname.')); $('#bk-nick').focus(); return; }
+    if (!nick) {
+      nickEl.classList.add('is-bad'); nickEl.setAttribute('aria-invalid', 'true');
+      nickHint.classList.add('is-bad'); nickHint.textContent = tt('닉네임을 넣어 주세요', 'Please enter a nickname');
+      nickEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      nickEl.focus({ preventScroll: true });
+      return;
+    }
     btn.disabled = true;
     btn.classList.add('is-busy');
     try {
@@ -322,7 +327,7 @@ async function renderBook(root, pkgId, bookingId) {
         const msg = String(err.message || '');
         const stop = model.inner.find((s) => s.name && msg.includes(s.name)) || null;
         const idx = stop ? model.inner.indexOf(stop) : -1;
-        const nm = idx >= 0 ? nth(idx) : tt('가게', 'stop');
+        const nm = idx >= 0 ? ordinal(idx) : tt('가게', 'stop');
         const few = err.code === 'sold_out' && typeof d.remaining === 'number' && d.remaining > 0;
         failStop = {
           stop, n: nm,

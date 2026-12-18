@@ -4,6 +4,7 @@
 //   #/checkin/<ticket>.<sig>  QR을 기본 카메라로 열었을 때: 거점 기기면 체크인, 아니면 안내
 // A안 (#71): 큰 스캔 단추, 오늘 올 예약은 예정 시각을 큰 숫자로, 체크인 결과는 할인 금액까지 크게.
 import { tt } from '../i18n.js';
+import { ordinal } from '../trip.js';
 import { esc, hm, people, wonHTML } from '../format.js';
 import { errorBlock, ICON, toast, openSheet, closeSheet, loadScript } from '../ui.js';
 import { listShops, shopLogin, shopToday, shopClose, checkin, myBookings } from '../booking.js';
@@ -75,7 +76,7 @@ async function renderToday(root) {
         <h2 class="sh-list-h" id="sh-list-h">${esc(tt('오늘 올 예약', 'Coming today'))}</h2>
         ${rows.length ? `<ul class="shop-list">${rows.map((i) => `<li class="${i.checked_in_at ? 'done' : ''}">
             <b class="num sh-eta"><span class="sr-only">${esc(tt('예정', 'Due'))} </span>${esc(hm(i.eta))}</b>
-            <span class="row-text"><span class="row-title">${esc(i.nickname)} · ${esc(people(i.party_size))}</span><span class="row-sub num"><span class="shop-code">${esc(i.code)}</span> · ${esc(tt(`${i.stop_index + 2}차`, `Stop ${i.stop_index + 2}`))}</span></span>
+            <span class="row-text"><span class="row-title">${esc(i.nickname)} · ${esc(people(i.party_size))}</span><span class="row-sub num"><span class="shop-code">${esc(i.code)}</span> · ${esc(ordinal(i.stop_index))}</span></span>
             <span class="shop-state num">${i.checked_in_at ? `${ICON.check}${esc(hm(i.checked_in_at))}` : esc(tt('오기 전', 'Not yet'))}</span></li>`).join('')}</ul>`
           : `<p class="sh-empty">${esc(tt('아직 이 가게로 오는 예약이 없어요.', 'No bookings for this shop yet.'))}</p>`}
       </section>
@@ -116,7 +117,7 @@ function resultHTML(res, err) {
     const b = res.booking;
     return `<div class="card scan-result ok" role="status"><p class="sr-h">${ICON.check}<span>${esc(tt('체크인 완료', 'Checked in'))}</span></p>
       ${res.discount_won ? `<p class="sr-disc num">${esc(tt('할인', 'Discount'))} ${wonHTML(res.discount_won)}</p>` : ''}
-      <p class="sr-who">${esc(b.nickname)} · ${esc(people(b.party_size))} · <span class="num">${esc(b.code)}</span> · ${esc(tt(`${res.stop_index + 2}차`, `Stop ${res.stop_index + 2}`))}${b.status === 'completed' ? ` · ${esc(tt('마지막 거점', 'Last stop'))}` : ''}</p></div>`;
+      <p class="sr-who">${esc(b.nickname)} · ${esc(people(b.party_size))} · <span class="num">${esc(b.code)}</span> · ${esc(ordinal(res.stop_index))}${b.status === 'completed' ? ` · ${esc(tt('마지막 거점', 'Last stop'))}` : ''}</p></div>`;
   }
   const at = err.detail && err.detail.at;
   if (err.code === 'invalid_qr' || err.code === 'not_found') {

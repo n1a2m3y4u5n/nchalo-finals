@@ -47,9 +47,31 @@ def test_booking_stores_home_from_booking_request(app):
     assert h["name"] == "마곡" and h["label"] == "집"
     assert h["lat"] == MAGOK["lat"] and h["lng"] == MAGOK["lng"]
     assert h.get("station")  # 집 가까운 역(마곡나루 등)
+    assert h["arrive"] and h["arrive_iso"]
+    # 집 도착은 계획이 집 정거장에 적은 시각 하나다(막차 시각에서 다시 셈하지 않는다)
+
+
+def test_booking_home_arrival_equals_plan_home_stop(app):
+    """#1: 비교표(계획 집 정거장 arrive)와 예약·결제 완료의 집 도착 시각이 같은 값이다."""
+    c = TestClient(app)
+    c.post("/api/session", json={})
+    o = TestClient(app)
+    o.post("/api/organizer/login", json={"code": "test-org"})
+    eid = o.post("/api/organizer/demo/reset", json={"end_in_min": 20}).json()["event_id"]
+    req = {"area": "jamsil", "mode": "event", "event_id": eid, "party_size": 2, "home": MAGOK, "home_name": "마곡"}
+    plan = c.post("/api/plan", json=req).json()
+    pkg = next(p for p in plan["packages"] if any(s.get("kind") == "home" for s in p["stops"]))
+    plan_home = next(s for s in pkg["stops"] if s.get("kind") == "home")
+    r = c.post("/api/bookings", json={"plan_id": plan["plan_id"], "package_id": pkg["id"], "party_size": 2, "nickname": "심사",
+                                       "home": MAGOK, "home_name": "마곡"})
+    assert r.status_code == 201, r.text
+    b = c.post(f"/api/bookings/{r.json()['booking_id']}/pay", json={}).json()
+    h = b["package"]["home"]
+    assert booking.parse_t(h["arrive_iso"]) == booking.parse_t(plan_home["arrive"])
+    # 막차 표시도 한 값: home_plan, detail, binding 이 같은 HH:MM
     hp = b["package"]["home_plan"]
-    if hp.get("mode") == "subway" and (hp.get("detail") or {}).get("last_train_iso"):
-        assert h["arrive"] and h["arrive_iso"] > hp["detail"]["last_train_iso"]
+    if hp.get("binding") and hp.get("last_train"):
+        assert hp["binding"]["last_train"] == hp["last_train"] == hp["detail"]["last_train"]
 
 
 def test_booking_home_from_plan_request(app):
@@ -105,8 +127,20 @@ def test_stop_category():
 
 
 def test_home_of_arrive_from_last_train():
+    """집 정거장이 없을 때만 막차 기준으로 추정한다."""
     pkg = {"stops": [], "home_plan": {"mode": "subway", "detail": {
         "last_train_iso": "2026-12-17T00:54:00+09:00", "lat": 37.5145, "lng": 127.0603, "direction": "김포공항"}}}
     h = booking.home_of(pkg, {}, MAGOK, "마곡")
     assert h["name"] == "마곡" and h["arrive_iso"] > "2026-12-17T00:54"
     assert booking.home_of({"stops": []}, {}, None, None) is None
+
+
+def test_home_of_uses_plan_home_stop_arrival():
+    """#1: 계획의 집 정거장 도착(22:32)이 있으면 막차(00:51)에서 다시 셈한 01:10이 아니라 그 값을 쓴다."""
+    pkg = {"stops": [{"kind": "home", "name": "집", "lat": MAGOK["lat"], "lng": MAGOK["lng"], "arrive": "2026-12-17T22:32:00+09:00"}],
+           "home_plan": {"mode": "subway", "detail": {"last_train_iso": "2026-12-18T00:51:00+09:00", "lat": 37.5145, "lng": 127.0603}}}
+    h = booking.home_of(pkg, {}, MAGOK, "마곡")
+    assert h["arrive"] == "22:32" and h["arrive_iso"].startswith("2026-12-17T22:32")
+    # 예약한 집이 계획의 집과 3km 넘게 다르면 막차 기준 추정
+    far = booking.home_of(pkg, {}, {"lat": 37.30, "lng": 127.0}, "수원")
+    assert far["arrive_iso"] > "2026-12-18T00:51"

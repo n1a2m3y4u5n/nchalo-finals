@@ -173,7 +173,7 @@ export function barHTML(m, W) {
     const px = (w / 100) * W - 2;
     let label = '';
     if (s.kind === 'stay' || s.kind === 'ride') {
-      const name = s.kind === 'stay' ? ordinal(s.s.index + 1) : s.label;
+      const name = s.kind === 'stay' ? ordinal(s.s.index) : s.label;
       const full = `${name} ${minLabel(Math.round((s.b - s.a) / MIN))}`;
       label = textW(full) <= px ? full : textW(name) <= px ? name : '';
     }

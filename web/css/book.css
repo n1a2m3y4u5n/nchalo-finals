@@ -53,6 +53,8 @@
 .bx-nick label { font-size: var(--nc-fs-s); font-weight: 700; line-height: 1.45; }
 .bx-nick .input { min-height: 52px; border-radius: var(--nc-radius-sm); border: 1px solid var(--nc-border-strong); font-size: var(--nc-fs-m); font-weight: 500; }
 .bx-hint { margin: 0; font-size: var(--nc-fs-cap); line-height: 1.5; color: var(--nc-text-muted); }
+.bx-nick .input.is-bad, .bx-nick .input.is-bad:focus { border: 2px solid var(--nc-bad); outline-color: var(--nc-bad); }
+.bx-hint.is-bad { color: var(--nc-bad); }
 .bx .party-rows { margin-top: -4px; }
 
 /* 결제 수단 */
@@ -77,7 +79,8 @@
 .bx-fee-grp h3 { margin: 0; font-size: var(--nc-fs-s); font-weight: 700; line-height: 1.45; }
 .bx-fee-grp ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .bx-fee-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; font-size: var(--nc-fs-s); line-height: 1.45; }
-.bx-fee-nm { min-width: 0; overflow-wrap: anywhere; }
+.bx-fee-nm { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.bx-fee-sub { font-size: var(--nc-fs-cap); line-height: 1.5; color: var(--nc-text-muted); }
 .bx-fee-v { display: flex; flex: none; align-items: baseline; gap: 8px; }
 .bx-fee-was { font-size: var(--nc-fs-cap); font-weight: 400; color: var(--nc-text-muted); }
 .bx-fee-v b { font-weight: 700; }

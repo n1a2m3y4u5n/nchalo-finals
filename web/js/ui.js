@@ -435,18 +435,37 @@ const LIBS = {
 };
 const loading = new Map();
 
-export function loadStyle(href, integrity) {
-  if (document.querySelector(`link[data-lazy="${href}"]`)) return Promise.resolve();
-  return new Promise((resolve) => {
-    const l = document.createElement('link');
-    l.rel = 'stylesheet';
-    l.href = href;
-    l.dataset.lazy = href;
-    if (integrity) { l.integrity = integrity; l.crossOrigin = ''; }
-    l.onload = () => resolve();
-    l.onerror = () => resolve(); // a missing stylesheet must not block the screen
-    document.head.appendChild(l);
+const styles = new Map();
+/**
+ * 화면별 스타일시트를 늘 끝까지 받은 뒤에 화면을 그린다.
+ * - 이미 받는 중이면 같은 약속을 기다린다(예전에는 링크가 있으면 바로 끝난 것으로 쳐서, 받기 전에 그려 글자만 늘어놓은 화면이 나왔다).
+ * - 받기에 실패하면 죽은 링크를 지우고 두 번 더 시도한다(예전에는 죽은 링크가 남아 그 탭에서 다시는 받지 않았다).
+ *   그래도 안 되면 화면은 막지 않는다.
+ */
+export function loadStyle(href, integrity, tries = 3) {
+  if (styles.has(href)) return styles.get(href);
+  const done = document.querySelector(`link[data-lazy="${href}"][data-ok]`);
+  if (done) return Promise.resolve();
+  const p = new Promise((resolve) => {
+    const attempt = (left) => {
+      const l = document.createElement('link');
+      l.rel = 'stylesheet';
+      l.href = href;
+      l.dataset.lazy = href;
+      if (integrity) { l.integrity = integrity; l.crossOrigin = ''; }
+      l.onload = () => { l.dataset.ok = '1'; resolve(); };
+      l.onerror = () => {
+        l.remove();
+        if (left > 1) setTimeout(() => attempt(left - 1), 400);
+        else { styles.delete(href); resolve(); }
+      };
+      document.head.appendChild(l);
+    };
+    attempt(tries);
   });
+  styles.set(href, p);
+  p.then(() => { if (document.querySelector(`link[data-lazy="${href}"][data-ok]`)) return; styles.delete(href); });
+  return p;
 }
 
 export function loadScript(src, integrity) {

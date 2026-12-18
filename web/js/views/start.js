@@ -5,6 +5,7 @@
 import { tt, getLang } from '../i18n.js';
 import { api, MOCK, isDemoEvent } from '../api.js';
 import { getState, setState, HOMES, nearestHome } from '../state.js';
+import { rememberStartName } from '../trip.js';
 import { esc, hm, dayKey, dateLabel, fmtDur, priceHTML } from '../format.js';
 import { stageMap, frame, distM, KSPO, STATIONS } from '../stage.js';
 import { venuePin, drawRoutes, loadSampleRoutes, pointsOf } from '../routes-map.js';
@@ -253,12 +254,14 @@ export async function render(root) {
     const stn = ev && !area ? fromStn.get(ev.id) : undefined;
     const from = area || stn || (ev && shortPlace(ev.venue_name || ev.hall)) || (daily ? (shortPlace(form.startPlace && form.startPlace.name) || tt('지금 여기', 'Here')) : tt('공연장', 'Venue')); // 공연 없이: 고른 출발지(#375)
     paintFrom(from);
+    if (ev) rememberStartName(ev.id, from); // 탑승권(결제 전·결제 완료·내 예약)이 같은 출발지 이름을 쓰게
     if (ev && !area && stn === undefined && typeof ev.lat === 'number' && !fromBusy.has(ev.id)) {
       const evId = ev.id;
       fromBusy.add(evId);
       nearestStation(ev, 1500).then((st) => st && st.name, () => '').then((name) => {
         fromBusy.delete(evId);
         fromStn.set(evId, name || '');
+        if (name) rememberStartName(evId, name);
         if (!gone && name && (currentEvent() || {}).id === evId) paintFrom(name);
       });
     }
