@@ -7,7 +7,7 @@
 <title>N차로 모션 시안</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
 :root {
   color-scheme: light;
@@ -103,6 +103,16 @@ h3 { font-size: 17px; margin: 0 0 4px; }
 .loader .layer { will-change: transform; }
 .loader .malang { position: absolute; left: 50%; top: 0; width: 76px; height: 76px; margin-left: -38px; will-change: transform; }
 .loader .malang svg { width: 100%; height: 100%; display: block; }
+.loader .brandmark {
+  position: absolute; left: 0; right: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 12px;
+  color: var(--white); opacity: 0; transform: translate3d(0, var(--logo-y, 0px), 0) scale(.92);
+  transition: opacity 320ms var(--ease-emph), transform 320ms var(--ease-emph);
+  will-change: transform, opacity; pointer-events: none;
+}
+.loader .brandmark.on { opacity: 1; transform: translate3d(0, var(--logo-y, 0px), 0) scale(1); }
+.loader .brandmark.leave { transition: transform 600ms var(--ease-emph), opacity 200ms var(--ease-standard); transform: translate3d(0, calc(var(--logo-y, 0px) - 120%), 0); }
+.loader .brandmark svg { width: 60px; height: 40px; display: block; }
+.loader .brandmark b { font-size: 34px; line-height: 1; font-weight: 800; letter-spacing: -0.03em; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .side { display: grid; gap: 16px; align-content: start; }
@@ -246,6 +256,10 @@ h3 { font-size: 17px; margin: 0 0 4px; }
             <g class="layer" id="lFront"><path fill="var(--blue)"/></g>
           </svg>
         </div>
+        <div class="brandmark" id="brandmark" aria-hidden="true">
+          <svg viewBox="0 0 36 24" fill="none"><path d="M4.5 0H31.5C32.6935 0 33.8381 0.474106 34.682 1.31802C35.5259 2.16193 36 3.30653 36 4.5V8.25C35.0054 8.25 34.0516 8.64509 33.3484 9.34835C32.6451 10.0516 32.25 11.0054 32.25 12C32.25 12.9946 32.6451 13.9484 33.3484 14.6517C34.0516 15.3549 35.0054 15.75 36 15.75V19.5C36 20.6935 35.5259 21.8381 34.682 22.682C33.8381 23.5259 32.6935 24 31.5 24H4.5C3.30653 24 2.16193 23.5259 1.31802 22.682C0.474106 21.8381 0 20.6935 0 19.5L0 15.75C0.994562 15.75 1.94839 15.3549 2.65165 14.6517C3.35491 13.9484 3.75 12.9946 3.75 12C3.75 11.0054 3.35491 10.0516 2.65165 9.34835C1.94839 8.64509 0.994562 8.25 0 8.25L0 4.5C0 3.30653 0.474106 2.16193 1.31802 1.31802C2.16193 0.474106 3.30653 0 4.5 0Z" fill="#ffffff"/><path d="M10.5 15.75C15 15.75 19.5 8.25 25.5 8.25" stroke-width="2.4" stroke-linecap="round" stroke="#1f5bff"/><circle cx="10.5" cy="15.75" r="2.25" fill="#1f5bff"/><circle cx="25.5" cy="8.25" r="2.25" fill="#1f5bff"/></svg>
+          <b>N차로</b>
+        </div>
         <div class="malang" id="malang" aria-hidden="true"><svg><use href="#malang-sym"/></svg></div>
         <span class="sr" id="srPct">불러오는 중</span>
       </div>
@@ -261,6 +275,7 @@ h3 { font-size: 17px; margin: 0 0 4px; }
         <div><span class="k">물결</span><span>뒤 #c7d6ff 9초 · 가운데 #6f95ff 6초 · 앞 #1f5bff 4초 주기로 서로 다른 속도</span></div>
         <div><span class="k">말랑이</span><span>앞 물결 마루를 따라 오르내리고, 물결 기울기만큼 ±4° 기울어짐</span></div>
         <div><span class="k">문구</span><span>2.4초마다 바뀜, 200ms 위로 밀려남</span></div>
+        <div><span class="k">로고</span><span>물이 47%에 닿으면 물속 화면 중앙(60% 높이)에 흰 로고와 N차로가 딱 뜸: 0.92→1, 320ms, emphasized. 물이 더 차올라도 그 자리, 완료 때 물결과 함께 위로 빠짐</span></div>
         <div><span class="k">완료</span><span>물결이 600ms 동안 위로 빠지고, 내용이 8px 아래에서 40ms 간격으로 떠오름</span></div>
         <div><span class="k">짧은 요청</span><span>600ms 전에 끝나면 로더를 띄우지 않음(깜빡임 없음)</span></div>
       </dl>
@@ -380,6 +395,9 @@ h3 { font-size: 17px; margin: 0 0 4px; }
 
   // ------------------------------------------------------------ wave loader
   const phone = $('phone'), loader = $('loader'), sea = $('sea'), svg = $('seaSvg'), malang = $('malang');
+  const brandmark = $('brandmark');
+  let logoShown = false;
+  const LOGO_AT = 0.47; // water level where the logo appears
   const msg = $('msg'), msgText = $('msgText'), readout = $('readout'), app = $('app');
   const MESSAGES = ['오늘 밤 동선을 짜고 있어요', '막차 시간을 확인하고 있어요', '골목 가게 자리를 보고 있어요', '할인을 계산하고 있어요'];
   // [period seconds, amplitude px, wavelength px, y offset px] back/mid/front
@@ -431,6 +449,7 @@ h3 { font-size: 17px; margin: 0 0 4px; }
     const my = baseY + crest - MALANG * 0.8 + bob;
     const rot = reduced ? 0 : Math.max(-4, Math.min(4, Math.atan(slope) * 180 / Math.PI * 0.9));
     malang.style.transform = `translate3d(0, ${my.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`;
+    if (!logoShown && level >= LOGO_AT) { logoShown = true; brandmark.classList.add('on'); loader.dataset.logo = '1'; }
     const msgY = Math.max(96, my - 52);
     msg.style.transform = `translate3d(0, ${msgY.toFixed(2)}px, 0)`;
     if (running || Math.abs(target - level) > 0.002) rafId = requestAnimationFrame(frame);
@@ -454,6 +473,9 @@ h3 { font-size: 17px; margin: 0 0 4px; }
     loader.classList.remove('out'); loader.style.transition = 'none'; loader.style.opacity = '';
     sea.style.transition = 'none'; malang.style.opacity = ''; msg.style.opacity = '';
     level = 0; target = 0.04; running = true;
+    logoShown = false; delete loader.dataset.logo; brandmark.classList.remove('on', 'leave');
+    // logo sits in the water, centred under where the crest is when it appears: white on #1f5bff, clear of 말랑이
+    brandmark.style.setProperty('--logo-y', `${Math.round(H * 0.6)}px`);
     loader.classList.add('on');
     app.classList.remove('reveal'); app.style.visibility = 'hidden';
     rotateMessages(true);
@@ -474,6 +496,7 @@ h3 { font-size: 17px; margin: 0 0 4px; }
       loader.dataset.progress = '1';
       app.style.visibility = '';
       if (reduced) {
+        if (!logoShown) { logoShown = true; brandmark.classList.add('on'); }
         running = false; loader.classList.remove('on'); app.classList.add('reveal'); resolve(); return;
       }
       // water rises past the top: drive the level to 1.25 over 600ms (emphasized), mascot + text fade early
@@ -493,6 +516,7 @@ h3 { font-size: 17px; margin: 0 0 4px; }
           loader.classList.add('out');
           sea.style.transition = 'transform 600ms cubic-bezier(.3,0,0,1)';
           sea.style.transform = `translate3d(0, ${-H * 2.2}px, 0)`;
+          brandmark.style.setProperty('--logo-y', `${-H * 0.4}px`); brandmark.classList.add('leave');
           app.classList.add('reveal');
           setTimeout(() => { loader.classList.remove('on', 'out'); sea.style.transition = 'none'; malang.style.transition = msg.style.transition = ''; resolve(); }, 620);
         }
