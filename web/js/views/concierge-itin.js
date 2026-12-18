@@ -45,10 +45,17 @@ const legFrom = (pkg, order) => legsOf(pkg).find((l) => l && l.from === order) |
 /** 들르는 곳: 출발점(공연장·출발지)과 집을 뺀 정류장. */
 const visitsOf = (pkg) => stopsOf(pkg).slice(1).filter((s) => s && s.kind !== 'home' && s.name);
 const placeName = (s) => noVirtual(s.name || s.name_ko || '');
+// 카카오 분류("제과,베이커리", "캔툰")는 그대로 쓰지 않고 짧은 말 하나로 바꾼다. 못 바꾸면 비운다.
+const KIND_WORDS = [[/베이커리|제과|빵/, 'bakery'], [/디저트|케이크|아이스크림|빙수|도넛|마카롱|떡/, 'dessert'], [/카페|커피|다방|찻집|차전문/, 'cafe'],
+  [/이자카야|일본식주점/, 'izakaya'], [/호프|주점|술집|포차|칵테일|와인|맥주|펍|bar|바$/i, 'bar'], [/음식점|식당|한식|중식|일식|양식|분식|치킨|고기|구이|국밥|면|찌개|뷔페|샤브|족발|해물|피자|버거/, 'restaurant']];
 const kindOf = (s) => {
   const rp = s.real_place || {};
-  const k = KIND_KO[s.poi_kind];
-  return noVirtual(s.biz || rp.category || (k ? tt(k[0], k[1]) : '')) || '';
+  const name = placeName(s);
+  const word = (key) => { const k = KIND_KO[key]; return k ? tt(k[0], k[1]) : ''; };
+  const raw = noVirtual([s.biz, rp.category].filter(Boolean).join(' '));
+  const hit = KIND_WORDS.find(([re]) => re.test(raw));
+  const out = (hit && word(hit[1])) || word(s.poi_kind) || '';
+  return out && !name.includes(out) ? out : '';
 };
 const priceOf = (s) => (s.item && isNum(s.item.package) ? s.item.package : null);
 const dwellOf = (s) => (isNum(s.dwell_min) && s.dwell_min > 0 ? minOf(s.dwell_min) : null);

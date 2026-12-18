@@ -47,6 +47,16 @@ body[data-route="concierge"] {
 .ac-log { list-style: none; margin: 0 auto; padding: 24px 16px 24px; width: min(100%, var(--ac-col) + 32px); display: flex; flex-direction: column; gap: 14px; flex: 1; }
 .ac-turn { display: flex; flex-direction: column; gap: 14px; }
 .ac-say { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--ac-ink); white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+.ac-say strong { font-weight: 700; }
+.ac-say code { padding: 1px 5px; border-radius: 5px; background: var(--ac-soft); font-size: 0.92em; }
+.ac-md-l { margin: 0; padding-left: 24px; list-style: disc outside; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--ac-ink); word-break: keep-all; overflow-wrap: anywhere; }
+ol.ac-md-l { list-style: decimal outside; }
+.ac-md-l .ac-md-l { list-style: disc outside; margin: 2px 0 4px; font-size: 16px; line-height: 24px; font-weight: 400; }
+.ac-md-l li { margin: 0; padding-left: 2px; display: list-item; }
+.ac-md-l li::marker { color: var(--ac-sub); font-weight: 500; }
+.ac-md-l li + li { margin-top: 2px; }
+.ac-md-l strong { font-weight: 700; }
+.ac-md-l code { padding: 1px 5px; border-radius: 5px; background: var(--ac-soft); font-size: 0.92em; }
 .ac-wait { color: var(--ac-sub); }
 .ac-ai { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 10px; align-items: start; }
 .ac-body { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -211,7 +221,8 @@ body[data-route="concierge"] {
 .ci-leg.is-home { padding-left: 0; min-height: 40px; color: var(--nc-text); font-size: 16px; }
 .ci-leg.is-warn { color: var(--nc-warn); }
 .ci-sum { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--nc-border); }
-.ci-src-n { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; line-height: 20px; color: var(--nc-text-muted); }
+.ci-src-n { display: inline-flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 6px; min-height: 48px; font-size: 15px; line-height: 20px; color: var(--nc-text-muted); white-space: nowrap; }
+.ci-src-n .ico { width: 18px; height: 18px; flex: none; }
 .ci-more { display: inline-flex; align-items: center; gap: 2px; min-height: 48px; padding: 0; border: 0; background: none; font: inherit; font-size: 16px; font-weight: 500; color: var(--nc-accent-ink); cursor: pointer; white-space: nowrap; }
 .ci-go { display: flex; align-items: center; justify-content: center; min-height: 56px; padding: 0 20px; border-radius: 16px; background: var(--nc-accent-fill); color: #fff; font-size: 17px; font-weight: 700; text-decoration: none;
   box-shadow: 0 2px 4px rgba(31, 91, 255, 0.22), 0 6px 14px rgba(31, 91, 255, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.2); transition: transform 0.08s ease; }
