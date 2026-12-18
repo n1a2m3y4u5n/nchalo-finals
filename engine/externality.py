@@ -38,7 +38,7 @@ from datetime import timedelta
 
 import numpy as np
 
-from . import congestion, data, exitwave, geo, hooks_h, pricing
+from . import congestion, data, exitwave, geo, hooks_h, place_tier, pricing  # noqa: F401
 
 # ---------------------------------------------------------------- 가정치
 V_MIN = exitwave.VOT_WON_PER_H / 60.0          # 200 원/인·분
@@ -569,7 +569,8 @@ def _wta(parties: list[str], seed: int) -> dict:
 
 
 def _heuristic_reward(S: dict) -> np.ndarray:
-    """에이전트별 현행 동적 할인 총액(원): 패키지 가게 항목마다 정가 × dynamic_discount(도착 시각 혼잡, 잠재력)."""
+    """에이전트별 현행 할인 총액(원): 패키지 가게 항목마다 정가 × place_tier.item_discount(동적 할인 + 숨은 핫플·핫플 등급).
+    가게 몫과 제휴·정책 지원 몫을 합친 총 할인이다(가격 화면과 같은 값)."""
     ids = S["enc"]["nchalo"]["ids"]
     pos = {b: i for i, b in enumerate(ids)}
     R = np.zeros(len(ids))
@@ -593,9 +594,7 @@ def _heuristic_reward(S: dict) -> np.ndarray:
                         cache[ck] = congestion.forecast(code, geo.iso(arr), evs)["index"]
                     except (KeyError, ValueError):
                         cache[ck] = 0.4
-                d = pricing.dynamic_discount(cache[ck], s.get("potential") or 0)
-                if s.get("role") == "popular":
-                    d = min(d, 0.1)
+                d, _shop = place_tier.item_discount(s, cache[ck], s.get("tier_mixed"))   # 가격(router._items)과 같은 규칙(#651)
                 pk = int(round(lp * (1 - d) / 100.0)) * 100
                 tot += lp - pk
             R[pos[bid]] = tot

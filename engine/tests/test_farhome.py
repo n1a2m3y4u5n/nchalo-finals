@@ -177,9 +177,11 @@ class Intercity(unittest.TestCase):
         def f(o, d, dep):
             calls.append(d)
             return None
-        hp = plan("busan", WED, f)["home_plan"]
+        p = plan("busan", WED, f)
+        hp = p["home_plan"]
         self.assertEqual(hp["mode"], "intercity")
-        self.assertTrue(calls)
+        # 마지막 가게가 터미널 가까이라 택시로 붙는 경우(숨은 핫플 섞기로 동선이 바뀜, #651)는 길찾기를 부르지 않는다
+        self.assertTrue(calls or p["legs"][-1].get("mode") == "taxi")
         self.assertTrue(all(abs(d[0] - 37.4855) < 0.01 for d in calls[:1]))   # 길찾기 목적지 = 수서역(부산행 수요일 막차가 늦은 출발역)
 
 
