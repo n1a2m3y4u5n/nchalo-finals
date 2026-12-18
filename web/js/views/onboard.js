@@ -67,7 +67,7 @@ function stations() {
   return stationsP;
 }
 const lineText = (lines) => (lines || []).map((l) => (/^\d+$/.test(l) ? tt(`${l}호선`, `Line ${l}`) : l)).join(' · ');
-async function nearestStation(p, maxM = 2000) {
+export async function nearestStation(p, maxM = 2000) {
   const rows = await stations();
   let best = null;
   for (const s of rows) { const d = distM(p, s); if (d <= maxM && (!best || d < best.d)) best = { ...s, d }; }
@@ -600,6 +600,13 @@ export function runOnboarding(need, { single = false } = {}) {
           </div>
         </div>
       </div>`;
+      // 핵심 지역 밖 공연이면 큰 글씨를 공연장 대신 가까운 역 이름으로(#401). 공연장은 아래 작은 줄에 있다.
+      if (!daily && ev && from === venueOf(ev) && typeof ev.lat === 'number') {
+        nearestStation(ev, 1500).then((st) => {
+          const big = st && st.name && dlg.querySelector('.onb-pass .bp-from .bp-big');
+          if (big) big.textContent = st.name;
+        }).catch(() => {});
+      }
       dlg.querySelector('[data-role="go"]').addEventListener('click', () => { clearTimeout(doneTimer); afterHome(); });
       dlg.querySelector('[data-role="change"]').addEventListener('click', () => { clearTimeout(doneTimer); showHome(); });
       focusTitle();

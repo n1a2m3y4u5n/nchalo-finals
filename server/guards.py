@@ -347,6 +347,8 @@ def cache_policy(path: str, method: str, status: int) -> str | None:
         if method == "GET" and status == 200 and path in API_CACHEABLE:
             return "public, max-age=300"
         return "no-store"
+    if path.startswith("/b/") and status == 200:
+        return "public, max-age=31536000, immutable"   # 빌드별 주소(#401): 내용이 바뀌면 주소도 바뀐다
     # web/ 의 파일(index.html, js/, css/, mock/, assets/)은 이름에 해시가 없고 ES 모듈을 버전 문자열 없이
     # 불러오므로, 재배포 뒤 옛 모듈과 새 모듈이 섞이지 않게 모두 매번 ETag 로 재검증(304)한다.
     return "no-cache"

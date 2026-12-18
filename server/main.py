@@ -341,6 +341,24 @@ def simulated_realtime(st: AppState, code: str) -> dict:
 
 
 # =========================================================================== 앱
+def web_build_id(web_dir: Path) -> str:
+    """web/ 의 css·js·index.html 내용으로 짧은 빌드 id 를 만든다(#401). 내용이 같으면 재시작해도 같다."""
+    import hashlib
+    h = hashlib.sha1()
+    for sub in ("css", "js"):
+        base = web_dir / sub
+        if not base.is_dir():
+            continue
+        for p in sorted(base.rglob("*")):
+            if p.is_file():
+                h.update(p.relative_to(web_dir).as_posix().encode())
+                h.update(p.read_bytes())
+    idx = web_dir / "index.html"
+    if idx.is_file():
+        h.update(idx.read_bytes())
+    return h.hexdigest()[:10]
+
+
 def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
                fixtures_dir: Path | None = None, web_dir: Path | None = None,
                rate_limit: RateLimitConfig | None = None, realtime: RealtimeService | None = None,
@@ -650,7 +668,27 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
         raise ApiError(404, "없는 API 경로입니다.", {"path": f"/api/{rest}"})
 
     if web_dir.is_dir():
-        app.mount("/", StaticFiles(directory=str(web_dir), html=True), name="web")
+        # 배포 뒤 옛 화면이 남지 않게(#401): index.html 의 css/·js/ 를 빌드별 경로 /b/<id>/ 로 바꿔 내린다.
+        # ES 모듈의 상대 import 도 같은 접두를 따라가므로, 앞단(Cloudflare 등)이 js·css 를 몇 시간 캐시해도
+        # 새 배포는 새 주소라 바로 새 파일을 받는다. 옛 <id> 로 와도 지금 파일을 준다.
+        static_web = StaticFiles(directory=str(web_dir), html=True)
+        build_id = web_build_id(web_dir)
+        app.state.web_build = build_id
+
+        @app.api_route("/b/{build}/{rest:path}", methods=["GET", "HEAD"], include_in_schema=False)
+        async def web_built(build: str, rest: str, request: Request):
+            return await static_web.get_response(rest, request.scope)
+
+        index_file = web_dir / "index.html"
+
+        @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+        @app.api_route("/index.html", methods=["GET", "HEAD"], include_in_schema=False)
+        async def web_index():
+            html = index_file.read_text(encoding="utf-8")
+            html = re.sub(r'(\s(?:href|src)=")((?:css|js)/)', rf'\1/b/{build_id}/\2', html)
+            return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+
+        app.mount("/", static_web, name="web")
     else:
         @app.get("/", include_in_schema=False)
         async def no_web():
