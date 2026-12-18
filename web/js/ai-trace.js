@@ -21,6 +21,7 @@ const NAMES = {
   get_my_itinerary: ['내 일정 확인', 'Reading my plan'],
   replan_remaining: ['남은 일정 다시 짜기', 'Re-planning the rest'],
   compare_modes: ['이동 수단 비교', 'Comparing ways to go'],
+  home_route: ['귀가 경로 찾기', 'Route home'],
 };
 const COUNT = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
 
@@ -34,9 +35,10 @@ export function traceSteps(calls) {
     if (!c || !c.name) return;
     const k = String(c.name);
     const ms = Number(c.ms) > 0 ? Number(c.ms) : 0;
-    const s = by.get(k) || { name: k, ms: 0, ok: false };
+    const s = by.get(k) || { name: k, ms: 0, ok: false, parts: [] };
     s.ms += ms;
     s.ok = s.ok || c.ok !== false;
+    (Array.isArray(c.parts) ? c.parts : []).forEach((x) => { if (x && !s.parts.includes(String(x))) s.parts.push(String(x)); }); // 동선 계산 안에서 한 계산(12-19)
     by.set(k, s);
   });
   return [...by.values()];
@@ -64,10 +66,14 @@ export function traceHTML(res, { key = '0', open = false, verb = null, count = f
   if (!steps.length) return '';
   const done = steps.filter((s) => s.ok);
   const total = done.reduce((n, s) => n + s.ms, 0); // 디자인(257:273): 받지 못한 단계는 합계에서도 뺀다
-  const n = done.length;
+  // 동선 계산 안에서 함께 한 계산(혼잡 예측·막차 확인·귀가 경로 …)도 단계로 센다. 따로 부른 도구와 겹치면 한 번만.
+  const own = new Set(done.map((s) => s.name));
+  const inner = [];
+  done.forEach((s) => (s.parts || []).forEach((x) => { if (!own.has(x) && !inner.includes(x)) inner.push(x); }));
+  const n = done.length + inner.length;
   const word = n < COUNT.length ? COUNT[n] : String(n);
   const head = n ? tt(`계산 ${word} 가지를 거쳐 ${verb || '답했어요'}`, `Answered after ${n} step${n > 1 ? 's' : ''}`) : tt('계산 결과를 받지 못했어요', 'No step came back');
-  const chain = n ? done.map((s) => toolName(s.name)).join(' → ') : head;
+  const chain = n ? [...inner.map(toolName), ...done.map((s) => toolName(s.name))].join(' → ') : head;
   const id = `tr-${String(key).replace(/[^\w-]/g, '')}`;
   return `<div class="tr${open ? ' is-open' : ''}">
     <button type="button" class="tr-line" data-trace="${esc(String(key))}" aria-expanded="${open}" aria-controls="${id}">
@@ -76,7 +82,7 @@ export function traceHTML(res, { key = '0', open = false, verb = null, count = f
     </button>
     <div class="tr-list" id="${id}"${open ? '' : ' hidden'}>
       <p class="tr-head">${esc(count ? chain : head)}</p>
-      <ul>${steps.map((s) => `<li class="${s.ok ? '' : 'is-off'}"><img src="${A}${s.ok ? 'dot-on' : 'dot-off'}.svg" alt="" width="8" height="8"><span>${esc(toolName(s.name))}</span><span class="num">${esc(s.ok ? sec(s.ms) : tt('받지 못했어요', 'No result'))}</span></li>`).join('')}</ul>
+      <ul>${inner.map((x) => `<li><img src="${A}dot-on.svg" alt="" width="8" height="8"><span>${esc(toolName(x))}</span><span class="num">${esc(tt('동선 계산 안에서', 'within planning'))}</span></li>`).join('')}${steps.map((s) => `<li class="${s.ok ? '' : 'is-off'}"><img src="${A}${s.ok ? 'dot-on' : 'dot-off'}.svg" alt="" width="8" height="8"><span>${esc(toolName(s.name))}</span><span class="num">${esc(s.ok ? sec(s.ms) : tt('받지 못했어요', 'No result'))}</span></li>`).join('')}</ul>
     </div>
   </div>`;
 }
