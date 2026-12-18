@@ -1,0 +1,782 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>지도 경로 스타일</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+:root{
+  --blue:#1f5bff; --blue-d:#1240c4; --navy:#1b2333; --ink2:#5b6475; --ink3:#8a92a3;
+  --line:#e7e9ef; --bg:#f2f3f6; --card:#fff; --accent:#1f5bff;
+  --shadow:0 6px 24px rgba(27,35,51,.10), 0 1px 3px rgba(27,35,51,.08);
+  --pinshadow:0 2px 8px rgba(27,35,51,.18);
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--navy);font-family:'Noto Sans KR',system-ui,sans-serif;font-size:15px;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+[hidden]{display:none!important}
+
+/* ---------- top controls ---------- */
+.top{max-width:1328px;margin:0 auto;padding:20px 24px 16px;display:flex;flex-direction:column;gap:12px}
+.toprow{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+.top h1{font-size:20px;font-weight:800;letter-spacing:-.02em}
+.segwrap{max-width:100%;overflow-x:auto;scrollbar-width:none}
+.segwrap::-webkit-scrollbar{display:none}
+.seg{display:inline-flex;background:#e4e7ed;border-radius:12px;padding:3px;position:relative;white-space:nowrap}
+.seg button{position:relative;z-index:1;padding:8px 16px;font-size:15px;font-weight:500;color:var(--ink2);border-radius:9px;transition:color .2s}
+.seg button[aria-pressed="true"]{color:var(--navy);font-weight:700}
+.seg .thumb{position:absolute;top:3px;bottom:3px;left:0;border-radius:9px;background:#fff;box-shadow:0 1px 3px rgba(27,35,51,.12);transition:transform .32s var(--ease),width .32s var(--ease)}
+.seg.sm button{padding:6px 12px}
+.caprow{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between}
+.desc{font-size:15px;color:var(--ink2)}
+.basepick{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink2)}
+.stage{max-width:1328px;margin:0 auto;padding:0 24px 40px;display:flex;justify-content:center}
+@media (max-width:520px){.top,.stage{padding-left:16px;padding-right:16px}}
+
+/* ---------- frames ---------- */
+.phone{width:390px;max-width:100%;height:844px;border-radius:40px;background:#fff;box-shadow:0 0 0 1px #dfe2e8, 0 20px 60px rgba(27,35,51,.14);overflow:hidden;position:relative;flex:none}
+.pc{width:1280px;max-width:100%;height:760px;border-radius:20px;background:#fff;box-shadow:0 0 0 1px #dfe2e8, 0 20px 60px rgba(27,35,51,.12);overflow:hidden;position:relative;display:flex}
+.pc .mapArea{flex:1;position:relative;min-width:0}
+.pc .panel{width:400px;flex:none;border-left:1px solid var(--line);position:relative;overflow:hidden;background:#fff}
+.mapHost{position:absolute;inset:0}
+#map{position:absolute;inset:0}
+.attr{position:absolute;left:10px;bottom:6px;font-size:10.5px;color:#6b7383;background:rgba(255,255,255,.8);padding:1px 6px;border-radius:6px;pointer-events:none;z-index:3}
+.phone .attr{bottom:auto;top:94px;font-size:10px}
+.phead{position:absolute;left:12px;right:12px;top:12px;z-index:4;background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:14px 18px}
+.phead .t{font-size:17px;font-weight:700;letter-spacing:-.01em}
+.phead .s{font-size:15px;color:var(--ink2);margin-top:1px}
+.tools{position:absolute;right:12px;z-index:4;display:flex;flex-direction:column;gap:8px;align-items:flex-end;transition:transform .45s var(--ease),opacity .3s}
+.phone .tools{top:124px}
+.pc .tools{right:16px;bottom:16px}
+.tool{background:#fff;border-radius:14px;box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden}
+.tool button{width:44px;height:44px;display:grid;place-items:center;color:var(--navy);transition:background .15s}
+.tool button:hover{background:#f3f5f9}
+.tool button+button{border-top:1px solid var(--line)}
+.tool svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+.fitbtn{background:#fff;border-radius:14px;box-shadow:var(--shadow);height:44px;padding:0 14px;font-size:15px;font-weight:700;display:flex;align-items:center;gap:6px}
+.fitbtn svg{width:18px;height:18px;stroke:var(--navy);fill:none;stroke-width:2;stroke-linecap:round}
+
+/* list */
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:5;background:#fff;border-radius:22px 22px 0 0;box-shadow:0 -6px 24px rgba(27,35,51,.10);padding:10px 0 22px;transition:transform .45s var(--ease)}
+.sheet .grab{width:40px;height:5px;border-radius:3px;background:#d9dde5;margin:0 auto 12px}
+.sheet h2,.panel h2{font-size:19px;font-weight:800;letter-spacing:-.02em;padding:0 20px}
+.sub{font-size:15px;color:var(--ink2);padding:2px 20px 8px}
+.rows{list-style:none}
+.row{display:flex;align-items:center;gap:14px;padding:13px 20px;cursor:pointer;transition:background .15s,opacity .25s}
+.row:hover,.row.hov{background:#f5f7fb}
+.row .rk{width:22px;font-size:18px;font-weight:800;color:var(--blue);text-align:center;flex:none}
+.row .mid{flex:1;min-width:0}
+.row .nm{font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .st{font-size:15px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.row .rt{text-align:right;flex:none}
+.row .pr{font-size:16px;font-weight:700}
+.row .hy{font-size:15px;color:var(--blue);font-weight:700;margin-top:1px}
+.rows.fade .row:not(.hov){opacity:.45}
+.panel .ph{padding:22px 0 10px}
+
+/* ---------- detail card: time column + stops + connectors ---------- */
+.detail{position:absolute;z-index:6;background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:20px;transition:transform .45s var(--ease),opacity .3s var(--ease)}
+.phone .detail{padding:18px 18px 16px;left:10px;right:10px;bottom:10px;transform:translateY(calc(100% + 20px))}
+.phone .detail.on{transform:none}
+.pc .panel .detail{left:16px;right:16px;top:16px;opacity:0;transform:translateX(30px);pointer-events:none}
+.pc .panel .detail.on{opacity:1;transform:none;pointer-events:auto}
+.pc .panel .list{transition:opacity .3s,transform .45s var(--ease)}
+.pc .panel.showing .list{opacity:0;transform:translateX(-30px);pointer-events:none}
+.phone .sheet.hide{transform:translateY(105%)}
+.dh{display:flex;align-items:center;gap:10px}
+.dh .nm{font-size:20px;font-weight:800;letter-spacing:-.02em;line-height:1.3}
+.dh .nm em{font-style:normal;color:var(--blue);margin-right:8px}
+.dh .x{margin-left:auto;width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:#f2f4f8;flex:none}
+.dh .x svg{width:18px;height:18px;stroke:var(--navy);stroke-width:2.2;fill:none;stroke-linecap:round}
+.tt{display:grid;grid-template-columns:48px 26px 1fr;column-gap:10px;margin:14px 0 14px;align-items:center}
+.tt .tm{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--navy);text-align:right}
+.tt .mk2{width:26px;height:26px;display:grid;place-items:center;justify-self:center}
+.tt .mk2 i{width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-style:normal;font-size:13px;font-weight:800;display:grid;place-items:center}
+.tt .mk2 i.s{background:var(--navy)}
+.tt .mk2 i.s::after{content:"";width:8px;height:8px;border-radius:50%;background:#fff}
+.tt .mk2 i.h{background:#fff;border:2px solid var(--navy);color:var(--navy);font-size:12px}
+.tt .pl{display:flex;align-items:baseline;gap:8px;min-width:0;font-size:16px;font-weight:700;min-height:28px;align-items:center}
+.tt .pl span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tt .pl small{margin-left:auto;font-size:15px;font-weight:500;color:var(--ink2);white-space:nowrap}
+.tt .cn{grid-column:2 / 4;display:grid;grid-template-columns:26px 1fr;column-gap:10px;align-items:center;min-height:26px}
+.tt .cn b{justify-self:center;width:3px;height:100%;min-height:26px;border-radius:2px;background:repeating-linear-gradient(var(--c,var(--accent)) 0 3px,transparent 3px 7px)}
+.tt .cn span{font-size:15px;color:var(--ink2)}
+.tt .gap{grid-column:1}
+.lastline{font-size:15px;color:var(--ink2)}
+.lastline b{color:var(--navy);font-weight:700}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:15px;color:var(--ink2);margin:-4px 0 12px 0}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:16px;height:5px;border-radius:3px}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;border-top:1px solid var(--line);padding-top:12px;margin-bottom:14px}
+.stats>div+div{border-left:1px solid var(--line);padding-left:14px}
+.stats .k{font-size:15px;color:var(--ink2)}
+.stats .v{font-size:18px;font-weight:800;margin-top:2px;letter-spacing:-.01em;white-space:nowrap}
+.stats .v.b{color:var(--blue)}
+.cta{display:block;width:100%;height:52px;border-radius:14px;background:var(--blue);color:#fff;font-size:17px;font-weight:700;box-shadow:0 4px 0 var(--blue-d);transition:transform .08s,box-shadow .08s}
+.cta:active{transform:translateY(3px);box-shadow:0 1px 0 var(--blue-d)}
+.phone .tt{margin:12px 0}
+
+/* ---------- map pins ---------- */
+.mk{transition:opacity .3s var(--ease)}
+.mk.off{opacity:0;pointer-events:none}
+.maplibregl-canvas{outline:none}
+.htext{white-space:nowrap;font-size:14px;font-weight:700;color:var(--navy);text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff,0 0 4px #fff}
+.side{position:absolute;top:50%;transform:translateY(-50%)}
+/* rank tag (all styles, overview) */
+.m-tag{display:flex;align-items:center;gap:6px;background:#fff;border-radius:12px;padding:4px 10px 4px 4px;box-shadow:var(--pinshadow);font-size:14px;font-weight:700;white-space:nowrap;cursor:pointer;transform:translateY(-6px)}
+.m-tag b{width:22px;height:22px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font-size:12px}
+/* 1 dots: Apple-like */
+.d-stop{width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(27,35,51,.35);display:grid;place-items:center}
+.d-stop::after{content:"";width:9px;height:9px;border-radius:50%;background:var(--blue)}
+.d-start{width:16px;height:16px;border-radius:50%;background:var(--navy);border:3px solid #fff;box-shadow:0 1px 4px rgba(27,35,51,.35)}
+/* 2 pills + 5 flow: ring stops */
+.r-stop{width:16px;height:16px;border-radius:50%;background:#fff;border:3.5px solid var(--navy);box-shadow:0 1px 3px rgba(27,35,51,.25)}
+.r-start{width:18px;height:18px;border-radius:50%;background:var(--navy);border:3px solid #fff;box-shadow:0 1px 4px rgba(27,35,51,.35)}
+.pill{background:#fff;border-radius:999px;padding:3px 10px;font-size:14px;font-weight:700;color:var(--navy);white-space:nowrap;box-shadow:var(--pinshadow);border:1px solid #e3e6ec}
+/* 3 capsules */
+.cap{display:flex;align-items:center;gap:6px;background:#fff;border-radius:999px;padding:3px 11px 3px 3px;box-shadow:var(--pinshadow);font-size:14px;font-weight:700;color:var(--navy);white-space:nowrap}
+.cap b{width:22px;height:22px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:800;flex:none}
+.cap.start{background:var(--navy);color:#fff;padding:5px 12px}
+.cap.home{padding:3px 3px 3px 12px}
+.cap.home b{font-size:12px}
+.cap.home small{font-size:13px;font-weight:500;color:var(--ink2)}
+.cap-dot{width:10px;height:10px;border-radius:50%;background:var(--blue);border:2px solid #fff;box-shadow:0 0 0 1px rgba(27,35,51,.2)}
+/* 4 steps */
+.n-stop{width:28px;height:28px;border-radius:50%;color:#fff;font-weight:800;font-size:14px;display:grid;place-items:center;border:2.5px solid #fff;box-shadow:0 2px 6px rgba(27,35,51,.28)}
+.lbl{white-space:nowrap;background:#fff;border-radius:9px;padding:4px 9px;font-size:14px;font-weight:700;color:var(--navy);box-shadow:var(--pinshadow)}
+.m-start{position:relative;height:28px;padding:0 10px;border-radius:14px;background:var(--navy);color:#fff;font-size:13px;font-weight:800;display:grid;place-items:center;box-shadow:0 2px 6px rgba(27,35,51,.3);border:2px solid #fff;white-space:nowrap}
+/* 6 tickets: notched rectangle */
+.tix{height:24px;min-width:30px;padding:0 9px;background:var(--blue);color:#fff;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;border-radius:5px;white-space:nowrap;
+  -webkit-mask:radial-gradient(circle 4.5px at 0 50%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 4.5px at 100% 50%,#0000 98%,#000) right/51% 100% no-repeat;
+          mask:radial-gradient(circle 4.5px at 0 50%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 4.5px at 100% 50%,#0000 98%,#000) right/51% 100% no-repeat;
+  filter:drop-shadow(0 2px 3px rgba(27,35,51,.25))}
+.tixw{filter:drop-shadow(0 0 0 #fff) drop-shadow(0 2px 4px rgba(27,35,51,.22))}
+.tixw .tix{filter:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.9)}
+.tix.start{background:var(--navy);font-size:13px}
+.tix i{font-style:normal;border-left:1.5px dashed rgba(255,255,255,.55);padding-left:7px;margin-left:7px}
+@media (prefers-reduced-motion:reduce){*{transition-duration:0s!important}}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="toprow">
+    <h1>N차로 지도 경로 스타일</h1>
+    <div class="seg" id="segL" role="group" aria-label="화면">
+      <span class="thumb"></span>
+      <button data-l="phone" aria-pressed="true">휴대폰</button>
+      <button data-l="pc" aria-pressed="false">PC</button>
+    </div>
+  </div>
+  <div class="segwrap"><div class="seg" id="segS" role="group" aria-label="경로 스타일"><span class="thumb"></span></div></div>
+  <div class="caprow">
+    <p class="desc" id="desc"></p>
+    <div class="basepick"><span>지도 바탕</span>
+      <div class="seg sm" id="segB" role="group" aria-label="지도 바탕"><span class="thumb"></span></div>
+    </div>
+  </div>
+</div>
+
+<div class="stage">
+  <div class="phone" id="phone">
+    <div class="mapHost" id="phoneMap"></div>
+    <div class="phead"><div class="t">공연 끝나고 갈 동선</div><div class="s">KSPO DOME에서 걸어서 30분 안</div></div>
+    <div class="tools" id="phoneTools"></div>
+    <div class="sheet" id="pSheet">
+      <div class="grab"></div>
+      <h2>지금 뜨는 동선</h2>
+      <p class="sub">눌러서 지도에서 보기</p>
+      <ul class="rows" id="pRows"></ul>
+    </div>
+    <div class="detail" id="pDetail"></div>
+  </div>
+  <div class="pc" id="pc" hidden>
+    <div class="mapArea"><div class="mapHost" id="pcMap"></div><div class="tools" id="pcTools"></div></div>
+    <div class="panel" id="panel">
+      <div class="list">
+        <div class="ph"><h2>지금 뜨는 동선</h2><p class="sub">KSPO DOME에서 걸어서 30분 안</p></div>
+        <ul class="rows" id="cRows"></ul>
+      </div>
+      <div class="detail" id="cDetail"></div>
+    </div>
+  </div>
+</div>
+<div id="map"></div>
+<div class="attr" id="attr">© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors</div>
+
+<script>
+const ROUTES = [{"id": "r1", "rank": 1, "alley": "한성백제역 3번", "title": "공연 끝, 한성백제역 3번 골목 3차", "stops": [{"name": "올림픽공원", "lng": 127.122411, "lat": 37.519408, "dwell": 180, "kind": "venue"}, {"name": "비스트로 베네토", "lng": 127.118945, "lat": 37.514767, "dwell": 60, "kind": "restaurant"}, {"name": "플러디", "lng": 127.11947, "lat": 37.512961, "dwell": 35, "kind": "dessert"}], "legs": [{"mode": "walk", "min": 16, "km": 1.16, "line": [[127.12241, 37.51941], [127.12236, 37.51941], [127.12248, 37.51964], [127.12258, 37.52012], [127.12249, 37.52022], [127.1213, 37.51892], [127.12126, 37.5186], [127.12106, 37.5185], [127.12065, 37.51797], [127.12028, 37.5178], [127.1199, 37.51776], [127.1199, 37.51737], [127.11974, 37.51733], [127.11967, 37.51702], [127.11937, 37.5168], [127.11946, 37.51676], [127.11927, 37.5163], [127.1189, 37.51633], [127.11874, 37.51626], [127.1184, 37.51563], [127.11983, 37.51512], [127.11965, 37.51476], [127.11989, 37.51467], [127.11965, 37.51431], [127.11885, 37.5146], [127.11894, 37.51477]]}, {"mode": "walk", "min": 4, "km": 0.29, "line": [[127.11894, 37.51477], [127.11885, 37.5146], [127.12006, 37.51416], [127.11934, 37.51301], [127.11947, 37.51296]]}], "price": 19250, "saving": 0.275, "hype": 98, "home": {"station": "한성백제", "lines": ["9"], "last": "17:17", "lat": 37.516404, "lng": 127.116503, "walk": 8, "leave_by": "16:23", "direction": "삼전"}}, {"id": "r2", "rank": 2, "alley": "방이시장", "title": "공연 끝, 방이시장 3차", "stops": [{"name": "올림픽공원", "lng": 127.122411, "lat": 37.519408, "dwell": 180, "kind": "venue"}, {"name": "설악골추어탕", "lng": 127.114885, "lat": 37.514062, "dwell": 60, "kind": "restaurant"}, {"name": "즉석닭꼬치", "lng": 127.116684, "lat": 37.510667, "dwell": 31, "kind": "cafe"}], "legs": [{"mode": "walk", "min": 18, "km": 1.31, "line": [[127.12241, 37.51941], [127.12236, 37.51941], [127.12248, 37.51964], [127.12258, 37.52012], [127.12249, 37.52022], [127.1213, 37.51892], [127.12126, 37.5186], [127.12106, 37.5185], [127.12065, 37.51797], [127.12028, 37.5178], [127.1199, 37.51776], [127.1199, 37.51737], [127.11974, 37.51733], [127.11967, 37.51702], [127.11937, 37.5168], [127.11946, 37.51676], [127.11934, 37.51639], [127.11927, 37.51636], [127.11927, 37.5163], [127.11881, 37.51632], [127.1184, 37.51563], [127.11644, 37.51633], [127.1163, 37.516], [127.11603, 37.51596], [127.11594, 37.51599], [127.11479, 37.5141], [127.11489, 37.51406]]}, {"mode": "walk", "min": 9, "km": 0.62, "line": [[127.11489, 37.51406], [127.11479, 37.5141], [127.11339, 37.51186], [127.11662, 37.51058], [127.11668, 37.51067]]}], "price": 14850, "saving": 0.295, "hype": 92, "home": {"station": "송파나루", "lines": ["9"], "last": "17:18", "lat": 37.510372, "lng": 127.112216, "walk": 7, "leave_by": "16:26", "direction": "삼전"}}, {"id": "r3", "rank": 3, "alley": "오금역", "title": "공연 끝, 오금역 3차", "stops": [{"name": "올림픽공원", "lng": 127.122411, "lat": 37.519408, "dwell": 180, "kind": "venue"}, {"name": "배스킨라빈스 오금역점", "lng": 127.126121, "lat": 37.502877, "dwell": 35, "kind": "dessert"}, {"name": "From the Bean(프롬더빈)", "lng": 127.127855, "lat": 37.502635, "dwell": 29, "kind": "cafe"}], "legs": [{"mode": "bike", "min": 27, "km": 3.31, "line": [[127.12241, 37.51941], [127.12236, 37.51941], [127.12248, 37.51964], [127.12258, 37.52012], [127.12249, 37.52022], [127.12256, 37.52038], [127.12296, 37.52055], [127.12347, 37.52058], [127.12423, 37.52105], [127.12535, 37.52063], [127.12577, 37.5207], [127.12574, 37.52087], [127.12588, 37.52139], [127.12616, 37.52178], [127.12618, 37.52237], [127.12659, 37.52255], [127.12687, 37.52253], [127.12703, 37.52259], [127.1273, 37.52289], [127.12727, 37.52238], [127.12732, 37.52204], [127.12745, 37.52179], [127.12688, 37.52157], [127.12745, 37.52179], [127.12797, 37.52108], [127.12855, 37.51985], [127.1287, 37.51904], [127.12866, 37.51869], [127.12845, 37.51806], [127.12769, 37.51689], [127.12723, 37.51642], [127.12774, 37.51597], [127.12747, 37.5156], [127.12695, 37.51516], [127.12671, 37.51503], [127.12746, 37.51331], [127.12738, 37.51329], [127.12742, 37.51324], [127.12749, 37.51326], [127.12758, 37.51304], [127.1275, 37.51298], [127.12749, 37.51287], [127.12756, 37.5128], [127.1277, 37.51279], [127.12783, 37.51253], [127.12775, 37.5125], [127.12788, 37.51226], [127.12789, 37.51206], [127.12813, 37.51199], [127.12689, 37.51], [127.12706, 37.50992], [127.12567, 37.5078], [127.12462, 37.50608], [127.1245, 37.50558], [127.12443, 37.50558], [127.12439, 37.50539], [127.12443, 37.50501], [127.1247, 37.50449], [127.1248, 37.50452], [127.12486, 37.5044], [127.12599, 37.5036], [127.12606, 37.50366], [127.12599, 37.5036], [127.12621, 37.50344], [127.12604, 37.50326], [127.12633, 37.50307], [127.12612, 37.50288]]}, {"mode": "walk", "min": 4, "km": 0.23, "line": [[127.12612, 37.50288], [127.12633, 37.50307], [127.12703, 37.50261], [127.1275, 37.50303], [127.12792, 37.50277], [127.12785, 37.50263]]}], "price": 10050, "saving": 0.411, "hype": 88, "home": {"station": "오금", "lines": ["3", "5"], "last": "17:00", "lat": 37.502093, "lng": 127.128129, "walk": 1, "leave_by": "16:13", "direction": "압구정"}}];
+const VENUE = { name: 'KSPO DOME', lng: ROUTES[0].stops[0].lng, lat: ROUTES[0].stops[0].lat };
+const BLUE = '#1f5bff', NAVY = '#1b2333', FAINT = '#9aa6bd';
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const q = new URLSearchParams(location.search);
+const $ = (id) => document.getElementById(id);
+const KO = ['coalesce', ['get', 'name:ko'], ['get', 'name']];
+
+/* ======================================================================
+   1. Route styles (primary control) and basemaps (secondary)
+   ====================================================================== */
+const STYLES = [
+  { id: 'dots', label: '걷는 길 점선', desc: '걷는 길을 지도 앱처럼 파란 점으로 찍었습니다. 화살표가 없어 운전 경로처럼 보이지 않습니다.' },
+  { id: 'pill', label: '구간 시간 알약', desc: '남색 선에 구간마다 "걸어서 7분" 알약을 붙였습니다. 가게 이름은 점 옆에 바로 씁니다.' },
+  { id: 'cap', label: '정류장 이름표', desc: '가는 파란 선에 가게 이름표를 달고, 끝에 귀가할 지하철역과 막차 시각을 붙였습니다.' },
+  { id: 'steps', label: '단계별 색', desc: '구간마다 파란색이 한 단계씩 진해집니다. 밤이 깊어질수록 선이 짙어지고, 범례는 카드에 있습니다.' },
+  { id: 'flow', label: '흐르는 선', desc: '화살표 대신 선 안에서 무늬가 천천히 흘러 진행 방향을 보여 줍니다.' },
+  { id: 'ticket', label: '탑승권 핀', desc: 'N차로의 탑승권 모양을 핀으로 옮겼습니다. 출발은 남색 탑승권, 가게는 파란 탑승권입니다.' },
+];
+const BASES = [
+  { id: 'custom', label: 'N차로 맞춤' },
+  { id: 'calm', label: '차분' },
+  { id: 'liberty', label: '리버티' },
+];
+const pick = (list, v, d) => (list.some((x) => x.id === v) ? v : d);
+const S = {
+  style: pick(STYLES, q.get('style'), 'dots'),
+  base: pick(BASES, q.get('base'), 'custom'),
+  layout: q.get('layout') === 'pc' ? 'pc' : 'phone',
+  sel: 0, hov: 0,
+};
+
+/* ---------- style fetch + patch ---------- */
+const rawCache = {};
+async function fetchStyle(name) {
+  if (!rawCache[name]) {
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 10000);
+    rawCache[name] = fetch(`https://tiles.openfreemap.org/styles/${name}`, { signal: ctl.signal })
+      .then((r) => r.json()).finally(() => clearTimeout(to));
+  }
+  return structuredClone(await rawCache[name]);
+}
+const layerOf = (s, id) => s.layers.find((l) => l.id === id);
+function paintOf(s, id, props) { const l = layerOf(s, id); if (l) l.paint = { ...(l.paint || {}), ...props }; }
+function layoutOf(s, id, props) { const l = layerOf(s, id); if (l) l.layout = { ...(l.layout || {}), ...props }; }
+
+// every name label -> Korean first (route shields keep their road numbers)
+function koreanLabels(s) {
+  for (const l of s.layers) {
+    if (l.type !== 'symbol' || !l.layout || !l.layout['text-field'] || /shield/.test(l.id)) continue;
+    l.layout['text-field'] = KO;
+  }
+  return s;
+}
+
+/* Palettes for the custom style. "custom" = Kakao/Naver day-mode feel, "calm" = desaturated. */
+const PALETTE = {
+  custom: {
+    land: '#f4f3ef', landAlt: '#efede7', water: '#aad3f5', waterLine: '#9ccaf0', waterText: '#4a7fb5',
+    park: '#d9ecd0', grass: '#dfeed6', wood: '#cfe5c3', pitch: '#d4e9c9',
+    school: '#f3ede0', hospital: '#f7e9e6', cemetery: '#dde8d4',
+    building: '#e8e5de', buildingLine: '#d8d3c9',
+    road: '#ffffff', casing: '#d9d6cf', casingMajor: '#c9c5bc',
+    motorway: '#ffe8a8', motorwayCasing: '#e8c56f',
+    path: '#e3e0d9', rail: '#c2c0bb', subway: '#7c8fb8', station: '#33508f',
+    text: '#3f4552', textSoft: '#6b707a', roadText: '#565b66', halo: '#ffffff',
+  },
+  calm: {
+    land: '#f3f3f1', landAlt: '#efefec', water: '#bdd5e8', waterLine: '#b1cde3', waterText: '#6487a8',
+    park: '#dfe8d8', grass: '#e3ebdc', wood: '#d8e3d0', pitch: '#dce6d4',
+    school: '#f1eee8', hospital: '#f3ecea', cemetery: '#e1e7dc',
+    building: '#e7e6e2', buildingLine: '#d9d7d1',
+    road: '#ffffff', casing: '#dbdad6', casingMajor: '#cdccc7',
+    motorway: '#f6efdc', motorwayCasing: '#d9ceb3',
+    path: '#e4e3df', rail: '#c6c5c2', subway: '#98a3b8', station: '#4a5875',
+    text: '#434852', textSoft: '#71757d', roadText: '#5b5f68', halo: '#ffffff',
+  },
+};
+
+function nchaloStyle(s, P) {
+  koreanLabels(s);
+  // 1) drop noise: shields, one-way arrows, 3D buildings, hillshade raster, minor POIs
+  const DROP = /shield|one_way|building-3d|natural_earth|^poi_r20$|^poi_r7$|road_area_pattern|aeroway|park_outline|_hatching$/;
+  s.layers = s.layers.filter((l) => !DROP.test(l.id));
+  delete s.sources.ne2_shaded;
+
+  // 2) land, water, green
+  paintOf(s, 'background', { 'background-color': P.land });
+  paintOf(s, 'landuse_residential', { 'fill-color': P.landAlt, 'fill-opacity': 0.6 });
+  paintOf(s, 'park', { 'fill-color': P.park, 'fill-opacity': 1, 'fill-outline-color': P.park });
+  paintOf(s, 'landcover_grass', { 'fill-color': P.grass, 'fill-opacity': 0.9 });
+  paintOf(s, 'landcover_wood', { 'fill-color': P.wood, 'fill-opacity': 0.8 });
+  paintOf(s, 'landuse_pitch', { 'fill-color': P.pitch });
+  paintOf(s, 'landuse_track', { 'fill-color': P.pitch });
+  paintOf(s, 'landuse_school', { 'fill-color': P.school });
+  paintOf(s, 'landuse_hospital', { 'fill-color': P.hospital });
+  paintOf(s, 'landuse_cemetery', { 'fill-color': P.cemetery });
+  paintOf(s, 'water', { 'fill-color': P.water });
+  for (const id of ['waterway_river', 'waterway_other', 'waterway_tunnel']) paintOf(s, id, { 'line-color': P.waterLine });
+
+  // 3) buildings: flat footprints from z15 (fade in 14.5 -> 15.2)
+  const b = layerOf(s, 'building');
+  if (b) {
+    b.minzoom = 14.5; delete b.maxzoom;
+    b.paint = { 'fill-color': P.building, 'fill-outline-color': P.buildingLine, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.2, 1] };
+  }
+
+  // 4) roads: white fill, soft gray casing, motorways a light warm yellow
+  for (const l of s.layers) {
+    if (l.type !== 'line' || l['source-layer'] !== 'transportation') continue;
+    const id = l.id, casing = /casing/.test(id), mway = /motorway/.test(id), major = /trunk_primary/.test(id);
+    if (/transit_rail/.test(id)) {
+      // subway / light rail. In Seoul most lines are tunnels: draw them as a calm dashed line
+      l.paint = { 'line-color': P.subway, 'line-opacity': /tunnel/.test(id) ? 0.55 : 0.8,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.8, 14, 1.6, 17, 3],
+        ...(/tunnel/.test(id) ? { 'line-dasharray': [3, 2] } : {}) };
+      l.minzoom = 11;
+    } else if (/major_rail/.test(id)) {
+      l.paint = { ...l.paint, 'line-color': P.rail };
+    } else if (/path_pedestrian/.test(id)) {
+      if (casing) l.paint = { ...l.paint, 'line-color': P.casing };
+      else l.paint = { ...l.paint, 'line-color': P.path, 'line-dasharray': [2, 1.2] };
+    } else if (casing) {
+      l.paint = { ...l.paint, 'line-color': mway ? P.motorwayCasing : major ? P.casingMajor : P.casing };
+    } else {
+      l.paint = { ...l.paint, 'line-color': mway ? P.motorway : P.road };
+    }
+  }
+
+  // 5) labels: comfortable Korean size, no italics/uppercase/letter spacing
+  for (const l of s.layers) {
+    if (l.type !== 'symbol' || !l.layout || !l.layout['text-field']) continue;
+    l.layout['text-font'] = ['Noto Sans Regular'];
+    delete l.layout['text-transform'];
+    delete l.layout['text-letter-spacing'];
+    l.paint = { ...(l.paint || {}), 'text-halo-color': P.halo, 'text-halo-width': 1.4, 'text-halo-blur': 0.3 };
+  }
+  layoutOf(s, 'highway-name-major', { 'text-size': ['interpolate', ['linear'], ['zoom'], 13, 12.5, 16, 14.5] });
+  paintOf(s, 'highway-name-major', { 'text-color': P.roadText });
+  layoutOf(s, 'highway-name-minor', { 'text-size': ['interpolate', ['linear'], ['zoom'], 15, 12, 17, 13.5] });
+  paintOf(s, 'highway-name-minor', { 'text-color': P.textSoft });
+  layoutOf(s, 'highway-name-path', { visibility: 'none' });
+  for (const id of ['label_other', 'label_village', 'label_town']) {
+    layoutOf(s, id, { 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 13, 15, 15], 'icon-image': '' });
+    paintOf(s, id, { 'text-color': P.text });
+  }
+  for (const id of ['label_city', 'label_city_capital']) {
+    layoutOf(s, id, { 'icon-image': '' });
+    paintOf(s, id, { 'text-color': P.text });
+  }
+  for (const id of ['water_name_point_label', 'water_name_line_label', 'waterway_line_label']) {
+    layoutOf(s, id, { 'text-size': 13.5 });
+    paintOf(s, id, { 'text-color': P.waterText });
+  }
+  // 6) POIs: keep only the most important ones, from z16, gray text
+  const poi = layerOf(s, 'poi_r1');
+  if (poi) { poi.minzoom = 16; layoutOf(s, 'poi_r1', { 'text-size': 12.5, 'icon-size': 0.85 }); paintOf(s, 'poi_r1', { 'text-color': P.textSoft }); }
+
+  // 7) subway / rail stations: bold blue-navy label from z13
+  const st = layerOf(s, 'poi_transit');
+  if (st) {
+    st.filter = ['all', ['match', ['get', 'class'], ['rail', 'railway'], true, false], ['match', ['get', 'subclass'], ['station', 'subway', 'halt'], true, false]];
+    st.minzoom = 13;
+    st.layout = { ...st.layout, 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 13, 12.5, 16, 14], 'icon-size': 0.8, 'text-offset': [0.8, 0] };
+    st.paint = { ...st.paint, 'text-color': P.station, 'text-halo-width': 1.6 };
+  }
+  return s;
+}
+
+
+
+async function buildStyle(id) {
+  try {
+    if (id === 'liberty') {
+      const s = koreanLabels(await fetchStyle('liberty'));
+      // road shields read ref_length, which is null on Korean roads -> console warnings; drop them
+      s.layers = s.layers.filter((l) => !/shield/.test(l.id));
+      paintOf(s, 'building-3d', { 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 0], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0] });
+      return s;
+    }
+    return nchaloStyle(await fetchStyle('liberty'), PALETTE[id]);
+  } catch (e) {
+    console.warn('OpenFreeMap failed, OSM raster fallback', e && e.message);
+    $('attr').textContent = '© OpenStreetMap contributors';
+    return { version: 8, sources: { osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 19 } }, layers: [{ id: 'osm', type: 'raster', source: 'osm' }] };
+  }
+}
+
+/* ======================================================================
+   2. Route data
+   ====================================================================== */
+const won = (n) => n.toLocaleString('ko-KR') + '원';
+const hm = (m) => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ' ' + (m % 60) + '분' : ''}` : `${m}분`);
+const legWord = (l) => (l.mode === 'bike' ? `따릉이 ${l.min}분` : `걸어서 ${l.min}분`);
+const toMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const clock = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const LINE_COLOR = { 1: '#0052A4', 2: '#00A84D', 3: '#EF7C1C', 4: '#00A5DE', 5: '#996CAC', 6: '#CD7C2F', 7: '#747F00', 8: '#E6186C', 9: '#BDB092' };
+// step colors: light -> brand blue as the night goes on
+function stepColors(n) {
+  const a = [0x9d, 0xb8, 0xff], b = [0x1f, 0x5b, 0xff];
+  if (n === 1) return [BLUE];
+  return Array.from({ length: n }, (_, i) => '#' + a.map((v, k) => Math.round(v + (b[k] - v) * (i / (n - 1))).toString(16).padStart(2, '0')).join(''));
+}
+function along(coords, f) {
+  const d = [0];
+  for (let i = 1; i < coords.length; i++) d.push(d[i - 1] + Math.hypot(coords[i][0] - coords[i - 1][0], (coords[i][1] - coords[i - 1][1]) * 1.26));
+  const t = d[d.length - 1] * f;
+  for (let i = 1; i < d.length; i++) if (d[i] >= t) { const k = (t - d[i - 1]) / (d[i] - d[i - 1] || 1); return [coords[i - 1][0] + (coords[i][0] - coords[i - 1][0]) * k, coords[i - 1][1] + (coords[i][1] - coords[i - 1][1]) * k]; }
+  return coords[coords.length - 1];
+}
+const lenOf = (c) => c.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - c[i - 1][0], (p[1] - c[i - 1][1]) * 1.26) : 0), 0);
+function sliceLine(c, upto) { // first `upto` length of a polyline
+  const out = [c[0]]; let acc = 0;
+  for (let i = 1; i < c.length; i++) {
+    const s = Math.hypot(c[i][0] - c[i - 1][0], (c[i][1] - c[i - 1][1]) * 1.26);
+    if (acc + s >= upto) { const k = (upto - acc) / (s || 1); out.push([c[i - 1][0] + (c[i][0] - c[i - 1][0]) * k, c[i - 1][1] + (c[i][1] - c[i - 1][1]) * k]); return out; }
+    out.push(c[i]); acc += s;
+  }
+  return out;
+}
+ROUTES.forEach((r) => {
+  r.move = r.legs.reduce((a, l) => a + l.min, 0);
+  r.total = r.move + r.stops.slice(1).reduce((a, s) => a + s.dwell, 0);
+  r.coords = [];
+  r.legs.forEach((l) => l.line.forEach((c, i) => { if (i || !r.coords.length) r.coords.push(c); }));
+  r.shops = r.stops.slice(1);
+  r.colors = stepColors(r.legs.length + 1); // last step = walk to the station
+  r.legs.forEach((l, i) => { l.len = lenOf(l.line); l.color = r.colors[i]; l.mid = along(l.line, 0.5); });
+  r.len = r.legs.reduce((a, l) => a + l.len, 0);
+  // clock times, counted back from leave_by (time to leave the last shop) in the plan data
+  const leave = toMin(r.home.leave_by);
+  let t = leave - r.shops[r.shops.length - 1].dwell;
+  const arrive = [];
+  for (let i = r.shops.length - 1; i >= 0; i--) { arrive[i] = t; t -= r.legs[i].min; if (i) t -= r.shops[i - 1].dwell; }
+  r.times = { start: t, arrive, station: leave + r.home.walk };
+});
+const ids = ROUTES.map((r) => r.rank);
+const R = (n) => ROUTES[n - 1];
+
+/* ======================================================================
+   3. Map + layers
+   ====================================================================== */
+let map, anim = 0, flowAnim = 0, drawP = 1;
+const boundsOf = (list) => { const b = new maplibregl.LngLatBounds(); list.forEach((r) => r.coords.forEach((c) => b.extend(c))); return b; };
+const fc = (features) => ({ type: 'FeatureCollection', features });
+const lineF = (coords, props) => ({ type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: coords } });
+const L = { 'line-cap': 'round', 'line-join': 'round' };
+
+/* geometry of the focused route, cut at progress p (0..1) for the draw-on animation */
+function focusData(n, p) {
+  if (!n) return fc([]);
+  const r = R(n); let left = r.len * p; const out = [];
+  r.legs.forEach((l, i) => {
+    if (left <= 0) return;
+    const c = left >= l.len ? l.line : sliceLine(l.line, left);
+    if (c.length > 1) out.push(lineF(c, { leg: i, color: l.color }));
+    left -= l.len;
+  });
+  return fc(out);
+}
+const HOME_STYLES = new Set(['cap', 'steps']);
+function homeData(n) {
+  if (!n || !HOME_STYLES.has(S.style)) return fc([]);
+  const r = R(n), last = r.shops[r.shops.length - 1];
+  return fc([lineF([[last.lng, last.lat], [r.home.lng, r.home.lat]], {})]);
+}
+
+/* per-style layers on the 'focus' source. Each entry: [id, paint, layoutExtra] */
+function focusLayers(style) {
+  const W = (w) => w;
+  switch (style) {
+    case 'dots': return [
+      ['f-cas', { 'line-color': '#fff', 'line-width': 11, 'line-dasharray': [0, 1.15] }],
+      ['f-main', { 'line-color': BLUE, 'line-width': 7.5, 'line-dasharray': [0, 1.7] }],
+    ];
+    case 'pill': return [
+      ['f-cas', { 'line-color': '#fff', 'line-width': 9 }],
+      ['f-main', { 'line-color': NAVY, 'line-width': 5 }],
+    ];
+    case 'cap': return [
+      ['f-cas', { 'line-color': '#fff', 'line-width': 6.5 }],
+      ['f-main', { 'line-color': BLUE, 'line-width': 3 }],
+    ];
+    case 'steps': return [
+      ['f-cas', { 'line-color': '#fff', 'line-width': 10 }],
+      ['f-main', { 'line-color': ['get', 'color'], 'line-width': 6 }],
+    ];
+    case 'flow': return [
+      ['f-cas', { 'line-color': '#fff', 'line-width': 9 }],
+      ['f-main', { 'line-color': BLUE, 'line-width': 5 }],
+      ['f-ant', { 'line-color': 'rgba(255,255,255,0.55)', 'line-width': 2.5, 'line-dasharray': dashAt(0) }, { 'line-cap': 'butt' }],
+    ];
+    case 'ticket': return [
+      ['f-cas', { 'line-color': '#fff', 'line-width': 8 }],
+      ['f-main', { 'line-color': BLUE, 'line-width': 4 }],
+    ];
+  }
+}
+/* ant-path: dash 3, gap 4 (units of line width), shifted by o so it moves toward the end */
+function dashAt(o) {
+  const p = (((-o) % 7) + 7) % 7;
+  return p < 3 ? [3 - p, 4, p] : [0, 7 - p, 3, p - 3];
+}
+
+function addRouteLayers() {
+  map.addSource('all', { type: 'geojson', promoteId: 'rank', data: fc(ROUTES.map((r) => lineF(r.coords, { rank: r.rank }))) });
+  map.addSource('focus', { type: 'geojson', data: fc([]) });
+  map.addSource('home', { type: 'geojson', data: fc([]) });
+  // faint overview lines (all styles)
+  map.addLayer({ id: 'a-cas', type: 'line', source: 'all', layout: L, paint: { 'line-color': '#fff', 'line-width': 6, 'line-opacity-transition': { duration: 250 } } });
+  map.addLayer({ id: 'a-line', type: 'line', source: 'all', layout: L, paint: { 'line-color': FAINT, 'line-width': 3.5, 'line-opacity-transition': { duration: 250 } } });
+  map.addLayer({ id: 'h-line', type: 'line', source: 'home', layout: L, paint: { 'line-color': '#8a92a3', 'line-width': 2.5, 'line-dasharray': [0.1, 2] } });
+  for (const [id, paint, lay] of focusLayers(S.style)) map.addLayer({ id, type: 'line', source: 'focus', layout: { ...L, ...(lay || {}) }, paint });
+  map.addLayer({ id: 'hit', type: 'line', source: 'all', layout: { 'line-cap': 'round' }, paint: { 'line-width': 26, 'line-opacity': 0.001 } });
+}
+function resetRouteLayers() {
+  for (const id of ['hit', 'f-ant', 'f-main', 'f-cas', 'h-line', 'a-line', 'a-cas']) if (map.getLayer(id)) map.removeLayer(id);
+  for (const id of ['all', 'focus', 'home']) if (map.getSource(id)) map.removeSource(id);
+  addRouteLayers();
+}
+
+async function initMap() {
+  map = new maplibregl.Map({
+    container: 'map', style: await buildStyle(S.base), bounds: boundsOf(ROUTES), fitBoundsOptions: { padding: 60 },
+    attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, maxZoom: 18, minZoom: 10,
+    localIdeographFontFamily: "'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif",
+  });
+  map.touchZoomRotate.disableRotation();
+  map.on('style.load', () => {
+    addRouteLayers(); paint(true);
+    const iv = setInterval(() => { if (map.areTilesLoaded()) { clearInterval(iv); setTimeout(() => { window.__ready = `${S.base}/${S.style}`; }, 400); } }, 200);
+  });
+  map.on('mousemove', 'hit', (e) => { setHover(e.features[0].properties.rank); map.getCanvas().style.cursor = 'pointer'; });
+  map.on('mouseleave', 'hit', () => { setHover(0); map.getCanvas().style.cursor = ''; });
+  map.on('click', (e) => {
+    const f = map.queryRenderedFeatures([[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]], { layers: ['hit'] });
+    if (f.length) select(f[0].properties.rank); else if (S.sel) select(0);
+  });
+  map.on('error', (e) => console.warn('map error', e && e.error && e.error.message));
+  buildMarkers();
+}
+
+/* ======================================================================
+   4. Pins (DOM markers, rebuilt per style)
+   ====================================================================== */
+let MK = [];
+function addMk(html, ll, { anchor = 'center', offset, cls = '', r = null, kind = 'stop' } = {}) {
+  const node = document.createElement('div'); node.className = 'mk ' + cls; node.innerHTML = html;
+  const w = document.createElement('div'); w.appendChild(node);
+  const m = new maplibregl.Marker({ element: w, anchor, offset }).setLngLat(ll).addTo(map);
+  MK.push({ m, node, r, kind });
+  return node;
+}
+const side = (html, left) => `<div class="side" style="left:${left}px">${html}</div>`;
+function buildMarkers() {
+  MK.forEach((x) => x.m.remove()); MK = [];
+  const st = S.style, V = [VENUE.lng, VENUE.lat];
+  for (const r of ROUTES) {
+    r.shops.forEach((s, i) => {
+      const ll = [s.lng, s.lat], o = { r };
+      if (st === 'dots') addMk(`<div class="d-stop"></div>${side(`<span class="htext">${s.name}</span>`, 24)}`, ll, o);
+      else if (st === 'pill' || st === 'flow') addMk(`<div class="r-stop"></div>${side(`<span class="htext">${s.name}</span>`, 22)}`, ll, o);
+      else if (st === 'cap') addMk(`<div class="cap"><b>${i + 1}</b>${s.name}</div>`, ll, { r, anchor: 'left', offset: [-14, 0] });
+      else if (st === 'steps') addMk(`<div class="n-stop" style="background:${r.legs[i].color}">${i + 1}</div>${side(`<span class="lbl">${s.name}</span>`, 34)}`, ll, o);
+      else if (st === 'ticket') addMk(`<div class="tixw"><div class="tix">${i + 1}</div></div>${side(`<span class="lbl">${s.name}</span>`, 38)}`, ll, o);
+    });
+    if (st === 'pill') r.legs.forEach((l) => addMk(`<div class="pill">${legWord(l)}</div>`, l.mid, { r, kind: 'pill', anchor: 'right', offset: [-10, 0] }));
+    if (HOME_STYLES.has(st)) {
+      const badges = r.home.lines.map((n) => `<b style="background:${LINE_COLOR[n] || NAVY}">${n}</b>`).join('');
+      addMk(`<div class="cap home">${r.home.station}역 <small>막차 ${r.home.last}</small>${badges}</div>`, [r.home.lng, r.home.lat], { r, anchor: 'right', offset: [14, 0], kind: 'home' });
+    }
+    const p = r.shops[r.shops.length - 1];
+    const tag = addMk(`<div class="m-tag"><b>${r.rank}</b>${r.alley}</div>`, [p.lng, p.lat], { r, anchor: 'bottom', kind: 'tag' });
+    tag.addEventListener('click', (e) => { e.stopPropagation(); select(r.rank); });
+    tag.addEventListener('mouseenter', () => setHover(r.rank));
+    tag.addEventListener('mouseleave', () => setHover(0));
+  }
+  const name = VENUE.name;
+  if (st === 'dots') addMk(`<div class="d-start"></div>${side(`<span class="htext">${name}</span>`, 22)}`, V, { kind: 'start' });
+  else if (st === 'pill' || st === 'flow') addMk(`<div class="r-start"></div>${side(`<span class="htext">${name}</span>`, 24)}`, V, { kind: 'start' });
+  else if (st === 'cap') addMk(`<div class="cap start">${name} 출발</div>`, V, { anchor: 'bottom', offset: [0, -4], kind: 'start' });
+  else if (st === 'steps') addMk(`<div class="m-start">출발</div>${side(`<span class="htext">${name}</span>`, 54)}`, V, { kind: 'start' });
+  else addMk(`<div class="tixw"><div class="tix start">출발<i>${name}</i></div></div>`, V, { anchor: 'bottom', offset: [0, -4], kind: 'start' });
+}
+function paintMarkers() {
+  const f = S.sel || S.hov;
+  for (const x of MK) {
+    if (!x.r) continue;
+    const on = x.r.rank === f;
+    if (x.kind === 'tag') { x.node.classList.toggle('off', !!S.sel || (!!f && !on)); x.node.parentElement.style.zIndex = on ? 3 : 1; }
+    else { x.node.classList.toggle('off', !on); x.node.parentElement.style.zIndex = x.kind === 'pill' ? 2 : 1; }
+  }
+}
+
+/* ======================================================================
+   5. State -> map
+   ====================================================================== */
+function paint(instant) {
+  if (!map || !map.getLayer('a-line')) return;
+  const f = S.sel || S.hov;
+  // overview: all faint when nothing selected; once selected, others hide (a hovered one shows faint)
+  const showAll = !S.sel;
+  const faint = ['case', ['==', ['get', 'rank'], f || -1], 0, ['==', ['get', 'rank'], S.hov || -1], 0.55, showAll ? (f ? 0.55 : 1) : 0];
+  map.setPaintProperty('a-line', 'line-opacity', faint);
+  map.setPaintProperty('a-cas', 'line-opacity', faint);
+  map.setPaintProperty('a-line', 'line-color', f ? '#c3c9d4' : FAINT);
+  map.getSource('home').setData(homeData(f));
+  const steps = S.style === 'steps';
+  map.setPaintProperty('h-line', 'line-color', steps ? r0color(f) : '#8a92a3');
+  map.setPaintProperty('h-line', 'line-width', steps ? 4 : 2.5);
+  if (instant || !S.sel || f !== S.sel) setFocus(f, 1);
+  startFlow();
+  paintMarkers();
+}
+const r0color = (n) => (n ? R(n).colors[R(n).legs.length] : BLUE);
+function setFocus(n, p) { drawP = p; const s = map.getSource('focus'); if (s) s.setData(focusData(n, p)); }
+function drawOn(n) {
+  cancelAnimationFrame(anim);
+  if (!n || reduced) return setFocus(n, 1);
+  const D = 900, t0 = performance.now(), ease = (t) => 1 - Math.pow(1 - t, 3);
+  const step = (now) => { const p = ease(Math.min(1, (now - t0) / D)); setFocus(n, p); if (p < 1) anim = requestAnimationFrame(step); };
+  anim = requestAnimationFrame(step);
+}
+function startFlow() {
+  cancelAnimationFrame(flowAnim);
+  if (S.style !== 'flow' || reduced || !map.getLayer('f-ant')) return;
+  let last = -1;
+  const tick = (now) => {
+    const i = Math.floor((now % 3000) / 3000 * 56); // 56 steps per 3s cycle, 7 units -> 0.125 per step
+    if (i !== last && map.getLayer('f-ant')) { map.setPaintProperty('f-ant', 'line-dasharray', dashAt(i * 0.125)); last = i; }
+    flowAnim = requestAnimationFrame(tick);
+  };
+  flowAnim = requestAnimationFrame(tick);
+}
+function setHover(n) {
+  if (S.hov === n) return;
+  S.hov = n;
+  document.querySelectorAll('.rows').forEach((ul) => { ul.classList.toggle('fade', !!n); ul.querySelectorAll('.row').forEach((li) => li.classList.toggle('hov', +li.dataset.r === n)); });
+  paint();
+}
+
+/* camera */
+function pad() {
+  const home = S.sel && HOME_STYLES.has(S.style); // station capsule sticks out to the left
+  if (S.layout === 'pc') return { top: 80, bottom: 80, left: home ? 220 : 80, right: 200 };
+  if (S.sel) return { top: 150, bottom: ($('pDetail').offsetHeight || 460) + 40, left: home ? 190 : 50, right: 130 };
+  return { top: 150, bottom: 350, left: 40, right: 90 };
+}
+function fitList(n) { const r = n ? [R(n)] : ROUTES; const b = boundsOf(r); if (n && HOME_STYLES.has(S.style)) b.extend([R(n).home.lng, R(n).home.lat]); return b; }
+function fit(n, dur) { map.fitBounds(fitList(n), { padding: pad(), duration: reduced ? 0 : dur ?? 700, maxZoom: 16.5 }); }
+function select(n, opts = {}) {
+  S.sel = n;
+  if (S.hov && S.hov !== n) S.hov = 0;
+  document.querySelectorAll('.rows').forEach((ul) => { ul.classList.remove('fade'); ul.querySelectorAll('.row').forEach((li) => li.classList.remove('hov')); });
+  paint(opts.instant);
+  if (!opts.instant) drawOn(n);
+  renderUI();
+  fit(n, opts.dur ?? (n ? 800 : 600));
+}
+
+/* ======================================================================
+   6. UI
+   ====================================================================== */
+const ICON = {
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  minus: '<svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>',
+  fit: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+};
+const toolsHTML = () => `<button class="fitbtn" data-a="fit">${ICON.fit}전체 보기</button><div class="tool"><button data-a="in" aria-label="확대">${ICON.plus}</button><button data-a="out" aria-label="축소">${ICON.minus}</button></div>`;
+const rowHTML = (r) => `<li class="row" data-r="${r.rank}"><span class="rk">${r.rank}</span><div class="mid"><div class="nm">${r.alley}</div><div class="st">${r.shops.map((s) => s.name).join(' → ')}</div></div><div class="rt"><div class="pr">${won(r.price)}</div><div class="hy">HYPE ${r.hype}</div></div></li>`;
+/* timetable: time | marker | place, with "걸어서 N분" connectors between */
+function timetable(r) {
+  const steps = S.style === 'steps';
+  const cn = (txt, color) => `<div class="gap"></div><div class="cn" style="--c:${color}"><b></b><span>${txt}</span></div>`;
+  let h = `<div class="tm">${clock(r.times.start)}</div><div class="mk2"><i class="s"></i></div><div class="pl"><span>${VENUE.name}에서 출발</span></div>`;
+  r.shops.forEach((s, i) => {
+    const l = r.legs[i];
+    h += cn(legWord(l), steps ? l.color : 'var(--accent)');
+    h += `<div class="tm">${clock(r.times.arrive[i])}</div><div class="mk2"><i style="${steps ? `background:${l.color}` : ''}">${i + 1}</i></div><div class="pl"><span>${s.name}</span><small>${s.dwell}분</small></div>`;
+  });
+  h += cn(`걸어서 ${r.home.walk}분`, steps ? r.colors[r.legs.length] : '#b6bdca');
+  const line = r.home.lines.map((n) => `${n}호선`).join('·');
+  h += `<div class="tm">${clock(r.times.station)}</div><div class="mk2"><i class="h">역</i></div><div class="pl"><span>${r.home.station}역 ${line}</span><small>막차 ${r.home.last}</small></div>`;
+  return `<div class="tt">${h}</div>`;
+}
+function legendHTML(r) {
+  if (S.style !== 'steps') return '';
+  const names = r.legs.map((l, i) => (i ? `${i}차 → ${i + 1}차` : '출발 → 1차')).concat(`${r.legs.length}차 → 역`);
+  return `<div class="legend">${names.map((t, i) => `<span><i style="background:${r.colors[i]}"></i>${t}</span>`).join('')}</div>`;
+}
+const statsHTML = (r) => `<div class="stats"><div><div class="k">총 시간</div><div class="v">${hm(r.total)}</div></div><div><div class="k">1인</div><div class="v">${won(r.price)}</div></div><div><div class="k">HYPE</div><div class="v b">${r.hype}</div></div></div>`;
+const detailHTML = (r) => `<div class="dh"><div class="nm"><em>${r.rank}위</em>${r.alley}</div><button class="x" data-a="close" aria-label="목록으로">${ICON.x}</button></div>${timetable(r)}${legendHTML(r)}${statsHTML(r)}<button class="cta">이 동선 보기</button>`;
+
+function segThumb(seg) { const b = seg.querySelector('[aria-pressed="true"]'), th = seg.querySelector('.thumb'); if (b) { th.style.width = b.offsetWidth + 'px'; th.style.transform = `translateX(${b.offsetLeft}px)`; } }
+function syncSegs() {
+  document.querySelectorAll('#segS button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.s === S.style));
+  document.querySelectorAll('#segB button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.b === S.base));
+  document.querySelectorAll('#segL button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.l === S.layout));
+  ['segS', 'segB', 'segL'].forEach((id) => segThumb($(id)));
+  $('desc').textContent = STYLES.find((s) => s.id === S.style).desc;
+  document.documentElement.style.setProperty('--accent', S.style === 'pill' ? NAVY : BLUE);
+  const u = new URL(location.href); u.searchParams.set('style', S.style); u.searchParams.set('base', S.base); u.searchParams.set('layout', S.layout);
+  history.replaceState(null, '', u);
+}
+function renderUI() {
+  const phone = S.layout === 'phone', r = S.sel ? R(S.sel) : null;
+  $('phone').hidden = !phone; $('pc').hidden = phone;
+  $('pSheet').classList.toggle('hide', !!r);
+  if (r) $('pDetail').innerHTML = $('cDetail').innerHTML = detailHTML(r);
+  $('pDetail').classList.toggle('on', !!r);
+  $('phoneTools').style.opacity = r ? '0' : '1';
+  $('phoneTools').style.pointerEvents = r ? 'none' : '';
+  $('panel').classList.toggle('showing', !!r);
+  $('cDetail').classList.toggle('on', !!r);
+}
+function moveMap() {
+  const host = S.layout === 'phone' ? $('phoneMap') : $('pcMap');
+  host.appendChild($('map')); host.appendChild($('attr'));
+  map && map.resize();
+}
+function buildUI() {
+  $('segS').insertAdjacentHTML('beforeend', STYLES.map((s) => `<button data-s="${s.id}">${s.label}</button>`).join(''));
+  $('segB').insertAdjacentHTML('beforeend', BASES.map((b) => `<button data-b="${b.id}">${b.label}</button>`).join(''));
+  $('phoneTools').innerHTML = $('pcTools').innerHTML = toolsHTML();
+  $('pRows').innerHTML = $('cRows').innerHTML = ROUTES.map(rowHTML).join('');
+  document.querySelectorAll('.rows').forEach((ul) => {
+    ul.addEventListener('click', (e) => { const li = e.target.closest('.row'); if (li) select(+li.dataset.r); });
+    ul.addEventListener('mouseover', (e) => { const li = e.target.closest('.row'); if (li && matchMedia('(hover:hover)').matches) setHover(+li.dataset.r); });
+    ul.addEventListener('mouseleave', () => setHover(0));
+  });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    const a = b.dataset.a;
+    if (a === 'in') map.zoomIn({ duration: 250 }); else if (a === 'out') map.zoomOut({ duration: 250 }); else if (a === 'fit') fit(S.sel); else if (a === 'close') select(0);
+  });
+  $('segS').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || b.dataset.s === S.style) return;
+    S.style = b.dataset.s; S.hov = 0; syncSegs();
+    resetRouteLayers(); buildMarkers(); paint(true); renderUI();
+    if (S.sel) { drawOn(S.sel); fit(S.sel, 500); }
+  });
+  $('segB').addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b || b.dataset.b === S.base) return;
+    S.base = b.dataset.b; syncSegs();
+    cancelAnimationFrame(anim); cancelAnimationFrame(flowAnim);
+    window.__ready = null;
+    map.setStyle(await buildStyle(S.base), { diff: false }); // route layers come back on 'style.load'
+  });
+  $('segL').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || b.dataset.l === S.layout) return;
+    S.layout = b.dataset.l; syncSegs(); renderUI(); moveMap(); fit(S.sel, 0);
+  });
+  window.addEventListener('resize', () => ['segS', 'segB', 'segL'].forEach((id) => segThumb($(id))));
+}
+
+/* boot */
+buildUI(); syncSegs(); renderUI(); moveMap();
+document.fonts.ready.then(() => ['segS', 'segB', 'segL'].forEach((id) => segThumb($(id))));
+(async () => {
+  // warm up the Korean web font so map labels use it rather than a fallback
+  try { await Promise.race([document.fonts.load('400 16px "Noto Sans KR"', '서울송파구올림픽공원잠실역방이동로길대학교한성백제몽촌호수오금나루'), new Promise((r) => setTimeout(r, 1500))]); } catch (e) {}
+  await initMap();
+  const want = +q.get('sel') || 0;
+  if (want) { if (map.getLayer('a-line')) select(want, { dur: 0, instant: true }); else map.once('style.load', () => select(want, { dur: 0, instant: true })); }
+})();
+</script>
+</body>
+</html>
