@@ -83,6 +83,14 @@ export function homeName(form) {
 }
 
 /** 확인 카드에 쓰는 줄: [이름, 값]. 시간은 폼이나 읽은 요청에서. */
+/** 공연 없이 놀 때 "어디서 시작하나" 문구(#649). 고른 출발지·요청 중심·실제 첫 코스의 첫 가게 동네 순으로 쓰고, 모르면 동네 이름을 지어내지 않는다. */
+function startAreaText(form, req, packages) {
+  const first = packages && packages[0] && (packages[0].stops || []).find((x) => x && x.role !== 'home');
+  const spot = first && first.alley_name ? String(first.alley_name).replace(/\s*\d+번.*$/, '') : null;
+  const name = (form.startPlace && form.startPlace.name) || (req && req.center && req.center.name) || spot;
+  return name ? tt(`, ${name} 일대 명소에서 (동선마다 달라요)`, `, from landmarks around ${name} (varies by route)`) : tt(', 가까운 동네에서 (동선마다 달라요)', ', from a nearby area (varies by route)');
+}
+
 export function conditionRows(form, req, { events = [], packages = null } = {}) {
   const en = getLang() === 'en';
   const min = form.duration_min || (req && req.duration_min) || null;
@@ -92,7 +100,7 @@ export function conditionRows(form, req, { events = [], packages = null } = {}) 
   const at = first && (first.arrive || first.depart) ? hm(first.arrive || first.depart) : null;
   const head = isNoShow(form)
     ? [[tt('공연', 'Show'), tt('공연 없이', 'No show')],
-      [tt('시작', 'Start'), `${at ? tt(`${at} 시작`, `from ${at}`) : dailyStartText()}${tt(', 잠실 일대 명소에서 (동선마다 달라요)', ', from a Jamsil landmark (varies by route)')}`]]
+      [tt('시작', 'Start'), `${at ? tt(`${at} 시작`, `from ${at}`) : dailyStartText()}${startAreaText(form, req, packages)}`]]
     : form.mode === 'event'
       ? [[tt('공연', 'Show'), ev ? tt(`${evTitle(ev)} 끝나고${ev.end ? ` (${hm(ev.end)})` : ''}`, `After ${evTitle(ev)}${ev.end ? ` (${hm(ev.end)})` : ''}`) : tt('공연 끝나고', 'After the show')]]
       : [];
