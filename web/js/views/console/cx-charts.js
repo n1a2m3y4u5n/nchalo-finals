@@ -33,7 +33,7 @@ export function ganttHTML(rows, t0, span, { label = '구역별 퇴장 시각', t
   // 눈금은 최대 3개: 글자가 겹치지 않게 첫·가운데·끝만
   const pick = ticks.length > 3 ? [ticks[0], ticks[Math.floor(ticks.length / 2)], ticks[ticks.length - 1]] : ticks;
   return `<div class="c29-gantt" role="img" aria-label="${esc(label)}: ${esc(rows.map((r) => `${r.label} ${at(r.startMin)}`).join(', '))}">
-    ${rows.map((r, i) => `<div class="g-row"><span class="g-l">${esc(r.label)}</span><span class="g-t"><span class="g-b" style="left:${p(r.startMin)};width:${p(r.lenMin)}"${tips[i] ? ` data-tip="${esc(tips[i])}" tabindex="0"` : ''}></span>${r.after ? ((r.startMin + r.lenMin) / span > 0.6 ? `<span class="g-a" style="right:calc(100% - ${p(r.startMin)} + 8px)">${esc(r.after)}</span>` : `<span class="g-a" style="left:calc(${p(r.startMin + r.lenMin)} + 8px)">${esc(r.after)}</span>`) : ''}</span></div>`).join('')}
+    ${rows.map((r, i) => `<div class="g-row${r.after ? ' has-a' : ''}"><span class="g-l">${esc(r.label)}</span><span class="g-t"><span class="g-b" style="left:${p(r.startMin)};width:${p(r.lenMin)}"${tips[i] ? ` data-tip="${esc(tips[i])}" tabindex="0"` : ''}></span>${r.after ? ((r.startMin + r.lenMin) / span > 0.6 ? `<span class="g-a g-a-l" style="--x:${p(r.startMin)}">${esc(r.after)}</span>` : `<span class="g-a g-a-r" style="--x:${p(r.startMin + r.lenMin)}">${esc(r.after)}</span>`) : ''}</span></div>`).join('')}
     <div class="g-row g-ax" aria-hidden="true"><span class="g-l"></span><span class="g-t">${pick.map((m, i) => `<span class="g-k" style="left:${p(m)};${i === pick.length - 1 ? 'transform:translateX(-100%)' : i ? 'transform:translateX(-50%)' : ''}">${esc(at(m))}</span>`).join('')}</span></div>
   </div>`;
 }

@@ -39,6 +39,23 @@ class LpBoundLabelTests(unittest.TestCase):
         self.assertGreaterEqual(sens["queue_max_alt"], sens["queue_max_base"])
         self.assertTrue(any("무보상 수용률" in a for a in self.r["assumptions"]))
 
+    def test_assumptions_have_no_raw_identifiers(self):
+        forbidden = (
+            "transit.json",
+            "last_trains",
+            "all_at_once",
+            "lp_bound",
+            "uptake_sensitivity",
+            "expected_compliance",
+            "exp(",
+            "min(",
+            "linger v2",
+            "OA-12921",
+        )
+        for line in self.r["assumptions"]:
+            for token in forbidden:
+                self.assertNotIn(token, line, f"raw token {token!r} exposed in assumption: {line}")
+
 
 if __name__ == "__main__":
     unittest.main()

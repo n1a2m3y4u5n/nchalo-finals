@@ -48,7 +48,8 @@ export async function mount(el, ctx) {
   let selected = places[0].code;
   const at = places.map((p) => p.congestion.t || p.congestion.time).find(Boolean);
   const anyForecast = places.some((p) => p.congestion.simulated);
-  $('[data-role="foot"]').textContent = `${anyForecast ? '목록과 오른쪽 상세는 예측 모델 값(평일 시간대 프로필)' : '목록은 실측 값'}${at ? ` · ${hm(at)} 기준` : ''} · 실시간 인구가 있으면 상세 머리 아래에 따로 적어요.`;
+  const pos = '<span class="c29-pos-r">오른쪽</span><span class="c29-pos-b">아래</span>';
+  $('[data-role="foot"]').innerHTML = `${anyForecast ? `목록과 ${pos} 상세는 예측 모델 값(평일 시간대 프로필)` : '목록은 실측 값'}${at ? ` · ${esc(hm(at))} 기준` : ''} · 실시간 인구가 있으면 상세 머리 아래에 따로 적어요.`;
 
   function drawList() {
     $('[data-role="list"]').innerHTML = hbarsHTML(places.map((p) => ({ id: p.code, label: p.name, value: Math.max(0, ppl(p)), text: isNum(p.congestion.people_est) ? `${num(p.congestion.people_est)}명` : '—', note: levelName(p.congestion.level || ''), on: p.code === selected })),
