@@ -1,0 +1,162 @@
+/* 내 예약 확인 27 B "오늘 밤 진행형" (Figma 350:2 · B1 353:41 · B2 353:135 · PC 354:198 · A3 352:230 · 빈 상태 353:303).
+   흰 바탕, 상자 없이 줄과 1px 구분선만. 선은 모두 실선. 글자는 15px 이상. 빨강은 취소 단추에만. */
+
+body.my-ticket { background: var(--nc-surface); }
+body.my-ticket .my { background: var(--nc-surface); }
+.my .tk-col { gap: 0; }
+.mn { display: grid; gap: 28px; min-width: 0; color: var(--nc-text); }
+.mn-title { margin: 0; padding-top: 4px; font-size: 28px; line-height: 1.3; font-weight: 700; letter-spacing: -0.02em; }
+.mn-grid, .mn-l, .mn-r { display: grid; gap: 28px; align-content: start; min-width: 0; }
+.mn-l { gap: 12px; }
+.mn-h { margin: 0; font-size: 20px; line-height: 1.5; font-weight: 700; letter-spacing: -0.01em; color: var(--nc-text); }
+.mn-sec { display: grid; gap: 8px; min-width: 0; }
+
+/* 지금 칸 */
+.mn-now { display: grid; min-width: 0; }
+.mn-big { margin: 0 0 14px; font-size: 30px; line-height: 1.3; font-weight: 700; letter-spacing: -0.02em; word-break: keep-all; overflow-wrap: anywhere; }
+.mn-bar { position: relative; height: 6px; border-radius: 3px; background: #e3e6eb; overflow: hidden; }
+.mn-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--nc-text); }
+.mn-meta { display: flex; justify-content: space-between; gap: 12px; margin: 6px 0 10px; font-size: 15px; line-height: 1.5; }
+.mn-meta span { color: var(--nc-text-sub); }
+.mn-meta b { font-weight: 500; }
+.mn-kvs { display: grid; }
+.mn-kv { display: flex; align-items: center; gap: 12px; padding: 16px 0; font-size: 16px; line-height: 1.5; color: var(--nc-text); text-decoration: none; }
+.mn-kv + .mn-kv { border-top: 1px solid #e3e6eb; }
+.mn-k { flex: none; width: 44px; font-weight: 500; color: var(--nc-text-sub); }
+.mn-v { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
+.mn-kv-r { flex: none; font-weight: 500; white-space: nowrap; }
+.mn-kv .ico { flex: none; width: 20px; height: 20px; color: var(--nc-text-sub); }
+.mn-note { margin: 0; font-size: 15px; line-height: 1.5; color: var(--nc-text-sub); }
+
+/* 단추: 휴대폰은 탭 바 위에 붙는다 */
+.mn-btns { display: flex; gap: 10px; }
+.mn-btn { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; padding: 0 18px; border-radius: 14px; font-size: 17px; font-weight: 700; white-space: nowrap; }
+.mn-btn .ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.mn-btn-2 { flex: 0 0 auto; }
+.mn-btns-in { margin: 4px 0 8px; }
+@media (max-width: 1023px) {
+  .mn-l > .mn-btns {
+    position: fixed; left: 0; right: 0; bottom: calc(var(--nc-tabbar-h) + env(safe-area-inset-bottom)); z-index: 39;
+    padding: 12px 20px; background: var(--nc-surface); border-top: 1px solid #e3e6eb;
+  }
+  .my:has(.mn-l > .mn-btns) { padding-bottom: 96px; }
+}
+
+/* 코스 타임라인(확인 25 B): 지금 가게는 파랑, 지난 곳은 진하게 */
+.mn-course .cb-r.is-now .cb-t, .mn-course .cb-r.is-now .cb-nm b { color: var(--nc-accent); }
+.mn-course .cb-r.is-now .cb-mk.mk-shop { width: 14px; height: 14px; margin: 1px 0; background: var(--nc-accent); box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--nc-accent); }
+.mn-course .cb-tl { margin: 4px 0 0; }
+
+/* 결제와 관리 · 목록 줄 */
+.mn-list { display: grid; border-top: 1px solid #e3e6eb; }
+.mn-li { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 14px 0; box-sizing: border-box; border: 0; border-bottom: 1px solid #e3e6eb; background: none; font: inherit; font-size: 16px; line-height: 1.5; color: var(--nc-text); text-align: left; cursor: default; }
+button.mn-li, summary.mn-li { cursor: pointer; }
+.mn-li > .ico { flex: none; width: 20px; height: 20px; color: var(--nc-text-sub); }
+.mn-li-l { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.mn-li-r { flex: none; margin-left: auto; color: var(--nc-text-sub); white-space: nowrap; }
+b.mn-li-r { font-weight: 700; color: var(--nc-text); }
+.mn-li-pay .pv { font-size: 16px; }
+.mn-code { letter-spacing: 0.08em; }
+button.mn-li:hover, summary.mn-li:hover { background: none; }
+button.mn-li:hover .mn-li-l, summary.mn-li:hover .mn-w { text-decoration: underline; text-underline-offset: 3px; }
+button.mn-li:focus-visible, summary.mn-li:focus-visible, .mn-ev-go:focus-visible { outline: 2px solid var(--nc-accent); outline-offset: 2px; border-radius: 6px; }
+.mn-item > summary { list-style: none; }
+.mn-item > summary::-webkit-details-marker { display: none; }
+.mn-item > summary > .ico { transition: transform 0.2s ease-out; }
+.mn-item[open] > summary > .ico { transform: rotate(90deg); }
+.mn-d { flex: none; width: 96px; font-weight: 500; white-space: nowrap; }
+.mn-w { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-more { display: grid; gap: 12px; padding: 12px 0 20px; border-bottom: 1px solid #e3e6eb; }
+.mn-more .mn-sec .mn-h { font-size: 17px; }
+.mn-rows { margin-top: 36px; }
+.my [data-role="list"] { gap: 0; }
+
+/* 다가오는 예약이 없음 */
+.mn-none-in { display: grid; gap: 16px; }
+.mn-none-h { margin: 0; font-size: 20px; line-height: 1.5; font-weight: 700; }
+.mn-none-go { justify-self: stretch; }
+
+/* 취소 확인: 환불 금액을 크게, 단추는 빨강 */
+.mn-cx-amt { margin: 0 0 8px; font-size: 17px; color: var(--nc-text-sub); }
+.mn-cx-amt b { font-size: 28px; line-height: 1.3; font-weight: 700; color: var(--nc-text); }
+.mn-rcs { display: grid; margin: 0; }
+.mn-rc { display: flex; justify-content: space-between; gap: 12px; padding: 14px 0; border-bottom: 1px solid #e3e6eb; font-size: 16px; line-height: 1.5; }
+.mn-rc dt { color: var(--nc-text-sub); }
+.mn-rc dd { margin: 0; font-weight: 600; }
+
+/* 예약 번호로 찾기: 줄 하나 */
+.my .pz-find { margin-top: 28px; border-radius: 0; background: none; border-top: 1px solid #e3e6eb; border-bottom: 1px solid #e3e6eb; }
+.my .pz-find > summary { padding-left: 0; padding-right: 0; }
+
+/* ------------------------------------------------------------ QR 크게 (A3) */
+dialog.mn-qr { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; background: #fff; color: var(--nc-text); display: none; flex-direction: column; }
+dialog.mn-qr[open] { display: flex; }
+dialog.mn-qr::backdrop { background: #fff; }
+.mn-qr-top { display: flex; justify-content: flex-end; padding: 16px 16px 0; }
+.mn-qr-x { display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 12px; background: none; color: var(--nc-text); cursor: pointer; }
+.mn-qr-x .ico { width: 28px; height: 28px; }
+.mn-qr-x:focus-visible { outline: 2px solid var(--nc-accent); }
+.mn-qr-body { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 32px 32px; text-align: center; }
+.mn-qr-h { margin: 0; font-size: 24px; line-height: 1.3; font-weight: 700; letter-spacing: -0.02em; word-break: keep-all; }
+.mn-qr-p { margin: 0; font-size: 16px; line-height: 1.5; color: var(--nc-text-sub); word-break: keep-all; }
+.mn-qr-body > .mn-qr-p:first-of-type { font-size: 17px; }
+.mn-qr-img { width: min(260px, 70vw); aspect-ratio: 1; margin: 24px 0; }
+.mn-qr-img .qr { display: block; width: 100%; height: 100%; }
+.mn-qr-code { margin: 0; font-size: 28px; line-height: 1.3; font-weight: 700; letter-spacing: 0.12em; }
+.mn-qr-next { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 20px; padding: 14px 0 40px; border-top: 1px solid #e3e6eb; }
+.mn-qr-next p { margin: 0; font-size: 17px; font-weight: 500; }
+
+/* ------------------------------------------------------------ 빈 상태 (B4 개선) */
+.mn-empty .mn-e-grid { display: grid; gap: 40px; padding-top: 24px; }
+.mn-e-main { display: grid; gap: 16px; align-content: start; }
+.mn-e-h { margin: 0; font-size: 26px; line-height: 1.3; font-weight: 700; letter-spacing: -0.02em; }
+.mn-e-p { margin: 0; font-size: 17px; line-height: 1.5; color: var(--nc-text-sub); word-break: keep-all; }
+.mn-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 12px 0 16px; padding: 0; list-style: none; }
+.mn-st { position: relative; display: grid; gap: 2px; padding: 26px 8px 0 0; min-width: 0; }
+.mn-st i { position: absolute; left: 0; top: 0; box-sizing: border-box; width: 16px; height: 16px; border: 2.5px solid var(--nc-text); border-radius: 50%; background: #fff; z-index: 1; }
+.mn-st.is-last i { background: var(--nc-text); }
+.mn-st:not(.is-last)::after { content: ""; position: absolute; top: 7px; left: 16px; right: 0; height: 2px; background: var(--nc-text); }
+.mn-st b { font-size: 17px; line-height: 1.5; font-weight: 700; }
+.mn-st span { font-size: 15px; line-height: 1.5; color: var(--nc-text-sub); word-break: keep-all; }
+.mn-e-go { width: 100%; }
+.mn-soon { display: grid; gap: 8px; align-content: start; }
+.mn-ev { gap: 12px; }
+.mn-ev-t { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 10px; }
+.mn-ev .mn-d { width: auto; }
+.mn-ev-v { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-ev-e { flex: none; color: var(--nc-text-sub); white-space: nowrap; }
+.mn-ev-go { flex: none; min-height: 44px; padding: 0 4px; border: 0; background: none; font: inherit; font-size: 16px; font-weight: 700; color: var(--nc-accent-ink, var(--nc-accent)); cursor: pointer; white-space: nowrap; }
+.mn-ev-go:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 480px) {
+  .mn-ev-t { flex-wrap: wrap; row-gap: 0; }
+  .mn-ev-v { flex-basis: 100%; order: 3; }
+}
+
+/* ------------------------------------------------------------ 휴대폰·PC 나눔 */
+.mn-map { display: none; }
+.mn-pay-d { display: none; }
+@media (min-width: 1024px) {
+  .my .tk-col { max-width: 1104px; }
+  .my .tk-col > .pz-find { max-width: none; }
+  .mn-title { font-size: 32px; }
+  .mn-grid { grid-template-columns: minmax(0, 520px) minmax(0, 1fr); gap: 80px; align-items: start; }
+  .mn-big { font-size: 40px; margin-bottom: 16px; }
+  .mn-meta { font-size: 16px; }
+  .mn-btns { margin-top: 12px; }
+  .mn-pay-d { display: block; margin-top: 28px; }
+  .mn-pay-m { display: none; }
+  .mn-map { display: block; height: 320px; border-radius: 16px; overflow: hidden; }
+  .mn-map[hidden] { display: none; }
+  .mn-rows { max-width: 520px; }
+  .mn-qr-body { justify-content: center; }
+  .mn-qr-next { width: min(560px, 100%); margin: 0 auto; }
+  /* 빈 상태: 가운데 두 칸, 위아래 여백을 맞춘다 */
+  .my.is-empty .tk-col { max-width: 1000px; }
+  .mn-empty { padding-top: 24px; }
+  .mn-empty .mn-e-grid { grid-template-columns: minmax(0, 1fr); max-width: 720px; padding-top: 56px; }
+  .mn-empty.has-soon .mn-e-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 72px; max-width: none; }
+  .mn-e-h { font-size: 32px; }
+  .mn-e-go { width: auto; justify-self: start; min-width: 280px; }
+  .my.is-empty .pz-find { max-width: 720px; margin-top: 56px; }
+  .my.is-empty:has(.has-soon) .pz-find { max-width: none; }
+}
