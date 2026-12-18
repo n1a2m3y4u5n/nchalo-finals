@@ -34,7 +34,7 @@ export async function render(root) {
           <div class="lg-tk-top">
             <p class="lg-tk-date">12월 18일 목요일 · 연말 콘서트</p>
             <p class="lg-tk-route">잠실 → 마곡</p>
-            <p class="lg-tk-meta">공연 끝 <strong>21:10</strong> · 경유 2곳 · 도착 <strong>00:30</strong></p>
+            <p class="lg-tk-meta">공연 끝 <strong>22:10</strong> · 경유 2곳 · 도착 <strong>00:30</strong></p>
           </div>
           <div class="lg-tk-bot">
             <p class="lg-tk-last">막차 23:52 · 종합운동장역</p>
