@@ -243,3 +243,22 @@ class OdsayRateLimit(unittest.TestCase):
         out = tr.parse(resp)
         sec = out["paths"][0]["sections"][0]
         self.assertEqual((sec["mode"], sec["start"], sec["end"]), ("train", "서울", "대전"))
+
+
+# ODsay 는 운영에서 끔(12-19, server/transit_route.enabled). 이 파일은 클라이언트 자체를 시험하므로 켜고 돈다.
+_ODSAY_OLD = None
+
+
+def setUpModule():
+    global _ODSAY_OLD
+    import os
+    _ODSAY_OLD = os.environ.get("NCHALO_ODSAY")
+    os.environ["NCHALO_ODSAY"] = "1"
+
+
+def tearDownModule():
+    import os
+    if _ODSAY_OLD is None:
+        os.environ.pop("NCHALO_ODSAY", None)
+    else:
+        os.environ["NCHALO_ODSAY"] = _ODSAY_OLD
