@@ -25,7 +25,7 @@ import { stagger } from '../motion.js';
 import { trendDetailHTML } from '../home-detail.js';
 import { ACT_KO, ACT_WORD, isActivity } from '../activity-kinds.js';
 import { partnerHomeBannerHTML } from '../partner-ads.js';
-import { activeDate, dateRowHTML, wireDateRow, eventsOn, whenText, nightText, defaultTime, clampTime, startIso, isFuture, isWeekendNight } from '../date-pick.js';
+import { activeDate, dateRowHTML, wireDateRow, eventsOn, isOver, whenText, nightText, defaultTime, clampTime, startIso, isFuture, isWeekendNight } from '../date-pick.js';
 const ACT_EN = Object.fromEntries(Object.entries(ACT_WORD).map(([k, v]) => [k, v[1]]));
 
 const evName = (e) => evTitle(e);
@@ -34,7 +34,7 @@ const evName = (e) => evTitle(e);
 function tonightEvents(all) {
   const today = dayKey(new Date().toISOString());
   const rest = all.filter((e) => !isDemoEvent(e) && e.end);
-  const tonight = rest.filter((e) => dayKey(e.end) === today);
+  const tonight = rest.filter((e) => dayKey(e.end) === today && !isOver(e));
   const soon = rest.filter((e) => new Date(e.end).getTime() >= Date.now()).sort((a, b) => new Date(a.end) - new Date(b.end)).slice(0, 5);
   return [...all.filter(isDemoEvent), ...(tonight.length ? tonight : soon)].slice(0, 6);
 }

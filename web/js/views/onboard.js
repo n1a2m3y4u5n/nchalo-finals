@@ -19,7 +19,7 @@ import { pickerHTML, sideHTML, wirePicker } from '../place-picker.js';
 import { josaEul, josaRo, placeLabel, homeLabel, fitBig } from '../place-label.js';
 import { tasteAsked, savedTaste, surveyHTML, readSurvey, settleSurvey, formatMoneyInput, reactionText, submitTaste, skipTaste, formPatch, rememberRows, icon, NOTE_MAX } from '../taste.js';
 import { ACT_KO, ACT_WORD } from '../activity-kinds.js';
-import { activeDate, dateRowHTML, wireDateRow, eventsOn, searchOn, whenText, nightText, defaultTime, clampTime, startIso, todayKey, dateOptions } from '../date-pick.js';
+import { activeDate, dateRowHTML, wireDateRow, eventsOn, searchOn, isOver, justEnded, whenText, nightText, defaultTime, clampTime, startIso, todayKey, dateOptions } from '../date-pick.js';
 const ACT_EN = Object.fromEntries(Object.entries(ACT_WORD).map(([k, v]) => [k, v[1]]));
 
 const HOME_KEY = 'nchalo.home.v1';
@@ -43,7 +43,7 @@ function patchForm(patch) {
 export function tonightEvents(all, isDemo = (e) => !!e && (e.is_demo === true || e.source === 'demo')) {
   const today = dayKey(new Date().toISOString());
   const rest = all.filter((e) => !isDemo(e) && e.end);
-  const tonight = rest.filter((e) => dayKey(e.end) === today);
+  const tonight = rest.filter((e) => dayKey(e.end) === today && !isOver(e));
   const soon = rest.filter((e) => new Date(e.end).getTime() >= Date.now()).sort((a, b) => new Date(a.end) - new Date(b.end)).slice(0, 5);
   return [...all.filter(isDemo), ...(tonight.length ? tonight : soon)].slice(0, 6);
 }
@@ -352,7 +352,7 @@ export function runOnboarding(need, { single = false } = {}) {
           return `<li><button type="button" class="onb-ev" data-ev="${esc(e.id)}" aria-haspopup="dialog"${selected === e.id ? ' aria-current="true"' : ''}>
             <span class="onb-ev-ico">${ICO(isStreet(e) ? 'mic' : 'music', 24)}</span>
             <span class="onb-ev-txt"><b>${esc(evTitle(e))}</b><span>${esc(evSub(e))}</span></span>
-            ${end || day ? `<span class="onb-ev-end"><b class="num">${esc(end || day)}</b><span>${esc(end ? (day ? tt(`${day} 끝`, `ends ${day}`) : tt('오늘 끝', 'ends tonight')) : tt('공연일', 'date'))}</span></span>` : ''}</button></li>`;
+            ${end || day ? `<span class="onb-ev-end"><b class="num">${esc(end || day)}</b><span>${esc(end ? (day ? tt(`${day} 끝`, `ends ${day}`) : justEnded(e) ? tt('방금 끝남', 'just ended') : tt('오늘 끝', 'ends tonight')) : tt('공연일', 'date'))}</span></span>` : ''}</button></li>`;
         }).join('');
         if (!listIn) { listIn = true; stagger(list.children); } // 확인 12: 처음 그릴 때만 12px, 40ms 간격(찾기로 다시 그릴 때는 그대로)
         const empty = dlg.querySelector('[data-role="ev-empty"]');

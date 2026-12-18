@@ -42,20 +42,38 @@ export const whenText = (key) => dateLabel(`${key}T12:00:00+09:00`);
 /** 화면 제목용: 오늘이면 "오늘 밤", 아니면 "12월 20일 (토)". */
 export const nightText = (key, now = Date.now()) => (key === todayKey(now) ? tt('오늘 밤', 'Tonight') : whenText(key));
 
-/** 그날 끝나는 공연. 시연 행사(끝이 오늘 밤)도 같은 규칙. 끝 시각 순. */
-export function eventsOn(events, key) {
-  return (events || []).filter((e) => e && e.end && dayKey(e.end) === key).sort((a, b) => new Date(a.end) - new Date(b.end) || String(a.id).localeCompare(String(b.id)));
+/** 끝난 지 이만큼 지나면 목록에서 뺀다. 방금 끝나 나오는 사람은 그대로 고를 수 있게 30분은 남긴다. */
+export const ENDED_GRACE_MIN = 30;
+const demoEv = (e) => !!e && (e.is_demo === true || e.source === 'demo');
+/** 끝 시각을 믿을 수 있나(공연 목록이 날짜만 준 공연은 아니다). */
+const endKnown = (e) => !(e.times_known === false && e.source !== 'sample' && e.source !== 'demo' && !e.is_demo);
+/** 이미 끝난 공연인가(끝 + 30분이 지금보다 앞). 시연 행사와 끝 시각을 모르는 공연은 빼지 않는다. */
+export function isOver(e, now = Date.now()) {
+  if (!e || !e.end || demoEv(e) || !endKnown(e)) return false;
+  const t = new Date(e.end).getTime();
+  return Number.isFinite(t) && t < now - ENDED_GRACE_MIN * 60000;
+}
+/** 끝났지만 아직 30분 안: "방금 끝남"으로 보인다. */
+export function justEnded(e, now = Date.now()) {
+  if (!e || !e.end || !endKnown(e)) return false;
+  const t = new Date(e.end).getTime();
+  return Number.isFinite(t) && t <= now && !isOver(e, now);
+}
+
+/** 그날 끝나는 공연(이미 끝난 지 30분 넘은 공연은 뺀다). 시연 행사(끝이 오늘 밤)도 같은 규칙. 끝 시각 순. */
+export function eventsOn(events, key, now = Date.now()) {
+  return (events || []).filter((e) => e && e.end && dayKey(e.end) === key && !isOver(e, now)).sort((a, b) => new Date(a.end) - new Date(b.end) || String(a.id).localeCompare(String(b.id)));
 }
 /** 찾기: 이름·공연장·구가 들어가는 공연 중 그날 끝나는 것만. 낱말이 없으면 그날 전부. */
-export function searchOn(events, key, q, text = (e) => `${e.title || ''} ${e.venue_name || ''} ${e.hall || ''} ${e.gu || ''}`) {
+export function searchOn(events, key, q, text = (e) => `${e.title || ''} ${e.venue_name || ''} ${e.hall || ''} ${e.gu || ''}`, now = Date.now()) {
   const s = String(q || '').trim().toLowerCase();
-  const rows = eventsOn(events, key);
+  const rows = eventsOn(events, key, now);
   return s ? rows.filter((e) => text(e).toLowerCase().includes(s)) : rows;
 }
 /** 날짜별 공연 수(날짜 줄 아래 안내용). */
 export function countByDay(events) {
   const m = new Map();
-  for (const e of events || []) if (e && e.end) { const k = dayKey(e.end); m.set(k, (m.get(k) || 0) + 1); }
+  for (const e of events || []) if (e && e.end && !isOver(e)) { const k = dayKey(e.end); m.set(k, (m.get(k) || 0) + 1); }
   return m;
 }
 
