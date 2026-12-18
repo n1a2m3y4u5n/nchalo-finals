@@ -52,6 +52,7 @@ dialog.sheet[data-key="login"] h2 { text-wrap: balance; }
   }
   /* 지도(login-map.js): 끌기·확대 없는 배경. 선·핀 모양은 홈 지도(home.css .rpin)와 같다 */
   .lg-mapbox { position: absolute; inset: 0; z-index: 0; background: #F5F4F1; }
+  .lg-mapimg { position: absolute; inset: 0; z-index: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; } /* 미리 찍은 지도(12-19) */
   .lg-mapbox .leaflet-control-container .leaflet-top { display: none; }
   .lg-mapbox .leaflet-control-attribution { font-size: var(--nc-fs-cap); line-height: 1.4; padding: 2px 8px; }
   .lg-art .rpin-wrap { background: none; border: 0; }
