@@ -1,4 +1,4 @@
-// 홈 지도의 카카오맵판(시험용, 주소에 ?map=kakao). 켜면 localStorage nc.map 에 기억하고, ?map=leaflet 이면 끈다.
+// 홈 지도의 카카오맵판(기본). 주소에 ?map=leaflet 이면 Leaflet 으로 돌아가고 localStorage nc.map 에 기억한다(?map=kakao 로 다시 켬).
 // 그리는 것은 Leaflet 홈 지도(routes-map.js drawRoutes, labels 모드)와 같다: 흰 테두리 실선 동선, 가게 알약 핀,
 // "출발 · 이름 시각"·"역 · 막차 hh:mm" 이름표, 고른 동선의 진행 방향 화살표, 틀 맞추기, 오른쪽 위 +/− 단추.
 // 키는 서버 GET /api/config/map 에서 받는다(도메인 제한 JS 키). 키가 없거나 SDK 가 4초 안에 안 뜨면 null → 화면은 Leaflet 지도를 쓴다.
@@ -11,7 +11,7 @@ import { routeColor, PIN_ICON, APPROX_W, APPROX_O, flat, solidOf, roughOf, kindO
 const PREF = 'nc.map';
 const WAIT = 4000;
 
-/** 주소의 ?map=kakao|leaflet 을 기억하고, 카카오 지도를 쓸지 돌려준다. */
+/** 주소의 ?map=kakao|leaflet 을 기억하고, 카카오 지도를 쓸지 돌려준다. 기본은 카카오, leaflet 을 고른 경우만 아니다. */
 export function kakaoWanted() {
   let q = null;
   try {
@@ -20,8 +20,8 @@ export function kakaoWanted() {
   } catch (_) { /* 주소를 못 읽으면 기억한 값만 */ }
   try {
     if (q === 'kakao' || q === 'leaflet') localStorage.setItem(PREF, q);
-    return (q || localStorage.getItem(PREF)) === 'kakao';
-  } catch (_) { return q === 'kakao'; }
+    return (q || localStorage.getItem(PREF)) !== 'leaflet';
+  } catch (_) { return q !== 'leaflet'; }
 }
 
 let sdk = null;

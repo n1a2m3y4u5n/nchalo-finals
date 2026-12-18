@@ -368,7 +368,7 @@ export async function render(root) {
   } else applyHome(home);
 
   // ---------------------------------------------------------------- 지도: 공연장 핀 + 동선 여러 개
-  // ?map=kakao: 카카오 지도(시험). 키가 없거나 4초 안에 안 뜨면 조용히 Leaflet 으로
+  // 카카오 지도가 기본(?map=leaflet 이면 Leaflet). 키가 없거나 4초 안에 안 뜨면 조용히 Leaflet 으로
   const mapEl = $('[data-role="map"]');
   let kmap = null;
   let map = kakaoWanted() ? null : stageMap(mapEl, { zoom: 15 });
