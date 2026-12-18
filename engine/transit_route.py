@@ -189,6 +189,13 @@ def apply(packages: list[dict], q: dict) -> list[dict]:
             res = memo.get((_ll(a), _ll(b)))
             home = lg.get("mode") == "subway" and b.get("kind") == "home" and home_mode
             if home and (_ll(a), _ll(b)) in memo and not (res and _route_home(p, q, lg, a, b, res)):
+                if res and _local is not None and not any(x.get("source") == "local" for x in res.get("paths") or []):
+                    try:                               # ODsay 경로가 막차 뒤 등으로 못 쓰이면 자체 경로로 한 번 더(#433)
+                        alt = _local((float(a["lat"]), float(a["lng"])), (float(b["lat"]), float(b["lng"])), a.get("depart"))
+                    except Exception:  # noqa: BLE001
+                        alt = None
+                    if alt and _route_home(p, q, lg, a, b, alt):
+                        continue
                 _mark_approx(p)                        # 물었지만 경로를 못 받음(오류·한도·막차 뒤) → 근사
                 continue
             if res and not home and lg.get("mode") == "bus" and float(lg.get("distance_km") or 0) > ROUTE_MIN_KM:

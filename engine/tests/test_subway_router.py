@@ -23,6 +23,16 @@ class Graph(unittest.TestCase):
         for ln in ("경의중앙선", "공항철도", "수인분당선", "신분당선", "우이신설선"):
             self.assertGreater(c["lines"][ln], 5)
 
+    def test_suwon_city_hall_is_routable(self):
+        """수원(1호선·수인분당선)까지 이어져야 수원 집이 근사로 떨어지지 않는다(#433)."""
+        res = subway_router.route((37.5133, 127.1028), (37.2636, 127.0286))      # 잠실 → 수원시청
+        self.assertIsNotNone(res)
+        self.assertEqual(rides(res)[-1][0], "수인분당선")
+        self.assertEqual(rides(res)[-1][2], "수원시청")
+        self.assertLess(res["paths"][0]["total_min"], 110)
+        res = subway_router.route((37.5133, 127.1028), (37.2661, 127.0001))      # 잠실 → 수원역
+        self.assertIsNotNone(res)
+
     def test_olympic_park_to_magok_uses_5_or_9(self):
         res = subway_router.route((37.5088, 127.1263), MAGOK)        # 방이역 앞
         lines = {r[0] for p in range(len(res["paths"])) for r in rides(res, p)}

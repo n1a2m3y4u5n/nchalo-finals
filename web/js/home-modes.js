@@ -4,6 +4,7 @@
 // last_mile{mode walk|taxi, from, minutes, fare_won?, note?}, intercity{terminal, kind}.
 import { tt } from './i18n.js';
 import { esc } from './format.js';
+import { extMapsHTML, estimateNote } from './ext-maps.js';
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const m0 = (v) => Math.round(v);
@@ -44,6 +45,20 @@ export function homeModes(hp) {
   return out;
 }
 
+/** 대중교통이 근사거나 자체 계산이면 마지막 가게 → 집 구간의 외부 지도 링크와 추정 안내 한 줄(#433). */
+function extLinksHTML(pkg, hp) {
+  const r = hp.route || {};
+  if (!(hp.mode === 'subway' || hp.mode === 'intercity')) return '';
+  const approx = r.approx || r.source === 'approx' || !Array.isArray(r.sections) || !r.sections.length;
+  if (!approx && r.source !== 'local') return '';
+  const stops = (pkg.stops || []).filter((s) => s && num(s.lat) && num(s.lng));
+  const homeI = stops.map((s) => s.kind).lastIndexOf('home');
+  const home = homeI >= 0 ? stops[homeI] : pkg.home;
+  const from = homeI > 0 ? stops[homeI - 1] : stops[stops.length - 2];
+  if (!from || !home || !num(home.lat) || !num(home.lng)) return '';
+  return extMapsHTML({ name: from.name, lat: from.lat, lng: from.lng }, { name: tt('집', 'Home'), lat: home.lat, lng: home.lng }, estimateNote(approx ? 'approx' : r.source));
+}
+
 export function homeModesHTML(pkg) {
   const hp = homePlanOf(pkg);
   const modes = homeModes(hp);
@@ -57,5 +72,6 @@ export function homeModesHTML(pkg) {
     <ul class="hm-grid">${modes.map((m) => `<li class="hm-c is-${m.key}"><span class="hm-l">${esc(m.label)}</span><b class="hm-t num">${esc(m.time)}</b>${m.cost ? `<span class="hm-cost num">${esc(m.cost)}</span>` : ''}${m.note ? `<span class="hm-n">${esc(m.note)}</span>` : ''}</li>`).join('')}</ul>
     ${lmText ? `<p class="hm-lm">${esc(lmText)}${lm.note ? `<span>${esc(lm.note)}</span>` : ''}</p>` : ''}
     ${carSrc ? `<p class="hm-src">${esc(carSrc)}</p>` : ''}
+    ${extLinksHTML(pkg, hp)}
   </section>`;
 }
