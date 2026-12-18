@@ -87,14 +87,17 @@ def _section(st: dict) -> dict | None:
         return None
     out = {"mode": kind, "minutes": round((_num(pr.get("time")) or 0) / 60, 1), "distance_m": _num(pr.get("distance")) or 0.0}
     if kind == "walk":
-        return out
+        return out if (out["minutes"] > 0 or out["distance_m"] > 0) else None   # 같은 역 갈아타기의 0분 도보는 뺀다(#494)
     veh = [v for v in pr.get("vehicles") or [] if isinstance(v, dict)]
     stops = [str((s or {}).get("name") or "") for s in pr.get("stops") or [] if isinstance(s, dict)]
     pts = []
     for p in ((st.get("path") or {}).get("points") or []):
         if isinstance(p, (list, tuple)) and len(p) >= 2 and _num(p[0]) is not None and _num(p[1]) is not None:
             pts.append([round(float(p[1]), 6), round(float(p[0]), 6)])
-    out.update({"lines": [str(v.get("name")) for v in veh if v.get("name")], "start": stops[0] if stops else None,
+    names = [str(v.get("name")) for v in veh if v.get("name")]
+    if kind == "subway" and veh and all("급행" in str(v.get("type") or "") for v in veh):
+        names = [n if "급행" in n else f"{n}(급행)" for n in names]   # 9호선 일반 → 급행 갈아타기가 '9호선 → 9호선'으로 보이지 않게(#494)
+    out.update({"lines": names, "start": stops[0] if stops else None,
                 "end": stops[-1] if stops else None, "stations": max(0, len(stops) - 1), "subway_code": None,
                 "path": _thin(pts)})
     if kind == "bus" and veh and str(veh[0].get("type") or "") in BUS_TYPE:

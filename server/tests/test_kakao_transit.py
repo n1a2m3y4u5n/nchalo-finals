@@ -80,3 +80,15 @@ def test_quota_out_pauses_until_midnight():
     s = kt.make_search(get, limit=10)
     assert s(JAMSIL, MAGOK) is None and s((37.5, 127.0), MAGOK) is None
     assert len(n) == 1 and kt.status()["reason"] == "quota"
+
+
+def test_zero_walk_dropped_and_express_marked():
+    j = {"status": "OK", "routes": [{"properties": {"totalTime": 2000, "fare": {"value": 1650}}, "steps": [
+        {"properties": {"type": "SUBWAY", "time": 350, "distance": 3000, "stops": [{"name": "한성백제"}, {"name": "석촌"}],
+                        "vehicles": [{"type": "일반", "name": "9호선"}]}, "path": {"points": [[127.1, 37.51], [127.1, 37.5]]}},
+        {"properties": {"type": "WALKING", "time": 0, "distance": 0}},
+        {"properties": {"type": "SUBWAY", "time": 1640, "distance": 15000, "stops": [{"name": "석촌"}, {"name": "여의도"}],
+                        "vehicles": [{"type": "급행", "name": "9호선"}]}, "path": {"points": [[127.1, 37.5], [126.92, 37.52]]}}]}]}
+    secs = kt.parse(j)["paths"][0]["sections"]
+    assert [s["mode"] for s in secs] == ["subway", "subway"]
+    assert secs[0]["lines"] == ["9호선"] and secs[1]["lines"] == ["9호선(급행)"]
