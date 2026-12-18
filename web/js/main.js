@@ -169,8 +169,8 @@ function renderSide() {
   host.innerHTML = sideRow('', ICON.chat, en ? 'Change my taste' : '내 취향 바꾸기', 'data-side="taste"')
     + sideRow('#/shop', ICON.store, en ? 'Shop check-in' : '거점 체크인')
     + sideRow('#/sources', ICON.db, t('nav.sources'))
-    + sideRow('#/dashboard', ICON.db, t('nav.console'))
-    + (getAuth() ? sideRow('', ICON.group, tt('로그아웃', 'Log out'), 'data-side="logout"') : '');
+    + sideRow('#/dashboard', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>', t('nav.console'))
+    + (getAuth() ? sideRow('', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l4-4-4-4M14 12H4"/></svg>', tt('로그아웃', 'Log out'), 'data-side="logout"') : '');
   host.querySelectorAll('.side-row').forEach((a) => {
     const href = a.getAttribute('href');
     if (href) a.toggleAttribute('aria-current', location.hash.startsWith(href)) ;
