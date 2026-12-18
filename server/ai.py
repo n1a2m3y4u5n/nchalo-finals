@@ -903,10 +903,12 @@ def _t_modes(ctx: ToolCtx, inp: dict) -> Any:
 
 
 TRIP_KIND_PROP = {"type": "string", "enum": ["restaurant", "bar", "cafe", "dessert", "karaoke", "boardgame", "escape", "game",
-                                             "bowling", "billiards", "comic", "photo", "cinema"],
+                                             "bowling", "billiards", "comic", "photo", "cinema", "climbing", "vr", "screen_baseball", "crane", "craft",
+                                             "pingpong"],
                   "description": "restaurant 식당, bar 술집, cafe 카페, dessert 디저트 가게. 놀거리: karaoke 노래방, "
                                  "boardgame 보드게임카페, escape 방탈출, game 오락실, bowling 볼링장, billiards 당구장, "
-                                 "comic 만화카페, photo 셀프 사진관, cinema 영화관."}
+                                 "comic 만화카페, photo 셀프 사진관, cinema 영화관, climbing 클라이밍, vr VR방, screen_baseball 스크린야구, "
+                                 "crane 인형뽑기, craft 공방 체험, pingpong 탁구장."}
 TRIP_TOOLS: list[Tool] = [
     Tool("get_my_itinerary",
          "The user's booked itinerary for tonight: stops with times and done/next status, progress, the assigned "

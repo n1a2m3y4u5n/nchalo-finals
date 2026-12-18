@@ -19,7 +19,8 @@ KEYS: dict[str, tuple[str, ...]] = {
     "drink": ("none", "light", "full", "wine", "cocktail", "beer", "soju", "highball", "traditional"),
     "mood": ("quiet", "talk", "lively", "emotional", "oldschool", "rooftop", "solo"),
     "avoid": ("spicy", "seafood", "raw", "meat", "pub", "queue", "karaoke", "activity"),
-    "play": ("karaoke", "boardgame", "escape", "game", "bowling", "photo", "cinema", "walk", "exhibit"),
+    "play": ("karaoke", "boardgame", "escape", "game", "bowling", "photo", "cinema", "walk", "exhibit",
+             "climbing", "vr", "screen_baseball", "craft", "pingpong"),
 }
 # 보기 이름(AI 상담 맥락과 요약에 쓴다)
 LABEL = {
@@ -32,6 +33,7 @@ LABEL = {
     # 하고 싶은 것(karaoke 는 피하는 쪽에서도 '노래방')
     "karaoke": "노래방", "boardgame": "보드게임", "escape": "방탈출", "game": "오락실·인형뽑기", "bowling": "볼링",
     "photo": "사진 찍기", "cinema": "영화", "walk": "야경 산책", "exhibit": "전시·팝업",
+    "climbing": "클라이밍", "vr": "VR방", "screen_baseball": "스크린야구", "craft": "공방·원데이클래스", "pingpong": "탁구",
 }
 LABEL_AVOID = {"seafood": "해산물", "meat": "고기"}
 WALK_LABEL = {"little": "조금만 걷고 싶음", "lots": "많이 걸어도 괜찮음", "taxi": "택시도 괜찮음"}
@@ -86,6 +88,8 @@ WANT_WORDS: list[tuple[str, str, str]] = [
     (r"노래방|코노|코인\s*노래", "play", "karaoke"), (r"보드\s*게임", "play", "boardgame"), (r"방탈출", "play", "escape"),
     (r"오락실|인형\s*뽑기|아케이드", "play", "game"), (r"볼링|당구|포켓볼", "play", "bowling"), (r"인생\s*네\s*컷|포토\s*부스|사진\s*찍", "play", "photo"),
     (r"영화|심야\s*영화", "play", "cinema"), (r"산책|야경|한강", "play", "walk"), (r"전시|팝업|미디어\s*아트", "play", "exhibit"),
+    (r"클라이밍|볼더링|암벽", "play", "climbing"), (r"VR|가상\s*현실", "play", "vr"), (r"스크린\s*야구|배팅\s*연습", "play", "screen_baseball"),
+    (r"공방|원데이\s*클래스|도예|가죽\s*공예", "play", "craft"), (r"탁구", "play", "pingpong"),
 ]
 # 못 먹는 것(부정 표현이 있는 절에서만)
 AVOID_WORDS: list[tuple[str, str]] = [

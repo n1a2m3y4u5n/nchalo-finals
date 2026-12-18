@@ -34,7 +34,8 @@ SERVICE_FEE = {"event": 1500, "daily": 1500, "foreign": 1500}
 KIND_UTIL = {"restaurant": 1.0, "bar": 0.9, "cafe": 0.55, "dessert": 0.6, "spot": 0.5,
              # 놀거리(#activities): 식사·술보다 조금 낮게 두고, 코스에 섞였을 때 MIX_BONUS 로 끌어올린다
              "karaoke": 0.85, "boardgame": 0.8, "escape": 0.75, "game": 0.6, "bowling": 0.65, "billiards": 0.55, "comic": 0.5,
-             "photo": 0.55, "cinema": 0.6, "walk": 0.5, "exhibit": 0.65, "popup": 0.65}
+             "photo": 0.55, "cinema": 0.6, "walk": 0.5, "exhibit": 0.65, "popup": 0.65,
+             "climbing": 0.7, "vr": 0.6, "screen_baseball": 0.65, "crane": 0.5, "craft": 0.65, "pingpong": 0.55}
 # 코스 섞기: 정거장이 둘 이상이면 놀거리 하나를 넣은 경로에 가산(테마별). 취향 설문에 하고 싶은 것을 고르면 모든 안에 준다.
 # 아무것도 안 골랐으면 1안(균형)·3안(골목 깊이)에 크게, 2안(한적)에는 작게 줘서 세 안 가운데 대략 절반에 놀거리가 들어가게 한다
 # (2026-12-18 측정: 행사 12건 + 일상 6건 × 3안 = 54안 중 44%).
