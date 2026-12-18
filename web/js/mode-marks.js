@@ -71,14 +71,26 @@ function watch(map, recs, avoid) {
         const p = map.latLngToContainerPoint(r.ll);
         r.el.classList.toggle('mm-flip', p.x > w * 0.6);
         const hit = r.nudge !== false && pins.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < 34);
+        // 같은 역에 다른 코드가 이미 검은 이름표(.rlbl)를 놓았으면 흰 이름표는 뺀다(한 자리 한 이름표)
+        const cap = r.el.querySelector('.mm-cap');
+        const stn = cap ? cap.textContent.trim().split(/\s+/)[0] : '';
+        const dup = r.kind === 'subway' && !!stn && [...c.querySelectorAll('.rlbl')].some((l) => {
+          if (!l.textContent.includes(stn)) return false;
+          const q = l.getBoundingClientRect();
+          const b = c.getBoundingClientRect();
+          return p.x > q.left - b.left - 40 && p.x < q.right - b.left + 40 && p.y > q.top - b.top - 40 && p.y < q.bottom - b.top + 40;
+        });
+        r.el.classList.toggle('mm-dup', dup);
         r.el.style.marginLeft = '-15px';
         r.el.style.marginTop = hit ? '21px' : '-15px';
       });
     } catch (_) { /* 지도 틀이 아직 없다 */ }
   };
-  map.on('zoomend moveend', sync);
+  const later = () => { sync(); setTimeout(sync, 250); }; // 다른 이름표가 이동 뒤에 자리를 잡으므로 한 번 더
+  map.on('zoomend moveend', later);
+  setTimeout(sync, 800); // 다른 이름표가 늦게 놓여도 한 번 더 맞춘다
   sync();
-  sync.off = () => map.off('zoomend moveend', sync);
+  sync.off = () => map.off('zoomend moveend', later);
   return sync;
 }
 
@@ -92,7 +104,7 @@ export function addMarks(L, map, layer, marks, { avoid = [] } = {}) {
       icon: L.divIcon({ className: 'mm-wrap', html: html(m), iconSize: [30, 30], iconAnchor: [15, 15] }),
     });
     layer.addLayer(mk);
-    const rec = { el: null, ll: m.ll, nudge: m.kind !== 'home' };
+    const rec = { el: null, ll: m.ll, kind: m.kind, nudge: m.kind !== 'home' };
     mk.on('add', () => { rec.el = mk.getElement(); resync(); });
     rec.el = mk.getElement && mk.getElement();
     recs.push(rec);
