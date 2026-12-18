@@ -7,7 +7,7 @@ import { esc } from './format.js';
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const STYLE_ID = 'pa-css';
 const CSS = `
-.pa{position:relative;margin:14px 0 0;padding:16px 16px 14px;border-radius:16px;background:var(--pa-bg,#f2f4f6);display:grid;grid-template-columns:minmax(0,1fr) 104px;grid-template-areas:"top img" "offer img" "sub img" "cta cta" "note note";column-gap:8px;row-gap:4px;overflow:hidden;box-shadow:0 1px 0 rgba(0,0,0,.04)}
+.pa{position:relative;margin:14px 0 0;padding:16px 16px 14px;border-radius:16px;background:var(--pa-bg,#f2f4f6);display:grid;grid-template-columns:minmax(0,1fr) 104px;grid-template-areas:"top img" "offer img" "sub img" "terms terms" "cta cta" "note note";column-gap:8px;row-gap:4px;overflow:hidden;box-shadow:0 1px 0 rgba(0,0,0,.04)}
 .pa-top{grid-area:top;display:flex;align-items:center;gap:8px}
 .pa-brand{font-size:15px;font-weight:800;color:var(--pa-ink,#191f28)}
 .pa-ad{font-size:15px;font-weight:600;color:var(--pa-ink,#191f28);opacity:.55;white-space:nowrap}
@@ -17,6 +17,9 @@ const CSS = `
 .pa-img{grid-area:img;align-self:center;justify-self:end;width:104px;height:78px;object-fit:contain}
 .pa-cta{grid-area:cta;display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:10px;border-radius:12px;background:var(--pa-btn,#191f28);color:var(--pa-btn-ink,#fff);font-weight:800;font-size:16px;text-decoration:none}
 .pa-note{grid-area:note;margin:8px 0 0;font-size:15px;color:#6b7684}
+.pa-demo{font-size:13px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(0,0,0,.08);color:var(--pa-ink,#191f28);white-space:nowrap}
+.pa-terms{grid-area:terms;display:grid;gap:2px;margin:8px 0 0;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.6);font-size:14px;line-height:1.45;color:#333d4b;word-break:keep-all}
+.pa-terms dt{display:inline;font-weight:700}.pa-terms dd{display:inline;margin:0}
 .pa-more{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .pa.pa-still .pa-img{animation:none}
 .pab{position:relative;display:grid;grid-template-rows:minmax(0,1fr);margin:12px 0;border-radius:16px;overflow:hidden;text-decoration:none;color:#191f28;min-height:76px}
@@ -95,6 +98,7 @@ export const PARTNERS = {
     sub: (c) => (num(c.fare) ? tt(`예상 ${c.fare.toLocaleString('ko-KR')}원 → ${Math.max(0, c.fare - c.coupon).toLocaleString('ko-KR')}원`, `Est. ₩${c.fare.toLocaleString('en-US')} → ₩${Math.max(0, c.fare - c.coupon).toLocaleString('en-US')}`) : ''),
     cta: () => ({ href: KAKAO_T_URL, label: tt('카카오 T로 택시 부르기', 'Call a taxi on Kakao T') }),
     coupon: 3000,
+    terms: () => [[tt('조건', 'Who'), tt('N차로로 예약한 손님의 귀가 택시', 'Guests who booked on N-charo, ride home')], [tt('기한', 'When'), tt('예약한 날 밤, 새벽 5시까지', 'Booking night, until 5 am')], [tt('방법', 'How'), tt('카카오 T 결제 때 쿠폰 자동 적용', 'Applied automatically when paying in Kakao T')]],
   },
   scooter: {
     brand: '지쿠 GCOO', fund: '분산 보상', img: 'scooter.svg',
@@ -102,6 +106,7 @@ export const PARTNERS = {
     offer: (c) => tt(`역까지 걸어서 ${c.walk}분 대신 킥보드로 <b>잠금 해제 무료</b>`, `Skip the ${c.walk}-min walk: <b>free unlock</b>`),
     sub: () => tt('붐비는 역 대신 옆 역으로 가면 할인이 더 커져요', 'Bigger discount if you head to a quieter station'),
     cta: () => ({ href: 'https://gcoo.io', label: tt('지쿠 앱 열기', 'Open GCOO') }),
+    terms: () => [[tt('조건', 'Who'), tt('코스 끝에서 역까지 타는 손님', 'Riding from your last stop to the station')], [tt('기한', 'When'), tt('예약한 날 밤', 'Booking night')], [tt('방법', 'How'), tt('지쿠 앱에서 잠금 해제할 때 적용', 'Applied when you unlock in the GCOO app')]],
   },
   franchise: {
     brand: '배스킨라빈스', fund: 'ESG 스폰서', img: 'icecream.svg',
@@ -109,6 +114,7 @@ export const PARTNERS = {
     offer: () => tt('공연 끝나고 마지막 한 곳, 파인트 <b>1+1</b>', 'One last stop: <b>buy one pint, get one</b>'),
     sub: (c) => (c.near ? tt(`${c.near} 근처 매장 · 체크인 QR 보여 주면 적용`, `Near ${c.near} · show your check-in QR`) : tt('가까운 매장에서 체크인 QR 보여 주면 적용', 'Show your check-in QR at a nearby store')),
     cta: null,
+    terms: () => [[tt('조건', 'Who'), tt('체크인한 N차로 예약', 'A checked-in N-charo booking')], [tt('기한', 'When'), tt('예약한 날 매장 마감까지', 'Booking day, until the store closes')], [tt('방법', 'How'), tt('매장에서 체크인 QR 보여 주기', 'Show your check-in QR at the store')]],
   },
 };
 
@@ -126,10 +132,11 @@ function card(p, ctx) {
   const th = p.theme || {};
   const vars = `--pa-bg:${th.bg || '#f2f4f6'};--pa-ink:${th.ink || '#191f28'};--pa-accent:${th.accent || '#3182f6'};--pa-btn:${th.btn || '#191f28'};--pa-btn-ink:${th.btnInk || '#fff'}`;
   return `<aside class="pa${still ? ' pa-still' : ''}"${p === PARTNERS.taxi ? ' data-pa="taxi"' : ''} style="${esc(vars)}" aria-label="${esc(tt(`광고: ${p.brand}`, `Ad: ${p.brand}`))}">
-    <div class="pa-top"><span class="pa-brand">${esc(p.brand)}</span><span class="pa-ad">${esc(tt('광고', 'Ad'))}</span></div>
+    <div class="pa-top"><span class="pa-brand">${esc(p.brand)}</span><span class="pa-ad">${esc(tt('광고', 'Ad'))}</span><span class="pa-demo">${esc(tt('시연 예시 · 실제 사용 불가', 'Demo · not redeemable'))}</span></div>
     ${p.img ? `<img class="pa-img" src="${esc(imgUrl(p.img))}" alt="" width="104" height="78" loading="lazy" decoding="async">` : ''}
     <p class="pa-offer">${p.offer(ctx)}</p>
     ${sub ? `<p class="pa-sub">${esc(sub)}</p>` : ''}
+    ${p.terms ? `<dl class="pa-terms">${p.terms(ctx).map(([k, v]) => `<div><dt>${esc(k)}</dt> <dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
     ${cta ? `<a class="pa-cta" href="${esc(cta.href)}" target="_blank" rel="noopener noreferrer sponsored">${esc(cta.label)}</a>` : ''}
     <p class="pa-note">${esc(tt(`시연 예시(제휴 전) · 할인 재원: ${p.fund}`, `Demo example (no partnership yet) · funded by: ${p.fund}`))}${ctx && ctx.preview ? '' : ` · <a class="pa-more" href="#/partners">${esc(tt('제휴 안내', 'About partners'))}</a>`}</p>
   </aside>`;
