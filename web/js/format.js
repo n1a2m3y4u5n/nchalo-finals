@@ -124,16 +124,21 @@ export function wonHTML(n, { sign = false } = {}) {
  * 정가가 없거나 결제가 이하이면 결제가만 그린다. 값은 서버가 준 정가·결제가에서 셈하고 만들어 내지 않는다.
  * opts: list(정가), pay(결제가), per('1인' 같은 앞말), big(큰 글씨), off(할인액 문구 보이기, 기본 true), cls(바깥 span 클래스).
  */
-export function priceHTML({ list, pay, per = '', big = false, off = true, cls = '' } = {}) {
+export function priceHTML({ list, pay, per = '', big = false, off = true, cls = '', arrow = false } = {}) {
   if (!isNum(pay)) return '<span class="dash" aria-label="값 없음">—</span>';
   const has = isNum(list) && list > pay;
   const diff = has ? Math.round(list) - Math.round(pay) : 0;
   const rate = has ? Math.round((diff / list) * 100) : 0;
   const en = getLang() === 'en';
   const perHTML = per ? `<span class="pv-per">${esc(per)}</span>` : '';
-  const klass = `pv num${big ? ' pv-big' : ''}${cls ? ` ${cls}` : ''}`;
+  const klass = `pv num${big ? ' pv-big' : ''}${arrow ? ' pv-arrow' : ''}${cls ? ` ${cls}` : ''}`;
   if (!has) return `<span class="${klass}">${perHTML}<b class="pv-pay">${esc(won(pay))}</b></span>`;
   const sr = en ? `list price ${won(list)}, ${won(diff)} off${rate >= 1 ? `, ${rate}% off` : ''}, ` : `정가 ${won(list)}, ${won(diff)} 할인${rate >= 1 ? `, ${rate}%` : ''}, `;
+  // arrow: 가게마다 한 줄(확인 25 C): "6,500원 → 5,200원 20% 할인"
+  if (arrow) {
+    return `<span class="${klass}"><span class="sr-only">${esc(sr)}</span>${perHTML}<span class="pv-was" aria-hidden="true">${esc(won(list))}</span><span class="pv-to" aria-hidden="true">→</span>`
+      + `<b class="pv-pay">${esc(won(pay))}</b>${rate >= 1 ? `<b class="pv-rate" aria-hidden="true">${esc(en ? `${rate}% off` : `${rate}% 할인`)}</b>` : ''}</span>`;
+  }
   return `<span class="${klass}"><span class="sr-only">${esc(sr)}</span>${perHTML}`
     + `${rate >= 1 ? `<b class="pv-rate" aria-hidden="true">${rate}%</b>` : ''}`
     + `<b class="pv-pay">${esc(won(pay))}</b><s class="pv-list" aria-hidden="true">${esc(won(list))}</s>`

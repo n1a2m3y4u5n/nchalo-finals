@@ -1,0 +1,304 @@
+// 코스 후보 시트 확인 25 B (Figma 348:1295 반쯤 연 시트 · 348:1436 자세히 · 348:1690 PC · 348:2045 귀가 길).
+// 위에 "출발 → 도착" 한 줄과 1안/2안/3안 고르기, 그 아래 고른 코스 하나를 크게: 끊기지 않는 세로 타임라인(구간마다 탈것 색).
+// 자세히에서는 집에 가는 방법(home_plan.home_options)을 고를 수 있고, 고르면 타임라인·지도의 귀가 구간이 바뀐다.
+// 값은 서버가 준 것만 쓴다: 없는 노선·방면·출구는 빼고 그리며, 정가가 없으면 결제가만 보인다.
+import { tt } from './i18n.js';
+import { esc, won, hm, fmtDur, priceHTML, euro } from './format.js';
+import { lineColor } from './line-color.js';
+import { stopKind } from './routes-map.js';
+import { stopName } from './place-sheet.js';
+
+const GREY = '#C2C7D1';
+const TAXI = '#DB990D';
+const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
+const msOf = (x) => (x ? new Date(x).getTime() : NaN);
+const iso = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
+const shopsOf = (p) => (p.stops || []).filter((s) => s.kind !== 'home');
+const RIDE = new Set(['subway', 'bus', 'train', 'taxi']);
+
+/** 노선 색을 글자에 쓸 만큼 어둡게(흰 바탕 대비). */
+function ink(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return '#374151';
+  const n = parseInt(m[1], 16);
+  const f = (v) => Math.round(v * 0.72).toString(16).padStart(2, '0');
+  return `#${f((n >> 16) & 255)}${f((n >> 8) & 255)}${f(n & 255)}`;
+}
+const stn = (s) => { const t = String(s || '').replace(/\s*\(.*\)\s*$/, '').trim(); return t && !/역$/.test(t) ? `${t}역` : t; };
+const bare = (s) => String(s || '').replace(/\s*\(.*\)\s*$/, '').replace(/역$/, '').trim();
+/** 구간의 탈것 이름: "4호선", "1014번", "택시". */
+export function rideName(sec) {
+  if (!sec) return '';
+  if (sec.mode === 'taxi') return tt('택시', 'Taxi');
+  if (sec.mode === 'bus') { const no = String(sec.bus_no || sec.line || '').replace(/번$/, ''); return no ? tt(`${no}번`, `Bus ${no}`) : tt('버스', 'Bus'); }
+  return String(sec.line || '').replace(/^(수도권|서울)\s*/, '') || (sec.mode === 'train' ? tt('기차', 'Train') : tt('지하철', 'Subway'));
+}
+const secColor = (sec) => (sec.mode === 'taxi' ? TAXI : lineColor(sec));
+const segOf = (sec) => (!sec || sec.mode === 'walk' || sec.mode === 'bike' ? { c: GREY, w: 3 } : { c: secColor(sec), w: 6 });
+const dist = (m) => (isNum(m) && m > 0 ? (m < 1000 ? `${Math.round(m / 10) * 10}m` : `${(m / 1000).toFixed(1)}km`) : '');
+const trivialWalk = (s) => s && s.mode === 'walk' && !(Number(s.minutes) >= 1) && !(Number(s.distance_m) >= 80);
+
+/**
+ * 귀가 선택지. 서버가 home_options 를 주면 그것, 아니면 계획의 귀가 구간 하나로 만든 한 줄(택시·동승 택시 귀가 등).
+ * 요금은 서버 값만: 없으면 비워 둔다.
+ */
+export function homeOptions(p) {
+  const hp = p.home_plan || (p.ride_home && p.ride_home.home_plan) || null;
+  const opts = hp && Array.isArray(hp.home_options) ? hp.home_options.filter((o) => o && Array.isArray(o.sections)) : [];
+  if (opts.length) return opts;
+  const stops = p.stops || [];
+  const home = stops.find((s) => s.kind === 'home');
+  const last = shopsOf(p).slice(-1)[0];
+  const leg = home && (p.legs || []).find((l) => l.to === home.order);
+  if (!home || !last || !leg) return [];
+  const mode = /taxi/.test(leg.mode) ? 'taxi' : leg.mode;
+  const row = (p.price && Array.isArray(p.price.breakdown) ? p.price.breakdown : []).find((b) => /^귀가/.test(String(b.name || '')) && isNum(b.package));
+  const label = leg.mode === 'taxi_share' ? tt('동승 택시', 'Shared taxi') : mode === 'taxi' ? tt('택시', 'Taxi') : tt('추천 길', 'Suggested');
+  return [{
+    kind: mode === 'taxi' ? 'taxi' : 'recommended', label, default: true, synthetic: true,
+    depart_at: last.depart || last.arrive, arrive_at: home.arrive, total_min: leg.minutes, fare_won: row ? row.package : undefined,
+    walk_min: 0, transfers: 0, sections: [{ mode, minutes: leg.minutes, distance_m: isNum(leg.distance_km) ? leg.distance_km * 1000 : undefined, from_name: stopName(last), to_name: tt('집', 'Home') }],
+  }];
+}
+/** 고른 귀가 선택지 번호: 사용자가 고른 값, 없으면 default:true, 없으면 0. */
+export function pickedIndex(p, choice) {
+  const opts = homeOptions(p);
+  if (!opts.length) return -1;
+  if (choice != null && choice >= 0 && choice < opts.length) return choice;
+  return Math.max(0, opts.findIndex((o) => o.default));
+}
+/** 집에 닿는 시각(고른 귀가 기준). */
+export function arriveAt(p, choice) {
+  const o = homeOptions(p)[pickedIndex(p, choice)];
+  if (o && o.arrive_at) return o.arrive_at;
+  const stops = p.stops || [];
+  const last = stops[stops.length - 1];
+  return last ? (last.kind === 'home' ? last.arrive : (last.depart || last.arrive)) : null;
+}
+const departAt = (p) => { const s = (p.stops || [])[0]; return s ? (s.depart || s.arrive) : null; };
+
+/** 맨 위 한 줄: "대학로스타릿홀 21:20 출발 → 집 00:30 도착". 출발지 이름은 계획의 첫 정류장(공연장) 이름을 그대로 쓴다. */
+export function routeLineHTML(p, choice) {
+  const s0 = (p.stops || [])[0];
+  const home = (p.stops || []).find((s) => s.kind === 'home');
+  const from = s0 ? stopName(s0) : '';
+  const to = tt('집', 'Home');
+  const a = arriveAt(p, choice);
+  return `<p class="cb-route num"><b>${esc(from)}</b> ${esc(hm(departAt(p)))} ${esc(tt('출발', 'leave'))}<span class="cb-arw" aria-hidden="true">→</span><b>${esc(home ? to : tt('마지막 가게', 'Last stop'))}</b> ${esc(hm(a))} ${esc(tt('도착', 'arrive'))}</p>`;
+}
+
+/** 1안/2안/3안 고르기(세그먼트). 각 칸은 그 코스의 집 도착 시각. */
+export function switcherHTML(shown, sel, choices = {}) {
+  if (shown.length < 2) return '';
+  return `<div class="cb-sw" role="tablist" aria-label="${esc(tt('코스 고르기', 'Pick a route'))}">${shown.map((p, i) => {
+    const at = hm(arriveAt(p, choices[p.id]));
+    return `<button type="button" role="tab" id="pk-tab-${i}" class="cb-sw-b${i === sel ? ' on' : ''}" data-pick="${i}" aria-selected="${i === sel}" aria-controls="pk-panel" tabindex="${i === sel ? 0 : -1}"
+      aria-label="${esc(tt(`${i + 1}안, ${at} 도착`, `Route ${i + 1}, home ${at}`))}"><span class="cb-sw-n">${esc(tt(`${i + 1}안`, `#${i + 1}`))}</span><b class="num">${esc(at)}</b></button>`;
+  }).join('')}</div>`;
+}
+
+/** 귀가 구간 → 타임라인 줄들(뒤에서부터 시각을 맞춘다: 집 도착 = arrive_at, 기다리는 시간은 첫 승차 앞에 둔다). */
+function homeRows(o, lastShop) {
+  const secs = (o.sections || []).filter((s) => !trivialWalk(s));
+  const rows = [];
+  if (!secs.length) return { rows, firstSeg: { c: GREY, w: 3 } };
+  // 시각: 집 도착에서 거꾸로
+  const end = msOf(o.arrive_at);
+  const at = new Array(secs.length + 1);
+  at[secs.length] = end;
+  for (let i = secs.length - 1; i >= 0; i -= 1) at[i] = at[i + 1] - (Number(secs[i].minutes) || 0) * 60000;
+  const shopName = lastShop ? stopName(lastShop) : '';
+  let firstRide = true;
+  let firstSeg = segOf(secs[0]);
+  secs.forEach((s, i) => {
+    const next = secs[i + 1];
+    if (s.mode === 'walk' || s.mode === 'bike') {
+      const d = dist(s.distance_m);
+      const m = Math.max(1, Math.round(Number(s.minutes) || 0));
+      rows.push({ type: 'move', seg: segOf(s), body: `<p class="cb-mv">${esc(s.mode === 'bike' ? tt(`따릉이 ${fmtDur(m)}`, `Bike ${fmtDur(m)}`) : tt(`걸어서 ${fmtDur(m)}`, `Walk ${fmtDur(m)}`))}${d ? ` · ${esc(d)}` : ''}</p>` });
+      return;
+    }
+    if (!RIDE.has(s.mode)) return;
+    const name = rideName(s);
+    const color = secColor(s);
+    // 타는 곳: 가게 앞에서 바로 타면(택시 등) 가게 줄이 대신한다. 앞 구간이 같은 곳에서 갈아타는 줄을 이미 그렸으면 건너뛴다.
+    const prev = rows[rows.length - 1];
+    const fromShop = i === 0 && (!s.from_name || s.from_name === shopName || (lastShop && s.from_name === lastShop.name));
+    if (fromShop) firstSeg = segOf(s);
+    else if (!(prev && prev.merged)) {
+      const place = s.mode === 'subway' ? stn(s.from_name) : (s.from_name || '');
+      const verb = s.mode === 'taxi' ? tt('택시 타요', 'take a taxi') : tt(`${name} 타요`, `board ${name}`);
+      rows.push({ type: 'stop', mk: 'stn', color, t: iso(at[i]), seg: segOf(s), body: `<p class="cb-nm">${place ? `<b>${esc(place)}</b> · ` : ''}${esc(verb)}</p>` });
+    } else prev.seg = segOf(s);
+    // 탄 구간
+    const lines = [];
+    if (s.mode === 'taxi') {
+      const m = Math.round(Number(s.minutes) || 0);
+      const fare = isNum(o.fare_won) ? `${o.fare_approx || o.source === 'estimate' ? tt('약 ', 'about ') : ''}${won(o.fare_won)}` : '';
+      lines.push(`<p class="cb-ln"><b style="color:${ink(color)}">${esc(name)}</b> ${esc([m ? tt(`약 ${fmtDur(m)}`, `about ${fmtDur(m)}`) : '', fare].filter(Boolean).join(' · '))}</p>`);
+    } else {
+      const dir = s.direction ? tt(`${bare(s.direction)} 방면`, `towards ${bare(s.direction)}`) : '';
+      lines.push(`<p class="cb-ln"><b style="color:${ink(color)}">${esc(name)}</b>${dir ? ` ${esc(dir)}` : ''}</p>`);
+      if (s.from_name && s.to_name) lines.push(`<p class="cb-sub">${esc(s.mode === 'subway' ? bare(s.from_name) : s.from_name)} → ${esc(s.mode === 'subway' ? bare(s.to_name) : s.to_name)}</p>`);
+      const facts = [
+        isNum(s.stops) && s.stops > 0 ? tt(`${s.stops}정거장`, `${s.stops} stops`) : '',
+        isNum(s.minutes) && s.minutes > 0 ? fmtDur(Math.max(1, Math.round(s.minutes))) : '',
+        firstRide && o.last_departure ? tt(`막차 ${o.last_departure}`, `last ${o.last_departure}`) : '',
+      ].filter(Boolean);
+      if (facts.length) lines.push(`<p class="cb-sub">${esc(facts.join(' · '))}</p>`);
+      if (s.exit_no) lines.push(`<p class="cb-sub">${esc(tt(`${s.exit_no}번 출구로 나가요`, `Use exit ${s.exit_no}`))}</p>`);
+    }
+    firstRide = false;
+    rows.push({ type: 'move', ride: true, seg: segOf(s), body: lines.join('') });
+    // 내리는 곳: 다음이 집이면 집 줄이 대신한다
+    const after = secs.slice(i + 1);
+    const nextRide = after.find((x) => RIDE.has(x.mode));
+    if (!after.length) return;
+    const place = s.mode === 'subway' ? stn(s.to_name) : (s.to_name || '');
+    const direct = nextRide && next === nextRide; // 걷지 않고 바로 갈아탄다
+    const verb = nextRide ? (direct ? tt(`${rideName(nextRide)}${euro(rideName(nextRide))} 갈아타요`, `change to ${rideName(nextRide)}`) : tt('갈아타요', 'change')) : tt('내려요', 'get off');
+    rows.push({ type: 'stop', mk: nextRide ? 'xfer' : 'off', color, t: iso(at[i + 1]), merged: direct, seg: segOf(next), body: `<p class="cb-nm">${place ? `<b>${esc(place)}</b> · ` : ''}${esc(verb)}</p>` });
+  });
+  return { rows, firstSeg };
+}
+
+/** 가게 사이 이동 한 줄. */
+function legRow(p, a, b) {
+  const l = (p.legs || []).find((x) => x.from === a.order && x.to === b.order);
+  const mode = (l && l.mode) || 'walk';
+  const m = Math.max(1, Math.round(l && isNum(l.minutes) ? l.minutes : (msOf(b.arrive) - msOf(a.depart || a.arrive)) / 60000));
+  const d = l && isNum(l.distance_km) ? dist(l.distance_km * 1000) : '';
+  const word = mode === 'walk' ? tt(`걸어서 ${fmtDur(m)}`, `Walk ${fmtDur(m)}`) : mode === 'bike' ? tt(`따릉이 ${fmtDur(m)}`, `Bike ${fmtDur(m)}`) : /taxi/.test(mode) ? tt(`택시 ${fmtDur(m)}`, `Taxi ${fmtDur(m)}`) : tt(`이동 ${fmtDur(m)}`, `${fmtDur(m)}`);
+  const seg = /taxi/.test(mode) ? { c: TAXI, w: 6 } : { c: GREY, w: 3 };
+  return { type: 'move', seg, body: `<p class="cb-mv">${esc(word)}${d ? ` · ${esc(d)}` : ''}</p>` };
+}
+
+/** 고른 코스의 모든 줄(자세히 기준). compact 는 정류장 줄만 남긴다. */
+function rowsOf(p, choice) {
+  const shops = shopsOf(p);
+  const rows = [];
+  const o = homeOptions(p)[pickedIndex(p, choice)];
+  const hr = o ? homeRows(o, shops[shops.length - 1]) : { rows: [], firstSeg: { c: GREY, w: 3 } };
+  shops.forEach((s, i) => {
+    const first = i === 0;
+    const isLast = i === shops.length - 1;
+    if (i > 0) rows.push(legRow(p, shops[i - 1], s));
+    const kind = first ? tt('출발', 'start') : stopKind(s);
+    const stay = Math.round(Number(s.dwell_min) || (msOf(s.depart) - msOf(s.arrive)) / 60000);
+    const item = !first && s.item && isNum(s.item.package) ? s.item : null;
+    const nextSeg = isLast ? hr.firstSeg : (legRow(p, s, shops[i + 1]).seg);
+    rows.push({
+      type: 'stop', mk: first ? 'start' : 'shop', t: first ? (s.depart || s.arrive) : s.arrive, seg: nextSeg, place: first ? null : s.order,
+      body: `<p class="cb-nm"><b>${esc(stopName(s))}</b>${kind ? ` · ${esc(kind)}` : ''}</p>${item ? `<p class="cb-pr">${priceHTML({ list: item.list, pay: item.package, arrow: true })}</p>` : ''}`,
+      right: !first && stay > 0 ? fmtDur(stay) : '',
+    });
+  });
+  rows.push(...hr.rows);
+  const home = (p.stops || []).find((s) => s.kind === 'home');
+  if (home) rows.push({ type: 'stop', mk: 'home', t: arriveAt(p, choice), seg: null, body: `<p class="cb-nm"><b>${esc(tt('집', 'Home'))}</b> · ${esc(tt('도착', 'arrive'))}</p>` });
+  return rows;
+}
+
+/**
+ * 세로 타임라인: 시각 · 선(위 반쪽 + 표시 + 아래 반쪽) · 내용 · 오른쪽 값. 줄 사이 틈이 없어 선이 끊기지 않는다.
+ * 줄의 위 반쪽은 앞 줄의 아래 구간 색, 아래 반쪽은 자기 구간 색이다.
+ */
+export function timelineHTML(p, choice, { compact = false } = {}) {
+  let rows = rowsOf(p, choice);
+  if (compact) {
+    // 반쯤 연 시트: 출발 · 가게들 · 첫 승차 · 집만. 사이 구간 색은 바로 다음 줄로 이어지는 색을 쓴다.
+    const firstRide = rows.findIndex((r) => r.mk === 'stn');
+    rows = rows.filter((r, i) => r.type === 'stop' && (r.mk === 'start' || r.mk === 'shop' || r.mk === 'home' || i === firstRide))
+      .map((r) => ({ ...r, body: r.body.replace(/<p class="cb-pr">[\s\S]*?<\/p>$/, ''), right: '' }));
+  }
+  let up = null;
+  const html = rows.map((r) => {
+    const dn = r.seg;
+    const half = (s) => (s ? `<i style="background:${s.c};width:${s.w}px"></i>` : '<i class="cb-none"></i>');
+    const mk = r.type === 'stop' ? `<span class="cb-mk mk-${r.mk}"${r.color ? ` style="--c:${r.color}"` : ''}></span>` : '';
+    const out = `<li class="cb-r ${r.type === 'stop' ? 'is-stop' : 'is-move'}${r.ride ? ' is-ride' : ''}"${r.place != null ? ` data-place="${esc(String(r.place))}"` : ''}>
+      <span class="cb-t num">${r.t ? esc(hm(r.t)) : ''}</span>
+      <span class="cb-rail" aria-hidden="true">${half(r.type === 'move' ? dn : up)}${mk}${half(dn)}</span>
+      <div class="cb-b">${r.body}</div>${r.right ? `<span class="cb-v num">${esc(r.right)}</span>` : ''}</li>`;
+    up = dn;
+    return out;
+  }).join('');
+  return `<ol class="cb-tl${compact ? ' is-compact' : ''}" aria-label="${esc(tt('코스 일정', 'Schedule'))}">${html}</ol>`;
+}
+
+/** 귀가 선택지 한 줄의 탈것 순서: "| 4호선 → | 1014번". */
+function seqHTML(o) {
+  const rides = (o.sections || []).filter((s) => RIDE.has(s.mode));
+  if (!rides.length) return `<span class="cb-seq-i"><i style="background:${GREY}"></i><b style="color:#374151">${esc(tt('걸어서', 'Walk'))}</b></span>`;
+  return rides.map((s) => { const c = secColor(s); return `<span class="cb-seq-i"><i style="background:${c}"></i><b style="color:${ink(c)}">${esc(rideName(s))}</b></span>`; }).join('<span class="cb-seq-a" aria-hidden="true">→</span>');
+}
+const OPT_LABEL = { fastest: ['가장 빠른 길', 'Fastest'], fewest_transfers: ['환승 적은 길', 'Fewest transfers'], subway_only: ['지하철만', 'Subway only'], bus_only: ['버스만', 'Bus only'], night_bus: ['심야버스', 'Night bus'], recommended: ['추천 길', 'Suggested'], taxi: ['택시', 'Taxi'] };
+
+/** 집에 가는 방법 고르기(라디오 줄). 줄마다 도착 시각 · 이름 · 걸리는 시간 · 요금 · 걷기 · 환승 · 막차. */
+export function homeChooserHTML(p, choice) {
+  const opts = homeOptions(p);
+  if (!opts.length) return '';
+  const on = pickedIndex(p, choice);
+  const rows = opts.map((o, i) => {
+    const taxi = o.kind === 'taxi' || (o.sections || []).every((s) => s.mode === 'taxi');
+    const approx = o.fare_approx || o.source === 'estimate';
+    const label = o.label || (OPT_LABEL[o.kind] ? tt(...OPT_LABEL[o.kind]) : '');
+    const fare = isNum(o.fare_won) ? `${approx ? tt('약 ', 'about ') : ''}${won(o.fare_won)}` : '';
+    const dur = isNum(o.total_min) ? `${taxi ? tt('약 ', 'about ') : ''}${fmtDur(Math.round(o.total_min))}` : '';
+    const l2 = [label, dur, fare].filter(Boolean).join(' · ');
+    let l3 = '';
+    if (taxi) {
+      const t = (o.sections || []).find((s) => s.mode === 'taxi');
+      const from = t && t.from_name ? t.from_name : '';
+      l3 = from ? tt(`${from} 앞에서 타요`, `Pick-up at ${from}`) : '';
+    } else {
+      const w = Math.round(Number(o.walk_min) || 0);
+      const busOnly = (o.sections || []).filter((s) => RIDE.has(s.mode)).every((s) => s.mode === 'bus');
+      l3 = [
+        w > 0 ? tt(`걷기 ${fmtDur(w)}`, `walk ${fmtDur(w)}`) : '',
+        isNum(o.transfers) ? (o.transfers > 0 ? tt(`환승 ${o.transfers}회`, `${o.transfers} transfer${o.transfers > 1 ? 's' : ''}`) : tt('환승 없음', 'no transfer')) : '',
+        o.last_departure ? tt(`${busOnly ? '막버스' : '막차'} ${o.last_departure}`, `last ${o.last_departure}`) : '',
+      ].filter(Boolean).join(' · ');
+    }
+    const at = hm(o.arrive_at);
+    return `<button type="button" role="radio" class="cb-opt${i === on ? ' on' : ''}" data-home="${i}" aria-checked="${i === on}" tabindex="${i === on ? 0 : -1}">
+      <span class="cb-opt-top"><span class="cb-seq">${seqHTML(o)}</span><span class="cb-opt-at num"><b>${esc(at)}</b> ${esc(tt('도착', 'arrive'))}</span></span>
+      ${l2 ? `<span class="cb-opt-l2 num">${esc(l2)}</span>` : ''}${l3 ? `<span class="cb-opt-l3 num">${esc(l3)}</span>` : ''}</button>`;
+  }).join('');
+  return `<section class="cb-sec cb-home" aria-labelledby="cb-home-h"><h2 class="cb-h" id="cb-home-h">${esc(tt('집에 가는 방법', 'Getting home'))}</h2>
+    <div class="cb-opts" role="radiogroup" aria-labelledby="cb-home-h">${rows}</div></section>`;
+}
+
+/** 가격 요약: "1인 27,150원" + "정가 31,650원보다 4,500원 아껴요". */
+export function priceSummaryHTML(pr) {
+  if (!pr) return '';
+  return `<div class="cb-sum"><p class="cb-sum-pay num"><span>${esc(tt('1인', 'Each'))}</span> <b>${esc(won(pr.pay))}</b></p>${pr.list != null && pr.save != null ? `<p class="cb-sum-save num">${esc(tt(`정가 ${won(pr.list)}보다 ${won(pr.save)} 아껴요`, `${won(pr.save)} less than ${won(pr.list)} list price`))}</p>` : ''}</div>`;
+}
+
+/** 결제 내역(자세히): 서버 breakdown 줄 그대로(가게는 이름만), 마지막에 1인 결제. */
+export function payListHTML(p, pr, eachOf) {
+  if (!pr) return '';
+  const rows = (p.price && Array.isArray(p.price.breakdown) ? p.price.breakdown : []).filter((b) => isNum(b.package) && b.package !== 0).map((b) => {
+    const v = eachOf(b.package);
+    let name = String(b.name || '');
+    name = /분산/.test(name) ? tt('분산 보상', 'Dispersal reward') : name.split(' · ')[0].replace(/\s*\(.*\)\s*$/, '');
+    return `<div class="cb-pay-r"><dt>${esc(name)}</dt><dd class="num${v < 0 ? ' is-save' : ''}">${esc(v < 0 ? `−${won(-v)}` : won(v))}</dd></div>`;
+  }).join('');
+  return `<section class="cb-sec" aria-labelledby="cb-pay-h"><h2 class="cb-h" id="cb-pay-h">${esc(tt('결제', 'Payment'))}</h2>
+    <dl class="cb-pay">${rows}<div class="cb-pay-r cb-pay-tot"><dt>${esc(tt('1인 결제', 'You pay'))}</dt><dd class="num">${esc(won(pr.pay))}</dd></div></dl></section>`;
+}
+
+/** 지도에 쓸 고른 귀가 구간: 선(노선 색)과 첫 승차역 이름표. sectionMarks 가 읽는 모양(start/line)으로 바꿔 준다. */
+export function homeMapOf(p, choice) {
+  const o = homeOptions(p)[pickedIndex(p, choice)];
+  if (!o) return null;
+  const secs = (o.sections || []).map((s) => ({ ...s, start: s.from_name, end: s.to_name }));
+  const first = secs.find((s) => RIDE.has(s.mode));
+  const at = first && ((Array.isArray(first.path) && first.path[0]) || first.start_point);
+  const label = first && at ? {
+    ll: at,
+    name: first.mode === 'subway' ? stn(first.from_name) : first.mode === 'taxi' ? tt('택시 타는 곳', 'Taxi pickup') : (first.from_name || ''),
+    sub: o.last_departure ? tt(`막차 ${o.last_departure}`, `last ${o.last_departure}`) : rideName(first),
+  } : null;
+  return { option: o, sections: secs, label };
+}

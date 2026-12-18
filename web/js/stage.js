@@ -114,7 +114,8 @@ export function declutter(map) {
   if (!map || !map._loaded) return;
   const box = map.getContainer().getBoundingClientRect();
   const taken = [];
-  map.getContainer().querySelectorAll('.mk span, .stop-marker span, .rpin').forEach((el) => taken.push(el.getBoundingClientRect()));
+  // 이동수단 표지(역 이름표 포함)도 피한다: "3차 카페 21:02" 같은 시각 칩이 역 이름을 덮지 않게(확인 25). 숨은 것(크기 0)은 뺀다.
+  map.getContainer().querySelectorAll('.mk span, .stop-marker span, .rpin, .mm-dot, .mm-cap').forEach((el) => { const r = el.getBoundingClientRect(); if (r.width && r.height) taken.push(r); });
   const hit = (r) => taken.some((q) => r.left < q.right + 4 && r.right > q.left - 4 && r.top < q.bottom + 4 && r.bottom > q.top - 4);
   const inside = (r) => r.left >= box.left + 4 && r.right <= box.right - 4 && r.top >= box.top + 4 && r.bottom <= box.bottom - 34;
   map.getContainer().querySelectorAll('.chip-in').forEach((el) => {
