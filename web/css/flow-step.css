@@ -1,0 +1,45 @@
+/* 흐름의 한 단계(코스 고르기)의 위 바와 홈의 '이어서 보기' 줄. 메인 탭은 홈 · AI 상담 · 내 예약 셋이고, 패키지는 탭이 아니다. */
+
+/* 휴대폰: [←] 코스 고르기 / 12월 19일 · 2명 · 1인 3만 원 · 마곡 귀가 … ≡ (로고는 이 단계에서만 제목에 자리를 내준다) */
+.tb-step { display: none; }
+@media (max-width: 1023px) {
+  .tb-step:not([hidden]) { display: flex; flex-direction: column; justify-content: center; flex: 1; min-width: 0; padding: 0 4px 0 2px; }
+  body.has-step .brand, body.has-step .scope, body.has-step .topbar .spacer { display: none; }
+  .tb-step-t { font-size: 17px; line-height: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--nc-text); }
+  .tb-step-s { font-size: var(--nc-fs-cap); line-height: 16px; color: var(--nc-text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* 홈: 고르던 코스가 있으면 맨 위에 한 줄 */
+.resume-row {
+  display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 2px; margin: 0 0 4px;
+  color: var(--nc-text); text-decoration: none; border-bottom: 1px solid var(--nc-border);
+}
+.resume-row .rr-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.resume-row b { font-size: var(--nc-fs-s); font-weight: 700; line-height: 1.4; }
+.resume-row .rr-s { color: var(--nc-text-sub); font-size: var(--nc-fs-cap); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.resume-row > svg { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--nc-text-sub); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s var(--nc-ease); }
+.resume-row:hover b { color: var(--nc-accent-ink); }
+.resume-row:hover > svg { transform: translateX(3px); stroke: var(--nc-accent-ink); }
+.resume-row:active { background: var(--nc-pressed); }
+/* 휴대폰·태블릿: 지도 위 전체 폭 줄. 지도는 줄 높이만큼 낮춰 탑승권과 'AI와 오늘 밤 정하기'가 첫 화면에 그대로 들어오게 한다 */
+.scr-bp.has-resume > .resume-row { margin: 0; padding: 4px 16px; background: var(--nc-surface); }
+@media (max-width: 1023px) {
+  .scr-bp.has-resume > .stage.stage-home { height: clamp(160px, calc(100vh - 491px), 620px); height: clamp(160px, calc(100dvh - 491px), 620px); }
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  .scr-bp.has-resume > .stage.stage-home { height: clamp(200px, calc(100vh - 471px), 760px); height: clamp(200px, calc(100dvh - 471px), 760px); }
+}
+/* PC: 오른쪽 칸 맨 위(탑승권 위)로 */
+@media (min-width: 1024px) {
+  .scr-bp.has-resume > .stage.stage-home { grid-column: 1; grid-row: 1 / span 2; }
+  .scr-bp.has-resume > .resume-row { grid-column: 2; grid-row: 1; margin: 0 0 8px; padding: 4px 8px; background: none; }
+  .scr-bp.has-resume > .panel-home { grid-column: 2; grid-row: 2; }
+}
+
+/* 코스 고르기: PC는 왼쪽 메뉴라 위 바에 제목이 없다. 화면 안 제목 밑에 요청 요약을 보인다(휴대폰은 위 바가 대신한다) */
+.pk-sum { display: none; margin: -6px 0 6px; padding: 0 var(--pk-x); color: var(--nc-text-sub); font-size: var(--nc-fs-s); line-height: 20px; }
+@media (min-width: 1024px) { .pk-sum:not(:empty) { display: block; } }
+
+/* 계획 없이 연 코스 고르기: 제목 + 큰 단추 하나 */
+.ps-empty .state-empty { padding-top: 40px; gap: 24px; }
+.ps-empty .hs-h { margin: 0; font-size: var(--nc-fs-title); line-height: 1.3; }

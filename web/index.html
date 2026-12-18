@@ -40,6 +40,7 @@
   <link rel="stylesheet" href="css/onboard.css">
   <link rel="stylesheet" href="css/exits.css">
   <link rel="stylesheet" href="css/taste.css">
+  <link rel="stylesheet" href="css/flow-step.css">
   <link rel="modulepreload" href="js/main.js">
   <script type="module" src="js/main.js"></script>
   <script src="js/pwa.js" defer></script>
@@ -47,10 +48,11 @@
 <body>
   <a class="skip" href="#view" data-i18n="common.skip">본문으로 건너뛰기</a>
   <div class="shell">
-    <!-- one top bar for every audience screen (the home ticket-logo bar): phone = [back] logo ... menu; desktop adds the four sections inline -->
+    <!-- one top bar for every audience screen (the home ticket-logo bar): phone = [back] logo ... menu; desktop adds the three sections inline -->
     <header class="topbar">
       <div class="topbar-in">
         <a class="tb-back" data-role="topback" href="#/start" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+        <div class="tb-step" data-role="step" hidden><b class="tb-step-t"></b><span class="tb-step-s"></span></div>
         <a class="brand" href="#/start" aria-label="N차로 홈" data-i18n-aria="brand.home">
           <img class="mark" src="assets/logo-ticket.svg" alt="" width="36" height="24">
           <span class="brand-name" data-i18n="brand.name">N차로</span>
@@ -58,7 +60,6 @@
         <span class="scope" data-i18n="common.scope">잠실·송파</span>
         <nav class="topnav" aria-label="주 메뉴" data-i18n-aria="nav.main">
           <a href="#/start" data-route="start"><svg class="tn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/></svg><span data-i18n="nav.home">홈</span></a>
-          <a href="#/packages" data-route="packages"><svg class="tn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4z"/><path d="M14.5 7.5v9" stroke-dasharray="1.6 2.2"/></svg><span data-i18n="nav.packagesShort">패키지</span></a>
           <a href="#/concierge" data-route="concierge"><svg class="tn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7l-4.5 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></svg><span data-i18n="nav.conciergeShort">AI 상담</span></a>
           <a href="#/my" data-route="my"><svg class="tn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h6v6H5zM13 4h6v6h-6zM5 14h6v6H5z"/><path d="M13 14h2.5v2.5H13zM16.5 17.5H19V20h-2.5zM13 19.5h1.5M18 14h1"/></svg><span data-i18n="nav.my">내 예약</span></a>
         </nav>
@@ -73,10 +74,9 @@
     <div data-role="global-notice"></div>
     <main id="view" class="canvas" tabindex="-1"></main>
 
-    <!-- phone bottom tab bar: four consumer sections; the console lives in the top bar, running in the menu -->
+    <!-- phone bottom tab bar: three consumer sections (홈 · AI 상담 · 내 예약; 코스 고르기 is a flow step, not a tab); the console lives in the top bar, running in the menu -->
     <nav class="tabbar" aria-label="주 메뉴" data-i18n-aria="nav.main">
       <a href="#/start" data-route="start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/></svg><span data-i18n="nav.home">홈</span></a>
-      <a href="#/packages" data-route="packages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4z"/><path d="M14.5 7.5v9" stroke-dasharray="1.6 2.2"/></svg><span data-i18n="nav.packagesShort">패키지</span></a>
       <a href="#/concierge" data-route="concierge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7l-4.5 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/></svg><span data-i18n="nav.conciergeShort">AI 상담</span></a>
       <a href="#/my" data-route="my"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h6v6H5zM13 4h6v6h-6zM5 14h6v6H5z"/><path d="M13 14h2.5v2.5H13zM16.5 17.5H19V20h-2.5zM13 19.5h1.5M18 14h1"/></svg><span data-i18n="nav.my">내 예약</span></a>
     </nav>
