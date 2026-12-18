@@ -12,6 +12,7 @@ index = 평소 시간대 프로파일(평일/주말, 분 단위 선형 보간) +
 from __future__ import annotations
 
 import math
+import numbers
 from datetime import timedelta
 
 from . import data, geo
@@ -184,3 +185,57 @@ def index_at(code: str, t, events=None) -> float:
         return forecast(code, geo.iso(t) if not isinstance(t, str) else t, events)["index"]
     except (KeyError, ValueError):
         return 0.4
+
+
+# ---------------------------------------------------------------------------------------------------
+# 콘솔 '실시간 현황' 전용 상대 지수 (#550). forecast()/timeline()/index_at() 는 그대로 두고, 아래 함수만 쓴다.
+#
+# 문제: forecast() 의 index 는 장소마다 '평소 하루 최고=1' 로 정규화된 프로파일 b 에서 나온다(data/hourly_profiles.json).
+#       그래서 퇴근 시간(18시)에는 거점 대부분이 0.98~1.00 이 되어 서로 견줄 수 없다.
+# 해법: 콘솔 지수 = 예상 인원(people_est) ÷ 기준 인원.
+#       기준 인원 = 같은 지역 거점들이 '그날 밤'(18:00 ~ 다음날 06:00, 한 시간 간격 + 지금)에 가질 예상 인원의 최댓값.
+#       인원은 b·base_people(+행사 유입)이라 장소 사이에 견줄 수 있고, 기준을 밤 전체 최댓값으로 잡으므로
+#       가장 붐비는 거점·시각만 1.0 이고 나머지는 그 비율로 벌어진다. 0~1 눈금과 단계 문턱(LEVELS)은 그대로 쓴다.
+NIGHT_START_H = 18
+NIGHT_HOURS = 12
+
+
+def night_window(when) -> tuple:
+    """when 이 속한 '밤'의 [시작, 끝]. 06시 전이면 전날 18시부터, 그 외에는 당일 18시부터 12시간."""
+    t = geo.parse_iso(when) if isinstance(when, str) else when
+    s = t.replace(hour=NIGHT_START_H, minute=0, second=0, microsecond=0)
+    if t.hour < NIGHT_START_H - NIGHT_HOURS:
+        s -= timedelta(days=1)
+    return s, s + timedelta(hours=NIGHT_HOURS)
+
+
+def night_reference(codes, when, events=None) -> float:
+    """codes(같은 지역 거점들)의 '그날 밤' 최대 예상 인원. 예측이 하나도 없으면 0."""
+    t = geo.parse_iso(when) if isinstance(when, str) else when
+    s, _e = night_window(t)
+    samples = [t] + [s + timedelta(hours=h) for h in range(NIGHT_HOURS + 1)]
+    if events is None:
+        events = data.events()
+    best = 0.0
+    for code in codes:
+        for ts in samples:
+            try:
+                best = max(best, float(forecast(code, geo.iso(ts), events)["people_est"]))
+            except (KeyError, ValueError):
+                break      # 알 수 없는 코드
+    return best
+
+
+def rescale(row: dict, reference_people: float) -> dict:
+    """forecast()/timeline() 한 줄을 콘솔용 상대 지수로 바꾼 사본. index = people_est ÷ 기준 인원(0~1).
+    원래 값은 index_own 에 남긴다. people_est 가 없거나 기준이 0 이하면 그대로 돌려준다."""
+    est = row.get("people_est")
+    if isinstance(est, bool) or not isinstance(est, numbers.Real) or reference_people <= 0:
+        return dict(row)
+    idx = round(geo.clamp(float(est) / reference_people), 3)
+    lvl = level_of(idx)
+    out = {**row, "index": idx, "index_own": row.get("index"), "level": lvl,
+           "scale": "area-night-max", "reference_people": int(round(reference_people))}
+    if "message" in row:
+        out["message"] = LEVEL_MSG[lvl]
+    return out

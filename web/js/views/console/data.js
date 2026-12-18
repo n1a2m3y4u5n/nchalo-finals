@@ -21,8 +21,9 @@ export const getSim = (area, eventId, n = 500, extra = {}) => capi.post('/api/si
 export const getBench = (area, eventId, n = 500) => capi.post('/api/bench', { area, event_id: eventId, n_users: n });
 export const getExternality = (area, eventId) => capi.get(`/api/externality?area=${encodeURIComponent(area)}${eventId ? `&event_id=${encodeURIComponent(eventId)}` : ''}`);
 export const getExitWaves = (body) => capi.post('/api/exit-waves', body);
-export const getPlaces = (area) => capi.get(`/api/places?area=${encodeURIComponent(area)}`);
-export const getRealtime = (code) => capi.get(`/api/realtime/${encodeURIComponent(code)}`);
+// scale: 'area_night' 이면 지수가 '같은 지역 그날 밤 최대 예상 인원' 대비 비율(콘솔 실시간 현황, #550). 없으면 기존 지수.
+export const getPlaces = (area, scale) => capi.get(`/api/places?area=${encodeURIComponent(area)}${scale ? `&scale=${scale}` : ''}`);
+export const getRealtime = (code, scale) => capi.get(`/api/realtime/${encodeURIComponent(code)}${scale ? `?scale=${scale}` : ''}`);
 export const getWeather = (area) => capi.get(`/api/external/weather?area=${encodeURIComponent(area)}`);
 export const getCrowd = (area) => capi.get(`/api/external/crowd?area=${encodeURIComponent(area)}`);
 export const getSubway = (station) => capi.get(`/api/external/subway?station=${encodeURIComponent(station)}`);
