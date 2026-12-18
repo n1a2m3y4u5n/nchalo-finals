@@ -709,7 +709,13 @@ def _t_plan(ctx: ToolCtx, inp: dict) -> Any:
     if ctx.slot_req:  # 모델이 빠뜨린 조건은 대화에서 모은 값으로(모델이 준 값이 우선)
         inp = {**{k2: v for k2, v in ctx.slot_req.items() if k2 != "prefs_note"}, **inp}
     req = taste_mod.apply_to_request(plan_request_from(ctx, inp), ctx.taste)  # 저장된 설문의 보기·주관식 키워드(#471)
-    packages, _ = plan_with_demo(ctx.deps.st, ctx.deps.booking_store, req, k)  # 시연 행사는 기준 행사로 계산·시각 이동
+    from engine import steptime   # 동선 계산 안의 단계별 실제 시간(12-19)
+    steptime.install()
+    t_all = time.monotonic()
+    with steptime.collect() as steps:
+        packages, _ = plan_with_demo(ctx.deps.st, ctx.deps.booking_store, req, k)  # 시연 행사는 기준 행사로 계산·시각 이동
+    ctx.plan_steps = steps
+    ctx.plan_ms = int((time.monotonic() - t_all) * 1000)
     if not isinstance(packages, list):
         raise ToolInputError("엔진이 패키지 목록을 돌려주지 않았습니다.")
     packages = rank_for_party(ctx, req, packages, k)  # 모델도 화면과 같은 순서를 본다
@@ -1027,9 +1033,14 @@ def run_tool(ctx: ToolCtx, by_name: dict[str, Tool], block: Any, log_calls: list
     call = {"name": name, "input_summary": summarize_input(inp), "ok": err is None,
             "ms": int((time.monotonic() - t0) * 1000)}
     if err is None and str(name) == "plan_packages":
-        parts = plan_parts(getattr(ctx, "packages", None))
-        if parts:
-            call["parts"] = parts   # 동선 계산 안에서 실제로 한 계산(결과에 값이 있는 것만, 12-19)
+        # 동선 계산 안에서 실제로 한 계산을 따로 부른 단계처럼 차례대로 적는다(12-19): 잰 시간이 있는 단계만, 처음 불린 순서.
+        # 남은 시간(골목·순서 고르기 등)은 '동선 계산' 한 줄로 맨 뒤에.
+        steps = [s for s in (getattr(ctx, "plan_steps", None) or []) if s.get("ms", 0) > 0 or s["name"] in plan_parts(getattr(ctx, "packages", None))]
+        if steps:
+            used = sum(int(s["ms"]) for s in steps)
+            for s_ in steps:
+                log_calls.append({"name": s_["name"], "input_summary": "", "ok": True, "ms": max(1, int(s_["ms"])), "within": "plan_packages"})
+            call["ms"] = max(1, call["ms"] - used)
     log_calls.append(call)
     live_done(ctx, sid, str(name), err is None, tool_summary(str(name), result) if err is None else "")
     if err is not None:
