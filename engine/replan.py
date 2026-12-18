@@ -36,7 +36,8 @@ BIKE_STATION_KM = 0.6
 ACCESS_MAX_KM = 1.5          # 근사 지하철: 출발·도착 어느 쪽이든 역이 이보다 멀면 거리 근사로 바꾼다
 BIKE_PASS_WON = 1000         # router 의 '따릉이 1시간권' 가격과 같다
 KINDS = ("restaurant", "bar", "cafe", "dessert",
-         "karaoke", "boardgame", "escape", "game", "bowling", "billiards", "comic", "photo", "cinema")   # 놀거리(#activities)
+         "karaoke", "boardgame", "escape", "game", "bowling", "billiards", "comic", "photo", "cinema",
+         "climbing", "vr", "screen_baseball", "crane", "craft", "pingpong")   # 놀거리(#activities)
 KIND_KO = {"restaurant": "식당", "bar": "술집", "cafe": "카페", "dessert": "디저트 가게", "spot": "명소"}
 MODES = ("walk", "bike", "subway", "taxi")
 MODE_KO = {"walk": "도보", "bike": "따릉이", "subway": "지하철", "bus": "버스", "taxi": "택시"}

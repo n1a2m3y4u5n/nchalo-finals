@@ -64,7 +64,7 @@ def test_keys_match_engine():
     for g, ks in T.KEYS.items():
         assert tuple(ks) == tuple(tastefit.ALL_KEYS[g]), g
     assert tuple(T.WALKS) == tuple(tastefit.WALKS)
-    assert {len(v) for v in (T.KEYS["eat"], T.KEYS["drink"], T.KEYS["mood"], T.KEYS["avoid"], T.KEYS["play"])} == {13, 9, 7, 8}
+    assert {len(v) for v in (T.KEYS["eat"], T.KEYS["drink"], T.KEYS["mood"], T.KEYS["avoid"], T.KEYS["play"])} == {13, 9, 7, 8, 14}
 
 
 def test_unknown_option_and_long_note_rejected(app):

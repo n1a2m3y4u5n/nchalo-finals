@@ -228,5 +228,52 @@
   "built_at": "2026-12-18T21:05:00+09:00",
   "script": "tools/build_subway_lines.py",
   "engine": "engine/subway_tracks.py"
+ },
+ {
+  "file": "activities.json",
+  "datasets": [
+   {
+    "id": "KAKAO-LOCAL",
+    "name": "카카오 로컬 키워드 검색 (놀거리 689곳: 노래방·보드게임·방탈출·오락실·인형뽑기·볼링·당구·만화카페·셀프 사진관·영화관·클라이밍·VR방·스크린야구·공방·탁구장·루프탑 바·산책)",
+    "license": "카카오 로컬 API 이용약관",
+    "attribution": "출처: Kakao Developers 로컬 API(developers.kakao.com)",
+    "url": "https://developers.kakao.com/docs/latest/ko/local/dev-guide"
+   },
+   {
+    "id": "OA-15486",
+    "name": "서울시 문화행사 정보 (전시·팝업, activities.json seoul-culture)",
+    "license": "이용허락범위 제한 없음",
+    "attribution": "출처: 서울 열린데이터광장(data.seoul.go.kr)"
+   }
+  ],
+  "method": "동네 19곳(성수·홍대·강남역·대학로 등)의 중심에서 반경 1.2km 카카오 로컬 키워드 검색(종류별 검색어, 거리순)으로 실제 상호·좌표만 받는다. 폐업 표시·분류가 다른 곳은 빼고 카카오 id와 이름·거리로 중복을 걸렀다. 카카오 로컬은 영업시간과 가격을 주지 않으므로 마감·마지막 입장·1인 가격은 종류별 기본값(engine/activities.py KINDS)이며 가기 전 확인이 필요하다. 2026-12-18 확장: 클라이밍·VR방·스크린야구·인형뽑기·공방·탁구장·루프탑 바 추가, 대학로·잠실·삼성·영등포·방이·교대·충무로·고척·이태원 보강.",
+  "counts": {
+   "places": 695,
+   "kakao_local": 689,
+   "by_kind": {
+    "bar": 57,
+    "billiards": 38,
+    "boardgame": 61,
+    "bowling": 19,
+    "cinema": 17,
+    "climbing": 29,
+    "comic": 39,
+    "craft": 50,
+    "crane": 23,
+    "escape": 52,
+    "exhibit": 5,
+    "game": 66,
+    "karaoke": 98,
+    "photo": 89,
+    "pingpong": 29,
+    "popup": 1,
+    "screen_baseball": 7,
+    "vr": 1,
+    "walk": 14
+   }
+  },
+  "built_at": "2026-12-18T22:00:00+09:00",
+  "script": "pipeline/add_activities_kakao.py",
+  "engine": "engine/activities.py"
  }
 ]

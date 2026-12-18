@@ -560,7 +560,9 @@ LLM_MODEL = os.environ.get("NCHALO_NLP_MODEL", "claude-haiku-5-5")
 PLAY_WORDS = [("karaoke", r"노래방|코노|코인\s*노래|karaoke"), ("boardgame", r"보드\s*게임|board\s*game"), ("escape", r"방탈출|escape\s*room"),
               ("game", r"오락실|인형\s*뽑기|arcade"), ("bowling", r"볼링|당구|포켓볼|bowling|billiard"),
               ("photo", r"인생\s*네\s*컷|포토\s*부스|셀프\s*사진|photo\s*booth"), ("cinema", r"영화|movie|cinema"),
-              ("exhibit", r"전시|팝업|exhibition|pop-?up"), ("walk", r"야경\s*산책|한강\s*산책|night\s*walk")]
+              ("exhibit", r"전시|팝업|exhibition|pop-?up"), ("walk", r"야경\s*산책|한강\s*산책|night\s*walk"),
+              ("climbing", r"클라이밍|볼더링|암벽|climbing"), ("vr", r"(?<![a-z])vr(?![a-z])|브이알|가상\s*현실"), ("screen_baseball", r"스크린\s*야구|배팅\s*연습"),
+              ("craft", r"공방|원데이\s*클래스|도예|craft\s*class"), ("pingpong", r"탁구|ping\s*pong|table\s*tennis")]
 _LLM_FIELDS = ("area", "mode", "duration_min", "party_size", "budget_per_person", "prefs", "gender", "home_name")
 
 

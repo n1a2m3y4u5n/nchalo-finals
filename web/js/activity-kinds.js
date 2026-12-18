@@ -1,4 +1,4 @@
-// 놀거리·문화 정거장(#activities): 노래방·보드게임카페·방탈출·오락실·볼링장·당구장·만화카페·셀프 사진관·영화관·산책·전시·팝업.
+// 놀거리·문화 정거장(#activities): 노래방·보드게임카페·방탈출·오락실·볼링장·당구장·만화카페·셀프 사진관·영화관·클라이밍·VR방·스크린야구·인형뽑기·공방·탁구장·산책·전시·팝업.
 // 종류 이름·지도 핀·가격 기준 말을 한 곳에 둔다. 값은 /api/plan 정거장의 poi_kind·activity_label·price_pp·price_unit 그대로다.
 import { tt } from './i18n.js';
 
@@ -8,6 +8,8 @@ const ACT = {
   game: ['오락실', 'Arcade', 'joystick'], bowling: ['볼링장', 'Bowling', 'bowling'], billiards: ['당구장', 'Billiards', 'bowling'],
   comic: ['만화카페', 'Comic cafe', 'book'], photo: ['셀프 사진관', 'Photo booth', 'camera'], cinema: ['영화관', 'Cinema', 'film'],
   walk: ['산책', 'Night walk', 'walk'], exhibit: ['전시', 'Exhibition', 'frame'], popup: ['팝업', 'Pop-up', 'bag'],
+  climbing: ['클라이밍', 'Climbing', 'climbing'], vr: ['VR방', 'VR arcade', 'vr'], screen_baseball: ['스크린야구', 'Screen baseball', 'screen_baseball'],
+  crane: ['인형뽑기', 'Claw machines', 'crane'], craft: ['공방 체험', 'Craft class', 'craft'], pingpong: ['탁구장', 'Table tennis', 'pingpong'],
 };
 export const isActivity = (kind) => Object.prototype.hasOwnProperty.call(ACT, kind);
 /** {kind: [ko, en]} — 기존 KIND_WORD 표에 펼쳐 넣는다. */

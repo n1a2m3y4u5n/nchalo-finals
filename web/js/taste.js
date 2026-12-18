@@ -26,7 +26,7 @@ export const DRINKS = [['none', '술 안 마셔요', 'No alcohol'], ['light', '�
 export const WALKS = [['lots', '많이 걸어도 괜찮아요', 'A lot of walking is fine'], ['little', '조금만 걷고 싶어요', 'Not much walking'], ['taxi', '택시도 괜찮아요', 'A taxi is fine']];
 export const AVOIDS = [['spicy', '매운 것', 'Spicy food'], ['seafood', '해산물', 'Seafood'], ['raw', '날것', 'Raw food'], ['meat', '고기', 'Meat'], ['pub', '술집', 'Pubs'], ['queue', '줄 서는 곳', 'Places with queues'], ['karaoke', '노래방', 'Karaoke'], ['activity', '놀거리', 'Activities']];
 // 하고 싶은 것(#activities): 엔진이 놀거리 정거장(노래방·보드게임카페 등)으로 맞춘다. 앞의 6개만 먼저 보인다.
-export const PLAYS = [['karaoke', '노래방', 'Karaoke'], ['boardgame', '보드게임', 'Board games'], ['escape', '방탈출', 'Escape room'], ['game', '오락실·인형뽑기', 'Arcade & claw machines'], ['bowling', '볼링', 'Bowling'], ['photo', '사진 찍기', 'Photo booth'], ['cinema', '영화', 'Late film'], ['walk', '야경 산책', 'Night walk'], ['exhibit', '전시·팝업', 'Exhibitions & pop-ups']];
+export const PLAYS = [['karaoke', '노래방', 'Karaoke'], ['boardgame', '보드게임', 'Board games'], ['escape', '방탈출', 'Escape room'], ['game', '오락실·인형뽑기', 'Arcade & claw machines'], ['bowling', '볼링', 'Bowling'], ['photo', '사진 찍기', 'Photo booth'], ['cinema', '영화', 'Late film'], ['walk', '야경 산책', 'Night walk'], ['exhibit', '전시·팝업', 'Exhibitions & pop-ups'], ['climbing', '클라이밍', 'Climbing'], ['vr', 'VR방', 'VR arcade'], ['screen_baseball', '스크린야구', 'Screen baseball'], ['craft', '공방·원데이클래스', 'Craft class'], ['pingpong', '탁구', 'Table tennis']];
 const PLAY_SHOWN = 6;
 const AVOID_SHOWN = 6;
 // 빠른 선택(원). 그 밖의 금액은 "직접 입력".
