@@ -15,6 +15,9 @@
   (2026-12-18 배포 직후 plan 한 번의 호출 3개가 1초 안에 나가 세 번째가 429 → 예전 코드는 이를 '하루 한도'로 보고
   자정까지 막아 그 뒤 모든 귀가 경로가 approx 가 됐다). 이제 호출 사이를 MIN_GAP_S 만큼 띄우고, 429 면 RETRY_S 뒤
   한 번 다시 묻고, 그래도 429 면 RATE_BREAK_S 동안만 쉰다. 성공 없이 RATE_TRIPS_QUOTA 번 연달아 쉬면 그때 자정까지 막는다.
+- 영속 캐시·상태(#324): 하루 호출 수·차단 시각이 메모리에만 있어 배포마다 0 이 됐다(하루 한도를 지키지 못함). 이제 Fly 볼륨의
+  SQLite(ODSAY_CACHE_PATH, fly.toml 에서 /data/odsay_cache.db)에 상태와 성공 응답을 둔다. 응답 키는 출발·도착 좌표를
+  약 150m 격자로 반올림 + 평일/주말, 7일 동안 쓴다(막힌 동안에도 이 캐시는 쓴다). 경로가 없으면 엔진이 자체 지하철 경로로 간다.
 """
 from __future__ import annotations
 
@@ -22,6 +25,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 import threading
 import time
 import urllib.parse
@@ -60,6 +64,11 @@ _state: dict[str, Any] = {"day": None, "calls": 0, "streak": 0, "until": 0.0, "r
                           "last_call": 0.0}
 _pace = threading.Lock()
 _sleep = time.sleep
+GRID_LAT = 0.00135        # 약 150m
+GRID_LNG = 0.0017         # 약 150m(위도 37.5°)
+PERSIST_TTL_S = 7 * 24 * 3600
+_STATE_KEYS = ("day", "calls", "until", "reason", "rate_trips")
+_db: dict[str, Any] = {"loaded": False}
 
 
 class OdsayError(Exception):
@@ -70,6 +79,103 @@ def clear_cache() -> None:
     with _lock:
         _cache.clear()
         _state.update(day=None, calls=0, streak=0, until=0.0, reason=None, rate_trips=0, last_call=0.0)
+        _db["loaded"] = False
+
+
+# ------------------------------------------------------------------ 영속 저장(Fly 볼륨)
+def _store_path() -> str | None:
+    """ODSAY_CACHE_PATH(fly.toml: /data/odsay_cache.db). 없으면 메모리만(로컬·테스트)."""
+    p = (os.environ.get("ODSAY_CACHE_PATH") or "").strip()
+    return None if not p or p in ("off", "0") else p
+
+
+def _conn() -> sqlite3.Connection | None:
+    path = _store_path()
+    if not path:
+        return None
+    try:
+        c = sqlite3.connect(path, timeout=2.0)
+        c.execute("CREATE TABLE IF NOT EXISTS odsay_cache (k TEXT PRIMARY KEY, exp REAL, v TEXT)")
+        c.execute("CREATE TABLE IF NOT EXISTS odsay_state (k TEXT PRIMARY KEY, v TEXT)")
+        return c
+    except Exception as e:  # noqa: BLE001 - 저장소가 없어도 메모리로 돈다
+        log.warning("odsay: 캐시 저장소 열기 실패 (%s)", type(e).__name__)
+        return None
+
+
+def _load_state() -> None:
+    """(잠금 안에서) 처음 한 번 저장된 하루 호출 수·차단 상태를 읽는다."""
+    if _db["loaded"]:
+        return
+    _db["loaded"] = True
+    c = _conn()
+    if c is None:
+        return
+    try:
+        with c:
+            rows = dict(c.execute("SELECT k, v FROM odsay_state").fetchall())
+        for k in _STATE_KEYS:
+            if k in rows:
+                _state[k] = json.loads(rows[k])
+    except Exception as e:  # noqa: BLE001
+        log.warning("odsay: 상태 읽기 실패 (%s)", type(e).__name__)
+    finally:
+        c.close()
+
+
+def _save_state() -> None:
+    c = _conn()
+    if c is None:
+        return
+    try:
+        with c:
+            c.executemany("INSERT OR REPLACE INTO odsay_state (k, v) VALUES (?, ?)",
+                          [(k, json.dumps(_state[k])) for k in _STATE_KEYS])
+    except Exception as e:  # noqa: BLE001
+        log.warning("odsay: 상태 저장 실패 (%s)", type(e).__name__)
+    finally:
+        c.close()
+
+
+def persist_key(origin, dest, depart=None) -> str:
+    """출발·도착 약 150m 격자 + 평일(wd)/주말(we)."""
+    def g(p):
+        return f"{round(float(p[0]) / GRID_LAT)}:{round(float(p[1]) / GRID_LNG)}"
+    day = "wd"
+    if depart:
+        t = depart if isinstance(depart, datetime) else datetime.fromisoformat(str(depart))
+        day = "we" if t.weekday() >= 5 else "wd"
+    return f"{g(origin)}|{g(dest)}|{day}"
+
+
+def _persist_get(pk: str) -> dict | None:
+    c = _conn()
+    if c is None:
+        return None
+    try:
+        with c:
+            row = c.execute("SELECT exp, v FROM odsay_cache WHERE k = ?", (pk,)).fetchone()
+        return json.loads(row[1]) if row and row[0] > time.time() else None
+    except Exception:  # noqa: BLE001
+        return None
+    finally:
+        c.close()
+
+
+def _persist_put(pk: str, val: dict) -> None:
+    c = _conn()
+    if c is None:
+        return
+    try:
+        with c:
+            now = time.time()
+            c.execute("INSERT OR REPLACE INTO odsay_cache (k, exp, v) VALUES (?, ?, ?)",
+                      (pk, now + PERSIST_TTL_S, json.dumps(val, ensure_ascii=False)))
+            c.execute("DELETE FROM odsay_cache WHERE exp < ?", (now,))
+    except Exception as e:  # noqa: BLE001
+        log.warning("odsay: 캐시 저장 실패 (%s)", type(e).__name__)
+    finally:
+        c.close()
 
 
 def _limit() -> int:
@@ -127,11 +233,13 @@ def status() -> dict:
     """운영 화면용 상태(키 값은 없다)."""
     now = time.time()
     with _lock:
+        _load_state()
         blocked = _state["until"] > now
         return {"enabled": bool(_key()), "calls_today": _state["calls"], "daily_limit": _limit(),
                 "blocked": blocked, "blocked_reason": _state["reason"] if blocked else None,
                 "blocked_until": datetime.fromtimestamp(_state["until"], KST).isoformat() if blocked else None,
-                "fallback": "시간표·거리 근사(approx)"}
+                "persistent": bool(_store_path()),
+                "fallback": "자체 지하철 경로(local) → 시간표·거리 근사(approx)"}
 
 
 def _key() -> str:
@@ -170,8 +278,17 @@ def search(origin, dest, depart=None) -> dict | None:
         hit = _cache.get(ck)
         if hit and hit[0] > now:
             return hit[1]
+    pk = persist_key(origin, dest, depart)
+    got = _persist_get(pk)
+    if got:                                              # 볼륨 캐시(7일): 막힌 동안에도 쓴다
+        with _lock:
+            _cache[ck] = (time.monotonic() + TTL_S, got)
+        return got
     with _lock:
-        if not _admit(time.time()):
+        _load_state()
+        ok = _admit(time.time())
+        _save_state()
+        if not ok:
             return None   # 막힘: 캐시에 실패로 남기지 않는다(풀리면 바로 다시 묻는다)
     val, hard = None, False
     for attempt in (0, 1):
@@ -180,7 +297,9 @@ def search(origin, dest, depart=None) -> dict | None:
             break
         _sleep(RETRY_S)                                   # 초당 제한: 잠깐 쉬고 한 번만 다시
         with _lock:
-            if not _admit(time.time()):
+            ok = _admit(time.time())
+            _save_state()
+            if not ok:
                 break
     with _lock:
         if val:
@@ -193,9 +312,12 @@ def search(origin, dest, depart=None) -> dict | None:
                 _trip("streak", time.time())
         else:
             _state["streak"] = 0   # 결과 없음 같은 정상 오류는 연속 실패로 세지 않는다
+        _save_state()
     with _lock:
         if val or not kind:      # 한도·인증 차단은 캐시에 실패로 남기지 않는다(풀리면 바로 다시 묻는다)
             _cache[ck] = (time.monotonic() + (TTL_S if val else FAIL_TTL_S), val)
+    if val:
+        _persist_put(pk, val)
     return val
 
 

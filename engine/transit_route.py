@@ -13,7 +13,11 @@
   home_plan.binding 에 두고, 그것으로 잡은 leave_by 가 더 이르면 home_plan.leave_by 를 당긴다(시간표 없는 역은 추정 estimated).
 - 버스 구간(ROUTE_MIN_KM 넘는 가게 사이): 가장 빠른 경로, minutes = totalTime + BUS_WAIT_MIN. 다음 정류장 도착만 옮기고
   출발은 그대로 둔다(머무는 시간이 늘거나 준다). 도착이 출발을 넘으면 뒤 정류장을 모두 미룬다.
-- 호출 예산: 한 번의 plan 요청에 서로 다른 구간 CALL_BUDGET 번까지(귀가 먼저, 그다음 먼 버스 구간). 같은 구간은 한 번만.
+- 호출 예산: 한 번의 plan 요청에 ODsay 는 CALL_BUDGET(1) 번까지(귀가 먼저, 그다음 먼 버스 구간). 같은 구간은 한 번만 묻고
+  마지막 가게가 같은 패키지들은 그 경로를 같이 쓴다.
+- 귀가 순서(#324): ODsay(막히지 않았을 때) → 자체 지하철 라우터(engine/subway_router, source=local) → 근사(approx).
+  ODsay 가 막혔거나 예산을 다 썼거나 None 이면 기다리지 않고 바로 자체 라우터로 간다. 서버가 set_local(True)로 켠다
+  (엔진 단독 실행·기존 테스트는 꺼진 채 그대로).
 """
 from __future__ import annotations
 
@@ -21,19 +25,26 @@ import re
 from datetime import timedelta
 from typing import Callable
 
-from . import carplan, data, farhome, geo, homeplan
+from . import carplan, data, farhome, geo, homeplan, subway_router
 
-CALL_BUDGET = 3
+CALL_BUDGET = 1
 ROUTE_MIN_KM = 1.5
 BUS_WAIT_MIN = 5.0
 STATION_SEARCH_KM = 3.0
 
 _fetch: Callable | None = None
+_local: Callable | None = None    # 서버(live_hooks.install)가 켠다
 
 
 def set_fetcher(fn: Callable | None = None) -> None:
     global _fetch
     _fetch = fn
+
+
+def set_local(on: bool = True) -> None:
+    """자체 지하철 라우터(ODsay 대체)를 켜고 끈다. 엔진 기본은 꺼짐, 서버가 켠다."""
+    global _local
+    _local = subway_router.route if on else None
 
 
 def _ll(p) -> tuple[float, float]:
@@ -107,7 +118,7 @@ def _summary(p: dict, a, b) -> dict:
     segs = [{"mode": s["mode"], "minutes": s.get("minutes"),
              **({"line": line_name(s), "from": s.get("start"), "to": s.get("end"), "stations": s.get("stations")}
                 if s["mode"] != "walk" else {})} for s in secs]
-    return {"routed": True, "source": "odsay", "approx": False, "route_minutes": p["total_min"],
+    return {"routed": True, "source": p.get("source") or "odsay", "approx": False, "route_minutes": p["total_min"],
             "fare_won": int(p.get("fare_won") or 0), "transfers": max(0, len(rides) - 1),
             "transfer_text": transfer_text(rides) if rides else None, "segments": segs, "path": pts}
 
@@ -135,7 +146,7 @@ def route_sections(p: dict) -> list[dict]:
 
 
 def apply(packages: list[dict], q: dict) -> list[dict]:
-    if _fetch is None:
+    if _fetch is None and _local is None:
         return packages
     home_mode = carplan.home_mode(q) == "transit"
     jobs = []
@@ -144,19 +155,29 @@ def apply(packages: list[dict], q: dict) -> list[dict]:
             a, b = p["stops"][lg["from"] - 1], p["stops"][lg["to"] - 1]
             if lg.get("mode") == "subway" and b.get("kind") == "home" and home_mode:
                 jobs.append((0, 0.0, p, lg, a, b))
-            elif lg.get("mode") == "bus" and float(lg.get("distance_km") or 0) > ROUTE_MIN_KM:
+            elif _fetch is not None and lg.get("mode") == "bus" and float(lg.get("distance_km") or 0) > ROUTE_MIN_KM:
                 jobs.append((1, -float(lg["distance_km"]), p, lg, a, b))
     memo: dict = {}
     left = CALL_BUDGET
-    for _, _, _, _, a, b in sorted(jobs, key=lambda j: j[:2]):
+    for pri, _, _, _, a, b in sorted(jobs, key=lambda j: j[:2]):
         k = (_ll(a), _ll(b))
-        if k in memo or left <= 0:
+        if k in memo:
             continue
-        left -= 1
-        try:
-            memo[k] = _fetch(k[0], k[1], a.get("depart"))
-        except Exception:  # noqa: BLE001 - 길찾기 실패는 근사로
-            memo[k] = None
+        res, asked = None, False
+        if _fetch is not None and left > 0:
+            left, asked = left - 1, True
+            try:
+                res = _fetch(k[0], k[1], a.get("depart"))
+            except Exception:  # noqa: BLE001 - 길찾기 실패는 자체 라우터·근사로
+                res = None
+        if res is None and pri == 0 and _local is not None:   # 귀가: ODsay 없음·막힘·예산 끝 → 자체 지하철 경로
+            try:
+                res = _local((float(a["lat"]), float(a["lng"])), (float(b["lat"]), float(b["lng"])), a.get("depart"))
+            except Exception:  # noqa: BLE001
+                res = None
+        if pri == 1 and not asked:
+            continue                                   # 버스 구간은 묻지 못했으면 그대로(근사 표시 없음)
+        memo[k] = res
     for p in packages:
         for lg in list(p.get("legs") or []):
             a, b = p["stops"][lg["from"] - 1], p["stops"][lg["to"] - 1]
@@ -227,7 +248,7 @@ def _route_home(pkg: dict, q: dict, lg: dict, a: dict, b: dict, res: dict) -> No
     b["arrive"] = b["depart"] = geo.iso(t_dep + timedelta(minutes=lg["minutes"]))
     _fare(pkg, lg["fare_won"])
     live_transit._note(pkg, f"귀가: {lg.get('station') or ''}역에서 {lg['transfer_text']}, 약 {lg['minutes']:.0f}분, "
-                            f"{lg['fare_won']:,}원(ODsay 경로)")
+                            f"{lg['fare_won']:,}원({'자체 지하철 경로' if lg.get('source') == 'local' else 'ODsay 경로'})")
     return True
 
 
