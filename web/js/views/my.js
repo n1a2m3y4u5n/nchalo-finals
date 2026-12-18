@@ -7,11 +7,12 @@ import { myBookings, lookupBooking, cancelBooking, localNoteHTML } from '../book
 import { api } from '../api.js';
 import { getState, setState } from '../state.js';
 import { isWalking, canGuide, walkHTML, mountWalk } from '../my-walk.js';
-import { moveView } from '../my-move.js';
+import { moveView, stepMove, undoMove } from '../my-move.js';
+import { locStop, locResume, onLoc } from '../live-loc.js';
 import { aiPillHTML, mountAi } from '../my-move-ai.js';
 import { reviewsHTML, reviewOneHTML, bindReviews, reviewsAvailable } from '../pref.js';
 import { stagger } from '../motion.js';
-import { isLive, nightOf, nightHTML, nowHTML, noneHTML, rowsHTML, emptyHTML, soonEvents, soonRowsHTML, receiptHTML, cancelBy, openBigQr, closeBigQr, mountNightMap, refineLegs } from '../my-night.js';
+import { isLive, nightOf, nightNow, nearOf, courseHTML, nightHTML, nowHTML, noneHTML, rowsHTML, emptyHTML, soonEvents, soonRowsHTML, receiptHTML, cancelBy, openBigQr, closeBigQr, mountNightMap, refineLegs } from '../my-night.js';
 import { runOnboarding } from './onboard.js';
 
 const POLL_MS = 15000;
@@ -183,7 +184,7 @@ export async function render(root, { params }) {
     if (walk) { if (walk.preview && known && walk.watch()) draw([...known.values()]); else walk.refresh(); return; }
     const el = hero.querySelector('[data-mn-now]');
     if (!el || !current) return;
-    const m = nightOf(current);
+    const m = nightNow(current);
     if (`${m.phase}${m.k != null ? m.k : ''}` !== el.dataset.mnNow) { draw([...known.values()]); return; }
     el.outerHTML = nowHTML(current, m);
   }, 20000);
@@ -250,6 +251,45 @@ export async function render(root, { params }) {
     }
   });
 
+  // 코스 타임라인의 "지금" 넘기기(도착했어요·다음 일정으로·출발했어요)와 되돌리기. 이 기기 localStorage에만 남는다.
+  hero.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-where-adv], [data-where-undo]');
+    if (!t || !current) return;
+    const b = current;
+    const id = b.booking_id;
+    if (t.hasAttribute('data-where-undo')) { undoMove(id); return; }
+    const m = nightNow(b);
+    const idx = (k) => { const x = m.stops[k]; return x ? (x.s.index != null ? x.s.index : x.i) : null; };
+    const act = t.dataset.whereAdv;
+    const k = Number(t.dataset.k);
+    const has = (v, i) => v.arrived.some((a) => a.i === i);
+    const at = new Date().toISOString();
+    if (act === 'depart') { stepMove(id, (v) => { if (!v.left.includes(-1)) v.left.push(-1); }); toast(tt('출발했어요', 'On your way')); }
+    else if (act === 'arrive' && idx(k) != null) {
+      stepMove(id, (v) => {
+        if (m.phase === 'stay' && k === m.k + 1 && !v.left.includes(idx(m.k))) { if (!has(v, idx(m.k))) v.arrived.push({ i: idx(m.k), at }); v.left.push(idx(m.k)); }
+        if (!has(v, idx(k))) v.arrived.push({ i: idx(k), at });
+      });
+      toast(tt(`${m.stops[k].s.name}에 도착했어요`, `Arrived at ${m.stops[k].s.name}`));
+    } else if (act === 'leave' && idx(k) != null) {
+      stepMove(id, (v) => { if (!has(v, idx(k)) && !(b.checkins || []).some((c) => c.stop_index === idx(k))) v.arrived.push({ i: idx(k), at }); if (!v.left.includes(idx(k))) v.left.push(idx(k)); });
+      toast(m.stops[k + 1] ? tt('다음 일정으로 넘겼어요', 'Moved to the next stop') : tt('집으로 출발해요', 'Heading home'));
+    }
+  });
+  // GPS가 켜져 있으면 다음 가게 80m 안에 들었는지만 본다(위치는 서버로 보내지 않는다). 바뀔 때만 코스 칸을 다시 그린다.
+  let nearKey = '';
+  const offLoc = onLoc(() => {
+    if (!current || walk) return;
+    const m = nightNow(current);
+    const nr = nearOf(m);
+    const k = nr ? `${nr.k}` : '';
+    if (k === nearKey) return;
+    nearKey = k;
+    const box = hero.querySelector('[data-mn-course]');
+    if (box) box.innerHTML = courseHTML(current, m, { near: nr });
+  });
+  locResume();
+
   // 이동 중 화면에서 "도착했어요/출발해요"·AI 안 바꾸기를 누르면 이 기기 상태만 바뀌므로 바로 다시 그린다.
   const onMove = () => { if (alive && known) draw([...known.values()]); };
   window.addEventListener('nchalo:move', onMove);
@@ -258,5 +298,5 @@ export async function render(root, { params }) {
   const timer = setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
   const onVisible = () => { if (!document.hidden) refresh(); };
   document.addEventListener('visibilitychange', onVisible);
-  return () => { alive = false; clearInterval(timer); clearInterval(tick); if (walk) walk.dispose(); closeBigQr(); document.body.classList.remove('my-ticket', 'my-walk'); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('nchalo:move', onMove); closeSheet(); };
+  return () => { alive = false; offLoc(); locStop(); clearInterval(timer); clearInterval(tick); if (walk) walk.dispose(); closeBigQr(); document.body.classList.remove('my-ticket', 'my-walk'); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('nchalo:move', onMove); closeSheet(); };
 }

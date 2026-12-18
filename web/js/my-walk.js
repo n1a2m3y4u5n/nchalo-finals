@@ -10,7 +10,8 @@ import { api } from './api.js';
 import { stageMap, frame } from './stage.js';
 import { routeArrows } from './route-arrows.js';
 import { drawPath, fadeIn, countUp, tickScan, reduced, dur } from './motion.js';
-import { phaseOf, afterStop, nightModel, barHTML, needlePct, endsText, spanText, updateMove } from './my-move.js';
+import { phaseOf, afterStop, nightModel, barHTML, needlePct, endsText, spanText, updateMove, stepMove, undoMove, canUndo } from './my-move.js';
+import { attachDot, mountLocCtl, onLoc, locFix, isNear } from './live-loc.js';
 import { homePlanOf } from './my-ticket.js';
 import { homeRoute, legsHTML, drawHome, busLive } from './move-transit.js';
 import { loadExits, drawExits } from './venue-exits.js';
@@ -102,7 +103,7 @@ export function walkHTML(b, extra = '', aiPill = '') {
     <div class="mv-fabs">
       <button type="button" class="wk-fab" data-walk-close aria-label="${esc(tt('닫고 티켓 보기', 'Close and show the ticket'))}">${ICON.close}</button>
       ${aiPill}
-      <button type="button" class="wk-fab" data-walk-loc aria-label="${esc(tt('내 위치', 'My location'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg></button>
+      <div class="loc-ctl" data-walk-loc></div>
     </div>
     <div class="wk-sheet mv-sheet" data-role="sheet">
       <button type="button" class="mv-grab" data-sheet-toggle aria-label="${esc(tt('남은 일정 펼치기', 'Expand the rest of tonight'))}"><span aria-hidden="true"></span></button>
@@ -261,6 +262,8 @@ export function mountWalk(el, b) {
     let l1 = '';
     let l2 = '';
     let btn = '';
+    // GPS가 켜져 있고 다음 곳 80m 안: 한 줄 안내 + 도착 단추(자동으로 넘기지 않는다)
+    const nearTo = preview ? null : ph.kind === 'walk' ? (isNear(next) ? next : null) : (nx && isNear(nx) ? nx : null);
     if (ph.kind === 'walk') {
       const arr = m.segs.find((s) => s.cur);
       big = walkCur != null ? minHTML(Math.round(walkCur)) : '';
@@ -311,6 +314,8 @@ export function mountWalk(el, b) {
     if (hasM && ph.kind === 'walk' && walkCur != null && !transit && !preview) { const bt = el.querySelector('[data-role="wk-banner-text"]'); if (bt) bt.textContent = tt(`${next.name}까지 걸어서 ${fmtDur(Math.max(1, Math.round(walkCur)))}`, `${fmtDur(Math.max(1, Math.round(walkCur)))} walk to ${next.name}`); }
     body.innerHTML = `${lead}
       ${hasM && cut ? `<hr class="mz-hr"><p class="mz-ai">${ICON.chat}<span>${esc(tt(`AI가 ${cut.name}${eul(cut.name)} ${fmtDur(cut.min)} 줄이면 여유가 ${fmtDur(tr.margin + cut.min)}으로 늘어요`, `If AI trims ${cut.name} by ${fmtDur(cut.min)}, you gain ${fmtDur(tr.margin + cut.min)}`))}</span></p>` : ''}
+      ${nearTo ? `<div class="mv-near"><p>${esc(tt(`${nearTo.name} 근처예요 · 도착했어요?`, `Near ${nearTo.name} · are you there?`))}</p>${ph.kind === 'stay' ? `<button type="button" class="mz-b pri" data-move-arrive="${nearTo.index}"><b>${esc(tt('도착했어요', "I'm here"))}</b></button>` : ''}</div>` : ''}
+      ${!preview && canUndo(b.booking_id) ? `<button type="button" class="mv-back" data-move-back>${esc(tt('되돌리기', 'Undo'))}</button>` : ''}
       ${hasM ? `<div class="mz-btns">${btns}</div>${shorten ? `<button type="button" class="mz-adv" data-move-advance aria-label="${esc(btn)}">${esc(advLabel)}</button>` : ''}` : (qrBtn ? `<div class="mz-btns one">${qrBtn}</div>` : '')}
       <button type="button" class="mz-fold" data-sheet-toggle aria-label="${esc(tt('남은 일정·결제·예약 번호 펼치기', 'Show the rest, payment and booking number'))}"><span>${esc(tt('남은 일정·결제·예약 번호', 'Rest of tonight, payment, booking no.'))}</span>${ICON.chevD}</button>
       ${trHTML}
@@ -394,8 +399,17 @@ export function mountWalk(el, b) {
     if (!t) return;
     if (t.hasAttribute('data-sheet-toggle')) setFull(!el.classList.contains('is-full'));
     else if (t.hasAttribute('data-qr-open')) openQrSheet(b);
-    else if (t.hasAttribute('data-move-advance')) {
-      updateMove(b.booking_id, (v) => {
+    else if (t.hasAttribute('data-move-back')) undoMove(b.booking_id);
+    else if (t.hasAttribute('data-move-arrive')) {
+      const i = Number(t.dataset.moveArrive);
+      const s = (b.package.stops || []).find((x) => x.index === i);
+      stepMove(b.booking_id, (v) => {
+        if (ph.kind === 'stay' && !v.left.includes(next.index)) v.left.push(next.index);
+        if (!v.arrived.some((a) => a.i === i)) v.arrived.push({ i, at: new Date().toISOString() });
+      });
+      if (s) toast(tt(`${s.name}에 도착했어요`, `Arrived at ${s.name}`));
+    } else if (t.hasAttribute('data-move-advance')) {
+      stepMove(b.booking_id, (v) => {
         if (ph.kind === 'walk') v.arrived.push({ i: next.index, at: new Date().toISOString() });
         else v.left.push(next.index);
       });
@@ -413,10 +427,16 @@ export function mountWalk(el, b) {
 
   const ro = 'ResizeObserver' in window ? new ResizeObserver(() => { const be = body.querySelector('[data-role="wk-bar"]'); if (be && be.clientWidth && Math.abs(be.clientWidth - bar.W) > 2) paint(); }) : null;
   if (ro) ro.observe(body);
-  el.querySelector('[data-walk-loc]').addEventListener('click', () => {
-    if (!navigator.geolocation) { toast(tt('이 기기에서는 위치를 쓸 수 없어요.', 'Location is not available on this device.')); return; }
-    navigator.geolocation.getCurrentPosition((p) => { if (map) map.panTo([p.coords.latitude, p.coords.longitude]); },
-      () => toast(tt('위치를 가져오지 못했어요. 위치 권한을 확인해 주세요.', 'Could not get your location. Check the location permission.')), { timeout: 8000, maximumAge: 30000 });
+  // 내 실시간 위치(누른 뒤에만): 파란 점 + 정확도 원, "내 위치로". 근처 판정이 바뀔 때만 시트를 다시 그린다.
+  const dot = attachDot(map);
+  const locCtl = mountLocCtl(el.querySelector('[data-walk-loc]'), map);
+  let nearKey = '';
+  const offLoc = onLoc(() => {
+    el.classList.toggle('has-live', !!locFix());
+    const nx = afterStop(b, next);
+    const k = preview ? '' : ph.kind === 'walk' ? (isNear(next) ? `${next.index}` : '') : (nx && isNear(nx) ? `${nx.index}` : '');
+    if (k !== nearKey) { nearKey = k; paint(); }
   });
-  return { refresh: paint, model: () => nightModel(b, ph, walkCur, legs, clock()), preview, watch: () => isWalking(b), dispose: () => { alive = false; bus.dispose(); if (ro) ro.disconnect(); if (map) map.remove(); } };
+  el.classList.toggle('has-live', !!locFix());
+  return { refresh: paint, model: () => nightModel(b, ph, walkCur, legs, clock()), preview, watch: () => isWalking(b), dispose: () => { alive = false; offLoc(); dot(); locCtl(); bus.dispose(); if (ro) ro.disconnect(); if (map) map.remove(); } };
 }

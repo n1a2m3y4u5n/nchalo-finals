@@ -12,6 +12,8 @@ import { lineColor } from './line-color.js';
 import { ordinal, startNameOf, departOf, homeArriveOf } from './trip.js';
 import { lastTrainBlock, lastTrainAt, homePlanOf, dayText } from './my-ticket.js';
 import { qrSvg } from './qr.js';
+import { loadMove, canUndo } from './my-move.js';
+import { attachDot, mountLocCtl, isNear } from './live-loc.js';
 
 const MIN = 60000;
 const ms = (x) => (x ? new Date(x).getTime() : NaN);
@@ -102,6 +104,39 @@ export function nightOf(b, now = Date.now()) {
   return { ...base, phase: 'home', from: last ? last.out : t0 };
 }
 
+/**
+ * 지금 어느 일정인지(nightOf + 기록). 기록이 앞선다: 가게 QR 체크인(서버) > 이 기기에서 누른 도착·출발 > 시계 어림.
+ * src: checkin | manual | clock. 출발 전에 누른 "출발했어요"는 left 에 -1 로 남는다.
+ */
+export function nightNow(b, now = Date.now()) {
+  const m = nightOf(b, now);
+  if (m.phase === 'past' || !m.stops.length) return { ...m, src: 'clock' };
+  const st = loadMove(b.booking_id);
+  const idx = (x) => (x.s.index != null ? x.s.index : x.i);
+  const server = new Set((b.checkins || []).map((c) => c.stop_index));
+  const reached = new Set([...server, ...st.arrived.map((a) => a.i)]);
+  const left = new Set(st.left);
+  const pos = m.stops.map((x, k) => (reached.has(idx(x)) ? k : -1)).filter((k) => k >= 0);
+  const maxR = pos.length ? Math.max(...pos) : -1;
+  if (maxR < 0) {
+    if (left.has(-1)) return { ...m, phase: 'go', k: 0, from: Math.min(now, ok(m.t0) ? m.t0 : now), src: 'manual' };
+    return { ...m, src: 'clock' };
+  }
+  const x = m.stops[maxR];
+  if (left.has(idx(x))) {
+    const k = maxR + 1;
+    return k < m.stops.length ? { ...m, phase: 'go', k, from: x.out, src: 'manual' } : { ...m, phase: 'home', k: undefined, from: x.out, src: 'manual' };
+  }
+  return { ...m, phase: 'stay', k: maxR, src: server.has(idx(x)) ? 'checkin' : 'manual' };
+}
+
+/** GPS가 켜져 있고 다음 가게 80m 안이면 그 가게(위치 k). 출발 전·가는 중은 k번째, 머무는 중은 다음 가게. */
+export function nearOf(m) {
+  const k = m.phase === 'before' ? 0 : m.phase === 'go' ? m.k : m.phase === 'stay' ? m.k + 1 : -1;
+  const x = k >= 0 ? m.stops[k] : null;
+  return x && isNear(x.s) ? { k, x } : null;
+}
+
 const shopName = (x) => `${ordinal(x.i)} ${x.s.name}`;
 const leftMin = (t, now) => Math.max(0, Math.round((t - now) / MIN));
 const bar = (a, z, now) => (ok(a) && ok(z) && z > a ? Math.min(100, Math.max(0, ((now - a) / (z - a)) * 100)) : 0);
@@ -174,16 +209,42 @@ function planOf(b, m) {
   return { id: b.booking_id, area: p.area, stops, legs, home_plan: p.home_plan, ride_home: p.ride_home, price: null };
 }
 
-export function courseHTML(b, m, { compact = false } = {}) {
-  let html = timelineHTML(planOf(b, m), null, { compact });
-  const done = (b.checkins || []).map((c) => c.stop_index);
-  const curK = m.phase === 'stay' || m.phase === 'go' ? m.k : -1;
-  html = html.replace(/<li class="cb-r is-stop"([^>]*) data-place="(\d+)">/g, (all, pre, ord) => {
-    const k = Number(ord) - 1;
-    const cls = k === curK ? ' is-now' : (done.includes(k) || (curK >= 0 && k < curK) || m.phase === 'home') ? ' is-done' : '';
-    return `<li class="cb-r is-stop${cls}"${pre} data-place="${ord}">`;
+/** 지금 줄 아래: "지금" 한 줄(또는 근처 안내) + 넘기는 단추 + 되돌리기. */
+function hereHTML(b, m, near) {
+  const st = m.stops;
+  let line = m.phase === 'before' ? tt('지금 · 출발 전', 'Now · before you leave') : m.phase === 'go' ? tt('지금 · 가는 중', 'Now · on the way') : m.src === 'checkin' ? tt('지금 · 가게에서 체크인했어요', 'Now · checked in by the shop') : tt('지금', 'Now');
+  let btn = '';
+  if (near) {
+    line = tt(`${near.x.s.name} 근처예요 · 도착했어요?`, `Near ${near.x.s.name} · are you there?`);
+    btn = `<button type="button" class="btn btn-primary mn-adv-b" data-where-adv="arrive" data-k="${near.k}">${esc(tt('도착했어요', "I'm here"))}</button>`;
+  } else if (m.phase === 'before') btn = `<button type="button" class="btn btn-secondary mn-adv-b" data-where-adv="depart">${esc(tt('출발했어요', "I've left"))}</button>`;
+  else if (m.phase === 'go') btn = `<button type="button" class="btn btn-primary mn-adv-b" data-where-adv="arrive" data-k="${m.k}">${esc(tt('도착했어요', "I'm here"))}</button>`;
+  else if (m.phase === 'stay') btn = `<button type="button" class="btn btn-secondary mn-adv-b" data-where-adv="leave" data-k="${m.k}">${esc(st[m.k + 1] ? tt('다음 일정으로', 'Next stop') : tt('집으로 출발', 'Head home'))}</button>`;
+  const undo = canUndo(b.booking_id) ? `<button type="button" class="mn-undo" data-where-undo>${esc(tt('되돌리기', 'Undo'))}</button>` : '';
+  return `<p class="mn-here${near ? ' is-near' : ''}">${esc(line)}</p>${btn || undo ? `<div class="mn-adv">${btn}${undo}</div>` : ''}`;
+}
+
+/** 코스 타임라인 + 지금 위치(확인 25 B 위에). 지난 줄은 옅은 회색 실선, 지금 줄은 파란 표시와 "지금", 남은 줄은 그대로. */
+export function courseHTML(b, m, { compact = false, near = null } = {}) {
+  const parts = timelineHTML(planOf(b, m), null, { compact }).split(/(?=<li class="cb-r )/);
+  const head = parts.shift();
+  // 줄 번호: 0 = 출발 줄, 1.. = 가게 줄(data-place). 나머지(구간·귀가 줄)는 null.
+  let n = -1;
+  const rowK = parts.map((li) => (/^<li class="cb-r is-stop/.test(li) && (n < 0 || / data-place=/.test(li)) ? (n += 1) : null));
+  const live = m.phase !== 'past';
+  const target = m.phase === 'before' ? 0 : (m.phase === 'go' || m.phase === 'stay') ? m.k + 1 : -1;
+  const cur = target >= 0 ? rowK.indexOf(target) : -1;
+  const lastShop = rowK.lastIndexOf(n);
+  // 지난 줄: 지금 줄 앞(가는 중이면 바로 앞 구간 줄은 걷는 중이라 뺀다). 집에 가는 중이면 마지막 가게까지.
+  const doneTo = !live ? -1 : cur >= 0 ? (m.phase === 'go' ? cur - 1 : cur) : m.phase === 'home' ? lastShop + 1 : -1;
+  const out = parts.map((li, i) => {
+    const cls = i === cur ? ' is-now' : i < doneTo ? ' is-done' : '';
+    let r = cls ? li.replace(/^<li class="cb-r ([^"]*)"/, (a, c) => `<li class="cb-r ${c}${cls}"`) : li;
+    if (i === cur) r = r.replace(/<div class="cb-b">([\s\S]*?)<\/div>/, (a, body) => `<div class="cb-b">${body}${hereHTML(b, m, near)}</div>`);
+    return r;
   });
-  return html.replace(/ data-place="\d+"/g, ''); // 내 예약에서는 가게 시트를 열지 않는다
+  const tail = live && m.phase === 'home' && canUndo(b.booking_id) ? `<div class="mn-adv mn-adv-end"><button type="button" class="mn-undo" data-where-undo>${esc(tt('되돌리기', 'Undo'))}</button></div>` : '';
+  return (head + out.join('')).replace(/ data-place="\d+"/g, '') + tail; // 내 예약에서는 가게 시트를 열지 않는다
 }
 
 // ------------------------------------------------------------------ 결제와 관리
@@ -231,7 +292,7 @@ function noticeText(b, m, now) {
 
 /** 오늘 밤 예약 화면(가운데). guide = 길 안내 단추 속성('data-walk-preview' 등), warn = 막차 경고 HTML. */
 export function nightHTML(b, { guide = '', warn = '', now = Date.now() } = {}) {
-  const m = nightOf(b, now);
+  const m = nightNow(b, now);
   const note = noticeText(b, m, now);
   const btns = `<div class="mn-btns">
     ${b.qr ? `<button type="button" class="btn btn-primary mn-btn" data-mn-qr="${esc(b.booking_id)}">${QR_ICON}${esc(tt('QR 보여 주기', 'Show QR'))}</button>` : ''}
@@ -250,8 +311,9 @@ export function nightHTML(b, { guide = '', warn = '', now = Date.now() } = {}) {
       </div>
       <div class="mn-r">
         <section class="mn-sec" aria-labelledby="mn-course-h"><h2 class="mn-h" id="mn-course-h">${esc(tt('코스', 'Course'))}</h2>
-          <div class="mn-course" data-mn-course>${courseHTML(b, m)}</div></section>
+          <div class="mn-course" data-mn-course>${courseHTML(b, m, { near: nearOf(m) })}</div></section>
         <div class="mn-map" data-mn-map aria-label="${esc(tt('오늘 동선 지도', 'Map of tonight'))}"></div>
+        <div class="mn-loc" data-mn-loc></div>
         <div class="mn-pay-m">${payHTML(b)}</div>
       </div>
     </div>
@@ -362,15 +424,18 @@ export const closeBigQr = () => { const d = document.querySelector('dialog.mn-qr
 // ------------------------------------------------------------------ PC 지도: 가게 핀 · 걷는 길 · 귀가 길(실선, 탈것 표지)
 export function mountNightMap(root, b) {
   const el = root.querySelector('[data-mn-map]');
-  if (!el || !window.matchMedia('(min-width: 1024px)').matches) return () => {};
+  const ctl = root.querySelector('[data-mn-loc]');
+  if (!el || !window.matchMedia('(min-width: 1024px)').matches) { if (ctl) ctl.hidden = true; return () => {}; }
   const p = b.package;
   const stops = (p.stops || []).filter(llOk);
   const o = llOk(p.origin) ? p.origin : null;
   const pts = [...(o ? [[o.lat, o.lng]] : []), ...stops.map((s) => [s.lat, s.lng])];
-  if (pts.length < 2) { el.hidden = true; return () => {}; }
+  if (pts.length < 2) { el.hidden = true; if (ctl) ctl.hidden = true; return () => {}; }
   const map = stageMap(el, { zoom: 15 });
   const L = window.L;
-  if (!map) { el.hidden = true; return () => {}; }
+  if (!map) { el.hidden = true; if (ctl) ctl.hidden = true; return () => {}; }
+  const dot = attachDot(map); // 내 위치(누른 뒤에만): 파란 점 + 정확도 원
+  const loc = mountLocCtl(ctl, map);
   let alive = true;
   const pin = (ll, i) => L.marker(ll, { icon: L.divIcon({ className: 'wk-mk', html: `<span class="${i < 0 ? 'night' : 'blue'}">${i < 0 ? '' : i + 1}</span>`, iconSize: [32, 32], iconAnchor: [16, 16] }), interactive: false, keyboard: false, zIndexOffset: 1000 }).addTo(map);
   if (o) pin([o.lat, o.lng], -1);
@@ -398,5 +463,5 @@ export function mountNightMap(root, b) {
     });
     try { addMarks(L, map, layer, sectionMarks(hm0.sections, { home: false }), { avoid: stops.map((s) => [s.lat, s.lng]) }); } catch (_) { /* 표지 없이 */ }
   }
-  return () => { alive = false; try { map.remove(); } catch (_) { /* 이미 지워짐 */ } };
+  return () => { alive = false; dot(); loc(); try { map.remove(); } catch (_) { /* 이미 지워짐 */ } };
 }
