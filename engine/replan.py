@@ -21,7 +21,7 @@ from __future__ import annotations
 import math
 from datetime import datetime, timedelta
 
-from . import alley_score, carplan, data, geo, homeplan, router
+from . import activities, alley_score, carplan, data, geo, homeplan, router
 from . import transit_route as route_hook
 
 MIN_MARGIN_MIN = 10          # 역에 막차 10분 전까지는 닿아야 '탈 수 있다' — 가정
@@ -35,7 +35,8 @@ TAXI_PICKUP_MIN = 3.0
 BIKE_STATION_KM = 0.6
 ACCESS_MAX_KM = 1.5          # 근사 지하철: 출발·도착 어느 쪽이든 역이 이보다 멀면 거리 근사로 바꾼다
 BIKE_PASS_WON = 1000         # router 의 '따릉이 1시간권' 가격과 같다
-KINDS = ("restaurant", "bar", "cafe", "dessert")
+KINDS = ("restaurant", "bar", "cafe", "dessert",
+         "karaoke", "boardgame", "escape", "game", "bowling", "billiards", "comic", "photo", "cinema")   # 놀거리(#activities)
 KIND_KO = {"restaurant": "식당", "bar": "술집", "cafe": "카페", "dessert": "디저트 가게", "spot": "명소"}
 MODES = ("walk", "bike", "subway", "taxi")
 MODE_KO = {"walk": "도보", "bike": "따릉이", "subway": "지하철", "bus": "버스", "taxi": "택시"}
@@ -193,7 +194,7 @@ def project(area: str, now: datetime, pos, stops: list[dict], home: dict | None,
                 item = {"mode": lg["mode"], "minutes": float(lg["minutes"]),
                         "approx": not lg.get("routed") if lg["mode"] == "walk" else True}
         arrive = t + timedelta(minutes=item["minutes"])
-        dwell = int(s.get("dwell") or router.DWELL.get(s.get("kind"), 45))
+        dwell = int(s.get("dwell") or router.DWELL.get(s.get("kind")) or activities.defaults(s.get("kind")).get("stay") or 45)
         depart = arrive + timedelta(minutes=dwell)
         rows.append({**{k: s.get(k) for k in ("name", "kind", "lat", "lng", "ref")}, "arrive": arrive, "depart": depart,
                      "leg": {"to": s.get("name"), "mode": item["mode"], "minutes": int(item["minutes"]),

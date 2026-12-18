@@ -386,6 +386,8 @@ _VAGUE_BIZ = {"기타", "기타 휴게음식점", "일반조리판매", "식품�
 
 def stop_category(stop: dict, poi: dict | None = None) -> str | None:
     """탑승권 순서 줄의 업종('커피숍', '한식'). 인허가 업태(biz) → 카카오 분류 끝 → 종류(카페·식당). 모르면 None."""
+    if stop.get("activity_label"):          # 놀거리: '코인노래방 1시간'(#activities)
+        return str(stop["activity_label"])
     poi = poi or poi_of(stop.get("ref")) or {}
     for b in (stop.get("biz"), poi.get("biz"), (stop.get("real_place") or {}).get("category")):
         b = str(b or "").split(">")[-1].strip()

@@ -41,7 +41,10 @@ _TEMPLATES = [
 ]
 
 _KIND_EN = {"restaurant": "Restaurant", "bar": "Pub", "pub": "Pub", "cafe": "Cafe", "dessert": "Dessert shop",
-            "bakery": "Bakery", "karaoke": "Karaoke", "game": "Arcade", "culture": "Culture space"}
+            "bakery": "Bakery", "karaoke": "Karaoke", "game": "Arcade", "culture": "Culture space",
+            "boardgame": "Board game cafe", "escape": "Escape room", "bowling": "Bowling", "billiards": "Billiards",
+            "comic": "Comic cafe", "photo": "Photo booth", "cinema": "Cinema", "walk": "Night walk", "exhibit": "Exhibition",
+            "popup": "Pop-up"}
 
 
 def kind_en(kind) -> str:

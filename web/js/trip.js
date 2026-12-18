@@ -2,6 +2,7 @@
 // 탑승권(결제 전)·결제 완료·내 예약·지난 예약이 모두 이 파일의 값을 쓴다. 화면 파일에서 따로 셈하지 않는다.
 import { tt } from './i18n.js';
 import { diffMin, fmtDur } from './format.js';
+import { ACT_KO, actLabel } from './activity-kinds.js';
 
 /**
  * 차수: 공연장(출발지)은 차수가 아니고, 가게를 1차부터 센다. i는 가게 순번(0부터).
@@ -63,9 +64,10 @@ export function tripSpan(b) {
   return { min: m, text: tt(`공연 끝에서 집까지 ${fmtDur(m)}`, `Show end to home: ${fmtDur(m)}`) };
 }
 
-const KIND_KO = { restaurant: '식당', bar: '주점', pub: '주점', cafe: '카페', dessert: '디저트 가게', bakery: '빵집', karaoke: '노래방', game: '오락실', culture: '문화 공간' };
+const KIND_KO = { restaurant: '식당', bar: '주점', pub: '주점', cafe: '카페', dessert: '디저트 가게', bakery: '빵집', karaoke: '노래방', game: '오락실', culture: '문화 공간', ...ACT_KO };
 const VAGUE = new Set(['기타', '기타 휴게음식점', '일반조리판매', '식품소분업', '편의점']);
 function categoryOf(s) {
+  if (actLabel(s)) return actLabel(s);   // 놀거리: '코인노래방 1시간'(#activities)
   for (const v of [s.biz, (s.real_place || {}).category]) {
     const c = String(v || '').split('>').pop().trim();
     if (c && !VAGUE.has(c)) return c;

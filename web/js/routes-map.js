@@ -11,6 +11,7 @@ import { drawPath, fadeIn, popIn, reduced, dur } from './motion.js';
 import { eventArea } from './conditions.js';
 import { routeArrows } from './route-arrows.js';
 import { ICON } from './ui.js';
+import { ACT_PIN, ACT_KO, isActivity, actWord } from './activity-kinds.js';
 
 const FALLBACK = ['#1f5bff', '#e5484d', '#f76b15', '#d6409f', '#12a594', '#30a46c', '#1b2a4a', '#e09b00'];
 /** 동선 색 n번(1부터). 토큰 --nc-route-n, 없으면 기본값. */
@@ -30,7 +31,7 @@ export function inkOn(hex) {
   return (1.05) / (l + 0.05) >= (l + 0.05) / (night + 0.05) ? '#ffffff' : '#1b2a4a';
 }
 
-const PIN_ICON = { restaurant: 'meat', food: 'meat', bar: 'bar', pub: 'bar', izakaya: 'izakaya', cafe: 'dessert', dessert: 'dessert', bakery: 'dessert', venue: 'venue' };
+const PIN_ICON = { restaurant: 'meat', food: 'meat', bar: 'bar', pub: 'bar', izakaya: 'izakaya', cafe: 'dessert', dessert: 'dessert', bakery: 'dessert', venue: 'venue', ...ACT_PIN };
 const ON_FOOT = { walk: 'night_safe', bike: 'walk', run: 'run' }; // 서버 /api/route 모드
 const APPROX_W = 2.5;
 const APPROX_O = 0.55;
@@ -115,7 +116,7 @@ function pinIcon(kind, color, n = 0) {
     html: `<span class="rpin" style="background:${color}">${name ? `<img src="assets/icons/pin-${name}.svg" alt="" width="18" height="18">` : '<i></i>'}${n ? `<em class="rpin-n" style="background:${color}">${n}</em>` : ''}</span>`,
   });
 }
-const KIND_SHORT = { restaurant: '식당', food: '식당', bar: '술집', pub: '술집', izakaya: '이자카야', cafe: '카페', dessert: '디저트', bakery: '빵집' };
+const KIND_SHORT = { restaurant: '식당', food: '식당', bar: '술집', pub: '술집', izakaya: '이자카야', cafe: '카페', dessert: '디저트', bakery: '빵집', ...ACT_KO };
 /** 가게 종류 한 단어: 카카오 분류의 마지막 마디(길면 쉼표·슬래시 앞), 없으면 poi_kind 로. */
 function kindOf(stop, pin) {
   const rp = (stop && stop.real_place) || {};
@@ -127,6 +128,7 @@ function kindOf(stop, pin) {
 /** 가게 한 곳의 종류 한 단어("파스타", "디저트"). 지도 이름표·코스 시트가 같은 말을 쓴다. */
 export function stopKind(stop) {
   if (!stop) return '';
+  if (isActivity(stop.poi_kind)) return actWord(stop);   // 놀거리: '코인노래방'·'볼링장'(#activities)
   const name = String(stop.name_ko || stop.name || '').replace(/\s+/g, '');
   const tidy = (v) => { let w = String(v || '').split('>').pop().trim(); if (w.length > 6) w = w.split(/[,/·]/)[0].trim(); return w; };
   const ok = (w) => w && w.length <= 6 && !/기타/.test(w) && !name.includes(w.replace(/\s+/g, ''));

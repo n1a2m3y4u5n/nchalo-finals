@@ -284,6 +284,10 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
             prefs.append(p)
     if prefs:
         matched["prefs"] = prefs
+    # ---- 하고 싶은 것(놀거리, #activities): 취향 설문 play 키로 넘긴다
+    play = [k for k, pat in PLAY_WORDS if re.search(pat, low)]
+    if play:
+        matched["play"] = play
 
     # ---- 날짜·시각
     day = None
@@ -352,6 +356,8 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
            "party_size": party, "budget_per_person": int(budget or d.get("budget_per_person") or 50000),
            "prefs": prefs or list(d.get("prefs") or []), "home": home or d.get("home"),
            "gender": gender or d.get("gender"), "lang": lang}
+    if play:
+        req["taste"] = {"play": play}
     # 늦은 귀가를 직접 고른 경우만 막차 가드레일을 끈다
     if re.search(r"막차\s*(?:상관\s*없|신경\s*안|놓쳐도|끊겨도|무시)|첫차|밤새|택시\s*타고\s*갈|late is ok|after the last train", low):
         req["late_ok"] = True
@@ -371,6 +377,10 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
 
 # ---------------------------------------------------------------- LLM 보강 훅 (기본 꺼짐)
 LLM_MODEL = os.environ.get("NCHALO_NLP_MODEL", "claude-haiku-5-5")
+PLAY_WORDS = [("karaoke", r"노래방|코노|코인\s*노래|karaoke"), ("boardgame", r"보드\s*게임|board\s*game"), ("escape", r"방탈출|escape\s*room"),
+              ("game", r"오락실|인형\s*뽑기|arcade"), ("bowling", r"볼링|당구|포켓볼|bowling|billiard"),
+              ("photo", r"인생\s*네\s*컷|포토\s*부스|셀프\s*사진|photo\s*booth"), ("cinema", r"영화|movie|cinema"),
+              ("exhibit", r"전시|팝업|exhibition|pop-?up"), ("walk", r"야경\s*산책|한강\s*산책|night\s*walk")]
 _LLM_FIELDS = ("area", "mode", "duration_min", "party_size", "budget_per_person", "prefs", "gender", "home_name")
 
 

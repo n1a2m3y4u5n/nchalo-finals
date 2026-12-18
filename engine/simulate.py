@@ -602,6 +602,8 @@ def simulate(area: str, event_id: str | None, n_users: int = 500, seed: int = 7,
             if cut is not None:
                 agent["alley_stays"] = [(c, s0, min(s1, cut)) for (c, s0, s1) in stays if s0 < cut]
                 agent["retimed"] = True
+            elif stays and stays[-1][2] > end_t:  # 배정 종료(창 끝으로 잘림)보다 늦게 머문 몫은 종료 시각에 떠난 것으로
+                agent["alley_stays"] = [(c, s0, min(s1, end_t)) for (c, s0, s1) in stays if s0 < end_t]
             if st_name is None:                          # 역 시간표가 없을 때: 예전처럼 가장 가까운 역
                 last = D["by_key"][a["end_key"]]
                 st = _nearest_station(last, stations)

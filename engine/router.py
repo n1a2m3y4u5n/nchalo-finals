@@ -21,6 +21,7 @@ from datetime import timedelta
 
 from . import alley_score, anywhere, capacity, congestion, data, dispersion, enlocal, evidence, farhome, geo, grouping, homeplan, pricing, textutil
 from . import party, plan_extras, tastefit, weather_pref  # 실내 선호·자차·실시간 지하철(#230)
+from . import activities
 from .textutil import fmt_dur
 
 MODES = ("event", "daily", "foreign")
@@ -30,7 +31,19 @@ ITEM_NAME = {"restaurant": "1인 식사 세트", "bar": "1인 세트(안주+한 
 ITEM_NAME_EN = {"restaurant": "Dinner set (1 pax)", "bar": "Drink + snack set", "cafe": "One drink",
                 "dessert": "Dessert set"}
 SERVICE_FEE = {"event": 1500, "daily": 1500, "foreign": 1500}
-KIND_UTIL = {"restaurant": 1.0, "bar": 0.9, "cafe": 0.55, "dessert": 0.6, "spot": 0.5}
+KIND_UTIL = {"restaurant": 1.0, "bar": 0.9, "cafe": 0.55, "dessert": 0.6, "spot": 0.5,
+             # 놀거리(#activities): 식사·술보다 조금 낮게 두고, 코스에 섞였을 때 MIX_BONUS 로 끌어올린다
+             "karaoke": 0.85, "boardgame": 0.8, "escape": 0.75, "game": 0.6, "bowling": 0.65, "billiards": 0.55, "comic": 0.5,
+             "photo": 0.55, "cinema": 0.6, "walk": 0.5, "exhibit": 0.65, "popup": 0.65}
+# 코스 섞기: 정거장이 둘 이상이면 놀거리 하나를 넣은 경로에 가산(테마별). 취향 설문에 하고 싶은 것을 고르면 모든 안에 준다.
+# 아무것도 안 골랐으면 1안(균형)·3안(골목 깊이)에 크게, 2안(한적)에는 작게 줘서 세 안 가운데 대략 절반에 놀거리가 들어가게 한다
+# (2026-12-18 측정: 행사 12건 + 일상 6건 × 3안 = 54안 중 44%).
+MIX_BONUS = {"balanced": 1.4, "quiet": 0.5, "deep": 1.2}
+MIX_BONUS_WANTED = 1.2
+ACT_PER_ALLEY = 2
+SPOT_ACT_MAX = 4
+LIGHT_ACTS = ("walk", "photo")
+ACT_SLACK_MIN = 30
 PREF_KINDS = {"술": {"bar"}, "디저트": {"dessert"}, "카페": {"cafe"}, "맛집": {"restaurant"}, "노포": {"restaurant"},
               "야경": {"spot"}, "산책": {"spot"}, "조용": {"cafe", "dessert"}}
 NOPO_WORDS = ("국밥", "순대", "노포", "칼국수", "곱창", "보쌈", "생선", "냉면", "설렁탕", "해장", "족발", "백반")
@@ -78,8 +91,19 @@ def _pois_by_alley(area: str) -> dict:
         idx: dict[str, list] = {}
         alleys = data.alleys(area)
         codes = {str(a["code"]) for a in alleys}
+        try:                               # 이미 뜬 상권(앵커)은 분산 후보가 아니다
+            hot = {str(a["code"]) for a in alley_score.scored_alleys(area) if a.get("role") == "anchor"}
+        except Exception:  # noqa: BLE001 - 점수표가 없으면 모두 후보
+            hot = set()
+        calm = [a for a in alleys if str(a["code"]) not in hot]
         for p in data.pois(area):
             c = str(p.get("alley_code") or "")
+            if activities.is_activity(p.get("kind")) and calm:
+                # 놀거리는 식당 좌석을 쓰지 않으니 가장 가까운 분산 후보 골목(0.5km 안)에 붙인다. 뜬 상권 안의 노래방도 후보가 된다
+                near = min(calm, key=lambda a: geo.dist_km(a, p))
+                if geo.dist_km(near, p) <= 0.5:
+                    idx.setdefault(str(near["code"]), []).append(p)
+                    continue
             if c not in codes:
                 near = min(alleys, key=lambda a: geo.dist_km(a, p)) if alleys else None
                 if near is None or geo.dist_km(near, p) > 0.4:
@@ -91,7 +115,7 @@ def _pois_by_alley(area: str) -> dict:
         return idx
     if data.is_temp(area):                # 임시 지역(기본 모드): 가게가 바뀔 수 있어 캐시하지 않는다(수십 곳이라 빠름)
         return build()
-    return _cached(("pois", area, data.fingerprint("pois"), data.fingerprint("alleys")), build)
+    return _cached(("pois", area, data.fingerprint("pois"), data.fingerprint("activities"), data.fingerprint("alleys")), build)
 
 
 def _bike_near(area: str, p) -> tuple[dict | None, float]:
@@ -142,6 +166,8 @@ def _night_close(t0, close_by: str | None):
 
 
 def _price_of(poi: dict) -> int:
+    if activities.is_activity(poi.get("kind")):
+        return activities.list_price(poi)
     base = BASE_PRICE.get(poi.get("kind"), 12000)
     f = 0.85 + 0.35 * (geo.stable_seed(poi.get("id")) % 1000) / 1000.0
     return int(round(base * f / 500.0)) * 500
@@ -292,7 +318,31 @@ def _util(q, node, theme) -> float:
     return u + weather_pref.util_adjust(q, node) + tastefit.util_adjust(q, node)
 
 
+def _act_fields(q, poi: dict, n: dict) -> dict:
+    """놀거리 정거장: 머무는 시간·영업 창(종류 기본값, 미성년 동행이면 22시)·가격 기준을 붙인다."""
+    opens, last, close = activities.window(poi, q["t0"], minor=party.has_minor(q))
+    n.update(dwell=activities.stay(poi), opens=opens, last_entry=last, close=close, act=True,
+             price_pp=int(poi.get("price_pp") or activities.defaults(n["poi_kind"]).get("pp") or 0),
+             price_unit=activities.unit_note(n["poi_kind"], q.get("lang") or "ko"), hours_source=poi.get("hours_source"),
+             source_url=poi.get("source_url") or poi.get("place_url"), category_name=poi.get("category_name"))
+    return n
+
+
+def _spot_act_node(q, p: dict) -> dict:
+    """골목 밖 무료 놀거리(산책·전시·팝업): 정가 0, 좌석·골목 없음."""
+    n = {"key": str(p["id"]), "kind": "anchor", "role": "spot", "ref": str(p["id"]), "name": p.get("name"),
+         "name_en": textutil.to_english(p.get("name")), "lat": float(p["lat"]), "lng": float(p["lng"]),
+         "poi_kind": p.get("kind"), "biz": p.get("biz"), "list": 0, "alley_code": None, "potential": 0.0,
+         "cong_code": None}
+    return _act_fields(q, p, n)
+
+
 def _poi_node(q, poi: dict, alley: dict | None, role: str = "poi") -> dict:
+    n = _poi_node_base(q, poi, alley, role)
+    return _act_fields(q, poi, n) if activities.is_activity(n["poi_kind"]) else n
+
+
+def _poi_node_base(q, poi: dict, alley: dict | None, role: str = "poi") -> dict:
     kind = poi.get("kind") or "restaurant"
     name = poi.get("name") or "가게"
     return {"key": str(poi["id"]), "kind": "alley" if role == "poi" else "anchor", "role": role,
@@ -366,7 +416,8 @@ def _candidates(ctx: _Ctx, start: dict, theme: dict, used: dict, radius_km: floa
             by_kind.setdefault(p.get("kind") or "restaurant", []).append(p)
         chosen = []
         kinds = sorted(by_kind, key=lambda k: (0 if k in want else 1, ["restaurant", "bar", "dessert", "cafe"].index(k)
-                                               if k in ("restaurant", "bar", "dessert", "cafe") else 9))
+                                               if k in ("restaurant", "bar", "dessert", "cafe") else 9,
+                                               geo.stable_seed(k, theme["id"], a["code"])))
         for k in kinds:
             lst = by_kind[k]
             if "노포" in q["prefs"] and k == "restaurant":
@@ -375,7 +426,9 @@ def _candidates(ctx: _Ctx, start: dict, theme: dict, used: dict, radius_km: floa
             else:
                 lst = sorted(lst, key=lambda p: (0 if tastefit.matches_want(q, p) else 1, geo.stable_seed(p["id"], theme["id"])))
             chosen.extend(lst[:2 if k in want else 1])
-        for p in chosen[:5]:
+        food = [p for p in chosen if not activities.is_activity(p.get("kind"))][:5]
+        acts = [p for p in chosen if activities.is_activity(p.get("kind"))][:ACT_PER_ALLEY + (1 if want & activities.ALL else 0)]
+        for p in food + acts:
             n = _poi_node(q, p, a)
             n["util"] = _util(q, n, theme)
             n["district"] = a.get("district")
@@ -383,16 +436,56 @@ def _candidates(ctx: _Ctx, start: dict, theme: dict, used: dict, radius_km: floa
                 n["util"] *= SCOPE_OUT_FACTOR
                 n["out_of_scope"] = True
             out.append(n)
+    out += _spot_acts(ctx, start, ref, radius_km, theme)
     if q["mode"] in ("daily", "foreign") or "야경" in q["prefs"] or "산책" in q["prefs"]:
         for p in data.places(ctx.area):
             if p["code"] == start.get("ref") or geo.dist_km(start, p) > 2.5:
                 continue
             if not any(w in str(p.get("name")) for w in NIGHT_SPOT_WORDS):
                 continue
+            if any(o.get("poi_kind") == "walk" and geo.dist_km(o, p) <= 0.6 for o in out):
+                continue                  # 같은 공원이 산책 정거장으로 이미 있다
             n = _place_node(q, p, "spot")
             n["util"] = _util(q, n, theme)
             out.append(n)
     return out
+
+
+def _spot_acts(ctx: _Ctx, start: dict, ref, radius_km: float, theme: dict) -> list[dict]:
+    """산책·전시·팝업(무료 정거장) 중 이 밤에 열려 있고 가까운 것 몇 곳. 피하는 보기·기간을 지킨다."""
+    q = ctx.q
+    near = min(radius_km, 2.0)
+    rows = [p for p in tastefit.drop(q, data.activity_spots(ctx.area))
+            if activities.open_on(p, q["t0"]) and geo.dist_km(ref, p) <= near and p.get("id") != start.get("ref")
+            and not (start.get("role") == "spot" and geo.dist_km(start, p) <= 0.6)]   # 출발한 공원을 또 걷지 않게
+    rows.sort(key=lambda p: (0 if tastefit.matches_want(q, p) else 1, geo.dist_km(ref, p), str(p["id"])))
+    out = []
+    for p in rows[:SPOT_ACT_MAX]:
+        n = _spot_act_node(q, p)
+        n["util"] = _util(q, n, theme)
+        out.append(n)
+    return out
+
+
+def _act_slack(q) -> int:
+    """놀거리를 넣을 때 막차 가드레일 앞에 남길 여유(분). 서울 밖 집(환승 사슬 막차)은 더 넉넉히."""
+    h = q.get("home")
+    far = bool(h and h.get("lat") is not None and farhome.region((float(h["lat"]), float(h["lng"]))) != "seoul")
+    return ACT_SLACK_MIN + (30 if far else 0)
+
+
+def _act_bonus(q, theme: dict, route: list[dict]) -> float:
+    """놀거리를 섞은 코스 가산(정거장 둘 이상일 때만). 취향에서 고른 놀거리면 모든 안에서 크게."""
+    stops = [n for n in route[1:] if n.get("role") in ("poi", "spot", "popular")]
+    acts = [n for n in stops if n.get("act")]
+    if len(stops) < 2 or not acts or tastefit.no_activity(q):
+        return 0.0
+    want = tastefit.play_kinds(q)
+    if want and any(n.get("poi_kind") in want for n in acts):
+        return MIX_BONUS_WANTED
+    b = MIX_BONUS.get(theme["id"], 0.0)
+    # 산책·셀프 사진(짧고 싸다)은 넣기 쉬워 코스마다 몰린다. 고르지 않았으면 가산을 줄여 돈 내는 놀거리와 고루 섞이게 한다
+    return b * (0.5 if all(n.get("poi_kind") in LIGHT_ACTS for n in acts) else 1.0)
 
 
 # =========================================================================== 일정·평가
@@ -457,8 +550,16 @@ def _evaluate(ctx: _Ctx, route: list[dict], theme: dict, used: dict, depart0):
     v = 0.0
     lam = LAMBDA * theme["lam"] * tastefit.lam_factor(q)
     nu = NU * theme["nu"]
+    acts = [n for n in route[1:] if n.get("act")]
+    if len(acts) > (2 if len(tastefit.play_kinds(q)) >= 2 else 1):
+        return None                       # 놀거리는 한 코스에 하나(두 가지 이상 고른 일행은 둘까지)
+    v += _act_bonus(q, theme, route)
     for n, (arr, dep) in zip(route[1:], times[1:]):
         if n.get("close") is not None and dep > n["close"]:
+            return None
+        if n.get("last_entry") is not None and arr > n["last_entry"]:
+            return None                   # 마지막 입장(방탈출 마지막 회차 등)을 넘겨 도착
+        if n.get("opens") is not None and arr < n["opens"]:
             return None
         ci = ctx.cong(n["cong_code"], arr) if n.get("cong_code") else 0.4
         v += n.get("util", 0.5) + nu * n.get("potential", 0) / 100.0 - lam * ci - MU * _noise_risk(n, arr)
@@ -473,6 +574,8 @@ def _evaluate(ctx: _Ctx, route: list[dict], theme: dict, used: dict, depart0):
         lr = ctx.last_ride(route[-1])
         if lr and end > lr["leave_by"]:
             return None
+        if acts and lr and end > lr["leave_by"] - timedelta(minutes=_act_slack(q)):
+            return None                   # 놀거리는 막차 여유(분산 출발 늦춤 포함)가 넉넉할 때만 넣는다(환승 귀가 사슬 보호)
     return v, times, legs
 
 
@@ -604,7 +707,17 @@ def _stop_dict(ctx: _Ctx, n: dict, order: int, arr, dep, lang: str) -> dict:
             "congestion": cg, "item": None, "poi_kind": n.get("poi_kind"), "biz": n.get("biz"), "list_price": n.get("list", 0),
             "alley_code": n.get("alley_code"), "alley_name": n.get("alley_name"), "alley_type": n.get("alley_type"),
             "potential": n.get("potential"), "close_by": n.get("close_by"), "res": n.get("res"),
-            "cong_code": code}
+            "cong_code": code, **(_act_stop(n, arr, dep, lang) if n.get("act") else {})}
+
+
+def _act_stop(n: dict, arr, dep, lang: str) -> dict:
+    """놀거리 정거장의 화면용 말: activity_label('코인노래방 1시간'), price_pp·price_unit('1시간 기준'), 영업 근거."""
+    return {"activity": True, "activity_label": activities.label(n, geo.minutes_between(arr, dep), lang),
+            "kind_label": (activities.defaults(n["poi_kind"]).get("en" if lang == "en" else "ko")),
+            "price_pp": n.get("price_pp") or 0, "price_unit": n.get("price_unit"), "hours_source": n.get("hours_source"),
+            "last_entry": geo.iso(n["last_entry"]) if n.get("last_entry") else None,
+            "closes": geo.iso(n["close"]) if n.get("close") else None, "source_url": n.get("source_url"),
+            "category_name": n.get("category_name")}
 
 
 def _materialize(ctx: _Ctx, route, times, legs, theme, idx: int) -> dict:
@@ -660,8 +773,10 @@ def _items(pkg: dict) -> list[dict]:
         d = pricing.dynamic_discount(ci, s.get("potential") or 0)
         if s.get("role") == "popular":
             d = min(d, 0.1)
+        if s.get("activity"):
+            d = min(d, activities.DISCOUNT_CAP)   # 놀거리 이용권은 할인 폭을 작게
         pk = int(round(lst * (1 - d) / 100.0)) * 100
-        nm = (ITEM_NAME_EN if lang == "en" else ITEM_NAME).get(s.get("poi_kind"), "1인 세트")
+        nm = activities.item_name(s, lang) if s.get("activity") else             (ITEM_NAME_EN if lang == "en" else ITEM_NAME).get(s.get("poi_kind"), "1인 세트")
         it = {"name": nm, "list": lst, "package": pk, "funded_by": f"가게 {int(round(d * 100))}%" if d else "",
               "discount_rate": d}
         s["item"] = it
@@ -1108,6 +1223,10 @@ def _pkg_nodes(pkg: dict):
         if s.get("base_dwell"):
             dw = float(s["base_dwell"])
         close = _night_close(t0, s.get("close_by")) if s.get("close_by") else None
+        if s.get("activity"):            # 놀거리: 마감·마지막 입장(+머묾)을 넘겨 순서를 바꾸지 않게
+            lims = [c for c in (close, geo.parse_iso(s["closes"]) if s.get("closes") else None,
+                                geo.parse_iso(s["last_entry"]) + timedelta(minutes=dw) if s.get("last_entry") else None) if c]
+            close = min(lims) if lims else None
         nodes[k] = {"lat": s["lat"], "lng": s["lng"], "dwell": dw, "min_dwell": max(10.0, 0.65 * dw),
                     "max_dwell": 2.2 * dw, "close": close}
         by_key[k] = s

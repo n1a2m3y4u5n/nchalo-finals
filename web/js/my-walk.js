@@ -15,6 +15,7 @@ import { homePlanOf } from './my-ticket.js';
 import { homeRoute, legsHTML, drawHome, busLive } from './move-transit.js';
 import { loadExits, drawExits } from './venue-exits.js';
 import { openQrSheet } from './my-pass.js';
+import { ACT_PIN, isActivity } from './activity-kinds.js';
 
 const MIN = 60000;
 const ms = (iso) => (iso ? new Date(iso).getTime() : NaN);
@@ -74,7 +75,7 @@ const GLYPH = {
 };
 /** 정거장 업종(poi_kind, 없으면 이름)으로 핀 모양을 고른다. 읽을 수 없으면 일반 핀. */
 const KIND_GLYPH = { restaurant: 'fork', bar: 'beer', pub: 'beer', cafe: 'cup', dessert: 'cup', bakery: 'cup' };
-export const glyphOf = (s) => (KIND_GLYPH[s.poi_kind] ? GLYPH[KIND_GLYPH[s.poi_kind]] : /식당|고깃집|밥/.test(s.name) ? GLYPH.fork : /주점|술|포차/.test(s.name) ? GLYPH.beer : /카페|디저트|빵집|커피|찻집/.test(s.name) ? GLYPH.cup : GLYPH.pin);
+export const glyphOf = (s) => (isActivity(s.poi_kind) ? `<img src="assets/icons/pin-${ACT_PIN[s.poi_kind]}.svg" alt="" width="18" height="18">` : KIND_GLYPH[s.poi_kind] ? GLYPH[KIND_GLYPH[s.poi_kind]] : /식당|고깃집|밥/.test(s.name) ? GLYPH.fork : /주점|술|포차/.test(s.name) ? GLYPH.beer : /카페|디저트|빵집|커피|찻집/.test(s.name) ? GLYPH.cup : GLYPH.pin);
 
 /** /api/route 의 선택 필드 transit(걸어서 30분 초과 구간): 분이 있을 때만 쓴다. 없으면 기존 걷기 화면 그대로. */
 export const transitOf = (r) => (r && r.transit && r.transit.recommended && Number.isFinite(r.transit.minutes) ? r.transit : null);

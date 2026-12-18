@@ -18,7 +18,8 @@ KEYS: dict[str, tuple[str, ...]] = {
     "eat": ("korean", "meat", "seafood", "japanese", "chinese", "western", "bunsik", "chicken", "pizzaburger", "asian", "dessert", "cafe", "bakery"),
     "drink": ("none", "light", "full", "wine", "cocktail", "beer", "soju", "highball", "traditional"),
     "mood": ("quiet", "talk", "lively", "emotional", "oldschool", "rooftop", "solo"),
-    "avoid": ("spicy", "seafood", "raw", "meat", "pub", "queue"),
+    "avoid": ("spicy", "seafood", "raw", "meat", "pub", "queue", "karaoke", "activity"),
+    "play": ("karaoke", "boardgame", "escape", "game", "bowling", "photo", "cinema", "walk", "exhibit"),
 }
 # 보기 이름(AI 상담 맥락과 요약에 쓴다)
 LABEL = {
@@ -27,7 +28,10 @@ LABEL = {
     "none": "술 안 마심", "light": "가볍게 한두 잔", "full": "제대로 마심", "wine": "와인", "cocktail": "칵테일", "beer": "맥주", "soju": "소주",
     "highball": "하이볼·위스키", "traditional": "전통주",
     "quiet": "조용한", "talk": "대화하기 좋은", "lively": "시끌벅적", "emotional": "감성", "oldschool": "노포", "rooftop": "루프탑·야외", "solo": "혼자도 편한",
-    "spicy": "매운 것", "raw": "날것", "pub": "술집", "queue": "줄 서는 곳",
+    "spicy": "매운 것", "raw": "날것", "pub": "술집", "queue": "줄 서는 곳", "activity": "놀거리",
+    # 하고 싶은 것(karaoke 는 피하는 쪽에서도 '노래방')
+    "karaoke": "노래방", "boardgame": "보드게임", "escape": "방탈출", "game": "오락실·인형뽑기", "bowling": "볼링",
+    "photo": "사진 찍기", "cinema": "영화", "walk": "야경 산책", "exhibit": "전시·팝업",
 }
 LABEL_AVOID = {"seafood": "해산물", "meat": "고기"}
 WALK_LABEL = {"little": "조금만 걷고 싶음", "lots": "많이 걸어도 괜찮음", "taxi": "택시도 괜찮음"}
@@ -79,18 +83,21 @@ WANT_WORDS: list[tuple[str, str, str]] = [
     (r"조용|한적|차분", "mood", "quiet"), (r"대화|얘기|이야기", "mood", "talk"), (r"시끌|북적|활기|신나", "mood", "lively"),
     (r"감성|분위기\s*좋|무드", "mood", "emotional"), (r"노포|오래된|옛날", "mood", "oldschool"),
     (r"루프탑|옥상|야외|테라스", "mood", "rooftop"), (r"혼자|혼밥|혼술", "mood", "solo"),
+    (r"노래방|코노|코인\s*노래", "play", "karaoke"), (r"보드\s*게임", "play", "boardgame"), (r"방탈출", "play", "escape"),
+    (r"오락실|인형\s*뽑기|아케이드", "play", "game"), (r"볼링|당구|포켓볼", "play", "bowling"), (r"인생\s*네\s*컷|포토\s*부스|사진\s*찍", "play", "photo"),
+    (r"영화|심야\s*영화", "play", "cinema"), (r"산책|야경|한강", "play", "walk"), (r"전시|팝업|미디어\s*아트", "play", "exhibit"),
 ]
 # 못 먹는 것(부정 표현이 있는 절에서만)
 AVOID_WORDS: list[tuple[str, str]] = [
     (r"매운|맵|얼큰", "spicy"), (r"해산물|해물|생선|조개|새우|갑각류", "seafood"), (r"날것|회(?!사|식|의|관|장)|초밥|스시|육회", "raw"),
-    (r"고기|육류|삼겹|갈비", "meat"), (r"술집|주점|호프|술\s*(?:자리|마시는)", "pub"),
+    (r"고기|육류|삼겹|갈비", "meat"), (r"술집|주점|호프|술\s*(?:자리|마시는)", "pub"), (r"노래방|코노", "karaoke"),
 ]
 _SPLIT = re.compile(r"[,.;/·\n]|(?<=[요다고서며])\s+(?=\S)|그리고|하지만|지만|인데|는데")
 
 
 def note_tags(note: str) -> dict[str, list[str]]:
     """주관식 -> {eat, drink, mood, avoid}: 보기 키만. 부정 표현이 든 절은 피하는 쪽, 아니면 원하는 쪽."""
-    out: dict[str, list[str]] = {"eat": [], "drink": [], "mood": [], "avoid": []}
+    out: dict[str, list[str]] = {"eat": [], "drink": [], "mood": [], "avoid": [], "play": []}
     text = clean_note(note)
     if not text:
         return out
@@ -112,6 +119,7 @@ def note_tags(note: str) -> dict[str, list[str]]:
     # 안 마신다고 했으면 마실 것 키를 두지 않는다. 피하는 것과 같은 먹을 것은 뺀다
     avoid = set(out["avoid"])
     out["eat"] = [k for k in out["eat"] if k not in avoid]
+    out["play"] = [k for k in out["play"] if k not in avoid]
     for g in out:
         out[g] = list(dict.fromkeys(out[g]))
     out["drink"] = fix_drink(out["drink"])
@@ -126,7 +134,7 @@ def engine_taste(survey: dict | None) -> dict | None:
     tags = note_tags(survey.get("note") or "")
     out: dict[str, Any] = {}
     for g in KEYS:
-        vals = list(dict.fromkeys(clean_keys(g, survey.get(g)) + tags[g]))
+        vals = list(dict.fromkeys(clean_keys(g, survey.get(g)) + tags.get(g, [])))
         if g == "drink":
             vals = fix_drink(vals)
         if vals:
@@ -141,7 +149,11 @@ def engine_taste(survey: dict | None) -> dict | None:
 
 def apply_to_request(req: dict, survey: dict | None) -> dict:
     """/api/plan 과 AI 상담 계획이 같이 쓴다. 요청에 taste 가 이미 있으면 그대로 두고, 없으면 저장된 설문으로 채운다."""
-    if req.get("taste") or not survey:
+    have = req.get("taste")
+    if have and isinstance(have, dict) and set(have) == {"play"} and survey:
+        t = engine_taste(survey) or {}       # 대화에서 놀거리만 말했으면 저장된 설문과 합친다(말한 쪽이 이긴다)
+        return {**req, "taste": {**t, "play": list(dict.fromkeys(list(have["play"]) + list(t.get("play") or [])))}}
+    if have or not survey:
         return req
     t = engine_taste(survey)
     return {**req, "taste": t} if t else req
@@ -153,7 +165,7 @@ def summary_line(survey: dict | None) -> str:
     if not isinstance(survey, dict):
         return ""
     parts = []
-    for g, head in (("eat", ""), ("drink", ""), ("mood", "")):
+    for g, head in (("eat", ""), ("drink", ""), ("mood", ""), ("play", "")):
         ks = clean_keys(g, survey.get(g))
         if ks:
             parts.append("·".join(LABEL[k] for k in ks))

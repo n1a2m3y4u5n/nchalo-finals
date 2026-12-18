@@ -4,13 +4,14 @@
 import { tt, getLang } from './i18n.js';
 import { esc, hm, fmtDur, priceHTML } from './format.js';
 import { homeLine } from './views/packages.js';
+import { ACT_WORD, actLabel } from './activity-kinds.js';
 
-const KIND_WORD = { restaurant: ['식당', 'Restaurant'], food: ['식당', 'Restaurant'], meat: ['고기', 'BBQ'], bar: ['술집', 'Bar'], pub: ['술집', 'Pub'], izakaya: ['이자카야', 'Izakaya'], cafe: ['카페', 'Cafe'], dessert: ['디저트', 'Dessert'], bakery: ['빵집', 'Bakery'] };
+const KIND_WORD = { restaurant: ['식당', 'Restaurant'], food: ['식당', 'Restaurant'], meat: ['고기', 'BBQ'], bar: ['술집', 'Bar'], pub: ['술집', 'Pub'], izakaya: ['이자카야', 'Izakaya'], cafe: ['카페', 'Cafe'], dessert: ['디저트', 'Dessert'], bakery: ['빵집', 'Bakery'], ...ACT_WORD };
 const MODE_WORD = { walk: ['걷기', 'Walk'], bike: ['따릉이', 'Bike'], taxi_share: ['동승 택시', 'Shared taxi'], taxi: ['택시', 'Taxi'], bus: ['버스', 'Bus'], subway: ['지하철', 'Subway'] };
 const ms = (x) => (x ? new Date(x).getTime() : NaN);
 const shops = (p) => (p.stops || []).filter((s) => s.kind !== 'home');
 const nameOf = (s) => (s.name_ko && getLang() !== 'en' ? s.name_ko : s.name) || '';
-const kindOf = (s) => { const k = KIND_WORD[s.poi_kind]; return k ? tt(k[0], k[1]) : (getLang() === 'en' ? '' : s.biz || ''); };
+const kindOf = (s) => { if (actLabel(s)) return actLabel(s); const k = KIND_WORD[s.poi_kind]; return k ? tt(k[0], k[1]) : (getLang() === 'en' ? '' : s.biz || ''); };
 
 function lastTrainOf(p) {
   const hp = p.home_plan || (p.ride_home && p.ride_home.home_plan) || null;

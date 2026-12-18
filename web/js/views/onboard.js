@@ -17,6 +17,8 @@ import { stagger } from '../motion.js';
 import { pickerHTML, sideHTML, wirePicker } from '../place-picker.js';
 import { josaEul, josaRo, placeLabel, homeLabel, fitBig } from '../place-label.js';
 import { tasteAsked, savedTaste, surveyHTML, readSurvey, settleSurvey, formatMoneyInput, reactionText, submitTaste, skipTaste, formPatch, rememberRows, icon, NOTE_MAX } from '../taste.js';
+import { ACT_KO, ACT_WORD } from '../activity-kinds.js';
+const ACT_EN = Object.fromEntries(Object.entries(ACT_WORD).map(([k, v]) => [k, v[1]]));
 
 const HOME_KEY = 'nchalo.home.v1';
 const ICO = (n, w = 20, h = w) => `<img src="assets/icons/onb-${n}.svg" alt="" width="${w}" height="${h}">`;
@@ -160,8 +162,8 @@ function eventRoutes(ev) {
   }
   return routesCache.get(ev.id);
 }
-const KIND_KO = { restaurant: '식당', food: '식당', meat: '고기', bar: '술집', pub: '술집', izakaya: '이자카야', cafe: '카페', dessert: '디저트', bakery: '디저트', alley: '골목', walk: '산책' };
-const KIND_EN = { restaurant: 'Dinner', food: 'Dinner', meat: 'BBQ', bar: 'Bar', pub: 'Bar', izakaya: 'Izakaya', cafe: 'Café', dessert: 'Dessert', bakery: 'Dessert', alley: 'Alley', walk: 'Walk' };
+const KIND_KO = { restaurant: '식당', food: '식당', meat: '고기', bar: '술집', pub: '술집', izakaya: '이자카야', cafe: '카페', dessert: '디저트', bakery: '디저트', alley: '골목', ...ACT_KO };
+const KIND_EN = { restaurant: 'Dinner', food: 'Dinner', meat: 'BBQ', bar: 'Bar', pub: 'Bar', izakaya: 'Izakaya', cafe: 'Café', dessert: 'Dessert', bakery: 'Dessert', alley: 'Alley', ...ACT_EN };
 function kindsText(kinds) {
   const en = getLang() === 'en';
   const names = (kinds || []).map((k) => (en ? KIND_EN : KIND_KO)[k]).filter(Boolean);

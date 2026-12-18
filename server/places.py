@@ -32,6 +32,7 @@ TOTAL_TIMEOUT_S = 2.0         # 한 번의 패키지 응답에서 카카오 조�
 CACHE_TTL_S = 6 * 3600
 FAIL_TTL_S = 300              # 실패·시간 초과는 짧게만 기억(연타 방지)
 POIS_PATH = Path(__file__).resolve().parent.parent / "data" / "pois.json"
+ACTIVITIES_PATH = POIS_PATH.parent / "activities.json"
 
 _KIND_KO = {"restaurant": "식당", "bar": "주점", "pub": "주점", "cafe": "카페", "dessert": "디저트 가게",
             "bakery": "빵집", "karaoke": "노래방", "game": "오락실", "culture": "문화 공간"}
@@ -54,7 +55,26 @@ def _poi_index() -> dict[str, dict]:
             _pois = {str(r["id"]): r for r in rows if isinstance(r, dict) and r.get("id")}
         except Exception:  # noqa: BLE001 - 자료가 없으면 보강만 건너뛴다
             _pois = {}
+        try:                                 # 놀거리(#activities): 카카오 로컬에서 받은 실제 장소라 그대로 real_place 가 된다
+            with ACTIVITIES_PATH.open(encoding="utf-8") as f:
+                doc = json.load(f)
+            for r in (doc.get("places") if isinstance(doc, dict) else doc) or []:
+                if isinstance(r, dict) and r.get("id"):
+                    _pois.setdefault(str(r["id"]), r)
+        except Exception:  # noqa: BLE001
+            pass
     return _pois
+
+
+def _direct_place(poi: dict) -> dict | None:
+    """카카오 로컬·서울 열린데이터에서 받은 장소(놀거리)는 다시 찾지 않고 받은 값을 쓴다."""
+    if poi.get("source") not in ("kakao_local", "seoul_open_data:culturalEventInfo"):
+        return None
+    url = str(poi.get("place_url") or poi.get("source_url") or "")
+    return {"name": poi.get("name"), "category": poi.get("biz") or None, "phone": poi.get("phone") or None,
+            "address": poi.get("address") or None, "place_url": url if url.startswith(("https://", "http://")) else None,
+            "opened_year": None, "source": "kakao" if poi.get("source") == "kakao_local" else "seoul_open_data",
+            "affiliated": False}
 
 
 def clear_cache() -> None:
@@ -156,10 +176,11 @@ def lookup_many(refs: list[str], total_timeout: float | None = None) -> dict[str
     """ref → real_place. 인허가 자료에 없는 ref 는 빠진다. 카카오 조회는 동시에 돌리고 전체 시간 제한을 둔다."""
     idx = _poi_index()
     uniq = list(dict.fromkeys(r for r in refs if r in idx))
-    out: dict[str, dict] = {}
+    out: dict[str, dict] = {r: d for r in uniq if (d := _direct_place(idx[r]))}
+    uniq = [r for r in uniq if r not in out]
     key = _api_key()
     if not key:
-        return {r: _license_place(idx[r]) for r in uniq}
+        return {**out, **{r: _license_place(idx[r]) for r in uniq}}
     deadline = time.monotonic() + (TOTAL_TIMEOUT_S if total_timeout is None else total_timeout)
     now = time.monotonic()
     todo = []
