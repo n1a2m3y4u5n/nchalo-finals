@@ -24,7 +24,6 @@ export async function render(root) {
   root.innerHTML = `
   <div class="scr scr-login lg">
     <div class="lg-art" aria-hidden="true">
-      <p class="lg-area">홍대·연남</p>
     </div>
     <section class="lg-main" aria-labelledby="lg-h">
       <div class="lg-col">
