@@ -445,6 +445,8 @@ try { const v = localStorage.getItem(KEY); if (v === 'en' || v === 'ko') lang = 
 // ?lang=en makes a shareable English link for visitors (and wins over the stored choice).
 const urlLang = new URLSearchParams(location.search).get('lang');
 if (urlLang === 'en' || urlLang === 'ko') lang = urlLang;
+lang = 'ko';   // 언어 바꾸기 기능을 뺐다(사장님 결정, 12-18): 저장값·?lang과 상관없이 한국어로만 보인다
+try { localStorage.removeItem(KEY); } catch (_) { /* ignore */ }
 const listeners = new Set();
 
 export function t(key, vars) {
@@ -456,7 +458,7 @@ export function t(key, vars) {
 export const tt = (ko, en) => (lang === 'en' ? en : ko);
 export const getLang = () => lang;
 export function setLang(next) {
-  if (next !== 'ko' && next !== 'en') return;
+  if (next !== 'ko') return;   // 한국어만
   if (next === lang) return;
   lang = next;
   try { localStorage.setItem(KEY, next); } catch (_) { /* ignore */ }

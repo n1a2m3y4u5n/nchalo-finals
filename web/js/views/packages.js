@@ -382,7 +382,7 @@ export async function render(root) {
     body.innerHTML = `
       <header class="ps-head"><span class="ps-grab" aria-hidden="true"></span><h1 class="ps-h" tabindex="-1" data-role="h1">${esc(tt('오늘 밤 동선 고르기', 'Pick tonight’s route'))}</h1><a class="ps-edit" href="#/start">${esc(tt('고치기', 'Edit'))}</a></header>
       <div class="ps-list-wrap">
-      ${offerEn ? `<div class="notice"><p>${esc('외국인 패키지는 영문으로 만들었어요.')}</p><button type="button" class="btn btn-sm btn-secondary" data-role="to-en" lang="en">English</button></div>` : ''}
+      
       ${prefLineHTML(packages)}
       <ul class="ps-list" aria-label="${esc(tt('동선 목록', 'Routes'))}">${shown.map((p, i) => `<li>${i === sel ? selCard(p, party) : pickRow(p, i, party)}</li>`).join('')}</ul>
       <div class="ps-more">${shown.length > 1 ? `<button type="button" class="hs-more" data-role="compare">${esc(tt('모두 비교', 'Compare'))}</button>` : '<span></span>'}<a class="hs-more" href="#/package/${encodeURIComponent(cur.id)}">${esc(tt('동선과 가격 자세히 보기', 'Route and price details'))}</a></div>
