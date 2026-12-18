@@ -6,20 +6,22 @@
 // 픽업 예약은 이 기기에만 남긴다(localStorage nchalo.pickup.v1). ?ads=0 이면 칸을 숨긴다.
 // 픽업을 요청하면 withPickup() 이 마지막 가게와 집 사이에 '픽업' 정거장을 넣어, 타임라인·지도·이동 중 일정에 함께 보인다(#697). 맛·크기는 고르지 않는다.
 import { tt } from './i18n.js';
-import { esc, hm } from './format.js';
+import { esc, hm, won } from './format.js';
 import { api } from './api.js';
 import { distM } from './stage.js';
 import { toast } from './ui.js';
-import { nightOf, legMin } from './my-night.js';
+import { nightOf, walkMin } from './my-night.js';
+import { rideMin, rideFare, isRide, toggleRide } from './ride-choice.js';
 import { loadMove } from './my-move.js';
 import { PARTNERS } from './partner-ads.js';
 
 const MIN = 60000;
 export const LONG_WALK_MIN = 15;       // 이만큼 걸으면 킥보드를 권한다
-const SCOOTER_M_PER_MIN = 250;         // 킥보드 어림 속도(시속 15km)
 const PICKUP_STAY_MIN = 5; // 매장에서 받아 나오는 분
 const PICKUP_MAX_M = 900;              // 마지막 가게에서 이보다 먼 매장은 '가는 길'이 아니다
 const WALK_M_PER_MIN = 70;             // 걷기(legMin 과 같은 어림: 직선 × 1.3 ÷ 분당 70m)
+// 픽업 예상 가격: 메뉴를 고르지 않으므로 쿼터 기준. 출처: SBS Biz 2026-10-06 "쿼터 1만8500원→1만9900원(10-12부터)". 공식 누리집 메뉴에는 값이 없다.
+export const PICKUP_PRICE = 19900;
 const KEY = 'nchalo.pickup.v1';
 
 const adsOff = () => typeof location !== 'undefined' && /[?&]ads=0\b/.test(location.search || '');
@@ -29,7 +31,7 @@ const lateHour = (t) => { const h = new Date(t).getHours(); return h >= 23 || h 
 const llOk = (p) => p && typeof p.lat === 'number' && typeof p.lng === 'number';
 
 /** 오래 걷는 구간 [{k, from, to, walk, ride}] (가게까지 가는 길만). */
-export function longWalks(b, leg = legMin) {
+export function longWalks(b, leg = walkMin) {
   const p = (b && b.package) || {};
   const s = p.stops || [];
   const out = [];
@@ -39,8 +41,7 @@ export function longWalks(b, leg = legMin) {
     if (!(walk >= LONG_WALK_MIN)) return;
     const from = k === 0 ? (p.origin && p.origin.name) || tt('공연장', 'the venue') : (s[k - 1] && s[k - 1].name) || '';
     const a = k === 0 ? p.origin : s[k - 1];
-    const ride = llOk(a) && llOk(st) ? Math.max(2, Math.round((distM(a, st) * 1.3) / SCOOTER_M_PER_MIN) + 2) : Math.max(2, Math.round(walk / 3));
-    out.push({ k, from, to: st.name || '', walk, ride });
+    out.push({ k, from, to: st.name || '', walk, ride: rideMin(walk), on: isRide(b.booking_id, k) });
   });
   return out;
 }
@@ -148,6 +149,9 @@ const CSS = `
 .rp-ready{font-size:19px;font-weight:800;color:#8a1c4f}
 .rp-note{margin:10px 0 0;font-size:14px;color:#6b7684}
 .rp-warn{color:#c0392b!important;font-weight:700}
+.rp-acts{grid-column:1/-1;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.rp-acts .btn{grid-column:auto}
+.rp-cost{margin:10px 0 0;font-size:15px;word-break:keep-all}
 .rp-form{display:grid;gap:14px}
 .rp-form fieldset{border:0;margin:0;padding:0}
 .rp-form legend{font-size:15px;font-weight:700;margin-bottom:8px}
@@ -161,12 +165,29 @@ function ensureStyle() {
 }
 const imgUrl = (n) => { try { return new URL(`../assets/partners/${n}`, import.meta.url).href; } catch (_) { return `assets/partners/${n}`; } };
 
-export function scooterRowHTML(w) {
+export function scooterRowHTML(w, party = 1, { live = false } = {}) {
   const th = PARTNERS.scooter.theme;
+  const n = Math.max(1, party || 1);
+  const fare = rideFare(w.ride, n);
+  const head = w.on
+    ? tt(`${w.to}까지 지쿠 킥보드 ${w.ride}분 · 코스에 넣었어요`, `${w.ride} min by GCOO to ${w.to} · in your course`)
+    : tt(`${w.to}까지 걸어서 ${w.walk}분 → 킥보드로 약 ${w.ride}분`, `${w.walk}-min walk to ${w.to} → about ${w.ride} min by scooter`);
+  const sub = tt(`${w.from}에서 출발 · 예상 ${won(fare)}${n > 1 ? `(${n}대)` : ''} · 지쿠 잠금 해제 무료`, `From ${w.from} · about ${won(fare)}${n > 1 ? ` (${n} scooters)` : ''} · free unlock`);
+  const btn = live ? '' : `<button type="button" class="btn ${w.on ? 'btn-secondary' : 'btn-primary'}" data-rp-ride="${w.k}">${esc(w.on ? tt('걸어갈게요', 'I will walk') : tt('킥보드 탈게요', 'I will ride'))}</button>`;
   return `<li class="rp-row" style="--rp-bg:${esc(th.bg)}"><img src="${esc(imgUrl(PARTNERS.scooter.img))}" alt="" width="52" height="39">
-    <span class="rp-t"><b>${esc(tt(`${w.to}까지 걸어서 ${w.walk}분 → 킥보드로 약 ${w.ride}분`, `${w.walk}-min walk to ${w.to} → about ${w.ride} min by scooter`))}</b>
-    <span>${esc(tt(`${w.from}에서 출발 · 지쿠 잠금 해제 무료`, `From ${w.from} · free GCOO unlock`))}</span></span>
-    <a class="btn btn-secondary" href="https://gcoo.io" target="_blank" rel="noopener noreferrer sponsored">${esc(tt('지쿠 앱 열기', 'Open GCOO'))}</a></li>`;
+    <span class="rp-t"><b>${esc(head)}</b><span>${esc(sub)}</span></span>
+    <span class="rp-acts">${btn}<a class="btn btn-secondary" href="https://gcoo.io" target="_blank" rel="noopener noreferrer sponsored">${esc(tt('지쿠 앱 열기', 'Open GCOO'))}</a></span></li>`;
+}
+
+/** 가는 길 예상 비용 한 줄: 고른 킥보드 + 픽업. 예약 결제와 따로(현장 결제). */
+export function costLineHTML(b, walks, pk) {
+  const n = Math.max(1, b.party_size || 1);
+  const ride = walks.filter((w) => w.on).reduce((a, w) => a + rideFare(w.ride, n), 0);
+  const parts = [];
+  if (ride) parts.push(tt(`킥보드 약 ${won(ride)}`, `scooter ~${won(ride)}`));
+  if (pk) parts.push(tt(`픽업 ${won(PICKUP_PRICE)}(쿼터 기준)`, `pickup ${won(PICKUP_PRICE)} (quart)`));
+  if (!parts.length) return '';
+  return `<p class="rp-cost"><b>${esc(tt('가는 길 예상 비용', 'Estimated extras'))}</b> <span class="num">${esc(parts.join(' + '))}</span> <span>${esc(tt('· 예약 결제와 별도, 현장에서 내요', '· paid on the spot, not in this booking'))}</span></p>`;
 }
 
 export function pickupRowHTML(b, store, pk, now = Date.now(), { compact = false } = {}) {
@@ -177,24 +198,26 @@ export function pickupRowHTML(b, store, pk, now = Date.now(), { compact = false 
     const late = pickupLate(b, pk, now);
     return `${head}<span class="rp-t"><span>${esc(tt(`${pk.store.name} 픽업 · 코스에 넣었어요`, `Pickup at ${pk.store.name} · added to your course`))}</span>
       <b class="rp-ready num">${esc(tt(`${hm(new Date(r.at).toISOString())}에 포장돼 있어요`, `Ready at ${hm(new Date(r.at).toISOString())}`))}</b>
-      <span>${esc(r.shifted ? tt('아직 마지막 가게에 계셔서 준비 시각을 같이 미뤘어요', 'You are still at the last stop, so pickup moved later too') : tt(`마지막 가게에서 나와 걸어서 ${pk.store.walk}분 · 결제는 매장에서`, `${pk.store.walk}-min walk from the last stop · pay in store`))}</span>
+      <span>${esc(r.shifted ? tt('아직 마지막 가게에 계셔서 준비 시각을 같이 미뤘어요', 'You are still at the last stop, so pickup moved later too') : tt(`마지막 가게에서 나와 걸어서 ${pk.store.walk}분 · 쿼터 기준 ${won(PICKUP_PRICE)} · 결제는 매장에서`, `${pk.store.walk}-min walk from the last stop · quart ${won(PICKUP_PRICE)} · pay in store`))}</span>
       ${late ? `<span class="rp-warn">${esc(tt(`막차 타려면 ${hm(new Date(late).toISOString())}에는 나서야 해서 빠듯해요`, `Tight: you need to leave by ${hm(new Date(late).toISOString())} for the last train`))}</span>` : ''}
       ${lateHour(r.at) ? `<span>${esc(tt('늦은 시각이라 매장 영업 여부를 꼭 확인하세요', 'It is late: check the store is still open'))}</span>` : ''}</span>
       ${compact ? '' : `<button type="button" class="btn btn-secondary" data-rp-cancel>${esc(tt('픽업 취소', 'Cancel pickup'))}</button>`}</li>`;
   }
   return `${head}<span class="rp-t"><b>${esc(tt('집 가는 길에 아이스크림 픽업', 'Pick up ice cream on the way home'))}</b>
-    <span>${esc(tt(`${store.name} · 마지막 가게에서 걸어서 ${store.walk}분 · 나서는 시각에 맞춰 포장`, `${store.name} · ${store.walk}-min walk · packed when you leave`))}</span></span>
+    <span>${esc(tt(`${store.name} · 마지막 가게에서 걸어서 ${store.walk}분 · 나서는 시각에 맞춰 포장 · 쿼터 기준 ${won(PICKUP_PRICE)}`, `${store.name} · ${store.walk}-min walk · packed when you leave · quart ${won(PICKUP_PRICE)}`))}</span></span>
     <button type="button" class="btn btn-primary" data-rp-order>${esc(tt('픽업 요청', 'Request pickup'))}</button></li>`;
 }
 
 export function perksHTML(b, { walks = [], store = null, pk = null, now = Date.now() } = {}) {
   ensureStyle();
-  const rows = [...walks.map(scooterRowHTML), ...(store || pk ? [pickupRowHTML(b, store, pk, now)] : [])];
+  const rows = [...walks.map((w) => scooterRowHTML(w, b.party_size)), ...(store || pk ? [pickupRowHTML(b, store, pk, now)] : [])];
   if (!rows.length) return '';
   return `<section class="rp" aria-labelledby="rp-h-${esc(b.booking_id)}">
     <h2 class="rp-h" id="rp-h-${esc(b.booking_id)}">${esc(tt('가는 길 혜택', 'Perks on the way'))}<small>${esc(tt('광고', 'Ad'))}</small></h2>
     <ul class="rp-list">${rows.join('')}</ul>
+    ${costLineHTML(b, walks, pk)}
     <p class="rp-note">${esc(tt('시연 예시(제휴 전) · 실제 주문·할인은 매장으로 가지 않아요', 'Demo example (no partnership yet) · no real order is sent'))}</p>
+    <p class="rp-note">${esc(tt('예상 가격 출처: 킥보드 분당 180원(2023-06 지바이크 분당 요금제 보도, 앱 요금과 다를 수 있음) · 쿼터 19,900원(2026-10 배스킨라빈스 가격 조정 보도)', 'Price sources: scooter 180 KRW/min (2023 press) · quart 19,900 KRW (Oct 2026 press)'))}</p>
   </section>`;
 }
 
@@ -224,7 +247,7 @@ export function walkSheetPerksHTML(b, { walking = false, walkCur = null, next = 
   ensureStyle();
   const rows = [];
   if (walking && next && next.shop_id && walkCur >= LONG_WALK_MIN) {
-    rows.push(scooterRowHTML({ to: next.name || '', from: tt('지금 위치', 'where you are'), walk: Math.round(walkCur), ride: Math.max(2, Math.round((walkCur * WALK_M_PER_MIN) / SCOOTER_M_PER_MIN) + 2) }));
+    rows.push(scooterRowHTML({ to: next.name || '', from: tt('지금 위치', 'where you are'), walk: Math.round(walkCur), ride: rideMin(Math.round(walkCur)) }, b.party_size, { live: true }));
   }
   const pk = atLast ? noteLeft(b, loadPickup(b.booking_id), now) : null;
   if (pk) rows.push(pickupRowHTML(b, null, pk, now, { compact: true }));
@@ -243,7 +266,12 @@ export function mountRoutePerks(box, b0, { onChange = () => {} } = {}) {
     box.innerHTML = perksHTML(b, { walks: longWalks(b), store, pk });
   };
   const onClick = (e) => {
-    if (e.target.closest('[data-rp-order]') && store) {
+    const rd = e.target.closest('[data-rp-ride]');
+    if (rd) {
+      const on = toggleRide(b.booking_id, Number(rd.dataset.rpRide));
+      toast(on ? tt('킥보드로 바꿨어요. 코스 시간이 줄었어요.', 'Switched to scooter. Your course got shorter.') : tt('다시 걸어가는 것으로 바꿨어요', 'Back to walking'));
+      onChange();
+    } else if (e.target.closest('[data-rp-order]') && store) {
       savePickup(b.booking_id, { store: { name: store.name, addr: store.addr, lat: store.lat, lng: store.lng, walk: store.walk }, at: Date.now() });
       toast(tt('픽업을 요청했어요. 코스와 지도에 넣었어요.', 'Pickup requested and added to your course and map.'));
       onChange();
