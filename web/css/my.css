@@ -39,11 +39,11 @@ body.my-ticket { background: var(--tk-bg, #f2f4f6); }
 .tk-date { font-size: 15px; line-height: 21px; font-weight: 500; color: var(--tk-sub); white-space: nowrap; }
 .tk-cols, .tk-left { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .tk-route { display: flex; align-items: flex-start; gap: 12px; }
-.tk-end { display: flex; flex-direction: column; gap: 4px; flex: 0 1 auto; min-width: 0; }
+.tk-end { display: flex; flex-direction: column; gap: 4px; flex: 0 1 auto; min-width: 0; max-width: calc(50% - 32px); }
 .tk-to { align-items: flex-end; text-align: right; }
 .tk-city { font-size: 40px; line-height: 48px; font-weight: 700; letter-spacing: -0.02em; word-break: keep-all; overflow-wrap: anywhere; }
 .tk-city.long { font-size: 32px; }
-.tk-end .tk-city { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk-end .tk-city { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tk-sub { font-size: 15px; line-height: 21px; font-weight: 500; color: var(--tk-sub); overflow-wrap: anywhere; }
 .tk-mid { flex: 1 1 0; min-width: 48px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 14px; }
 .tk-line { display: flex; align-items: center; gap: 6px; width: 100%; }

@@ -7,6 +7,21 @@ import { ordinal, startNameOf, startRowOf, departOf, homeArriveOf, homeSummaryOf
 import { lastTrainBlock, dayText } from './my-ticket.js';
 import { qrSvg } from './qr.js';
 
+// 출발지 큰 글씨: "대학로스타릿홀"처럼 동네 이름으로 시작하는 공연장은 동네 이름만 크게 쓴다(전체 이름은 아래 줄)
+const AREA_PREFIX = ['대학로', '홍대', '성수', '잠실', '강남', '신촌', '이태원', '건대', '합정', '연남', '여의도', '마포', '혜화', '을지로', '종로', '광화문', '명동', '용산', '왕십리', '삼성', '고척', '상암', '노원', '수원', '인천', '부산'];
+export function areaPrefix(name) {
+  const s = String(name || '');
+  if (s.replace(/\s/g, '').length <= 5) return s;
+  const hit = AREA_PREFIX.find((a) => s.startsWith(a));
+  return hit || s;
+}
+/** 큰 글씨 칸 크기: 두 칸 중 긴 이름 글자 수로 정한다. 짧으면 CSS 그대로. */
+export function bigFit(n) {
+  if (n <= 4) return '';
+  const px = n <= 5 ? 32 : n <= 6 ? 28 : n <= 8 ? 24 : 22;
+  return ` style="font-size:${px}px;line-height:${px + 8}px"`;
+}
+
 const okT = (iso) => !!iso && !Number.isNaN(new Date(iso).getTime());
 const kst = (iso) => { const d = new Date(new Date(iso).getTime() + 9 * 3600000); return Number.isNaN(d.getTime()) ? null : d; };
 const monthDay = (iso) => { const d = okT(iso) && kst(iso); return d ? tt(`${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`, dateLabel(iso)) : ''; };
@@ -104,10 +119,14 @@ export function ticketHTML(b, { stub = true, failIndex = -1, liveText = '', href
   const lt = off ? null : lastTrainBlock(b);
   const rows = orderRows(b, failIndex);
   const name = `${start} ${(p.stops || []).map((_, i) => i + 1).join('·')}${tt('차', '')}`;
+  const startBig = areaPrefix(start);
   const homeBig = home ? (home.name === '집' ? tt('집', 'Home') : labelForName(home.name)) : '';
-  const long = start.length + (home ? homeBig.length : 4) > 6 ? ' long' : '';
+  const long = startBig.length + (home ? homeBig.length : 4) > 6 ? ' long' : '';
+  // 이름이 길면 두 칸을 같은 크기로 줄이고(넘치면 ...), 전체 이름은 아래 작은 줄에 둔다
+  const fit = bigFit(Math.max(startBig.length, home ? homeBig.length : 0));
+  const homeSub = home && homeBig.length > 5 && home.name !== '집' ? `${home.name} · ${tt('집', 'Home')}` : tt('집', 'Home');
   const to = home
-    ? `<div class="tk-end tk-to"><b class="tk-city${long}" title="${esc(home.name)}">${esc(homeBig)}</b><span class="tk-sub">${esc(tt('집', 'Home'))}</span></div>`
+    ? `<div class="tk-end tk-to"><b class="tk-city${long}"${fit} title="${esc(home.name)}">${esc(homeBig)}</b><span class="tk-sub">${esc(homeSub)}</span></div>`
     : off ? '' : `<a class="tk-sethome" href="#/start"><span class="tk-plus" aria-hidden="true">+</span>${esc(tt('집 정하기', 'Set home'))}</a>`;
   const dIso = t0 || b.created_at;
   const dateStr = dIso ? dayText(dIso) : '';
@@ -123,7 +142,7 @@ export function ticketHTML(b, { stub = true, failIndex = -1, liveText = '', href
       <div class="tk-cols">
         <div class="tk-left">
           <div class="tk-route">
-            <div class="tk-end"><b class="tk-city${long}">${esc(start)}</b>${venue && venue !== start ? `<span class="tk-sub">${esc(venue)}</span>` : ''}</div>
+            <div class="tk-end tk-from"><b class="tk-city${long}"${fit} title="${esc(start)}">${esc(startBig)}</b>${venue && venue !== startBig ? `<span class="tk-sub">${esc(venue)}</span>` : ''}</div>
             <div class="tk-mid"><span class="tk-line${prog ? ' prog' : ''}" aria-hidden="true"><i></i>${MARK_IMG}<i></i></span></div>
             ${to}
           </div>
