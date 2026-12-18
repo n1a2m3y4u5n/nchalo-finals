@@ -5,6 +5,7 @@
 // 막힘 알림은 손님이 "길이 막혀요"를 고르거나, 이동 수단 비교에서 막차 여유가 10분 아래로 떨어질 때만 띄운다(시연은 ?demo=jam).
 // AI가 먼저 거는 말(확인 15, 257:2665~257:3404): 이 화면의 일정 모델(nightModel)로 1분마다 막차 여유를 다시 세고,
 // 처음 15분 아래로 내려가면 0.6초 뒤 같은 알림 시트를 스스로 연다. 예약 하나에 한 번만(localStorage). 시각과 여유만 보고, 교통은 지어내지 않는다.
+import { askableStops, parseShift, shiftCardHTML, sendShiftCard } from './change-req.js';
 import { tt, getLang } from './i18n.js';
 import { esc, hm, fmtDur } from './format.js';
 import { ICON, toast } from './ui.js';
@@ -31,6 +32,7 @@ const ASKS = [
   ['add', '한 곳 더 가고 싶어요', '다음 가게 말고 술집 한 곳 더 가고 싶어. 막차는 꼭 타야 해.'],
   ['why', '왜 이 시각에 나가야 해요?', '왜 이 시각에 지금 가게에서 나가야 해?'],
   ['modes', '지금 어떻게 가는 게 제일 빨라요?', '지금 위치에서 다음 곳까지 걷기, 따릉이, 버스, 택시 중 뭐가 제일 빨라?'],
+  ['shift', '가게 도착 시간을 바꾸고 싶어요', '가게 도착 시간을 바꾸고 싶어요'], // #703: 사장님께 시간 변경 요청(서버 AI를 부르지 않는다)
 ];
 
 export const aiPillHTML = () => `<button type="button" class="mv-ai" data-ai-open>${ICON.chat}<span>${esc(tt('AI에게 묻기', 'Ask AI'))}</span></button>`;
@@ -248,7 +250,7 @@ export function mountAi(el, b, getModel) {
   }
 
   function chatBody() {
-    if (!chat.length) return `<ul class="ai-asks">${ASKS.map(([k, label]) => `<li><button type="button" data-ai-ask="${k}">${esc(tt(label, label))}${ICON.chevR}</button></li>`).join('')}</ul>`;
+    if (!chat.length) return `<ul class="ai-asks">${ASKS.filter((a) => a[0] !== 'shift' || askableStops(b).length).map(([k, label]) => `<li><button type="button" data-ai-ask="${k}">${esc(tt(label, label))}${ICON.chevR}</button></li>`).join('')}</ul>`;
     return chat.map((c, k) => {
       if (c.role === 'user') return `<p class="ai-me">${esc(c.content)}</p>`;
       if (c.pending) return `<div class="ai-say" data-ai-live>${liveHTML(c.live && c.live.state)}</div>`; // 답을 기다리는 동안 AI가 하는 일(#378)
@@ -277,8 +279,9 @@ export function mountAi(el, b, getModel) {
     paintChat();
     layer.addEventListener('click', (e) => {
       if (onTraceClick(e, (k, open) => { if (chat[Number(k)]) chat[Number(k)].traceOpen = open; })) return;
-      const t = e.target.closest('[data-ai-close],[data-ai-ask],[data-ai-apply]');
+      const t = e.target.closest('[data-ai-close],[data-ai-ask],[data-ai-apply],[data-cr-go]');
       if (!t) return;
+      if (t.hasAttribute('data-cr-go')) { sendShift(t); return; }
       if (t.hasAttribute('data-ai-close')) close();
       else if (t.hasAttribute('data-ai-ask')) { const a = ASKS.find((x) => x[0] === t.dataset.aiAsk); if (a) send(a[2], { show: a[1], kind: a[0] }); } else if (t.hasAttribute('data-ai-apply')) {
         const [ci, oi] = t.dataset.aiApply.split(':').map(Number);
@@ -330,8 +333,36 @@ export function mountAi(el, b, getModel) {
     autoT = setTimeout(() => proactive(tr.margin, tr.station), 600);
   }
 
+  /** 시간 변경 요청 카드의 [사장님께 요청 보내기](#703). 보낸 결과를 대화에 한 줄 남긴다. */
+  async function sendShift(btn) {
+    const card = btn.closest('[data-cr-card]');
+    if (!card || busy) return;
+    busy = true;
+    btn.disabled = true;
+    const line = await sendShiftCard(card, b);
+    busy = false;
+    if (!alive) return;
+    const k = chat.findIndex((c) => c.shift && c.shift === card.dataset.key);
+    if (k >= 0) chat[k].html = ''; // 보낸 카드는 접는다(두 번 보내지 않게)
+    chat.push({ role: 'assistant', content: line });
+    paintChat();
+  }
+
   async function send(text, { show, kind, hurry }) {
     if (busy) return;
+    // 가게 시간 변경 요청(#703): "1차 30분 늦게", "2차 11시 반으로" → 서버 AI를 부르지 않고 확인 카드를 띄운다.
+    const shift = kind === 'shift' ? (parseShift(text + ' 시간 바꾸기', b) || { stop_index: null, minutes: null }) : (kind === 'free' ? parseShift(text, b) : null);
+    if (shift && askableStops(b).length) {
+      const key = `s${chat.length}`;
+      const st = askableStops(b).find((x) => x.index === shift.stop_index);
+      const lead = st && shift.minutes != null
+        ? tt(`${st.name} 도착을 바꿔 달라고 사장님께 물어볼게요. 맞으면 보내 주세요.`, `I'll ask ${st.name} to move your arrival. Send if this looks right.`)
+        : tt('어느 가게에 얼마나 바꿀지 골라 주세요. 사장님께 물어볼게요.', 'Pick the shop and how much; I will ask the shop.');
+      chat.push({ role: 'user', content: show || text, sent: text });
+      chat.push({ role: 'assistant', content: lead, shift: key, html: shiftCardHTML(b, shift, kind === 'shift' ? '' : text).replace('data-cr-card', `data-cr-card data-key="${key}"`) });
+      paintChat();
+      return;
+    }
     busy = true;
     chat.push({ role: 'user', content: show || text, sent: text });
     const wait = { role: 'assistant', pending: true };
