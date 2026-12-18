@@ -413,12 +413,19 @@ export async function render(root) {
   let routes = [];
   let picked = -1;
   let routeSeq = 0;
+  let routesFailed = null; // null: 아직 묻는 중, true: 서버가 끝내 답하지 않음, false: 받았다(비었을 수 있음)
 
   async function drawTrend() {
     if (gone) return;
     const box = $('[data-role="trend"]');
     const list = $('[data-role="trend-list"]');
-    if (!routes.length) { box.hidden = true; return; }
+    if (!routes.length) { // 빈 지도로 조용히 두지 않는다: 한 줄 안내와 다시 불러오기
+      if (routesFailed == null) { box.hidden = true; return; }
+      box.hidden = false;
+      list.innerHTML = `<li class="trend-empty"><p>${esc(routesFailed ? tt('동선을 불러오지 못했어요.', 'Could not load routes.') : tt('이 근처는 아직 보여 드릴 동선이 없어요.', 'No routes near here yet.'))}</p><button type="button" class="trend-what" data-role="routes-retry">${esc(tt('다시 불러오기', 'Try again'))}</button></li>`;
+      list.querySelector('[data-role="routes-retry"]').addEventListener('click', () => drawStage());
+      return;
+    }
     const buzz = await buzzReady();
     if (gone) return;
     const items = trendItems(routes, buzz);
@@ -486,7 +493,7 @@ export async function render(root) {
       m.setView([v.lat, v.lng], 15);
       drawVenueExits(ev, v);
     }
-    ctl = null; routes = []; picked = -1;
+    ctl = null; routes = []; picked = -1; routesFailed = null;
     const my = ++routeSeq;
     const opts = { top: 28, under: 64, side: 28, maxZoom: 17 };
     try {
@@ -495,6 +502,7 @@ export async function render(root) {
       if (rs.done) await Promise.race([rs.done, new Promise((ok) => setTimeout(ok, 1500))]);
       if (my !== routeSeq) return;
       routes = rs;
+      routesFailed = !!rs.failed;
       drawLast(v, rs);
       drawTrend();
       if (!map && !kmap) return;
@@ -513,7 +521,7 @@ export async function render(root) {
       const refit = () => fr(cluster);
       refit();
       rs.done?.then(() => { if (my === routeSeq) { ctl.sync(); refit(); } });
-    } catch (_) { routes = []; drawLast(v, []); drawTrend(); }
+    } catch (_) { routes = []; routesFailed = true; drawLast(v, []); drawTrend(); }
   }
 
   // ---------------------------------------------------------------- 오늘 밤 어느 공연을 보셨나요?
