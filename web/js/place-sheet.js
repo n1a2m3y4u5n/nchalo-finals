@@ -7,6 +7,7 @@
 import { tt, getLang } from './i18n.js';
 import { esc, hm, won, fmtDur, priceHTML, discountPct } from './format.js';
 import { ICON, toast } from './ui.js';
+import { findPackage } from './state.js';
 import { ACT_WORD, actWord, actPriceLine, actHoursLine } from './activity-kinds.js';
 
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
@@ -110,4 +111,38 @@ export function openPlaceSheet(stop, { anchor, pkg, idx = 0, party = 1, pick = t
   const close = () => { anchor.innerHTML = ''; if (onClose) onClose(); };
   bindPlaceSheet(anchor, stop, { onClose: close, onNext });
   return { close, el: anchor.firstElementChild };
+}
+
+/** 예약(b)의 가게를 가게 시트가 읽는 모양으로(내 예약 이동 화면·일정 화면 공용, 12-19). */
+// 예약 스냅숏 가게(index·eta·category)를 가게 시트가 읽는 모양(order·arrive·biz·legs)으로 바꾼다(12-19: 이름만 나오던 것)
+export function bookingSheetPkg(b) {
+  const list = ((b.package && b.package.stops) || []).filter((x) => typeof x.lat === 'number' && typeof x.lng === 'number');
+  // 이 기기에 원래 코스(계획 때 받은 패키지)가 남아 있으면 가격(item)·카카오맵 리뷰·혼잡·머묾을 그대로 가져온다(예약 스냅숏엔 없다)
+  const full = (b.package && b.package.package_id && findPackage(b.package.package_id)) || null;
+  const fullStops = (full && full.stops) || [];
+  const near = (x, y) => typeof y.lat === 'number' && Math.abs(y.lat - x.lat) < 0.0003 && Math.abs(y.lng - x.lng) < 0.0003;
+  const stops = list.map((x, k) => {
+    const nx = list[k + 1];
+    const src = fullStops.find((y) => y.kind !== 'home' && (y.name === x.name || y.name_ko === x.name || near(x, y))) || {};
+    const keep = {};
+    ['item', 'review_url', 'real_place', 'source_url', 'congestion', 'dwell_min', 'name_ko', 'poi_kind', 'activity'].forEach((f) => { if (src[f] != null) keep[f] = src[f]; });
+    // 예약에 저장한 가격(price_list·price_pay)이 있으면 시트의 item 모양으로(원래 코스가 이 기기에 없을 때)
+    if (!keep.item && Number.isFinite(x.price_pay)) keep.item = { name: typeof x.item === 'string' ? x.item : '', list: x.price_list, package: x.price_pay };
+    // 리뷰 링크가 없는 예전 예약: 카카오맵에서 가게 이름으로 찾는 링크
+    if (!keep.review_url && !x.review_url && !keep.real_place && x.name) keep.review_url = `https://map.kakao.com/link/search/${encodeURIComponent(x.name)}`;
+    const out = { ...x, ...keep, kind: x.kind || 'alley', order: k + 1, biz: x.biz || x.category || '', arrive: x.arrive || x.eta || null };
+    if (nx && x.eta && nx.eta) {
+      const km = Math.hypot(nx.lat - x.lat, (nx.lng - x.lng) * Math.cos((x.lat * Math.PI) / 180)) * 111.2 * 1.3;
+      const walk = Math.max(1, Math.round((km / 4.5) * 60));
+      const gap = (new Date(nx.eta).getTime() - new Date(x.eta).getTime()) / 60000 - walk;
+      if (gap > 0 && out.dwell_min == null) out.dwell_min = Math.round(gap);
+    }
+    return out;
+  });
+  const legs = stops.slice(1).map((y, k) => {
+    const x = stops[k];
+    const km = Math.hypot(y.lat - x.lat, (y.lng - x.lng) * Math.cos((x.lat * Math.PI) / 180)) * 111.2 * 1.3;
+    return { from: x.order, to: y.order, mode: 'walk', minutes: Math.max(1, Math.round((km / 4.5) * 60)), distance_km: Math.round(km * 100) / 100 };
+  });
+  return { ...b.package, stops, legs };
 }
