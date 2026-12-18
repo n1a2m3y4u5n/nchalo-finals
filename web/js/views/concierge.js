@@ -1,6 +1,6 @@
 // AI 대화 화면(Figma 확인 5, #282): 전체 화면 대화 + 진행 "n / 6" + 아래 입력칸.
 // POST /api/concierge {messages, area, lang, event_id, mode?} -> {reply, ask?, cards?, suggestions?, packages?, request?, plan_id?, ...}.
-// - 빈 대화로 들어오면 보이지 않는 첫 말을 보내 서버의 첫 턴(오늘 밤 카드·제안·첫 질문)을 받는다. 홈에서 보낸 말(pendingAsk)이 있으면 그 말로 시작.
+// - 빈 대화로 들어오면 서버를 부르지 않고 말랑이가 먼저 말을 건다(고른 공연·집으로 맞춘 첫 말 + 제안 줄). 홈에서 보낸 말(pendingAsk)이 있으면 그 말로 시작.
 // - cards: tonight · places · sources · last_train · weather · plan 만 그리고, 모르는 type 은 조용히 건너뛴다(빠진 카드는 그리지 않는다).
 // - 질문(ask)에는 알약 빠른 답을 단다. 서버가 options 를 주면 그것을, 없으면 조건별 기본 답을 쓴다. 추천 하나는 연한 파랑.
 // - 조건이 다 모여 request·packages 가 오면 확인 카드("이 조건으로 확정")를 띄우고, 확정하면 #/packages 로 간다.
@@ -14,7 +14,8 @@ import { errorBlock, ICON, rideSummary, spanText } from '../ui.js';
 import { shortTitle } from './packages.js';
 import { createMap, fit } from '../map.js';
 import { stages, enter } from '../motion.js';
-import { DEFAULT_FORM, conditionRows, eventArea, formFromRequest, homeName, isConfirmPhrase, openConditions, requestFromForm, showIntent } from '../conditions.js';
+import { DEFAULT_FORM, conditionRows, eventArea, evTitle, formFromRequest, homeName, isConfirmPhrase, isNoShow, openConditions, requestFromForm, showIntent } from '../conditions.js';
+import { savedHome } from './onboard.js';
 
 // 말랑이(마스코트) 40px 원형 아바타. 모자가 원 위로 살짝 나온다. 장식이라 alt를 비운다. 답을 만드는 동안에는 생각 중 얼굴로 바꾼다.
 const MALANG_AVA = '<span class="ac-ava" aria-hidden="true"><img src="assets/mascot/malang-base.svg" alt="" width="48" height="48"></span>';
@@ -50,7 +51,6 @@ const QUICK = {
   prefs: { rec: 0, ko: ['고기에 술 한잔', '조용한 술집', '디저트 카페'], en: ['Barbecue and a drink', 'A quiet bar', 'Dessert cafe'] },
 };
 // 첫 턴 제안이 서버에서 오지 않았을 때(서버 실패로 화면이 직접 물을 때만) 쓰는 기본 제안
-const OPENER = ['오늘 밤 계획을 같이 정해 줘', 'Help me plan tonight'];
 // 지하철 노선 색(서울 표준). 없으면 파랑
 const LINE_COLOR = { 1: '#0052a4', 2: '#00a84d', 3: '#ef7c1c', 4: '#00a5de', 5: '#996cac', 6: '#cd7c2f', 7: '#747f00', 8: '#e6186c', 9: '#bdb092' };
 
@@ -559,10 +559,36 @@ export async function render(root) {
     }
   }
 
+  /** 빈 대화의 첫 말: 서버를 부르지 않고 바로 그린다. 고른 공연·저장한 집이 있으면 그걸로 말을 건다.
+   *  role은 assistant라 askAI가 앞쪽 assistant 줄을 떼어 서버에는 가지 않는다(사용자 말로도 보내지 않음). */
+  function greeting() {
+    const f = { ...DEFAULT_FORM, ...(getState().form || {}) };
+    const ev = !isNoShow(f) && f.event_id ? events.find((e) => e.id === f.event_id) : null;
+    let show = ev ? evTitle(ev) : '';
+    if (show.length > 16) show = ev.hall || ev.venue_name ? tt(`${ev.hall || ev.venue_name} 공연`, `the show at ${ev.hall || ev.venue_name}`) : '';
+    const saved = savedHome();
+    const raw = getState().form || {}; // 기본값(magok)이 아니라 손님이 고른 집만 말한다
+    const home = (saved && saved.name) || (raw.home && !raw.homeLater ? homeName(f) : '') || '';
+    const ask = tt('먹고 싶은 거나 예산을 말해 주세요.', 'Tell me what you feel like eating or your budget.');
+    const content = show && home ? tt(`${show} 끝나고 ${home}까지 가는 길에 어디 들를지 같이 정해요. ${ask}`, `Let's plan where to stop after ${show} on your way to ${home}. ${ask}`)
+      : show ? tt(`${show} 끝나고 어디 들를지 같이 정해요. ${ask}`, `Let's plan where to stop after ${show}. ${ask}`)
+        : home ? tt(`오늘 밤 ${home}까지 가는 길에 어디 들를지 같이 정해요. ${ask}`, `Let's plan where to stop tonight on your way to ${home}. ${ask}`)
+          : tt('오늘 밤 어디서 놀고 어떻게 들어갈지 같이 정해요. 보는 공연이나 동네, 먹고 싶은 거나 예산을 말해 주세요.', "Let's plan tonight and your way home. Tell me the show or area, what you feel like, or your budget.");
+    const suggestions = show
+      ? [tt('가볍게 한잔하고 막차 타기', 'A quick drink, then the last train'), tt('1인 3만 원으로 맛있는 저녁', 'A good dinner for 30,000 won each'), tt('조용한 카페 들렀다 가기', 'A quiet cafe on the way')]
+      : [tt('잠실에서 공연 보고 한잔', 'A drink after a show in Jamsil'), tt('공연 없이 홍대에서 저녁', 'Dinner in Hongdae, no show'), tt('1인 3만 원으로 2차까지', 'Two stops for 30,000 won each')];
+    return { role: 'assistant', content, meta: { local: true, cards: [], suggestions, suggestionsTitle: tt('이렇게 시작해도 돼요', 'You could start with') } };
+  }
+
   function start() {
     const first = getState().pendingAsk;
     if (first) { setState({ pendingAsk: null }); send(first); return; }
-    if (!chat.length) send(tt(...OPENER), { hidden: true });
+    if (!chat.length) {
+      chat.push(greeting());
+      draw();
+      // 공연 목록이 늦게 오면 첫 말을 공연 이름으로 다시 쓴다(아직 아무 말도 안 했을 때만)
+      eventsReady.then(() => { if (chat.length === 1 && chat[0].meta && chat[0].meta.local) { chat[0] = greeting(); draw(); } });
+    }
   }
 
   log.addEventListener('click', async (e) => {
