@@ -25,6 +25,7 @@ import { stagger } from '../motion.js';
 import { trendDetailHTML } from '../home-detail.js';
 import { ACT_KO, ACT_WORD, isActivity } from '../activity-kinds.js';
 import { partnerHomeBannerHTML } from '../partner-ads.js';
+import { activeDate, dateRowHTML, wireDateRow, eventsOn, whenText, nightText, defaultTime, clampTime, startIso, isFuture, isWeekendNight } from '../date-pick.js';
 const ACT_EN = Object.fromEntries(Object.entries(ACT_WORD).map(([k, v]) => [k, v[1]]));
 
 const evName = (e) => evTitle(e);
@@ -203,7 +204,7 @@ export async function render(root) {
           <div class="bp-top">
             <div class="bp-head">
               <span class="bp-brand"><img src="assets/mark-ticket-sm.svg" alt="" width="28" height="20"><b id="bp-h">${esc(tt('N차로 탑승권', 'N-charo boarding pass'))}</b></span>
-              <span class="bp-date num" data-role="bp-date"></span>
+              <button type="button" class="bp-date num" data-role="bp-date" aria-haspopup="dialog"></button>
             </div>
             <div class="bp-route">
               <button type="button" class="bp-end bp-from" data-role="show" aria-haspopup="dialog">
@@ -251,6 +252,10 @@ export async function render(root) {
   const $ = (sel) => root.querySelector(sel);
   const set = (role, text) => { const el = $(`[data-role="${role}"]`); if (el) el.textContent = text; };
   const currentEvent = () => (isNoShow(form) ? null : events.find((e) => e.id === form.event_id) || null);
+  /** 탑승권의 날짜(#633): 공연이 있으면 그 공연이 끝나는 날, 공연 없이는 고른 날짜. */
+  const curDate = () => { const ev = currentEvent(); return ev && ev.end ? dayKey(ev.end) : activeDate(form); };
+  const dailyTime = () => clampTime(activeDate(form), form.startTime || defaultTime(activeDate(form)));
+  const hmMin = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
   const areaShort = (id) => {
     const a = areas.find((x) => x.id === id);
     return a && a.name ? String(a.name).split(/[·,]/)[0].trim() : null;
@@ -297,8 +302,15 @@ export async function render(root) {
     }
     set('venue', daily ? tt('공연 없이', 'No show') : ev ? (ev.venue_name || ev.hall || evName(ev)) : tt('공연 고르기', 'Pick a show'));
     // 날짜·공연 끝·도착
-    const startMin = daily ? Math.ceil(minOf(new Date().toISOString()) / 10) * 10 : (endIso ? minOf(endIso) : null);
-    set('bp-date', dateLabel(endIso || ev?.start || new Date().toISOString()).replace(/[()]/g, ''));
+    const startMin = daily ? hmMin(dailyTime()) : (endIso ? minOf(endIso) : null);
+    const dayText = whenText(curDate()).replace(/[()]/g, '');
+    const dateBtn = $('[data-role="bp-date"]');
+    dateBtn.innerHTML = `${esc(dayText)}<svg class="bp-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>`;
+    dateBtn.setAttribute('aria-label', tt(`날짜 ${dayText}, 바꾸기`, `Date ${dayText}, change`));
+    const goBtn = $('[data-role="go"]');
+    if (goBtn) goBtn.lastChild.textContent = isFuture(curDate()) ? tt('AI와 이 날 정하기', 'Plan this day with AI') : tt('AI와 오늘 밤 정하기', 'Plan tonight with AI');
+    const trendH = $('#trend-h');
+    if (trendH) trendH.textContent = isFuture(curDate()) ? tt('이 날 인기 동선', 'Popular routes that day') : tt('지금 뜨는 동선', 'Trending routes');
     set('end-k', daily ? tt('시작', 'Starts') : tt('공연 끝', 'Show ends'));
     set('end', startMin == null ? '—' : hhmm(startMin));
     const span = (form.duration_min || 180) + 20; // 동선 시간 + 귀가 여유 20분
@@ -344,7 +356,8 @@ export async function render(root) {
     for (const s of near) {
       const r = await api.optional('GET', `/api/external/subway?station=${encodeURIComponent(s.name.replace(/역$/, ''))}`).catch(() => null);
       const t0 = (r && r.timetable) || {};
-      const last = [0, 6].includes(new Date().getDay()) && t0.last_train_weekend ? t0.last_train_weekend : t0.last_train;
+      const evNow = currentEvent();
+      const last = isWeekendNight(evNow && evNow.end ? evNow.end : startIso(curDate(), dailyTime())) && t0.last_train_weekend ? t0.last_train_weekend : t0.last_train;
       if (!last) continue;
       lastTrain = { label: tt('가까운 역 막차', 'Nearest last train'), value: `${getLang() === 'en' ? s.en || s.name : s.name} ${last}` };
       drawTicket();
@@ -460,7 +473,7 @@ export async function render(root) {
   function drawVenueNow(ev) {
     const slot = $('[data-role="venue-now"]');
     if (!slot) return;
-    if (!ev) { slot.innerHTML = ''; return; }
+    if (!ev || isFuture(curDate())) { slot.innerHTML = ''; slot.removeAttribute('data-ev'); return; } // 실시간 지하철 카드는 오늘만(#633)
     const id = ev.id;
     slot.dataset.ev = id;
     fillWhenReady(() => { const el = $('[data-role="venue-now"]'); return el && el.dataset.ev === id ? el : null; }, venueNowForEvent(ev));
@@ -497,7 +510,8 @@ export async function render(root) {
     const my = ++routeSeq;
     const opts = { top: 28, under: 64, side: 28, maxZoom: 17 };
     try {
-      const rs = await loadSampleRoutes(ev, { home, start: sp, alive: () => my === routeSeq, onChange: (r) => { if (my === routeSeq && ctl) ctl.sync(r); } });
+      const at = !ev && isNoShow(form) && (isFuture(curDate()) || form.startTime) ? startIso(curDate(), dailyTime()) : undefined; // 공연 없이: 고른 날짜·시각(#633)
+      const rs = await loadSampleRoutes(ev, { home, start: sp, when: at, alive: () => my === routeSeq, onChange: (r) => { if (my === routeSeq && ctl) ctl.sync(r); } });
       if (my !== routeSeq) return;
       if (rs.done) await Promise.race([rs.done, new Promise((ok) => setTimeout(ok, 1500))]);
       if (my !== routeSeq) return;
@@ -524,29 +538,55 @@ export async function render(root) {
     } catch (_) { routes = []; routesFailed = true; drawLast(v, []); drawTrend(); }
   }
 
-  // ---------------------------------------------------------------- 오늘 밤 어느 공연을 보셨나요?
+  // ---------------------------------------------------------------- 어느 날, 어떤 공연이에요? (날짜 + 공연, #633)
   function openShowSheet() {
-    const list = tonightEvents(events);
-    const daily = isNoShow(form);
-    const pickId = daily ? NO_SHOW : list.some((e) => e.id === form.event_id) ? form.event_id : (list[0] && list[0].id);
+    let sdate = curDate();
+    let pickId = isNoShow(form) ? NO_SHOW : form.event_id;
+    let time = clampTime(sdate, form.startTime || defaultTime(sdate));
+    const isDemoEv = (e) => !!e && isDemoEvent(e);
+    const listHTML = () => {
+      const list = [...eventsOn(events, sdate)].sort((a, b) => Number(isDemoEv(b)) - Number(isDemoEv(a)));
+      if (pickId !== NO_SHOW && !list.some((e) => e.id === pickId)) pickId = list[0] ? list[0].id : NO_SHOW;
+      return `<div class="show-list" role="radiogroup" aria-label="${esc(tt('공연', 'Show'))}">${list.map((e) => `<label class="show-opt"><input type="radio" name="show" value="${esc(e.id)}" ${e.id === pickId ? 'checked' : ''}><span class="so-t">${esc(evName(e))}${e.venue_name ? `<span class="so-v">${esc(e.venue_name)}</span>` : ''}</span>${e.end ? `<b class="so-end num">${esc(tt(`${hm(e.end)} 끝`, `${hm(e.end)} end`))}</b>` : ''}</label>`).join('')}
+        <label class="show-opt"><input type="radio" name="show" value="${NO_SHOW}" ${pickId === NO_SHOW ? 'checked' : ''}><span class="so-t">${esc(list.length ? tt('공연 없이 이용', 'No show') : tt('이 날 끝나는 공연이 없어요. 공연 없이 이용', 'No shows end that day. Go without one'))}</span></label></div>`;
+    };
     const dlg = openSheet({
-      title: tt('오늘 밤 어느 공연을 보셨나요?', 'Which show did you see tonight?'),
-      body: `<div class="show-list" role="radiogroup" aria-label="${esc(tt('공연', 'Show'))}">${list.map((e) => `<label class="show-opt"><input type="radio" name="show" value="${esc(e.id)}" ${e.id === pickId ? 'checked' : ''}><span class="so-t">${esc(evName(e))}${e.venue_name ? `<span class="so-v">${esc(e.venue_name)}</span>` : ''}</span>${e.end ? `<b class="so-end num">${esc(tt(`${hm(e.end)} 끝`, `${hm(e.end)} end`))}</b>` : ''}</label>`).join('')}
-        <label class="show-opt"><input type="radio" name="show" value="${NO_SHOW}" ${pickId === NO_SHOW ? 'checked' : ''}><span class="so-t">${esc(tt('공연 없이 이용 (오늘 밤 골목만)', 'No show (just the alleys tonight)'))}</span><b class="so-end num">${esc(dailyStartText())}</b></label></div>
+      title: tt('어느 날, 어떤 공연이에요?', 'Which day and show?'),
+      body: `${dateRowHTML(sdate, { name: 'home-date' })}<div data-role="show-box">${listHTML()}</div>
+        <div class="dp-time" data-role="show-time"${pickId === NO_SHOW ? '' : ' hidden'}><label for="show-t">${esc(tt('시작 시각', 'Start time'))}</label><input id="show-t" type="time" step="600" value="${esc(time)}"></div>
         <button type="button" class="show-other" data-role="show-other">${esc(tt('목록에 없는 공연이에요', 'My show is not listed'))}</button>`,
       foot: `<button type="button" class="btn btn-primary btn-cta" data-role="show-go">${esc(tt('이걸로 시작', 'Start with this'))}</button>`,
     });
+    const box = dlg.querySelector('[data-role="show-box"]');
+    const trow = dlg.querySelector('[data-role="show-time"]');
+    const tin = dlg.querySelector('#show-t');
+    let touched = !!form.startTime;
+    box.addEventListener('change', (e) => { if (e.target.name === 'show') { pickId = e.target.value; trow.hidden = pickId !== NO_SHOW; } });
+    tin.addEventListener('change', () => { touched = true; time = clampTime(sdate, tin.value || time); tin.value = time; });
+    wireDateRow(dlg, (key) => {
+      sdate = key;
+      box.innerHTML = listHTML();
+      trow.hidden = pickId !== NO_SHOW;
+      time = clampTime(sdate, touched ? time : defaultTime(sdate));
+      tin.value = time;
+    });
     dlg.querySelector('[data-role="show-go"]').addEventListener('click', () => {
-      const v = dlg.querySelector('input[name="show"]:checked');
-      if (v && v.value === NO_SHOW && !isNoShow(form)) { form.mode = 'daily'; form.event_id = null; form.picked = true; setState({ form: { ...form } }); drawTicket(); drawStage(); }
-      else if (v && v.value !== NO_SHOW && (v.value !== form.event_id || form.mode !== 'event')) { form.mode = 'event'; form.event_id = v.value; form.picked = true; setState({ form: { ...form } }); drawTicket(); drawStage(); }
+      const sig = () => `${form.mode}:${form.event_id}:${form.date}:${form.startTime}`;
+      const before = sig();
+      form.date = sdate;
+      if (pickId === NO_SHOW) { form.mode = 'daily'; form.event_id = null; form.startTime = clampTime(sdate, tin.value || time); }
+      else { form.mode = 'event'; form.event_id = pickId; form.startTime = null; }
+      form.picked = true;
+      setState({ form: { ...form } });
+      if (sig() !== before) { drawTicket(); drawStage(); }
       closeSheet();
     });
     dlg.querySelector('[data-role="show-other"]').addEventListener('click', () => { closeSheet(); editConditions(); });
   }
   function editConditions() {
-    const before = `${form.mode}:${form.event_id}`;
-    openConditions({ form, events, onClose: () => { setState({ form: { ...form }, gender: form.gender || null }); if (`${form.mode}:${form.event_id}` !== before) { drawTicket(); drawStage(); } } });
+    const sig = () => `${form.mode}:${form.event_id}:${form.date}:${form.startTime}`;
+    const before = sig();
+    openConditions({ form, events, onClose: () => { setState({ form: { ...form }, gender: form.gender || null }); if (sig() !== before) { drawTicket(); drawStage(); } } });
   }
 
   // ---------------------------------------------------------------- 집 정하기·바꾸기: 첫 진입의 ② 화면을 1/1로 연다
@@ -572,6 +612,7 @@ export async function render(root) {
 
   // ---------------------------------------------------------------- wiring
   $('[data-role="show"]').addEventListener('click', async () => { await eventsReady; openShowSheet(); });
+  $('[data-role="bp-date"]').addEventListener('click', async () => { await eventsReady; openShowSheet(); });
   $('[data-role="home"]').addEventListener('click', openHomeStep);
   $('[data-role="hype-what"]').addEventListener('click', openHypeSheet);
   $('[data-role="go"]').addEventListener('click', () => { setState({ form: { ...form } }); location.hash = '#/concierge'; });

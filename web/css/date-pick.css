@@ -1,0 +1,25 @@
+/* 날짜 고르기(#633): 온보딩 1단계·홈 공연 시트가 같이 쓰는 밑줄 선택 줄. 칩·알약·상자 안의 상자 없이 글자와 밑줄만. */
+.dp { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 16px 0 0; padding: 0; }
+.dp-d {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; box-sizing: border-box;
+  min-height: 60px; margin: 0; padding: 6px 0 4px; border: 0; border-bottom: 3px solid #dde3ea; border-radius: 0; background: none;
+  font: inherit; color: #4e5968; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.dp-n { font-size: 17px; line-height: 22px; font-weight: 600; white-space: nowrap; }
+.dp-w { font-size: 15px; line-height: 20px; font-weight: 500; color: #6b7684; }
+.dp-d.is-sat .dp-w { color: #1f5bff; }
+.dp-d.is-sun .dp-w { color: #d92d20; }
+.dp-d:hover { background: #eceff3; }
+.dp-d.is-on { border-bottom-color: #1f5bff; color: #191f28; }
+.dp-d.is-on .dp-n { font-weight: 800; }
+.dp-d:focus-visible { outline: 3px solid var(--nc-focus, #1f5bff); outline-offset: -3px; }
+.dp-note { margin: 12px 0 0; font-size: 15px; line-height: 1.5; color: #6b7684; }
+/* 공연 없이: 날짜 + 시작 시각 시트 */
+.dp-time { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 20px 0 0; }
+.dp-time label { font-size: 17px; font-weight: 700; color: #191f28; }
+.dp-time input[type="time"] {
+  box-sizing: border-box; height: 52px; min-width: 140px; padding: 0 14px; border: 1px solid #e5e8eb; border-radius: 12px; background: #fff;
+  font: inherit; font-size: 20px; font-weight: 700; color: #191f28;
+}
+.dp-time input[type="time"]:focus-visible { outline: 3px solid var(--nc-focus, #1f5bff); outline-offset: 2px; }
+.dp-sum { margin: 16px 0 0; font-size: 17px; line-height: 1.5; font-weight: 700; color: #191f28; }

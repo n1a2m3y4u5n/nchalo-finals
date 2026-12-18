@@ -2,7 +2,8 @@
 // 홈의 문장 입력과 AI 상담을 하나로 합치면서 start.js에서 옮겨 왔다.
 import { t, tt, getLang } from './i18n.js';
 import { HOMES, nearestHome } from './state.js';
-import { esc, won, dateLabel, hm, people } from './format.js';
+import { esc, won, dateLabel, hm, people, dayKey } from './format.js';
+import { activeDate, isFuture, startIso, defaultTime, clampTime, whenText } from './date-pick.js';
 import { modeLabel, openSheet } from './ui.js';
 import { agesOf, agesPayload, bindParty, partyLabel, partyRowsHTML, setAges } from './party.js';
 
@@ -25,7 +26,14 @@ function kstNow() {
   const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number);
   return h * 60 + m;
 }
-export function dailyStartText() {
+/** 공연 없이 고른 날짜·시작 시각의 한국 시각 ISO. 오늘이고 시각도 안 골랐으면 undefined(서버가 지금으로 채운다). */
+export function dailyStart(form) {
+  const d = activeDate(form);
+  return isFuture(d) || form.startTime ? startIso(d, clampTime(d, form.startTime || defaultTime(d))) : undefined;
+}
+export function dailyStartText(form) {
+  const st = form && dailyStart(form);
+  if (st) return tt(`${whenText(activeDate(form))} ${hm(st)} 시작`, `${whenText(activeDate(form))}, from ${hm(st)}`);
   const s = (Math.ceil(kstNow() / 10) * 10) % 1440;
   const at = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
   return tt(`지금 시작 (${at})`, `starting now (${at})`);
@@ -72,6 +80,12 @@ export function formFromRequest(req, base) {
   form.prefs = [...new Set((req.prefs || []).map((p) => PREF_OLD[p] || p).filter((p) => PREFS.some(([ko]) => ko === p)))];
   if (req.gender === 'F' || req.gender === 'M') form.gender = req.gender;
   if (req.duration_min) form.duration_min = req.duration_min;
+  // 문장에서 읽은 날짜(내일·토요일·12월 20일 → date 또는 start)는 오늘 이후 13일 안일 때만 따른다(#633)
+  const d = req.date || (req.start ? dayKey(req.start) : null);
+  if (d && activeDate({ date: d }) === d) {
+    form.date = d;
+    if (form.mode === 'daily' && isFuture(d) && req.start) form.startTime = hm(req.start);
+  }
   return form;
 }
 
@@ -98,11 +112,13 @@ export function conditionRows(form, req, { events = [], packages = null } = {}) 
   const ev = events.find((e) => e.id === form.event_id);
   const first = packages && packages[0] && packages[0].stops && packages[0].stops[0];
   const at = first && (first.arrive || first.depart) ? hm(first.arrive || first.depart) : null;
+  const day = isNoShow(form) ? activeDate(form) : (ev && ev.end ? dayKey(ev.end) : null);
+  const dayRow = day && isFuture(day) ? [[tt('날짜', 'Date'), whenText(day)]] : [];   // 오늘이 아니면 날짜를 맨 위에(#633)
   const head = isNoShow(form)
-    ? [[tt('공연', 'Show'), tt('공연 없이', 'No show')],
-      [tt('시작', 'Start'), `${at ? tt(`${at} 시작`, `from ${at}`) : dailyStartText()}${startAreaText(form, req, packages)}`]]
+    ? [...dayRow, [tt('공연', 'Show'), tt('공연 없이', 'No show')],
+      [tt('시작', 'Start'), `${at ? tt(`${at} 시작`, `from ${at}`) : dailyStartText(form)}${startAreaText(form, req, packages)}`]]
     : form.mode === 'event'
-      ? [[tt('공연', 'Show'), ev ? tt(`${evTitle(ev)} 끝나고${ev.end ? ` (${hm(ev.end)})` : ''}`, `After ${evTitle(ev)}${ev.end ? ` (${hm(ev.end)})` : ''}`) : tt('공연 끝나고', 'After the show')]]
+      ? [...dayRow, [tt('공연', 'Show'), ev ? tt(`${evTitle(ev)} 끝나고${ev.end ? ` (${hm(ev.end)})` : ''}`, `After ${evTitle(ev)}${ev.end ? ` (${hm(ev.end)})` : ''}`) : tt('공연 끝나고', 'After the show')]]
       : [];
   return [
     ...head,
@@ -157,9 +173,10 @@ export function requestFromForm(form, events, base = {}) {
     area: at ? at.area : form.mode === 'daily' ? 'jamsil' : (base.area || 'jamsil'),
     ...(at && at.center ? { center: at.center } : {}),
     mode: form.mode,
+    ...(form.mode === 'daily' && dailyStart(form) ? { date: activeDate(form) } : {}), // 코스 날짜(#633)
     event_id: form.mode === 'event' ? (form.event_id || base.event_id || null) : null,
     // 공연 없이(daily)는 시작 시각을 비워 엔진 규칙(21시 전 21:00, 뒤면 지금)을 그대로 쓴다
-    start: form.mode === 'event' && ev ? ev.end : form.mode === 'daily' ? undefined : (base.start && base.mode === form.mode ? base.start : tonightIso(20)),
+    start: form.mode === 'event' && ev ? ev.end : form.mode === 'daily' ? dailyStart(form) : (base.start && base.mode === form.mode ? base.start : tonightIso(20)),
     duration_min: form.duration_min || base.duration_min || 180,
     ...agesPayload(form),   // party_size(합계) + party_ages(#379)
     budget_per_person: form.budget_per_person,

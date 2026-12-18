@@ -11,7 +11,8 @@ import { routeArrows } from './route-arrows.js';
 import { timelineHTML, homeMapOf, homeOptions, pickedIndex } from './course-b.js';
 import { sectionMarks, addMarks } from './mode-marks.js';
 import { lineColor } from './line-color.js';
-import { ordinal, startNameOf, departOf, homeArriveOf, shortPlace } from './trip.js';
+import { ordinal, startNameOf, departOf, homeArriveOf, shortPlace, courseDateOf } from './trip.js';
+import { isCourseNight, whenText } from './date-pick.js';
 import { lastTrainBlock, lastTrainAt, homePlanOf, dayText } from './my-ticket.js';
 import { qrSvg } from './qr.js';
 import { loadMove, canUndo } from './my-move.js';
@@ -114,6 +115,7 @@ export function nightOf(b, now = Date.now()) {
  */
 export function nightNow(b, now = Date.now()) {
   const m = nightOf(b, now);
+  if (!isCourseNight(courseDateOf(b), now)) return { ...m, src: 'clock' }; // 예약한 날이 오기 전에는 이 기기에서 누른 도착·출발 기록을 따르지 않는다(#633)
   if (m.phase === 'past' || !m.stops.length) return { ...m, src: 'clock' };
   const st = loadMove(b.booking_id);
   const idx = (x) => (x.s.index != null ? x.s.index : x.i);
@@ -245,9 +247,10 @@ export function courseHTML(b, m, { compact = false, near = null } = {}) {
   // 줄 번호: 0 = 출발 줄, 1.. = 가게 줄(data-place). 나머지(구간·귀가 줄)는 null.
   let n = -1;
   const rowK = parts.map((li) => (/^<li class="cb-r is-stop/.test(li) && (n < 0 || / data-place=/.test(li)) ? (n += 1) : null));
-  const live = m.phase !== 'past';
+  const onDay = isCourseNight(courseDateOf(b)); // 예약한 날이 오기 전에는 "지금" 표시와 넘기는 단추를 두지 않는다(#633)
+  const live = m.phase !== 'past' && onDay;
   const target = m.phase === 'before' ? 0 : (m.phase === 'go' || m.phase === 'stay') ? m.k + 1 : -1;
-  const cur = target >= 0 ? rowK.indexOf(target) : -1;
+  const cur = target >= 0 && onDay ? rowK.indexOf(target) : -1;
   const lastShop = rowK.lastIndexOf(n);
   // 지난 줄: 지금 줄 앞(가는 중이면 바로 앞 구간 줄은 걷는 중이라 뺀다). 집에 가는 중이면 마지막 가게까지.
   const doneTo = !live ? -1 : cur >= 0 ? (m.phase === 'go' ? cur - 1 : cur) : m.phase === 'home' ? lastShop + 1 : -1;
@@ -295,7 +298,9 @@ export function payHTML(b) {
 export function receiptHTML(b) {
   const pr = b.price || {};
   const r = (k, v) => `<div class="mn-rc"><dt>${esc(k)}</dt><dd class="num">${esc(v)}</dd></div>`;
+  const day = courseDateOf(b);
   return `<dl class="mn-rcs">${[
+    day ? r(tt('이용 날짜', 'Date'), whenText(day)) : '',
     b.paid_at ? r(tt('결제 시각', 'Paid at'), `${dayText(b.paid_at)} ${hm(b.paid_at)}`) : '',
     r(tt('예약 번호', 'Booking no.'), b.code),
     b.party_size ? r(tt('인원', 'People'), people(b.party_size)) : '',
@@ -602,7 +607,9 @@ export function mountNightMap(root, b, { now = Date.now() } = {}) {
   if (bar && L.DomEvent && L.DomEvent.disableClickPropagation) L.DomEvent.disableClickPropagation(bar);
   const p = b.package || {};
   const dot = attachDot(map, { pin: () => partnerPinHTML(p), onPinClose: dismissPin }); // 내 위치(누른 뒤에만): 파란 점 + 정확도 원 + 점 위 작은 제휴 광고(#645)
-  const loc = mountLocCtl(ctl, map);
+  const onDay = isCourseNight(courseDateOf(b)); // 내 위치는 예약한 날에만(#633)
+  if (!onDay && ctl) ctl.hidden = true;
+  const loc = onDay ? mountLocCtl(ctl, map) : () => {};
   let alive = true;
   const PAD = { top: 64, under: 84, side: 76, maxZoom: 16 };
   const markers = new Map(); // key -> { marker, ll, baseZ }
