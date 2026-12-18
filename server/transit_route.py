@@ -239,7 +239,7 @@ def status() -> dict:
                 "blocked": blocked, "blocked_reason": _state["reason"] if blocked else None,
                 "blocked_until": datetime.fromtimestamp(_state["until"], KST).isoformat() if blocked else None,
                 "persistent": bool(_store_path()),
-                "fallback": "자체 지하철 경로(local) → 시간표·거리 근사(approx)"}
+                "fallback": "카카오 대중교통이 1순위, ODsay 는 그다음 예비(#565) → 서울시 환승경로 → 자체 지하철 경로(local) → 시간표·거리 근사(approx)"}
 
 
 def _key() -> str:
