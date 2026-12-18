@@ -334,6 +334,17 @@ dialog.mn-qr::backdrop { background: rgba(17, 24, 39, 0.48); }
 .my-none-line { display: grid; gap: 16px; align-content: start; padding: 4px 0 8px; }
 .my-empty-p { margin: 0; font-size: 17px; line-height: 1.5; color: var(--nc-text-sub); }
 .my-empty-go { width: 100%; }
+/* 예약이 하나도 없을 때(#736): 말랑이 + 안내 + 단추를 화면 가운데에 */
+.my-empty.is-none { grid-template-rows: auto 1fr; min-height: calc(100dvh - var(--nc-tabbar-h) - 160px); }
+.my-empty-c { display: grid; justify-items: center; align-content: center; gap: 8px; padding: 24px 0 48px; text-align: center; }
+.my-empty-malang { display: block; width: 140px; height: 140px; margin-bottom: 8px; }
+.my-empty-h { margin: 0; font-size: 22px; line-height: 30px; font-weight: 700; color: var(--nc-text); }
+.my-empty-c .my-empty-go { width: 100%; max-width: 320px; margin-top: 16px; justify-self: center; }
+@media (min-width: 1024px) {
+  .my.is-empty .my-empty.is-none { max-width: none; min-height: calc(100dvh - 140px); }
+  .my-empty-malang { width: 168px; height: 168px; }
+  .my-empty-h { font-size: 26px; line-height: 34px; }
+}
 
 .my-back { display: none; }
 

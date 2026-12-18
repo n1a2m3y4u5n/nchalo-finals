@@ -120,10 +120,14 @@ export function ticketItemHTML(b, { now = Date.now() } = {}) {
 /** 내 예약 목록 전체 HTML. 예약 0개면 한 줄("아직 예약이 없어요")과 홈 버튼 하나만. */
 export function ticketListHTML(bookings, { now = Date.now(), pastOpen = false } = {}) {
   if (!bookings || !bookings.length) {
-    return `<div class="my-empty">
+    return `<div class="my-empty is-none">
       <h1 class="mn-title">${esc(tt('내 예약', 'My bookings'))}</h1>
-      <p class="my-empty-p">${esc(tt('아직 예약이 없어요', 'No bookings yet'))}</p>
-      <a class="btn btn-primary btn-cta my-empty-go" href="#/start">${esc(tt('홈으로', 'Go home'))}</a>
+      <div class="my-empty-c">
+        <img class="my-empty-malang" src="assets/mascot/malang-empty.svg" alt="" width="140" height="140">
+        <p class="my-empty-h">${esc(tt('아직 예약이 없어요', 'No bookings yet'))}</p>
+        <p class="my-empty-p">${esc(tt('홈에서 오늘 밤 코스를 골라 예약해 주세요', 'Pick tonight’s route on Home and book it'))}</p>
+        <a class="btn btn-primary btn-cta my-empty-go" href="#/start">${esc(tt('홈에서 예약하기', 'Book from Home'))}</a>
+      </div>
     </div>`;
   }
   const { active, past } = partitionBookings(bookings, now);
