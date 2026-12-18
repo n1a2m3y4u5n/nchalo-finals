@@ -71,7 +71,7 @@ VOT_WON_PER_H = 12000                     # 야간 여가 통행 시간가치(�
 WAIT_WEIGHT = 2.0                         # 줄 서서 기다리는 1분 = 이동 2분 (교통 평가 관행 1.5~2.5) — 가정
 VOT_WAIT_PER_MIN = VOT_WON_PER_H / 60.0 * WAIT_WEIGHT     # 400원/인·분
 YEN_TO_WON = 9.2                          # 환율 가정
-KOBE_REWARD_WON = 500 * YEN_TO_WON        # 고베 실증 '500엔 이하 보상이면 기다린다' 65%
+KOBE_REWARD_WON = 500 * YEN_TO_WON        # 고베 설문 '500엔 이하 보상이면 기다린다' 65%(참고 시나리오, 실증 아님)
 KOBE_ACCEPT = 0.65
 NATURAL_LINGER = 0.04                     # 보상 없이도 남는 비율(근거: 잠실 경기일 약 3%, simulate drop_share 4%)
 THETA_WON = KOBE_REWARD_WON / math.log((1 - NATURAL_LINGER) / (1 - KOBE_ACCEPT))
