@@ -106,6 +106,9 @@ const homeLabel = (r) => (r.home ? noVirtual(r.home.name || '') : '');
 const partyOf = (pkg, party) => (isNum(party) && party > 0 ? party : (pkg && isNum(pkg.party_size) ? pkg.party_size : 2));
 const minText = (m) => fmtDur(m);
 const lineNo = (line) => String(line || '').replace(/\D/g, '') || 'M';
+// 버스(3000-1김포·7013B·N26)는 번호가 길어 동그라미에 안 들어간다: 둥근 사각형에 번호 그대로(12-19). 지하철은 'N호선'·'~선'.
+const isBusLine = (line) => !!line && !/(호선|선)$|철도|경전철/.test(String(line)) && /\d/.test(String(line));
+const busNo = (line) => (String(line).match(/^[A-Z]?\d+(?:-\d+)?[A-Z]?/i) || [String(line)])[0];
 
 /** 결론 한 줄(B2차: 첫 줄이 답). */
 function headline(pkg, r) {
@@ -167,7 +170,7 @@ export function itinHTML(pkg, i, { more = '', party = null, sources = 0 } = {}) 
   if (r.station) {
     const dir = r.hp && r.hp.direction ? tt(`${r.hp.direction} 방면`, `towards ${r.hp.direction}`) : (r.line || '');
     rows.push(`<li class="ci-stop is-station"><div class="ci-stop-b">
-      <span class="ci-n num" style="background:${lineColor(r.line)}" aria-hidden="true">${esc(lineNo(r.line))}</span>
+      <span class="ci-n num${isBusLine(r.line) ? ' is-bus' : ''}" style="background:${lineColor(r.line)}" aria-hidden="true">${esc(isBusLine(r.line) ? busNo(r.line) : lineNo(r.line))}</span>
       <span class="ci-name">${esc(tt(`${r.station}역${r.last ? ' 막차' : ''}`, `${r.station} Stn`))}${dir ? `<span class="ci-kind">${esc(dir)}</span>` : ''}</span>
       <b class="ci-time num is-plain">${esc(r.last || (r.board ? hm(r.board) : ''))}</b></div></li>`);
   } else {
