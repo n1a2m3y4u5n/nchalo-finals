@@ -260,7 +260,8 @@ export async function render(root) {
       drawTicket();
       return;
     }
-    const near = STATIONS.map((s) => ({ ...s, d: distM(v, s) })).sort((a, b) => a.d - b.d).slice(0, 2);
+    // 이 목록은 올림픽공원·잠실 역뿐이라, 다른 동네 공연에 먼 역 막차를 보이지 않게 1.5km 안만(#308)
+    const near = STATIONS.map((s) => ({ ...s, d: distM(v, s) })).filter((s) => s.d <= 1500).sort((a, b) => a.d - b.d).slice(0, 2);
     for (const s of near) {
       const r = await api.optional('GET', `/api/external/subway?station=${encodeURIComponent(s.name.replace(/역$/, ''))}`).catch(() => null);
       const t0 = (r && r.timetable) || {};

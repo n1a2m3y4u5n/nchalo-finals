@@ -14,7 +14,7 @@ import { errorBlock, ICON, rideSummary, spanText } from '../ui.js';
 import { shortTitle } from './packages.js';
 import { createMap, fit } from '../map.js';
 import { stages, enter } from '../motion.js';
-import { DEFAULT_FORM, conditionRows, formFromRequest, homeName, isConfirmPhrase, openConditions, requestFromForm, showIntent } from '../conditions.js';
+import { DEFAULT_FORM, conditionRows, eventArea, formFromRequest, homeName, isConfirmPhrase, openConditions, requestFromForm, showIntent } from '../conditions.js';
 
 const AI_TIMEOUT_MS = 25000;
 const STEPS = 6; // show · party · budget · time · home · prefs
@@ -256,7 +256,7 @@ export async function render(root) {
   let busy = false;
   let events = [];
   const maps = [];
-  const eventsReady = api.events('jamsil').then((xs) => { events = xs || []; }).catch(() => { events = []; });
+  const eventsReady = api.events().then((xs) => { events = xs || []; }).catch(() => { events = []; });
 
   const kbd = !window.matchMedia || matchMedia('(hover: hover) and (pointer: fine)').matches;
   root.innerHTML = `
@@ -424,7 +424,8 @@ export async function render(root) {
     let said = null;
     chat.forEach((m) => { if (m.role === 'user') said = showIntent(m.content) || said; });
     const daily = (said || f.mode) === 'daily';
-    const body = { messages, area: 'jamsil', lang: getLang(), event_id: !daily && f.event_id ? f.event_id : null, ...ticketContext(f) };
+    const at = daily ? null : eventArea(events.find((e) => e.id === f.event_id));
+    const body = { messages, area: (at && at.area) || 'jamsil', ...(at && at.center ? { center: at.center } : {}), lang: getLang(), event_id: !daily && f.event_id ? f.event_id : null, ...ticketContext(f) };
     return withTimeout(api.post('/api/concierge', body), AI_TIMEOUT_MS);
   }
 

@@ -5,7 +5,7 @@ import { esc, hm, dateLabel, people, fixJosa, dayKey, diffMin } from './format.j
 import { ICON } from './ui.js';
 
 export const ordinal = (i) => tt(`${i + 1}차`, `Stop ${i + 1}`);
-const AREA = { jamsil: ['잠실', 'Jamsil'] };
+const AREA = { jamsil: ['잠실', 'Jamsil'], mapo: ['마포', 'Mapo'], yeouido: ['여의도', 'Yeouido'] };
 const station = (s) => (s ? (/역$/.test(s) ? s : tt(`${s}역`, `${s} Stn`)) : '');
 const bare = (s) => String(s || '').replace(/역$/, '').replace(/\s*Stn\.?$/, '');
 

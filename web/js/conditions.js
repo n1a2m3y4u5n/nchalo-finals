@@ -97,13 +97,30 @@ export function conditionRows(form, req, { events = [], packages = null } = {}) 
   ];
 }
 
+/** 전체 기능(분산 배정·골목 점수·행사)이 도는 지역. 밖이면 서버가 기본 모드로 짠다(#226). */
+export const CORE_AREAS = ['jamsil', 'mapo', 'yeouido'];
+
+/**
+ * 공연 → 요청 지역(#308). 3개 지역 안이면 그 id, 밖이거나 'auto'면 {area:'auto', center: 공연장 좌표}.
+ * 좌표도 지역도 없으면 null(부르는 쪽이 기본값을 쓴다).
+ */
+export function eventArea(ev) {
+  if (!ev) return null;
+  if (CORE_AREAS.includes(ev.area)) return { area: ev.area };
+  if (typeof ev.lat === 'number' && typeof ev.lng === 'number') return { area: 'auto', center: { lat: ev.lat, lng: ev.lng } };
+  return null;
+}
+
 /** 폼 → POST /api/plan 요청. base는 문장·AI가 읽은 원래 요청(시간·러닝 거리 등). */
 export function requestFromForm(form, events, base = {}) {
   const home = HOMES.find((h) => h.id === form.home);
   const ev = (events || []).find((x) => x.id === form.event_id);
+  const at = form.mode === 'event' ? eventArea(ev) : null;
   return {
     // 문장에서 읽은 동네가 고른 공연 동네를 바꾸지 않게. 공연 없이(daily)도 이 앱의 동네(잠실)에서 시작한다("홍대 귀가"의 홍대는 귀가지)
-    area: form.mode === 'event' && ev ? (ev.area || 'jamsil') : form.mode === 'daily' ? 'jamsil' : (base.area || 'jamsil'),
+    // 3개 지역 밖 공연은 area:'auto' + center(공연장 좌표)로 보낸다(#308, 서버 #309)
+    area: at ? at.area : form.mode === 'daily' ? 'jamsil' : (base.area || 'jamsil'),
+    ...(at && at.center ? { center: at.center } : {}),
     mode: form.mode,
     event_id: form.mode === 'event' ? (form.event_id || base.event_id || null) : null,
     // 공연 없이(daily)는 시작 시각을 비워 엔진 규칙(21시 전 21:00, 뒤면 지금)을 그대로 쓴다
