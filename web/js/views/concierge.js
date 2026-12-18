@@ -15,6 +15,7 @@ import { shortTitle } from './packages.js';
 import { createMap, fit } from '../map.js';
 import { stages, enter } from '../motion.js';
 import { wave } from '../wave.js';
+import { traceHTML, onTraceClick } from '../ai-trace.js';
 import { DEFAULT_FORM, conditionRows, eventArea, evTitle, formFromRequest, homeName, isConfirmPhrase, isNoShow, openConditions, requestFromForm, showIntent } from '../conditions.js';
 import { savedHome } from './onboard.js';
 
@@ -340,7 +341,8 @@ export async function render(root) {
     if (pkgs.length) { const kept = lines.filter((x) => !(/^(?:\d[).]|[-•])\s/.test(x) && /(원|KRW|₩)/.test(x))); if (kept.length) lines = kept; }
     const cards = (Array.isArray(meta.cards) ? meta.cards : []).map((c, k) => cardHTML(c, `${i}-${k}`, pkgs.length > 0)).filter(Boolean);
     const quick = isLast ? quickReplies(ask, en) : [];
-    return `<li class="ac-turn ac-ai">${MALANG_AVA}<div class="ac-body">
+    const trace = meta.local ? '' : traceHTML(meta, { key: String(i), open: !!meta.traceOpen }); // AI가 한 일 줄(확인 15): 답 바로 위, 대화 폭 전체
+    return `${trace ? `<li class="ac-turn ac-trace">${trace}</li>` : ''}<li class="ac-turn ac-ai">${MALANG_AVA}<div class="ac-body">
       <p class="sr-only">${esc(tt('AI 답변', 'AI reply'))}</p>
       ${lines.map((x) => `<p class="ac-say">${esc(noVirtual(x))}</p>`).join('')}
       ${cards.join('')}
@@ -596,6 +598,8 @@ export async function render(root) {
   }
 
   log.addEventListener('click', async (e) => {
+    // AI가 한 일 줄(확인 15): 그 자리에서 펼치고, 다시 그려도 펼친 채로 두게 기억한다
+    if (onTraceClick(e, (k, open) => { const m = chat[Number(k)]; if (m && m.meta) { m.meta.traceOpen = open; persist(); } })) return;
     const say = e.target.closest('[data-say]');
     if (say) { send(say.dataset.say); return; }
     if (e.target.closest('[data-role="type"]')) { input.focus(); return; }

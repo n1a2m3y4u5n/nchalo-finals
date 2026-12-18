@@ -97,3 +97,22 @@
   .ai-layer.is-chat .ai-scrim { right: var(--mv-panel, 440px); background: rgba(17, 24, 39, 0.16); }
 }
 @media (prefers-reduced-motion: reduce) { .ai-alert, .ai-panel, .ai-scrim { animation: none; } }
+
+/* AI가 한 일 줄 (확인 15, 257:308): 접힘 · 펼침 · 규칙. 컨시어지 대화와 이동 중 AI 대화·알림이 함께 쓴다. */
+.tr { display: grid; gap: 6px; font-size: 15px; font-weight: 500; line-height: 1.45; letter-spacing: -0.03px; color: #5f6b7a; }
+.tr-line { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; margin: 0; padding: 6px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
+button.tr-line { cursor: pointer; }
+.tr-line img { flex: none; width: 20px; height: 20px; }
+.tr-chain, .tr-rule span { flex: 1; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.tr-sec { flex: none; white-space: nowrap; }
+.tr-list { display: grid; gap: 12px; padding: 16px 18px; border: 1px solid #e3e7ee; border-radius: 18px; background: #fff; }
+.tr-list[hidden] { display: none; }
+.tr-head { margin: 0; color: #1b2333; }
+.tr-list ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.tr-list li { display: flex; align-items: center; gap: 12px; color: #1b2333; }
+.tr-list li img { flex: none; width: 8px; height: 8px; }
+.tr-list li span:first-of-type { flex: 1; min-width: 0; }
+.tr-list li .num { flex: none; white-space: nowrap; color: #5f6b7a; }
+.tr-list li.is-off { color: #5f6b7a; }
+.ai-alert-h .ai-warn { flex: none; width: 22px; height: 22px; margin-top: 4px; }
+.ai-alert-wait { font-size: 16px; font-weight: 500; line-height: 1.4; color: #5a616d; }

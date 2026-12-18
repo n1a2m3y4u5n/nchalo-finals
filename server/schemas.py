@@ -158,6 +158,8 @@ class ConciergeRequest(BaseModel):
     # area="auto"(핵심 3개 지역 밖 공연, #309)일 때 공연장 좌표. 없으면 event_id 로 찾은 공연의 좌표를 쓴다
     center: LatLng | None = None
     arrive_by: str | None = Field(None, max_length=40, description="귀가 도착 희망 시각(HH:MM 또는 ISO 8601)")
+    # 확인 15: AI가 25초 안에 답하지 못했을 때 화면이 같은 말을 규칙으로만 다시 계산하게 한다(Claude 를 부르지 않는다)
+    rule_only: bool = False
 
     @field_validator("messages")
     @classmethod

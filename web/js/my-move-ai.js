@@ -3,6 +3,8 @@
 // POST /api/concierge {messages, booking_id, position?} -> {reply, cards}. cards: replan(참고용 안), modes(이동 수단 비교). contracts/api.md.
 // 서버에 "적용" API는 없다. "이 일정으로 바꾸기"는 이 기기에서 보이는 일정만 바꾼다(my-move.js). 교통 상황 피드는 지어내지 않는다:
 // 막힘 알림은 손님이 "길이 막혀요"를 고르거나, 이동 수단 비교에서 막차 여유가 10분 아래로 떨어질 때만 띄운다(시연은 ?demo=jam).
+// AI가 먼저 거는 말(확인 15, 257:2665~257:3404): 이 화면의 일정 모델(nightModel)로 1분마다 막차 여유를 다시 세고,
+// 처음 15분 아래로 내려가면 0.6초 뒤 같은 알림 시트를 스스로 연다. 예약 하나에 한 번만(localStorage). 시각과 여유만 보고, 교통은 지어내지 않는다.
 import { tt, getLang } from './i18n.js';
 import { esc, hm } from './format.js';
 import { ICON, toast } from './ui.js';
@@ -10,9 +12,16 @@ import { api, hasEndpoint } from './api.js';
 import { wave } from './wave.js';
 import { barHTML, endsText, updateMove } from './my-move.js';
 import { packageArea } from './conditions.js';
+import { traceHTML, onTraceClick } from './ai-trace.js';
 
 const MIN = 60000;
 const TIMEOUT_MS = 25000;
+const AUTO_MIN = 15; // 막차 여유가 이 분 아래로 처음 내려가면 AI가 먼저 말을 건다
+const AUTO_EVERY = 60000;
+const autoKey = (id) => `nchalo.ai.auto.v1.${id}`;
+const autoMem = new Set(); // 저장소가 막힌 기기에서도 이 탭에서는 한 번만
+const autoDone = (id) => { if (autoMem.has(id)) return true; try { return !!localStorage.getItem(autoKey(id)); } catch (_) { return false; } };
+const autoMark = (id) => { autoMem.add(id); try { localStorage.setItem(autoKey(id), new Date().toISOString()); } catch (_) { /* 이 탭에서만 기억 */ } };
 const t2 = (t) => hm(new Date(t).toISOString());
 const short = (name) => String(name || '').replace(/^\S+\s(?=\S)/, (w) => (/^(방이|송리단|석촌|잠실)\s$/.test(w) ? '' : w));
 const MODE = { walk: [ICON.walk, '걸어서'], bike: [ICON.bike, '따릉이'], subway: [ICON.train, '지하철'], bus: [ICON.bus, '버스'], taxi: [ICON.car, '택시'] };
@@ -100,7 +109,8 @@ function backCardHTML(m) {
 }
 
 /** 막힘 알림 시트 (181:154). */
-function alertHTML(card, m, hurry) {
+function alertHTML(card, m, hurry, pro) {
+  if (pro) return proAlertHTML(card, pro);
   const cur = card.current || {};
   const planned = m.dest && m.dest.kind === 'home' && m.dest.at ? new Date(m.dest.at).getTime() : NaN;
   const toMs = (s) => { if (!s || !Number.isFinite(planned)) return NaN; const [h, mm] = s.split(':').map(Number); const d = new Date(planned); const k = new Date(`${new Date(d.getTime() + 9 * 3600e3).toISOString().slice(0, 10)}T${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00+09:00`).getTime(); return k - planned > 12 * 3600e3 ? k - 86400e3 : k; };
@@ -113,13 +123,41 @@ function alertHTML(card, m, hurry) {
     <span class="ai-grab" aria-hidden="true"></span>
     <p class="ai-alert-h" id="ai-alert-h"><img class="ai-malang" src="assets/mascot/malang-${hurry ? 'hurry' : 'jam'}.svg" alt="" width="40" height="40"><span>${esc(title)}</span></p>
     <p class="ai-alert-sub num">${sub}</p>
-    <div class="ai-opts" role="radiogroup" aria-label="${esc(tt('바꿀 안', 'Options'))}">${card.options.map((o, i) => `<button type="button" role="radio" aria-checked="${i === 0}" class="ai-opt${i === 0 ? ' on' : ''}" data-ai-pick="${i}">
+    ${optsHTML(card)}
+    ${(card.notes || []).length ? `<p class="ai-note">${esc(card.notes[card.notes.length - 1])}</p>` : ''}
+    <div class="ai-alert-btns"><button type="button" class="mv-primary" data-ai-take>${esc(tt('이걸로 바꿀게요', 'Switch to this'))}</button><button type="button" class="mv-late" data-ai-keep>${esc(tt('그대로 갈게요', 'Keep going as is'))}</button></div>
+  </div>`;
+}
+
+const optsHTML = (card) => {
+  const cur = card.current || {};
+  return `<div class="ai-opts" role="radiogroup" aria-label="${esc(tt('바꿀 안', 'Options'))}">${card.options.map((o, i) => `<button type="button" role="radio" aria-checked="${i === 0}" class="ai-opt${i === 0 ? ' on' : ''}" data-ai-pick="${i}">
       <span class="ai-opt-h"><i class="ai-radio" aria-hidden="true"></i>${optIcon(o)}<b>${esc(o.label)}</b></span>
       <span class="ai-cmp num"><span>${esc(tt('도착', 'Arrive'))}</span><span>${esc(cur.arrive_home || '-')}  →  <b class="ai-good">${esc(o.arrive_home || '-')}</b></span></span>
       <span class="ai-cmp num"><span>${esc(tt('막차 여유', 'Last train'))}</span><span>${marginHTML(cur.last_train_margin_min, false)}  →  ${marginHTML(o.last_train_margin_min, true, false)}</span></span>
-    </button>`).join('')}</div>
-    ${(card.notes || []).length ? `<p class="ai-note">${esc(card.notes[card.notes.length - 1])}</p>` : ''}
-    <div class="ai-alert-btns"><button type="button" class="mv-primary" data-ai-take>${esc(tt('이걸로 바꿀게요', 'Switch to this'))}</button><button type="button" class="mv-late" data-ai-keep>${esc(tt('그대로 갈게요', 'Keep going as is'))}</button></div>
+    </button>`).join('')}</div>`;
+};
+
+/** AI가 먼저 거는 말 (257:2847): 막차 여유가 줄어든 순간 스스로 열린 시트. card 가 없으면 찾는 중(wait) 또는 안 없음. */
+function proAlertHTML(card, pro) {
+  const n = pro.margin;
+  const title = n < 0 ? tt('이대로면 막차를 놓칠 수 있어요', 'You may miss the last train') : tt(`막차 여유가 ${n}분으로 줄었어요`, `Only ${n} min to the last train`);
+  const stn = pro.station || tt('타는 역', 'the station');
+  const lead = n < 0 ? esc(tt(`지금 속도면 ${stn} 막차보다 ${-n}분 늦어요.`, `At this pace you reach ${stn} ${-n} min after the last train.`))
+    : `${esc(tt(`지금 속도면 ${stn} 막차까지 여유가 `, 'At this pace you have '))}<span class="ai-bad">${esc(tt(`${n}분`, `${n} min`))}</span>${esc(tt('이에요.', ` to the last train at ${stn}.`))}`;
+  const tail = card ? tt(' 남은 일정을 줄인 안을 찾아 봤어요.', ' Here is a shorter plan for the rest.') : '';
+  let mid = '';
+  if (pro.wait) mid = `<p class="ai-alert-wait" role="status">${esc(tt('남은 일정을 줄인 안을 찾고 있어요', 'Looking for a shorter plan'))}</p>`;
+  else if (!card) mid = `<p class="ai-alert-wait">${esc(pro.reply || tt('지금은 줄인 안을 찾지 못했어요. 가게에서 조금 일찍 나서 주세요.', 'No shorter plan right now. Please leave a little earlier.'))}</p>`;
+  return `<div class="ai-alert" role="dialog" aria-modal="true" aria-labelledby="ai-alert-h">
+    <span class="ai-grab" aria-hidden="true"></span>
+    <p class="ai-alert-h" id="ai-alert-h"><img class="ai-warn" src="assets/trace/warn.svg" alt="" width="22" height="22"><span>${esc(title)}</span></p>
+    <p class="ai-alert-sub num">${lead}${esc(tail)}</p>
+    ${pro.res ? traceHTML(pro.res, { key: 'alert', verb: '찾았어요', count: true }) : ''}
+    ${mid}
+    ${card ? optsHTML(card) : ''}
+    ${card && (card.notes || []).length ? `<p class="ai-note">${esc(card.notes[card.notes.length - 1])}</p>` : ''}
+    <div class="ai-alert-btns">${card ? `<button type="button" class="mv-primary" data-ai-take>${esc(tt('이걸로 바꿀게요', 'Switch to this'))}</button>` : ''}<button type="button" class="mv-late" data-ai-keep>${esc(tt('그대로 갈게요', 'Keep going as is'))}</button></div>
   </div>`;
 }
 
@@ -138,17 +176,21 @@ export function mountAi(el, b, getModel) {
 
   function apply(o) {
     updateMove(b.booking_id, (v) => { v.plan = { label: o.label, changes: o.changes || [], stops: o.stops, arrive_home: o.arrive_home, last_train: o.last_train, station: o.station, leave_by: o.leave_by, last_train_margin_min: o.last_train_margin_min }; });
-    toast(tt('바꾼 일정으로 보여 드려요. 새 가게는 예약 할인·체크인에 들어 있지 않아요.', 'Showing the new plan. New places are not covered by the booking discount or check-in.'));
+    const mg = o.last_train_margin_min;
+    toast(mg != null && mg >= 0 ? tt(`일정을 바꿨어요. 막차 여유 ${mg}분이에요`, `Plan changed. ${mg} min to the last train`)
+      : tt('바꾼 일정으로 보여 드려요. 새 가게는 예약 할인·체크인에 들어 있지 않아요.', 'Showing the new plan. New places are not covered by the booking discount or check-in.'));
   }
 
-  function openAlert(card, hurry) {
+  function openAlert(card, hurry, pro = null) {
     if (layer) layer.remove();
     layer = document.createElement('div');
     layer.className = 'ai-layer is-alert';
-    layer.innerHTML = `<div class="ai-scrim" data-ai-close></div>${alertHTML(card, getModel(), hurry)}`;
+    if (pro) layer.dataset.pro = '1';
+    layer.innerHTML = `<div class="ai-scrim" data-ai-close></div>${alertHTML(card, getModel(), hurry, pro)}`;
     el.appendChild(layer);
     let pick = 0;
     layer.addEventListener('click', (e) => {
+      if (onTraceClick(e)) return;
       const t = e.target.closest('[data-ai-pick],[data-ai-take],[data-ai-keep],[data-ai-close]');
       if (!t) return;
       if (t.hasAttribute('data-ai-pick')) {
@@ -156,15 +198,15 @@ export function mountAi(el, b, getModel) {
         layer.querySelectorAll('[data-ai-pick]').forEach((x, i) => { x.classList.toggle('on', i === pick); x.setAttribute('aria-checked', String(i === pick)); });
       } else if (t.hasAttribute('data-ai-take')) { const o = card.options[pick]; close(); apply(o); } else close();
     });
-    layer.querySelector('[data-ai-take]').focus({ preventScroll: true });
+    (layer.querySelector('[data-ai-take]') || layer.querySelector('[data-ai-keep]')).focus({ preventScroll: true });
   }
 
   function chatBody() {
     if (!chat.length) return `<ul class="ai-asks">${ASKS.map(([k, label]) => `<li><button type="button" data-ai-ask="${k}">${esc(tt(label, label))}${ICON.chevR}</button></li>`).join('')}</ul>`;
-    return chat.map((c) => {
+    return chat.map((c, k) => {
       if (c.role === 'user') return `<p class="ai-me">${esc(c.content)}</p>`;
       if (c.pending) return `<p class="ai-say ai-wait" role="status">${esc(tt('일정을 살펴보는 중이에요', 'Checking your plan'))}</p>`;
-      return `<div class="ai-say">${c.content ? `<p>${esc(c.content)}</p>` : ''}${c.html || ''}</div>`;
+      return `<div class="ai-say">${c.trace ? traceHTML(c.trace, { key: String(k), open: !!c.traceOpen, count: true }) : ''}${c.content ? `<p>${esc(c.content)}</p>` : ''}${c.html || ''}</div>`;
     }).join('');
   }
   function paintChat() {
@@ -188,6 +230,7 @@ export function mountAi(el, b, getModel) {
     el.appendChild(layer);
     paintChat();
     layer.addEventListener('click', (e) => {
+      if (onTraceClick(e, (k, open) => { if (chat[Number(k)]) chat[Number(k)].traceOpen = open; })) return;
       const t = e.target.closest('[data-ai-close],[data-ai-ask],[data-ai-apply]');
       if (!t) return;
       if (t.hasAttribute('data-ai-close')) close();
@@ -217,6 +260,45 @@ export function mountAi(el, b, getModel) {
     } catch (_) { return null; }
   }
 
+  /** POST /api/concierge. ruleOnly: AI를 부르지 않고 서버 규칙으로만(25초 초과·실패 뒤). 25초가 넘으면 timeout. */
+  async function request(messages, ruleOnly = false) {
+    if (!(await hasEndpoint('/api/concierge'))) throw new Error('no_ai');
+    const pos = await position();
+    const at = packageArea(b.package);
+    const body = { messages, area: (at && at.area) || 'jamsil', ...(at && at.center ? { center: at.center } : {}), lang: getLang(), booking_id: b.booking_id, ...(pos ? { position: pos } : {}), ...(ruleOnly ? { rule_only: true } : {}) };
+    return Promise.race([api.post('/api/concierge', body), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), TIMEOUT_MS))]);
+  }
+
+  /** AI가 먼저 거는 말: 시트를 찾는 중으로 바로 열고, AI 답(실패하면 규칙 계산)이 오면 안을 채운다. 손님이 닫았으면 다시 열지 않는다. */
+  async function proactive(margin, station) {
+    autoT = null;
+    if (!alive || layer) return;
+    const pro = { margin, station };
+    openAlert(null, true, { ...pro, wait: true });
+    const mine = layer;
+    const text = tt(`막차 여유가 ${margin}분으로 줄었어요. 막차를 탈 수 있게 남은 일정을 줄여서 다시 짜 줘.`, `Only ${margin} min to the last train. Re-plan the rest, shorter, so I can catch it.`);
+    let res = null;
+    try { res = await request([{ role: 'user', content: text }]); } catch (_) { res = null; }
+    if (!res && alive && layer === mine) { try { res = await request([{ role: 'user', content: text }], true); } catch (_) { res = null; } }
+    if (!alive || layer !== mine) return;
+    const cards = res && Array.isArray(res.cards) ? res.cards : [];
+    const replan = cards.find((c) => c && c.type === 'replan' && Array.isArray(c.options) && c.options.length) || null;
+    openAlert(replan, true, { ...pro, res: res ? { tool_calls: res.tool_calls || [], fallback: !!res.fallback } : null, reply: res && !replan ? res.reply : '' });
+  }
+
+  let autoT = null;
+  /** 1분마다: 이 화면의 일정 모델로 막차 여유를 다시 센다. 처음 15분 아래면 0.6초 뒤 시트를 연다(예약마다 한 번). */
+  function watch() {
+    if (!alive || autoT || autoDone(b.booking_id)) return;
+    if (layer || busy) return; // 손님이 AI와 이야기하는 중이면 다음 분에 다시 본다
+    let m = null;
+    try { m = getModel(); } catch (_) { return; }
+    const tr = m && m.train;
+    if (!tr || tr.taxi || !Number.isFinite(tr.margin) || tr.margin >= AUTO_MIN) return;
+    autoMark(b.booking_id); // AI 호출 전에 적어 둔다: 다시 그리거나 새로 고쳐도 두 번 열지 않는다
+    autoT = setTimeout(() => proactive(tr.margin, tr.station), 600);
+  }
+
   async function send(text, { show, kind, hurry }) {
     if (busy) return;
     busy = true;
@@ -226,14 +308,13 @@ export function mountAi(el, b, getModel) {
     paintChat();
     let res = null;
     let err = null;
+    const messages = chat.filter((c) => !c.pending && (c.role === 'user' || c.content)).map((c) => ({ role: c.role, content: c.sent || c.content })).slice(-12);
     try {
-      if (!(await hasEndpoint('/api/concierge'))) throw new Error('no_ai');
-      const messages = chat.filter((c) => !c.pending && (c.role === 'user' || c.content)).map((c) => ({ role: c.role, content: c.sent || c.content })).slice(-12);
-      const pos = await position();
-      const at = packageArea(b.package);
-      res = await wave(Promise.race([api.post('/api/concierge', { messages, area: (at && at.area) || 'jamsil', ...(at && at.center ? { center: at.center } : {}), lang: getLang(), booking_id: b.booking_id, ...(pos ? { position: pos } : {}) }),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), TIMEOUT_MS))]), 'replan');
+      res = await wave(request(messages), 'replan');
     } catch (e) { err = e; }
+    if ((err || !res) && alive) { // AI가 늦거나 실패하면 같은 말을 규칙으로 계산한다(AI를 다시 부르지 않는다)
+      try { res = await request(messages, true); err = null; } catch (e) { err = e; }
+    }
     busy = false;
     if (!alive) return;
     chat.splice(chat.indexOf(wait), 1);
@@ -250,7 +331,7 @@ export function mountAi(el, b, getModel) {
     if (kind === 'why') html += backCardHTML(m);
     if (modes) html += modesCardHTML(modes);
     if (replan && kind !== 'jam') html += replan.options.map((_, i) => planCardHTML(replan, i, m, chat.length)).join('');
-    chat.push({ role: 'assistant', content: res.reply || '', html, card: replan || null });
+    chat.push({ role: 'assistant', content: res.reply || '', html, card: replan || null, trace: { tool_calls: res.tool_calls || [], fallback: !!res.fallback } });
     if (replan && kind === 'jam') { openAlert(replan, hurry); return; }
     paintChat();
     // 이동 수단 비교에서 막차 여유가 10분 아래면, 남은 일정을 바꿀 안을 이어서 묻고 알림으로 보인다.
@@ -259,7 +340,9 @@ export function mountAi(el, b, getModel) {
   }
 
   pill.addEventListener('click', openChat);
+  const autoIv = setInterval(watch, AUTO_EVERY);
+  const autoFirst = setTimeout(watch, 1500); // 걸음 분(/api/route)이 들어올 틈을 두고 처음 한 번
   // 시연: ?demo=jam 이면 화면이 뜬 뒤 "길이 막혀요"를 대신 눌러 막힘 알림까지 보인다(교통 피드를 흉내 내지 않는다).
   if (new URLSearchParams(location.search).get('demo') === 'jam') setTimeout(() => { if (alive && !layer) { openChat(); send(ASKS[0][2], { show: ASKS[0][1], kind: 'jam' }); } }, 1200);
-  return { dispose() { alive = false; document.removeEventListener('keydown', onKey); if (layer) layer.remove(); } };
+  return { dispose() { alive = false; clearInterval(autoIv); clearTimeout(autoFirst); clearTimeout(autoT); document.removeEventListener('keydown', onKey); if (layer) layer.remove(); } };
 }

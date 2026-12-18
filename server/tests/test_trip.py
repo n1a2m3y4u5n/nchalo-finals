@@ -315,3 +315,29 @@ class CardShapeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProactiveRuleTests(TripBase):
+    """확인 15: 막차 여유 알림의 25초 대체 경로(rule_only)와 '남은 일정을 다시 짜 줘' 규칙 답."""
+
+    ASK = [{"role": "user", "content": "막차 여유가 14분으로 줄었어요. 막차를 탈 수 있게 남은 일정을 줄여서 다시 짜 줘."}]
+
+    def setUp(self):
+        super().setUp()
+        self.bid = seed_booking(self.env, self.c, checkin_first=True)
+
+    def test_rule_only_never_calls_claude(self):
+        client = install(self.env, [])   # 부르면 스크립트가 비어 실패한다
+        b = self.post(booking_id=self.bid, position=POS, rule_only=True, messages=self.ASK).json()
+        self.assertTrue(b["fallback"])
+        self.assertEqual(b["fallback_reason"], "rule_only")
+        self.assertEqual(client.made, [])                                   # 클라이언트를 만들지도 않았다
+        self.assertEqual([c["name"] for c in b["tool_calls"]], ["replan_remaining"])
+        self.assertTrue(all(c["ms"] == 0 for c in b["tool_calls"]))          # 화면은 '규칙으로 계산했어요'로 보인다
+
+    def test_replan_words_give_replan_not_modes(self):
+        self.env.app.state.ai = AiService(env={})
+        b = self.post(booking_id=self.bid, position=POS, messages=self.ASK).json()
+        names = [c["name"] for c in b["tool_calls"]]
+        self.assertEqual(names, ["replan_remaining"])
+        self.assertNotIn("modes", [c["type"] for c in b["cards"]])

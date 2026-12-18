@@ -314,6 +314,8 @@ class AiService:
             deps.ensure_area(body.area)
         if not self.enabled():
             return rule_concierge(ctx, body, "no_key")
+        if body.rule_only:  # 화면의 25초 대체 경로: AI 비용 없이 규칙 계산만
+            return rule_concierge(ctx, body, "rule_only")
         ckey = self.concierge_key(body, demo_signature(deps.st, deps.booking_store), ctx.party)
         use_cache = self.concierge_ttl > 0 and trip is None   # 여행 중 답은 위치·시각에 따라 달라 캐시하지 않는다
         if use_cache:
