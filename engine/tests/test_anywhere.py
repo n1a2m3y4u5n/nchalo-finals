@@ -80,8 +80,9 @@ class TestResolve(_Base):
         self.assertTrue(data.is_temp(r["area"]))
         self.assertAlmostEqual(data.area(r["area"])["bbox"][1] - data.area(r["area"])["bbox"][0], 0.06)
         with self.assertRaises(anywhere.PlanUnavailable) as cm:
-            anywhere.resolve(self.req({"lat": 37.30, "lng": 127.00}))
-        self.assertEqual(cm.exception.code, "outside_seoul")
+            anywhere.resolve(self.req({"lat": 39.03, "lng": 125.75}))   # 평양: 국외
+        self.assertEqual(cm.exception.code, "outside_korea")
+        self.assertTrue(data.is_temp(anywhere.resolve(self.req({"lat": 37.30, "lng": 127.00}))["area"]))   # 수원
 
     def test_place_query_geocoded(self):
         r = anywhere.resolve({"area": "auto", "place_query": "강남역"})
@@ -116,6 +117,50 @@ class TestResolve(_Base):
         with self.assertRaises(anywhere.PlanUnavailable) as cm:
             anywhere.resolve(self.req(NOWON))
         self.assertEqual(cm.exception.code, "places_unavailable")
+
+
+class TestNationwide(_Base):
+    """#375: 서울 밖(부산 서면·대전 둔산) 출발도 기본 모드로 동선을 만들고, 막차는 지어내지 않는다."""
+    SEOMYEON = {"lat": 35.1578, "lng": 129.0590, "name": "서면역"}
+    DUNSAN = {"lat": 36.3504, "lng": 127.3845, "name": "대전시청"}
+
+    def plan(self, center, **kw):
+        from engine import router, transit_route
+        transit_route.set_fetcher(lambda o, d, dep: None)   # ODsay 호출 없음
+        try:
+            return router.plan_packages(self.req(center, **kw), k=2)
+        finally:
+            transit_route.set_fetcher(None)
+
+    def test_busan_start_local_home_taxi_no_fake_last_train(self):
+        pk = self.plan(self.SEOMYEON, home={"lat": 35.1631, "lng": 129.1635, "name": "해운대"})
+        self.assertTrue(pk)
+        p = pk[0]
+        self.assertTrue(p["meta"]["area"].startswith("g_"))
+        self.assertTrue(any(s.get("role") == "poi" or s.get("kind") == "poi" for s in p["stops"]))
+        hp = p["home_plan"]
+        self.assertEqual(hp["mode"], "taxi_solo")
+        self.assertTrue(hp["last_train_unknown"])
+        self.assertIsNone(hp["last_train"])
+        self.assertFalse(p["last_train_known"])
+        self.assertEqual(hp["home_region"], "local")
+        self.assertFalse(hp["taxi"]["out_of_city_surcharge"])
+        self.assertNotIn("N버스", str(hp["alternatives"]))
+        self.assertEqual(p["stops"][-1]["kind"], "home")
+
+    def test_daejeon_start_seoul_home_is_long_haul(self):
+        p = self.plan(self.DUNSAN, home={"lat": 37.5133, "lng": 127.1001, "name": "잠실"})[0]
+        hp = p["home_plan"]
+        self.assertEqual(hp["mode"], "long_haul")
+        self.assertIsNone(hp["long_haul"]["last_departure"])
+        self.assertIn("코레일", hp["long_haul"]["message"])
+        self.assertNotEqual(p["stops"][-1]["kind"], "home")
+        self.assertNotIn("intercity", hp)
+
+    def test_jeju_ok_abroad_not(self):
+        self.assertTrue(anywhere.in_korea(33.4996, 126.5312))     # 제주시청
+        self.assertTrue(anywhere.in_korea(37.4844, 130.9057))     # 울릉
+        self.assertFalse(anywhere.in_korea(34.69, 135.50))       # 오사카
 
 
 if __name__ == "__main__":

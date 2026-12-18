@@ -1,4 +1,4 @@
-"""서울 어디서나 동선(기본 모드, #226).
+"""전국 어디서나 동선(기본 모드, #226 · 전국 확대 #375).
 
 3개 핵심 지역(잠실·마포·여의도, bbox + 1km) 안이면 기존 흐름을 그대로 쓴다. 밖이면 임시 지역을 등록한다.
 - 임시 지역 id: g_<위도×1000 5자리>_<경도×1000 6자리>(약 100m 격자), 중심 ±0.03°, data 모듈 메모리에 최대 32개.
@@ -39,6 +39,7 @@ FAIL_TTL_S = 300
 CELL_LAT = 0.00225            # 250m
 CELL_LNG = 0.00283            # 250m (위도 37.5°)
 SEOUL_BOX = (37.41, 37.72, 126.76, 127.19)
+KOREA_BOX = (33.0, 38.7, 124.5, 131.0)   # 대한민국(제주·울릉 포함, #375)
 
 _lock = threading.Lock()
 _cache: dict = {}             # (grid) -> (expires, [poi])
@@ -46,7 +47,7 @@ _geo_cache: dict = {}         # query -> (expires, result|None)
 
 
 class PlanUnavailable(ValueError):
-    """기본 모드로 동선을 만들 수 없음. code: no_candidates | places_unavailable | outside_seoul | bad_center."""
+    """기본 모드로 동선을 만들 수 없음. code: no_candidates | places_unavailable | outside_korea | bad_center."""
 
     def __init__(self, code: str, message: str):
         super().__init__(message)
@@ -89,6 +90,11 @@ def temp_id(lat: float, lng: float) -> str:
 
 def in_seoul(lat: float, lng: float) -> bool:
     return SEOUL_BOX[0] <= lat <= SEOUL_BOX[1] and SEOUL_BOX[2] <= lng <= SEOUL_BOX[3]
+
+
+def in_korea(lat: float, lng: float) -> bool:
+    """대한민국 대략 범위(제주·울릉 포함). 기본 모드 동선은 이 안이면 어디서나 만든다(#375)."""
+    return KOREA_BOX[0] <= lat <= KOREA_BOX[1] and KOREA_BOX[2] <= lng <= KOREA_BOX[3]
 
 
 # ---------------------------------------------------------------- 카카오 → 엔진 가게
@@ -281,8 +287,8 @@ def resolve(req: dict) -> dict:
     if core:
         r.update(area=core, center={"lat": lat, "lng": lng, "name": name}, analysis_scope="core")
         return r
-    if not in_seoul(lat, lng):
-        raise PlanUnavailable("outside_seoul", "서울 안의 위치만 동선을 만들 수 있어요.")
+    if not in_korea(lat, lng):
+        raise PlanUnavailable("outside_korea", "국내 위치만 동선을 만들 수 있어요.")
     aid = ensure_temp_area(lat, lng, name=name)
     r.update(area=aid, center={"lat": lat, "lng": lng, "name": name or data.area(aid)["name"]},
              analysis_scope="basic", mode="daily", event_id=None,
