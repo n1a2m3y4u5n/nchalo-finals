@@ -173,6 +173,12 @@ def seoul_stations() -> list[dict]:
     return [s for s in (doc.get("subway") or []) if _has_ll(s)]
 
 
+def capital_stations() -> list[dict]:
+    """stations_seoul.json 의 capital(서울 밖 수도권 역, 방향별 막차 OA-109). 없으면 []."""
+    doc = load_or("stations_seoul", {}) or {}
+    return [s for s in (doc.get("capital") or []) if _has_ll(s)]
+
+
 def area(area_id: str) -> dict:
     t = temp_area(area_id)
     if t is not None:

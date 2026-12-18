@@ -8,7 +8,9 @@ region(home): "seoul" | "capital"(수도권) | "intercity"(그 밖). 경계는 �
   환승역 TRANSFER_BUFFER_MIN(10분). leave_by = min(막차 − 그 역까지 시간 − 여유).
   - 막차: 우리 시간표(transit.json·stations_seoul.json = 서울교통공사 1~8호선 역)에 그 역이 있으면 그 값
     (homeplan.station_departures: 주말 보정 포함), 방향은 그 구간 끝 좌표 쪽 종착만 본다(모르면 가장 이른 막차).
-  - 시간표에 없는 역(경기·인천 역, 1호선 경인·경부 지선, 수인분당, 신분당, 경의중앙, 공항철도 등)은
+  - 노선별 막차(stations_seoul.json last_by_line·capital, OA-109: 1~9호선과 1·3·4호선 코레일 구간 경기 역 포함)가
+    있으면 그 노선 값만 본다(line_view). 토요일은 토요일 값, 일요일·공휴일은 휴일 값.
+  - 시간표에 없는 역(인천 역, 수인분당, 신분당, 경의중앙, 공항철도 등)은
     LINE_LAST_EST 노선별 보수적 추정(평일, 주말·공휴일은 WEEKEND_EST_SHIFT 분 당김) → estimated=True.
   - feasible=False(지금 출발로는 어느 환승역 막차를 놓침)면 home_plan.leave_by 는 그대로 두고(화면의 승차역 문구와
     어긋나지 않게) binding 과 택시 대안·설명 문구로 알린다. feasible 이면 더 이른 쪽으로 leave_by 를 당긴다.
@@ -149,11 +151,13 @@ def _stations() -> dict:
     fp = (data.fingerprint("transit"), data.fingerprint("stations_seoul"))
     if _ST.get("fp") != fp:
         idx: dict = {}
-        for s in list(data.transit()["subway"]) + list(data.seoul_stations()):
+        for s in list(data.transit()["subway"]) + list(data.seoul_stations()) + list(data.capital_stations()):
             k = _key(s.get("name"))
             cur = idx.get(k)
             if cur is None or (not (cur.get("last_trains") or cur.get("last_train"))
                                and (s.get("last_trains") or s.get("last_train"))):
+                idx[k] = s
+            elif s.get("last_by_line") and not cur.get("last_by_line"):   # 노선별 막차(OA-109)가 있는 쪽을 앞세운다
                 idx[k] = s
         _ST.clear()
         _ST.update(fp=fp, idx=idx)
@@ -194,6 +198,32 @@ def _timetabled(line: str) -> bool:
     return bool(m and 1 <= int(m.group(1)) <= 9)   # 9호선은 역 시간표에 방향별 막차가 있다
 
 
+_LINE_KEYS = [(r"신분당", "신분당"), (r"경의|중앙선", "경의중앙"), (r"수인|분당선", "수인분당"), (r"공항", "공항철도"),
+              (r"경춘", "경춘"), (r"서해", "서해"), (r"우이", "우이신설"), (r"신림", "신림"), (r"GTX|광역급행", "GTX-A"),
+              (r"김포", "김포골드라인")]
+
+
+def line_key(line: str) -> str | None:
+    """ODsay 노선 이름 → stations_seoul.json last_by_line 열쇠('1'~'9', '경의중앙' …). 인천 1·2호선 등은 None."""
+    line = str(line or "")
+    if re.search(r"인천|의정부|에버|용인", line):
+        return None
+    m = re.match(r"(\d)호선", line)
+    if m:
+        return m.group(1)
+    return next((k for pat, k in _LINE_KEYS if re.search(pat, line)), None)
+
+
+def line_view(st: dict | None, line: str) -> dict | None:
+    """그 역의 그 노선 방향별 막차(OA-109 last_by_line)만 담은 역. 노선별 값이 없으면 None."""
+    k = line_key(line)
+    e = ((st or {}).get("last_by_line") or {}).get(k) if k else None
+    if not e or not e.get("weekday"):
+        return None
+    return {"name": st.get("name"), "lat": st["lat"], "lng": st["lng"], "last_trains": e["weekday"],
+            "last_trains_saturday": e.get("saturday"), "last_trains_weekend": e.get("holiday") or e.get("saturday")}
+
+
 def estimate_last(line: str, t_ref) -> datetime:
     """시간표에 없는 역: 노선별 보수적 추정 막차(그날 밤 운행일 기준)."""
     hm = next((v for pat, v in LINE_LAST_EST if re.search(pat, line or "")), LINE_LAST_DEFAULT)
@@ -221,7 +251,11 @@ def chain_binding(sections: list[dict], t_dep) -> dict | None:
             path = s.get("path") or []
             target = tuple(path[-1]) if path else None
             line = _line(s)
-            got = _dir_last(st, target, t_dep) if st and _timetabled(line) else None
+            view = line_view(st, line)
+            if view is not None:
+                got = _dir_last(view, target, t_dep)
+            else:
+                got = _dir_last(st, target, t_dep) if st and _timetabled(line) else None
             if got is not None and got[2]:
                 last, est, to = got[1], False, got[0]
             elif got is not None:            # 역은 알지만 이 방향 막차를 모름 → 추정과 그 역 가장 이른 막차 중 이른 것
