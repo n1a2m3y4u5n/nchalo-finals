@@ -59,7 +59,7 @@ function ensureCss() {
   if (cssDone || document.querySelector('link[data-console-css], link[href$="css/console.css"]')) { cssDone = true; return; }
   const l = document.createElement('link');
   l.rel = 'stylesheet';
-  l.href = 'css/console.css';
+  l.href = new URL('../../css/console.css', import.meta.url).href;   // 같은 빌드에서(12-19)
   l.dataset.consoleCss = '';
   document.head.appendChild(l);
   cssDone = true;

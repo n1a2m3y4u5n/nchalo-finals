@@ -15,6 +15,23 @@ export function isBusy(hash, doc, dirty) {
   return !!doc?.querySelector?.('.wk.mv:not(.is-preview)');
 }
 
+/** 새 빌드를 찾으면 열린 화면의 CSS 를 새로고침 없이 새 빌드 것으로 바꾼다(12-19: 대화·결제 화면에 오래 머물면 화면 고친 게 안 보였다).
+ *  새 link 를 먼저 붙이고 다 받은 뒤 옛 link 를 뗀다(깜빡임 없이). 바꾼 개수를 돌려준다. */
+export function swapStyles(doc, cur, next) {
+  let n = 0;
+  doc?.querySelectorAll?.('link[rel="stylesheet"]').forEach((old) => {
+    const href = old.href || old.getAttribute('href') || '';   // 상대 경로(css/chat.css)도 base(/b/<빌드>/)로 푼 주소
+    if (!href.includes(`/b/${cur}/`)) return;
+    const nu = old.cloneNode();
+    nu.setAttribute('href', href.split(`/b/${cur}/`).join(`/b/${next}/`));
+    nu.addEventListener('load', () => old.remove(), { once: true });
+    nu.addEventListener('error', () => nu.remove(), { once: true });
+    old.after(nu);
+    n += 1;
+  });
+  return n;
+}
+
 export function startVersionCheck(env = {}) {
   const win = env.win || window, doc = env.doc || document;
   const fetchFn = env.fetch || ((u, o) => fetch(u, o));
@@ -33,7 +50,7 @@ export function startVersionCheck(env = {}) {
       const r = await fetchFn('/', { cache: 'no-store', signal: ctl?.signal });
       if (!r.ok) return;
       const next = buildOf(await r.text());
-      if (next && next !== cur) { st.stale = true; st.since = Date.now(); armNotice(); }
+      if (next && next !== cur) { st.stale = true; st.since = Date.now(); swapStyles(doc, cur, next); armNotice(); }
     } catch { /* 조용히 넘긴다 */ } finally { clearTimeout(timer); st.busy = false; }
   }
 
