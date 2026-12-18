@@ -271,7 +271,7 @@ def _route_home(pkg: dict, q: dict, lg: dict, a: dict, b: dict, res: dict) -> No
     b["arrive"] = b["depart"] = geo.iso(t_dep + timedelta(minutes=lg["minutes"]))
     _fare(pkg, lg["fare_won"])
     live_transit._note(pkg, f"귀가: {lg.get('station') or ''}역에서 {lg['transfer_text']}, 약 {fmt_dur(lg['minutes'])}, "
-                            f"{lg['fare_won']:,}원({ {'local': '자체 지하철 경로', 'seoul': '서울시 환승경로, 요금 어림'}.get(lg.get('source'), 'ODsay 경로') })")
+                            f"{lg['fare_won']:,}원({ {'local': '자체 지하철 경로', 'seoul': '서울시 환승경로, 요금 어림', 'kakao': '카카오맵 경로'}.get(lg.get('source'), 'ODsay 경로') })")
     return True
 
 
