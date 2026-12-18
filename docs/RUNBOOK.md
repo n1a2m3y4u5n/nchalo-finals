@@ -109,11 +109,28 @@ done
 
 ## 6. 요청 제한 요약
 
-- POST `/api/*`만 센다. 클라이언트 = 서명한 httpOnly 쿠키 `nchalo_cid`(서버가 `index.html`·첫 POST 응답에서 발급, 30일, SameSite=Lax, https에서 Secure) 또는 `X-Client-Id` 헤더(16~64자 `[A-Za-z0-9_-]`). 프런트엔드는 아무것도 보내지 않아도 된다(같은 출처 fetch가 쿠키를 보낸다).
+- (#667) 모든 `/api/*`를 센다. GET은 등급 버킷만, POST는 등급 버킷과 아래 기존 버킷을 모두 지난다. 등급(세션 분당/버스트, 같은 IP 분당/버스트):
+  - `ai`(concierge·stream·describe·console/ask·plan/revise) 15/8, IP 300/150
+  - `heavy`(plan·parse·simulate·groups·exit-waves·bench·route·dissolve-sim·귀가 경로) 30/15, IP 600/300
+  - `search`(geo/search) 60/30, IP 1,200/600 · `lookup`(bookings/lookup) 10/5, IP 60/20 · `auth`(shop·organizer login) 10/5, IP 30/10
+  - `read`(그 밖의 GET) 300/150, IP 3,000/1,500. 값은 `RATE_<등급>_PER_MIN`·`_BURST`·`_IP_PER_MIN`·`_IP_BURST`로 바꾼다(예: `RATE_HEAVY_PER_MIN=40`).
+- 요청자 IP: TCP 상대가 `TRUSTED_PROXY_IPS`(기본 `127.0.0.1,::1` = cloudflared)일 때만 `CLIENT_IP_HEADER`(기본 `CF-Connecting-IP`)를 믿는다.
+- 계산 동시 실행 상한: plan·plan/revise·simulate·groups·exit-waves·bench·route·dissolve-sim·귀가 경로는 동시에 `NCHALO_HEAVY_CONCURRENCY`(5)개, 대기 `NCHALO_HEAVY_QUEUE`(30)개, 대기 최대 `NCHALO_HEAVY_WAIT_SEC`(15초). 넘치면 503 + `Retry-After: 3`(화면이 다시 시도). 지금 상태는 `/api/health?detail=1`의 `guard`.
+- 본문 크기: JSON 64KB, 대화·코스를 함께 보내는 경로(bookings·concierge·console/ask·plan/revise·route·bench 등) 256KB. 넘으면 413.
+- POST 기존 버킷: 클라이언트 = 서명한 httpOnly 쿠키 `nchalo_cid`(서버가 `index.html`·첫 POST 응답에서 발급, 30일, SameSite=Lax, https에서 Secure) 또는 `X-Client-Id` 헤더(16~64자 `[A-Za-z0-9_-]`). 프런트엔드는 아무것도 보내지 않아도 된다(같은 출처 fetch가 쿠키를 보낸다).
 - 평소: 클라이언트당 분당 60(버스트 30), 같은 IP 전체 분당 600(버스트 300). 행사 모드: 클라이언트 120(60), IP 6,000(3,000). 경로 비용: plan 2, simulate 3, concierge·verify-ai·bench 5, describe 2, exit-waves 2, route 1, 나머지 1.
 - AI(Claude를 실제로 부를 때만): 클라이언트당 분당 6(버스트 3), IP 60(30). 행사 모드 10(5), IP 300(100).
 - 초과 시 429 + `Retry-After` + `{"error": "요청이 너무 많습니다…" 또는 "같은 네트워크에서 요청이 너무 많습니다…", "detail": {"retry_after_sec", "scope": "client"|"network"|"ai"|"ai-network"}}`.
 - 환경변수: `RATE_LIMIT_PER_MIN`/`RATE_LIMIT_BURST`(클라이언트), `RATE_LIMIT_IP_PER_MIN`/`RATE_LIMIT_IP_BURST`(IP), `AI_RATE_PER_MIN`/`AI_RATE_BURST`, `AI_IP_RATE_PER_MIN`/`AI_IP_BURST`, `NCHALO_EVENT_MODE`, `NCHALO_CLIENT_SECRET`.
+
+## 6-1. 비상 잠금 `NCHALO_LOCKDOWN` (#667)
+
+공격이나 폭주로 desk가 버거우면 AI·계산 요청만 끈다. 정적 화면, 내 예약·예약 번호 조회, 예약·결제, 거점 QR 체크인, 콘솔 보기는 그대로 된다. 막힌 요청은 503 `"잠시 혼잡해요. 조금 뒤 다시 시도해 주세요. 이미 한 예약과 QR 은 그대로 쓸 수 있어요."` + `Retry-After: 30`.
+
+- 재시작 없이 켜기(2초 안에 반영): desk에서 `New-Item D:\work\nchalo\local\LOCKDOWN -ItemType File`. 끄기: `Remove-Item D:\work\nchalo\local\LOCKDOWN`. 파일 위치는 `NCHALO_LOCKDOWN_FILE`로 바꿀 수 있다(기본 `<앱 폴더>\..\local\LOCKDOWN`).
+- 재시작으로 켜기: `nchalo.env`에 `NCHALO_LOCKDOWN=1`을 넣고 serve.ps1을 다시 띄운다.
+- 확인: `curl -s https://nchalo.com/api/health?detail=1` 의 `guard.lockdown`.
+- 더 센 단계: Cloudflare 대시보드 → Security → Settings → Security Level `I'm Under Attack!`(모든 방문자에게 5초 검사). 끝나면 원래 단계로 되돌린다.
 
 ## 7. 사고 뒤
 
