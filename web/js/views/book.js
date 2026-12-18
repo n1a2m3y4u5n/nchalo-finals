@@ -11,9 +11,9 @@ import { createBooking, newIdempotencyKey, payBooking, myBookings, isLocal, loca
 import { wave, HOLD } from '../wave.js';
 import { api } from '../api.js';
 import { tasteToast } from '../taste.js';
-import { qrSvg } from '../qr.js';
 import { agesOf, bindParty, hasMinor, partyLabel, partyRowsHTML, totalOf, MAX_PARTY } from '../party.js';
-import { ticketHTML, lastTrainBlock, dayText } from '../my-ticket.js';
+import { lastTrainBlock, dayText } from '../my-ticket.js';
+import { ticketHTML, mountTicketQRs } from '../ticket.js';
 import { labelForName } from '../place-label.js';
 import { withHomePick, apartText } from '../course-b.js';
 import { bookingFromPackage, ordinal, startNameOf, startRowOf, departOf, homeArriveOf, tripSpan } from '../trip.js';
@@ -172,7 +172,7 @@ async function renderBook(root, pkgId, bookingId) {
       resumed = (mine.bookings || []).find((x) => x.booking_id === bookingId) || null;
     } catch (err) { errorBlock(root.querySelector('[data-role="e"]'), err, () => renderBook(root, pkgId, bookingId)); return undefined; }
     if (!resumed) { emptyBlock(root.querySelector('[data-role="e"]'), tt('이 예약을 찾지 못했어요.', 'This booking was not found.'), `<a class="btn btn-primary btn-cta" href="#/my">${esc(tt('내 예약 보기', 'My bookings'))}</a>`, { mascot: true }); return undefined; }
-    if (resumed.status !== 'pending_payment') { location.replace('#/my'); return undefined; }
+    if (resumed.status !== 'pending_payment') { location.replace(`#/my/${encodeURIComponent(resumed.booking_id)}`); return undefined; }
     src = src || resumed.package;
   }
   if (!src || (!resumed && !src.plan_id && !(await isLocal()))) {
@@ -354,22 +354,20 @@ async function renderBook(root, pkgId, bookingId) {
 function renderDone(root, b, src) {
   document.body.classList.remove('has-buybar');
   const total = b.price && b.price.package_total != null ? b.price.package_total : 0;
+  const detailHref = b.booking_id ? `#/my/${encodeURIComponent(b.booking_id)}` : '#/my';
   root.innerHTML = `<div class="bx bx-done">
     <p class="bx-done-p">${esc(tt(`${won(total)} 결제를 마쳤어요.`, `${won(total)} paid.`))}</p>
     <div class="bx-done-tk">${ticketHTML(b)}</div>
     ${partnerSlotHTML('done', b.package)}
     <div class="bx-done-act">
-      <a class="btn btn-primary btn-cta btn-block" href="#/my" data-role="to-my">${esc(tt('내 예약에서 보기', 'See it in My bookings'))}</a>
-      <p>${esc(tt('길 안내도 내 예약에서 미리 볼 수 있어요.', 'You can preview the route guide in My bookings too.'))}</p>
+      <a class="btn btn-primary btn-cta btn-block" href="${detailHref}" data-role="to-my">${esc(tt('상세 보기', 'View details'))}</a>
+      <p>${esc(tt('길 안내도 상세 화면에서 미리 볼 수 있어요.', 'You can preview the route guide in the details too.'))}</p>
     </div>
   </div>`;
   window.scrollTo(0, 0);
   const tk = root.querySelector('.tk');
   if (tk) tk.classList.add('tk-in');
-  root.querySelectorAll('[data-qr]').forEach((el) => {
-    qrSvg(el.dataset.qr, tt('체크인 QR', 'Check-in QR')).then((svg) => { if (el.isConnected) el.innerHTML = svg; })
-      .catch(() => { el.innerHTML = `<p class="caption">${esc(tt('QR을 그리지 못했어요. 예약 번호로 체크인해 주세요.', 'Could not draw the QR. Use the booking number to check in.'))}</p>`; });
-  });
+  mountTicketQRs(root);
   // 내 예약으로 가면서: 길 안내 입구 안내, 취향 모델이 쓰인 목록이면 "다음 추천에 반영"(되돌릴 수 있게, 262:1478)
   root.querySelector('[data-role="to-my"]').addEventListener('click', () => {
     const pf = src && src.preference;

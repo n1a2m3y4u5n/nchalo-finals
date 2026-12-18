@@ -295,8 +295,8 @@ export async function renderCheckin(root, { params }) {
     }
     // 거점 기기가 아니다: 내 QR이면 내 예약으로, 아니면 안내
     const ticket = raw.split('.')[0];
-    const mine = await myBookings().then((r) => (r.bookings || []).some((b) => b.qr && b.qr.ticket_id === ticket)).catch(() => false);
-    if (mine) { location.replace('#/my'); return undefined; }
+    const mine = await myBookings().then((r) => (r.bookings || []).find((b) => b.qr && b.qr.ticket_id === ticket)).catch(() => null);
+    if (mine) { location.replace(`#/my/${encodeURIComponent(mine.booking_id)}`); return undefined; }
     try { sessionStorage.setItem(NEXT_KEY, `#/checkin/${raw}`); } catch (_) { /* 무시 */ }
     out.innerHTML = `<div class="card stack"><p>${esc(tt('이 QR은 거점에서 체크인할 때 써요. 거점 직원에게 QR을 보여 주세요.', 'This QR is for checking in at a shop. Show it to the shop staff.'))}</p>
       <a class="btn btn-primary btn-cta btn-block" href="#/my">${esc(tt('내 예약 보기', 'My bookings'))}</a>

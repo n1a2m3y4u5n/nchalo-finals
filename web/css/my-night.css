@@ -185,3 +185,52 @@ dialog.mn-qr::backdrop { background: #fff; }
 .me-loc { position: relative; overflow: visible; }
 .me-acc { position: absolute; left: 0; top: 0; width: var(--acc, 0px); height: var(--acc, 0px); transform: translate(-50%, -50%); box-sizing: border-box; border: 1px solid rgba(31, 91, 255, 0.28); border-radius: 50%; background: rgba(31, 91, 255, 0.12); pointer-events: none; }
 .me-dot { position: absolute; left: 0; top: 0; width: 18px; height: 18px; transform: translate(-50%, -50%); box-sizing: border-box; border: 3px solid #fff; border-radius: 50%; background: var(--nc-accent, #1f5bff); box-shadow: 0 1px 6px rgba(25, 31, 40, 0.35); }
+
+/* ------------------------------------------------------------ 탑승권 목록(#/my) · 상세 뒤로 가기 */
+.my-ls { display: grid; gap: 20px; min-width: 0; }
+.my-ls-cards { display: grid; gap: 24px; min-width: 0; }
+.my-tk-item { display: grid; gap: 10px; min-width: 0; }
+.my-tk-foot { display: flex; gap: 10px; min-width: 0; }
+.my-tk-btn { flex: 1 1 0; min-height: 48px; padding: 0 18px; border-radius: 14px; font-size: 16px; font-weight: 700; white-space: nowrap; }
+
+.my-past { margin-top: 8px; border-top: 1px solid var(--nc-border); }
+.my-past-sum {
+  list-style: none; display: flex; align-items: center; gap: 10px;
+  min-height: 56px; padding: 14px 0; font-size: 18px; line-height: 1.45; font-weight: 700; color: var(--nc-text); cursor: pointer;
+}
+.my-past-sum::-webkit-details-marker { display: none; }
+.my-past-sum:focus-visible { outline: 2px solid var(--nc-accent); outline-offset: 2px; border-radius: 6px; }
+.my-past-n { margin-left: auto; font-size: 15px; font-weight: 500; color: var(--nc-text-sub); white-space: nowrap; }
+.my-past-sum > .ico { flex: none; width: 20px; height: 20px; color: var(--nc-text-sub); transition: transform 0.2s ease-out; }
+.my-past[open] > .my-past-sum > .ico { transform: rotate(90deg); }
+.my-past-cards { padding-top: 8px; }
+
+.my-empty { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.my-none-line { display: grid; gap: 16px; align-content: start; padding: 4px 0 8px; }
+.my-empty-p { margin: 0; font-size: 17px; line-height: 1.5; color: var(--nc-text-sub); }
+.my-empty-go { width: 100%; }
+
+.my-back { display: none; }
+
+@media (max-width: 1023px) {
+  body.my-ticket .my.is-list { background: var(--nc-surface-2); padding-bottom: calc(var(--nc-tabbar-h) + 32px + env(safe-area-inset-bottom)); }
+  body.my-ticket .my.is-list .tk { --tk-page: var(--nc-surface-2); }
+}
+
+@media (min-width: 1024px) {
+  .my.is-list .tk { --tk-page: var(--nc-bg); }
+  .my.is-list .tk-city, .my.is-list .tk-city.long { font-size: 36px; line-height: 44px; }
+  .my.is-list .tk-col > .pz-find { max-width: none; }
+  .my-tk-foot { justify-content: flex-end; }
+  .my-tk-btn { flex: 0 0 auto; min-width: 136px; }
+  .my-empty { padding-top: 24px; max-width: 560px; }
+  .my-empty-go { width: auto; justify-self: start; min-width: 200px; }
+  .my-back {
+    display: inline-flex; align-items: center; gap: 4px; justify-self: start;
+    min-height: 44px; margin: -12px 0 -16px -6px; padding: 0 6px;
+    font-size: 16px; line-height: 1.5; font-weight: 600; color: var(--nc-text-sub); text-decoration: none;
+  }
+  .my-back .ico { width: 20px; height: 20px; }
+  .my-back:hover { color: var(--nc-text); }
+  .my-back:focus-visible { outline: 2px solid var(--nc-accent); outline-offset: 2px; border-radius: 6px; }
+}

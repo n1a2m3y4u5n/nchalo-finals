@@ -22,7 +22,8 @@ const ROUTES = [
     step: () => (getState().packages && getState().packages.length ? { title: tt('코스 고르기', 'Choose a route'), sub: stepSummary(getState().request) } : null) },
   { re: /^\/package\/(.+)$/, load: () => import('./views/detail.js'), nav: 'packages', tab: 'start', libs: ['leaflet'], stage: true, back: () => detailBack() },
   { re: /^\/book\/([^/]+)(?:\/pay\/([^/]+))?$/, load: () => import('./views/book.js'), nav: 'packages', tab: 'start', libs: ['leaflet'], css: ['css/book.css'], back: (p) => ({ href: `#/package/${p[0]}`, label: tt('패키지로 돌아가기', 'Back to the package') }) },
-  { re: /^\/my(?:\/(find))?$/, load: () => import('./views/my.js'), nav: 'my', libs: ['leaflet'], stage: true, back: () => ({ href: '#/start', label: tt('홈으로', 'Back to home'), phoneOnly: true }) },
+  { re: /^\/my(?:\/(find))?$/, load: () => import('./views/my.js'), nav: 'my', stage: true, back: (p) => (p[0] === 'find' ? { href: '#/my', label: tt('내 예약 목록으로', 'Back to My bookings'), phoneOnly: true } : { href: '#/start', label: tt('홈으로', 'Back to home'), phoneOnly: true }) },
+  { re: /^\/my\/([^/]+)$/, load: () => import('./views/my.js'), nav: 'my', libs: ['leaflet'], stage: true, back: () => ({ href: '#/my', label: tt('내 예약 목록으로', 'Back to My bookings'), phoneOnly: true }) },
   { re: /^\/shop(?:\/(scan))?$/, load: () => import('./views/shop.js'), nav: 'shop' },
   { re: /^\/checkin\/(.+)$/, load: () => import('./views/shop.js').then((m) => ({ render: m.renderCheckin })), nav: 'shop' },
   { re: /^\/(?:concierge|chat)$/, load: () => import('./views/concierge.js'), nav: 'concierge', css: ['css/chat.css'] }, // AI 대화(#282): 홈 'AI와 오늘 밤 정하기'도 여기로. 지도(leaflet)는 화면이 답에 필요할 때 스스로 불러 와 입장을 막지 않는다
