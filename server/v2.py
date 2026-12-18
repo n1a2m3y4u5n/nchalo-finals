@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, Query, Request
@@ -100,6 +101,9 @@ def warm_walknet(st) -> dict:
 
 # =========================================================================== 요청 모델
 LatLngLike = LatLng | tuple[float, float]
+
+
+TEMP_AREA_RE = re.compile(r"^g_\d{5}_\d{6}$")
 
 
 class RouteRequest(BaseModel):
@@ -415,7 +419,8 @@ def register_v2_routes(app: FastAPI, deps) -> None:
     # ---------------------------------------------------------------- O7 보행 경로
     @app.post("/api/route")
     async def route(body: RouteRequest):
-        deps.ensure_area(body.area)
+        if not (body.area == "auto" or TEMP_AREA_RE.match(body.area)):  # 임시 지역(g_…)·auto 는 외부 도보 라우터로 길을 찾는다(#377)
+            deps.ensure_area(body.area)
         req = body.engine_body()
         return ok(await run_in_threadpool(call_v2, st, "hooks_walknet", "route", req))
 

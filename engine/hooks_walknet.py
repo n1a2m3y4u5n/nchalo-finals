@@ -22,7 +22,7 @@ import math
 import threading
 from collections import OrderedDict
 
-from . import data, geo, walknet
+from . import data, extroute, geo, walknet
 
 _lock = threading.Lock()
 _ORIG: dict = {}
@@ -297,7 +297,6 @@ def route(req: dict) -> dict:
     """
     req = req or {}
     area = req.get("area") or "jamsil"
-    data.area(area)                                    # KeyError -> 알 수 없는 지역
     a = req.get("a") or req.get("from")
     b = req.get("b") or req.get("to")
     if a is None or b is None:
@@ -309,18 +308,38 @@ def route(req: dict) -> dict:
     mode = req.get("mode") or "walk"
     if mode not in walknet.PUBLIC_MODES:
         raise ValueError(f"mode 는 {', '.join(walknet.PUBLIC_MODES)} 중 하나")
+    # 임시 지역(g_…)·"auto"·모르는 지역은 오류 대신 두 점이 속한 핵심 지역 그래프로(없으면 외부 라우터로) 길을 찾는다(#377)
     try:
-        r = walknet.shortest_path(area, la, lb, mode)
-        r["fallback"] = False
-        return _with_transit(area, la, lb, mode, r)
-    except walknet.WalknetUnavailable as e:
-        km = geo.walk_km(la, lb)
-        per_km = geo.RUN_MIN_PER_KM if mode == "run" else 60.0 / geo.WALK_KMH
+        data.area(area)
+        known = True
+    except KeyError:
+        if not (area == "auto" or area.startswith("g_")):
+            raise
+        known = False
+    reason = "알 수 없는 지역"
+    for cand in ([area] if known else []) + [x["id"] for x in data.areas() if x["id"] != area]:
+        try:
+            r = walknet.shortest_path(cand, la, lb, mode)
+            r["fallback"] = False
+            return _with_transit(cand, la, lb, mode, r)
+        except (walknet.WalknetUnavailable, ValueError) as e:     # 그래프 없음 · 그래프에서 너무 먼 점 · 길 없음
+            if cand == area:
+                reason = str(e)
+    # 보행 그래프가 없는 곳: 외부 도보 라우터(run 은 제외), 그것도 안 되면 직선 × 1.3 근사
+    ext = extroute.foot_route(la, lb) if mode != "run" else None
+    if ext:
         return _with_transit(area, la, lb, mode, {
-            "area": area, "mode": mode, "line": [[la[0], la[1]], [lb[0], lb[1]]], "distance_km": round(km, 3),
-            "minutes": round(km * per_km, 1), "lit_ratio": None, "straight_km": round(geo.dist_km(la, lb), 3),
-            "approximate": True, "fallback": True, "reason": str(e),
-            "note": "보행 네트워크가 없어 직선거리 × 1.3 으로 근사했습니다"})
+            "area": area, "mode": mode, "line": ext["line"], "distance_km": ext["distance_km"],
+            "minutes": ext["minutes"], "lit_ratio": None, "straight_km": round(geo.dist_km(la, lb), 3),
+            "approximate": False, "fallback": False, "geometry": "osm", "source": ext["source"],
+            "attribution": ext["attribution"], "reason": reason})
+    km = geo.walk_km(la, lb)
+    per_km = geo.RUN_MIN_PER_KM if mode == "run" else 60.0 / geo.WALK_KMH
+    return _with_transit(area, la, lb, mode, {
+        "area": area, "mode": mode, "line": [[la[0], la[1]], [lb[0], lb[1]]], "distance_km": round(km, 3),
+        "minutes": round(km * per_km, 1), "lit_ratio": None, "straight_km": round(geo.dist_km(la, lb), 3),
+        "approximate": True, "fallback": True, "reason": reason,
+        "note": "보행 네트워크가 없어 직선거리 × 1.3 으로 근사했습니다"})
 
 
 # =========================================================================== 설치/해제

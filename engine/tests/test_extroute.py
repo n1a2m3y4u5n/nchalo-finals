@@ -1,0 +1,195 @@
+"""외부 도보 라우터 대체(#377): HTTP 는 전부 가짜로 바꿔 끼운다(네트워크 없음)."""
+import os
+import re
+import unittest
+from unittest import mock
+
+from engine import extroute, hooks_walknet, leg_geometry, walknet
+
+A = (37.4979, 127.0276)       # 강남역 근처(핵심 3개 지역 밖)
+B = (37.5005, 127.0360)
+TEMP = "g_37498_127028"
+
+
+def osrm_doc(coords, meters=700.0):
+    return {"code": "Ok", "routes": [{"distance": meters, "duration": meters / 1.3,
+                                      "geometry": {"type": "LineString", "coordinates": coords}}]}
+
+
+def ok_http(calls):
+    def fake(url, timeout):
+        calls.append((url, timeout))
+        return osrm_doc([[A[1], A[0]], [A[1], B[0]], [B[1], B[0]]])
+    return fake
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, {"NCHALO_EXTROUTE_DISABLE": "0"})
+        self.env.start()
+        extroute.clear_cache()
+        self.calls = []
+        self.http = mock.patch.object(extroute, "_http_get", ok_http(self.calls))
+        self.http.start()
+
+    def tearDown(self):
+        self.http.stop()
+        self.env.stop()
+        extroute.clear_cache()
+
+
+def extroute_encode(points):
+    """테스트용 Valhalla 폴리라인6 인코더."""
+    out, plat, plng = [], 0, 0
+    for lat, lng in points:
+        la, ln = round(lat * 1e6), round(lng * 1e6)
+        for v in (la - plat, ln - plng):
+            v = ~(v << 1) if v < 0 else v << 1
+            while v >= 0x20:
+                out.append(chr((0x20 | (v & 0x1F)) + 63))
+                v >>= 5
+            out.append(chr(v + 63))
+        plat, plng = la, ln
+    return "".join(out)
+
+
+class FootRoute(Base):
+    def test_line_follows_router_and_keeps_endpoints(self):
+        r = extroute.foot_route(A, B)
+        self.assertEqual(r["source"], "osm-foot")
+        self.assertEqual(r["line"][0], [round(A[0], 5), round(A[1], 5)])
+        self.assertEqual(r["line"][-1], [round(B[0], 5), round(B[1], 5)])
+        self.assertEqual(len(r["line"]), 3)
+        self.assertAlmostEqual(r["distance_km"], 0.7)
+        url, timeout = self.calls[0]
+        self.assertEqual(timeout, 3.0)
+        self.assertIn("/routed-foot/route/v1/foot/127.027600,37.497900;127.036000,37.500500", url)
+        self.assertIn("overview=full", url)
+        self.assertIn("geometries=geojson", url)
+
+    def test_user_agent_names_app_without_email(self):
+        self.assertIn("nchalo", extroute.USER_AGENT)
+        self.assertIsNone(re.search(r"\S+@\S+", extroute.USER_AGENT))
+
+    def test_cached_second_call_does_not_hit_network(self):
+        extroute.foot_route(A, B)
+        extroute.foot_route({"lat": A[0], "lng": A[1]}, {"lat": B[0], "lng": B[1]})
+        self.assertEqual(len(self.calls), 1)
+
+    def test_failure_returns_none_and_is_cached(self):
+        def boom(url, timeout):
+            self.calls.append(url)
+            raise TimeoutError("slow")
+        with mock.patch.object(extroute, "_http_get", boom):
+            self.assertIsNone(extroute.foot_route(A, B))
+            self.assertIsNone(extroute.foot_route(A, B))
+        self.assertEqual(len(self.calls), 2)       # 두 서버에 한 번씩, 두 번째 호출은 캐시
+
+    def test_no_route_answer_is_none(self):
+        with mock.patch.object(extroute, "_http_get", lambda u, t: {"code": "NoRoute", "routes": []}):
+            self.assertIsNone(extroute.foot_route(A, B))
+
+    def test_breaker_stops_calling_after_repeated_failures(self):
+        def boom(url, timeout):
+            self.calls.append(url)
+            raise OSError("down")
+        with mock.patch.object(extroute, "_http_get", boom):
+            for i in range(6):
+                extroute.foot_route((37.4979 + i * 0.001, 127.0276), (37.5005, 127.0360))
+        # 두 서버 모두 연속 3번 실패하면 쉰다
+        self.assertEqual(len(self.calls), extroute.BREAK_AFTER * 2)
+
+    def test_server_that_just_failed_is_asked_last(self):
+        poly = extroute_encode([[37.4979, 127.0276], [37.5005, 127.0360]])
+        urls = []
+
+        def fake(url, timeout):
+            urls.append(url)
+            if "valhalla" not in url:
+                raise TimeoutError("osrm down")
+            return {"trip": {"summary": {"length": 0.5}, "legs": [{"shape": poly}]}}
+        with mock.patch.object(extroute, "_http_get", fake):
+            extroute.foot_route(A, B)
+            urls.clear()
+            extroute.foot_route((37.4981, 127.0276), B)
+        self.assertEqual(len(urls), 1)
+        self.assertIn("valhalla", urls[0])
+
+    def test_valhalla_answers_when_fossgis_osrm_is_down(self):
+        poly = extroute_encode([[37.4979, 127.0276], [37.4990, 127.0300], [37.5005, 127.0360]])
+
+        def fake(url, timeout):
+            self.calls.append(url)
+            if "valhalla" not in url:
+                raise TimeoutError("osrm down")
+            return {"trip": {"summary": {"length": 0.55}, "legs": [{"shape": poly}]}}
+        with mock.patch.object(extroute, "_http_get", fake):
+            r = extroute.foot_route(A, B)
+        self.assertEqual(r["source"], "osm-valhalla")
+        self.assertEqual(r["line"][1], [37.499, 127.03])
+        self.assertAlmostEqual(r["distance_km"], 0.55)
+        self.assertEqual(len(self.calls), 2)
+        self.assertIn("pedestrian", self.calls[1])
+
+    def test_too_far_and_disabled_skip_network(self):
+        self.assertIsNone(extroute.foot_route(A, (37.30, 127.0)))
+        with mock.patch.dict(os.environ, {"NCHALO_EXTROUTE_DISABLE": "1"}):
+            self.assertIsNone(extroute.foot_route(A, B))
+        self.assertEqual(self.calls, [])
+
+
+class RouteHook(Base):
+    def test_temp_area_gets_real_street_line(self):
+        r = hooks_walknet.route({"area": TEMP, "a": {"lat": A[0], "lng": A[1]}, "b": {"lat": B[0], "lng": B[1]}})
+        self.assertFalse(r["fallback"])
+        self.assertFalse(r["approximate"])
+        self.assertEqual(r["source"], "osm-foot")
+        self.assertGreater(len(r["line"]), 2)
+
+    def test_auto_uses_core_graph_when_points_inside(self):
+        stadium = {"lat": 37.5194, "lng": 127.1224}
+        samjeon = {"lat": 37.5148, "lng": 127.1189}
+        r = hooks_walknet.route({"area": "auto", "a": stadium, "b": samjeon})
+        self.assertFalse(r["fallback"])
+        self.assertEqual(r["area"], "jamsil")
+        self.assertEqual(self.calls, [])
+
+    def test_all_routers_failing_gives_straight_flagged_fallback(self):
+        with mock.patch.object(extroute, "_http_get", side_effect=OSError("down")):
+            r = hooks_walknet.route({"area": TEMP, "a": A, "b": B})
+        self.assertTrue(r["fallback"])
+        self.assertTrue(r["approximate"])
+        self.assertEqual(len(r["line"]), 2)
+
+    def test_unknown_plain_area_still_key_error(self):
+        with self.assertRaises(KeyError):
+            hooks_walknet.route({"area": "busan", "a": A, "b": B})
+
+    def test_far_point_from_core_graph_uses_external_router(self):
+        r = hooks_walknet.route({"area": "jamsil", "a": A, "b": B})
+        self.assertFalse(r["fallback"])
+        self.assertEqual(r["source"], "osm-foot")
+
+
+class LegGeometry(Base):
+    def test_road_falls_back_to_external_router_when_no_graph(self):
+        with mock.patch.object(hooks_walknet, "walk_leg", return_value=None):
+            line = leg_geometry._road(TEMP, A, B)
+        self.assertEqual(len(line), 3)
+
+    def test_apply_marks_leg_as_road_not_approx(self):
+        pkg = {"area": TEMP,
+               "stops": [{"order": 1, "kind": "anchor", "lat": A[0], "lng": A[1]},
+                         {"order": 2, "kind": "alley", "lat": B[0], "lng": B[1]}],
+               "legs": [{"from": 1, "to": 2, "mode": "walk", "routed": False,
+                         "line": [[A[0], A[1]], [B[0], B[1]]]}]}
+        with mock.patch.object(hooks_walknet, "walk_leg", return_value=None):
+            leg_geometry.apply(pkg, road=True)
+        lg = pkg["legs"][0]
+        self.assertFalse(lg["line_approx"])
+        self.assertEqual(lg["geometry"], "road")
+        self.assertGreater(len(lg["line"]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,5 +1,5 @@
 // 공연장 실제 출구를 지도에 그린다(#348). 출구 자료: GET /api/venue-exits (data/venue_exits.json, OSM·공식 안내).
-// 배정된 출구(예약 departure.exit)는 파란 칸으로 강조하고 "여기로 나가요 · 22:18" 라벨과 첫 가게까지 점선을 붙인다.
+// 배정된 출구(예약 departure.exit)는 파란 칸으로 강조하고 "여기로 나가요 · 22:18" 라벨과 첫 가게까지 길 따라 걷는 선을 붙인다.
 import { api, MOCK } from './api.js';
 import { tt } from './i18n.js';
 import { esc, hm } from './format.js';
@@ -23,10 +23,10 @@ const shortOf = (e) => (e.short || e.name || '').slice(0, 4);
 
 /**
  * 출구 표시를 layer 에 더한다.
- * opts.assigned: 배정 출구 {id, lat, lng, name}, opts.departAt: ISO, opts.walkTo: [lat, lng] 첫 경로 점.
+ * opts.assigned: 배정 출구 {id, lat, lng, name}, opts.departAt: ISO, opts.walkTo: [lat, lng] 첫 경로 점, opts.area: 길찾기 지역(없으면 서버가 두 점으로 고른다).
  * 반환: 강조 출구 좌표(있으면) — 화면 틀 맞출 때 쓴다.
  */
-export function drawExits(L, layer, doc, { assigned = null, departAt = null, walkTo = null, map = null, avoid = null } = {}) {
+export function drawExits(L, layer, doc, { assigned = null, departAt = null, walkTo = null, map = null, avoid = null, area = null } = {}) {
   const exits = (doc && doc.exits) || [];
   const mine = assigned && (exits.find((e) => e.id === assigned.id) || assigned);
   const dots = L.layerGroup().addTo(layer);
@@ -63,7 +63,19 @@ export function drawExits(L, layer, doc, { assigned = null, departAt = null, wal
   if (m) { m.on('zoomend', place); layer.on('remove', () => m.off('zoomend', place)); }
   if (!mine || typeof mine.lat !== 'number') return null;
   if (walkTo && typeof walkTo[0] === 'number') {
-    L.polyline([[mine.lat, mine.lng], walkTo], { className: 'vx-walk', weight: 3, dashArray: '2 7', interactive: false }).addTo(layer);
+    // 첫 가게까지 길 따라 걷는 선(POST /api/route). 길을 못 받으면 점선 대신 얇은 직선으로 잇는다(#377).
+    const a = { lat: mine.lat, lng: mine.lng };
+    const b = { lat: walkTo[0], lng: walkTo[1] };
+    const halo = L.polyline([], { weight: 8, color: '#fff', opacity: 0.9, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(layer);
+    const ln = L.polyline([], { className: 'vx-walk', weight: 4, opacity: 0.9, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(layer);
+    api.route(area || 'auto', a, b, 'walk').then((r) => {
+      if (!layer.hasLayer(ln)) return;
+      const real = r && Array.isArray(r.line) && r.line.length >= 2 && r.fallback !== true && r.approximate !== true;
+      const path = real ? r.line : [[a.lat, a.lng], walkTo];
+      ln.setLatLngs(path);
+      halo.setLatLngs(real ? path : []);
+      if (!real) ln.setStyle({ weight: 2.5, opacity: 0.5 });
+    });
   }
   const t = departAt ? hm(departAt) : '';
   const label = t ? tt(`여기로 나가요 · ${t}`, `Exit here · ${t}`) : tt('여기로 나가요', 'Exit here');
