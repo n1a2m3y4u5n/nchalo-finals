@@ -6,6 +6,7 @@ import { withHomePick, homeChoiceOf } from '../course-b.js';
 import { extMapsHTML, estimateNote } from '../ext-maps.js';
 import { t, tt, getLang } from '../i18n.js';
 import { withTier } from '../tier-word.js';
+import { withFaces, faceSelectHTML, setFace, LINE as VOUCHER_LINE } from '../voucher.js';
 import { api, MOCK } from '../api.js';
 import { getState, setState, findPackage } from '../state.js';
 import { esc, won, wonHTML, hm, dateLabel, mins, km, pct, people, matchChance, fmtDur, priceHTML, bikeDockText } from '../format.js';
@@ -69,7 +70,8 @@ function stopRows(pkg, s) {
   const it = s.item;
   if (it) {
     const price = it.package ? priceHTML({ list: it.list, pay: it.package, off: false }) : `<b>${esc(tt('포함', 'included'))}</b>`;
-    rows.push(rowHTML(ICON.coin, `${it.name}`, price));
+    const pick = it.voucher ? faceSelectHTML(s) : '';   // 금액권(#698): 액면을 여기서 고른다
+    rows.push(pick ? `<div class="tl-row is-vc"><dt>${ICON.coin}${pick}</dt><dd class="num">${price}</dd></div>` : rowHTML(ICON.coin, `${it.name}`, price));
   }
   const seats = s.kind === 'alley' ? seatsLeftText(pkg, s) : '';
   if (seats) rows.push(rowHTML(ICON.ticket, tt('남은 자리', 'Seats'), esc(seats.replace(/^남은 자리\s*/, '').replace(/ seats left$/, ''))));
@@ -77,6 +79,9 @@ function stopRows(pkg, s) {
   if (r && r.source === 'license') rows.push(rowHTML(ICON.clock, tt('밤 영업', 'Open at night'), esc(tt('확인 필요', 'Check first'))));
   return rows.length ? `<dl class="tl-rows">${rows.join('')}</dl>` : '';
 }
+
+/** 영수증 아래 한 줄(#698): 금액권이 있을 때만. */
+const voucherNoteHTML = (pkg) => ((pkg.stops || []).some((s) => s.item && s.item.voucher) ? `<p class="why">${esc(VOUCHER_LINE())}</p>` : '');
 
 /** Kakao Map link of a real shop: a quiet text link. */
 function placeLinkHTML(s) {
@@ -87,8 +92,10 @@ function placeLinkHTML(s) {
 
 /** Disclosure under the route when real shops are named (the shops are not partners). */
 export function realNoteHTML(pkg) {
-  return (pkg.stops || []).some((s) => s.real_place && s.real_place.name)
-    ? `<p class="tl-note">${esc(tt('가게 정보는 공개 자료 기준이에요. 제휴 매장이 아니에요.', 'Shop details come from public data. These shops are not partners.'))}</p>` : '';
+  const vc = (pkg.stops || []).some((s) => s.item && s.item.voucher)
+    ? `<p class="tl-note">${esc(VOUCHER_LINE())}</p>` : '';
+  return vc + ((pkg.stops || []).some((s) => s.real_place && s.real_place.name)
+    ? `<p class="tl-note">${esc(tt('가게 정보는 공개 자료 기준이에요. 제휴 매장이 아니에요.', 'Shop details come from public data. These shops are not partners.'))}</p>` : '');
 }
 
 /**
@@ -274,7 +281,7 @@ export async function render(root, { params }) {
     }
   }
   const base = pkg;
-  pkg = withHomePick(pkg, homePickOf(pkg)); // 고른 귀가(코스 시트·집까지 가는 방법 공용)대로 가격·집 도착
+  pkg = withFaces(withHomePick(pkg, homePickOf(pkg))); // 고른 귀가(코스 시트·집까지 가는 방법 공용)대로 가격·집 도착, 고른 금액권 액면(#698)
   const stops = pkg.stops || [];
   const first = stops[0];
   const head = detailTitle(pkg);
@@ -319,7 +326,7 @@ export async function render(root, { params }) {
         </section>
         <div class="dt-folds">
           ${foldHTML('price', t('detail.price'), esc(tt(`따로 사면 ${won(price.list_total)} · ${won(disc)} 아껴요`, `Separately ${won(price.list_total)} · save ${won(disc)}`)),
-            `${receiptHTML(price)}${tierLineHTML(price)}${fundBarHTML(price)}${offPeakHTML(pkg)}`)}
+            `${receiptHTML(price)}${voucherNoteHTML(pkg)}${tierLineHTML(price)}${fundBarHTML(price)}${offPeakHTML(pkg)}`)}
           ${pkg.dispersion && pkg.mode !== 'daily' ? foldHTML('lanes', t('detail.dispersion'), esc(tt('구매자끼리 시간 나누기', 'Buyers split the times')),
             `<p class="finding">${esc(tt('중간은 흩어지고, 끝은 모여요.', 'The middle spreads out, the end comes together.'))}</p><div data-role="lanes"></div>${why ? `<p class="why">${esc(why)}</p>` : ''}`) : ''}
           ${(pkg.explain || []).length ? foldHTML('why', t('detail.explain'), esc(tt(`근거 ${pkg.explain.length}가지`, `${pkg.explain.length} reasons`)),
@@ -356,8 +363,8 @@ export async function render(root, { params }) {
   // AI에게 바꿔 달라고 하기(#641): 고친 코스의 주소로 바꿔 화면을 다시 그린다(스크롤 자리·바뀐 줄 표시는 revise.js 가 이어 준다)
   bindRevise(root, { pkg: () => base, apply: (pkgs, info) => { queueFlash(info.flash, window.scrollY); location.replace(`#/package/${encodeURIComponent(info.pkg.id)}`); } });
   // 집까지 가는 방법을 고르면 그 자리에서 가격·귀가·광고만 바꾼다(지도와 스크롤은 그대로)
-  bindHomeModes(root.querySelector('[data-role="ride"]'), base, () => {
-    const v = withHomePick(base, homePickOf(base));
+  const refresh = () => {
+    const v = withFaces(withHomePick(base, homePickOf(base)));
     const vp = v.price || {};
     const ride = root.querySelector('[data-role="ride"]');
     if (ride) ride.innerHTML = `${rideHTML(v)}${homeModesHTML(base)}`;
@@ -371,10 +378,21 @@ export async function render(root, { params }) {
     const tot = (Number(vp.package_total) || 0) * (vp.per_person === false ? 1 : party);
     root.querySelectorAll('[data-role="buy"]').forEach((x) => { x.textContent = tt(`${people(party)} ${won(tot)} 예약하기`, `Book for ${party} · ${won(tot)}`); });
     const fold = root.querySelector('[data-fold="price"] .fold-body');
-    if (fold) fold.innerHTML = `${receiptHTML(vp)}${tierLineHTML(vp)}${fundBarHTML(vp)}${offPeakHTML(v)}`;
+    if (fold) fold.innerHTML = `${receiptHTML(vp)}${voucherNoteHTML(v)}${tierLineHTML(vp)}${fundBarHTML(vp)}${offPeakHTML(v)}`;
     const sub = root.querySelector('[data-fold="price"] .row-sub');
     if (sub) sub.textContent = tt(`따로 사면 ${won(vp.list_total)} · ${won(Math.max(0, vp.list_total - vp.package_total))} 아껴요`, `Separately ${won(vp.list_total)} · save ${won(Math.max(0, vp.list_total - vp.package_total))}`);
+  };
+  bindHomeModes(root.querySelector('[data-role="ride"]'), base, () => {
+    refresh();
     root.querySelector('.hm [aria-checked="true"]')?.focus({ preventScroll: true });
+  });
+  // 금액권 액면을 바꾸면 그 자리에서 합계·할인·버튼 금액을 다시 센다(서버 apply_faces 와 같은 계산, 예약 때 같은 값을 보낸다)
+  root.addEventListener('change', (e) => {
+    const sel = e.target.closest && e.target.closest('select[data-voucher]');
+    if (!sel) return;
+    setFace(base, Number(sel.dataset.voucher), Number(sel.value));
+    refresh();
+    root.querySelector(`select[data-voucher="${sel.dataset.voucher}"]`)?.focus({ preventScroll: true });
   });
 
   // inline gender choice: re-plan, then reopen the package with the same theme

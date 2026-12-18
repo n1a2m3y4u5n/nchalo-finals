@@ -16,6 +16,7 @@ import { lastTrainBlock, dayText } from '../my-ticket.js';
 import { ticketHTML, mountTicketQRs } from '../ticket.js';
 import { labelForName } from '../place-label.js';
 import { withHomePick, apartText } from '../course-b.js';
+import { withFaces, vouchersForBooking } from '../voucher.js';
 import { bookingFromPackage, ordinal, startNameOf, startRowOf, exitWaveRowOf, departOf, homeArriveOf, tripSpan } from '../trip.js';
 import { partnerSlotHTML } from '../partner-ads.js';
 
@@ -163,7 +164,7 @@ async function renderBook(root, pkgId, bookingId) {
   let resumed = null;
   let src = findPackage(pkgId);
   const homePick = src ? ((getState().homePick || {})[src.id]) : undefined; // 코스 시트에서 고른 귀가 선택지
-  if (src) src = withHomePick(src, homePick);
+  if (src) src = withFaces(withHomePick(src, homePick)); // 고른 금액권 액면(#698)
   let serverNow = Date.now();
   if (bookingId) {
     root.innerHTML = '<div class="bx"><div data-role="e"></div></div>';
@@ -329,7 +330,7 @@ async function renderBook(root, pkgId, bookingId) {
     btn.classList.add('is-busy');
     try {
       const n = totalOf(ages);
-      const body = { plan_id: src.plan_id || null, package_id: src.id || pkgId, party_size: n, nickname: nick, ...(hasMinor(ages) ? { party_ages: { ...ages } } : {}), ...homeForBooking(), ...(homePick != null ? { home_option: homePick, ...(src.home_choice ? { home_kind: src.home_choice.mode } : {}) } : {}) };
+      const body = { plan_id: src.plan_id || null, package_id: src.id || pkgId, party_size: n, nickname: nick, ...(hasMinor(ages) ? { party_ages: { ...ages } } : {}), ...homeForBooking(), ...vouchersForBooking(src), ...(homePick != null ? { home_option: homePick, ...(src.home_choice ? { home_kind: src.home_choice.mode } : {}) } : {}) };
       const paid = await wave(async () => {
         let bk = sameAsResumed(nick) ? resumed : null;
         if (!bk) {

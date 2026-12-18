@@ -50,6 +50,12 @@
 /* 없는 패키지 링크: 지도 화면 틀(여백 0) 안에서도 글자가 모서리에 붙지 않게 */
 .dt-missing { max-width: 560px; margin: 0 auto; padding: 24px 0 0; }
 @media (min-width: 1024px) { .dt-missing { padding: 64px 32px 0; } .dt-missing .state-empty .se-act .btn-cta { width: auto; min-width: 240px; } }
+/* 금액권 액면 고르기(#698): 글자처럼 보이는 기본 select, 밑줄 한 줄. 칩·상자 없이 */
+.vc-pick { min-height: 32px; max-width: 100%; padding: 2px 4px 2px 0; border: 0; border-bottom: 1px solid var(--nc-line, #d1d5db); border-radius: 0;
+  background: transparent; font: inherit; font-size: var(--nc-fs-cap); font-weight: 600; color: var(--nc-text); cursor: pointer; }
+.tl-row.is-vc dt { flex: 0 0 auto; }
+.tl-row.is-vc .vc-pick { min-width: 9.5em; }
+.vc-pick:focus-visible { outline: 2px solid var(--nc-accent); outline-offset: 2px; }
 .tl-note { margin-top: 20px; font-size: var(--nc-fs-cap); line-height: 1.5; color: var(--nc-text-sub); }
 .scr-dt .tl-stop { padding-bottom: 2px; }
 .scr-dt .tl-legtxt { padding: 8px 0; }
@@ -205,6 +211,8 @@
 .scr-dt .tl-row dt span { word-break: keep-all; }
 .scr-dt .tl-row dd { flex: none; }
 @media (min-width: 600px) { .scr-dt .tl-row { flex-wrap: nowrap; } } /* 넓으면 가격을 이름 옆 한 줄에, 좁으면 가격 줄 전체가 다음 줄로(끊지 않는다) */
+.scr-dt .tl-row.is-vc { flex-wrap: wrap; }       /* 금액권 고르기(#698)는 넓어도 가격을 다음 줄 오른쪽에 */
+.scr-dt .tl-row.is-vc dd { flex: 1 0 100%; }
 .scr-dt .tl-link { margin-top: 4px; }
 .scr-dt .tl-body { padding-bottom: 16px; }
 

@@ -10,6 +10,7 @@ import { stopName } from './place-sheet.js';
 import { GLYPH } from './mode-marks.js';
 import { homeSummaryOf, startRowOf, exitWaveRowOf } from './trip.js';
 import { withTier } from './tier-word.js';
+import { LINE as VOUCHER_LINE } from './voucher.js';
 
 const GREY = '#C2C7D1';
 const TAXI = '#DB990D';
@@ -376,8 +377,9 @@ export function payListHTML(p, pr, eachOf, choice) {
   const off = pr.list != null && pr.save != null ? `<p class="cb-pay-off num">${esc(tt(`정가 ${won(pr.list)}보다 ${won(pr.save)} 아껴요`, `Save ${won(pr.save)} on the ${won(pr.list)} list price`))}</p>` : '';
   const why = whySentence(p);
   const tier = getLang() === 'en' ? '' : String((p.price && p.price.tier_line) || '');   // 숨은 핫플을 들러서 핫플도 싸게(#651)
+  const vc = (p.stops || []).some((s) => s.item && s.item.voucher) ? VOUCHER_LINE() : '';   // 금액권(#698)
   return `<section class="cb-sec" aria-labelledby="cb-pay-h"><h2 class="cb-h" id="cb-pay-h">${esc(tt('결제', 'Payment'))}</h2>
-    <dl class="cb-pay">${rows.join('')}</dl>${off}<div class="cb-pay-r cb-pay-tot"><span>${esc(tt('1인 결제', 'You pay'))}</span><b class="num">${esc(won(pr.pay))}</b></div>${tier ? `<p class="cb-why">${esc(tier)}</p>` : ''}${why ? `<p class="cb-why">${esc(why)}</p>` : ''}</section>`;
+    <dl class="cb-pay">${rows.join('')}</dl>${off}<div class="cb-pay-r cb-pay-tot"><span>${esc(tt('1인 결제', 'You pay'))}</span><b class="num">${esc(won(pr.pay))}</b></div>${vc ? `<p class="cb-why">${esc(vc)}</p>` : ''}${tier ? `<p class="cb-why">${esc(tier)}</p>` : ''}${why ? `<p class="cb-why">${esc(why)}</p>` : ''}</section>`;
 }
 
 /** 지도에 쓸 고른 귀가 구간: 선(노선 색)과 첫 승차역 이름표. sectionMarks 가 읽는 모양(start/line)으로 바꿔 준다. */

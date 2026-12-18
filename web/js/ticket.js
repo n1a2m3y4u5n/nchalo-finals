@@ -2,6 +2,7 @@
 // 값은 trip.js·my-ticket.js 한 곳에서 온다. 없는 칸은 그리지 않는다.
 import { tt } from './i18n.js';
 import { withTier } from './tier-word.js';
+import { faceLabel } from './voucher.js';
 import { esc, hm, dateLabel, people } from './format.js';
 import { labelForName } from './place-label.js';
 import { ordinal, startNameOf, startRowOf, exitWaveRowOf, departOf, homeArriveOf, homeSummaryOf, tripSpan, shortPlace } from './trip.js';
@@ -43,7 +44,7 @@ function orderRows(b, failIndex = -1) {
   (p.stops || []).forEach((s, i) => {
     const c = done.get(s.index);
     const now = s.index === nowIdx;
-    const sub = [ordinal(i), now ? tt('지금 여기', 'You are here') : null, c ? tt(`${hm(c.at)} 체크인`, `in ${hm(c.at)}`) : withTier(s, s.category)].filter(Boolean).join(' · ');
+    const sub = [ordinal(i), now ? tt('지금 여기', 'You are here') : null, c ? tt(`${hm(c.at)} 체크인`, `in ${hm(c.at)}`) : withTier(s, s.category), s.voucher_face ? faceLabel(s.voucher_face) : null].filter(Boolean).join(' · ');
     const bad = i === failIndex;
     rows.push({ t: okT(s.eta) ? hm(s.eta) : '', name: s.name, sub: bad ? tt(`${sub} · 마감`, `${sub} · full`) : sub, cls: bad ? 'bad' : now ? 'now' : c ? 'done' : '' });
   });
