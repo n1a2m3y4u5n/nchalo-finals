@@ -181,14 +181,13 @@ def _extra_nodes(ctx, theme: dict, start: dict, kinds: set, have: set, radius: f
     """기본 후보(상위 8골목) 밖에서 같은 종류 가게를 더 찾는다. 후보 거르는 규칙은 router._candidates 와 같다."""
     q = ctx.q
     out = []
-    w1 = min(q["t_limit"], q["t0"] + timedelta(minutes=capacity.VISIT_WINDOW_MIN))
     for code, plist in router._pois_by_alley(ctx.area).items():
         a = ctx.alleys.get(str(code))
         if a is None or a.get("role") == "anchor" or geo.dist_km(start, a) > radius:
             continue
         if not ctx.basic and not capacity.night_status(a)[0]:
             continue
-        if ctx.ledger is not None and ctx.ledger.remaining_seats(a["code"], q["t0"], w1) < ctx.need:
+        if ctx.ledger is not None and ctx.ledger.max_remaining_seats(a["code"], q["t0"], q["t_limit"]) < ctx.need:
             continue
         ps = tastefit.drop(q, party.drop_bars(q, [p for p in plist if p.get("kind") in kinds and str(p.get("id")) not in have]))
         for p in ps[:3]:
@@ -553,7 +552,7 @@ def _revise(req: dict, pkg: dict, ops: list[dict], ledger, taken_names) -> dict:
         new["meta"]["budget"] = int(budget_op["max"])
     elif budget_op is not None:
         new["meta"]["budget"] = int(req.get("budget_per_person") or new["meta"].get("budget") or 50000)
-    out = router._finish([new], q)[0]
+    out = router._finish([new], q, ledger)[0]
     out["meta"]["revised"] = True
     final_order = {str(s.get("ref")): s.get("order") for s in out.get("stops") or []}
     for c in changes:                          # 분산 배정이 가게 순서를 다시 정할 수 있어, 새 가게의 번호는 마무리된 코스 기준

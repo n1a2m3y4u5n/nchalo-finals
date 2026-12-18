@@ -4,7 +4,7 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from engine import anywhere, data
+from engine import anywhere, data, farhome, subway_router
 from engine.tests.test_anywhere import STATIONS, fake_http
 from server import anyvenue, culture
 from server.external import ExternalService
@@ -99,6 +99,9 @@ class PlanAndConcierge(unittest.TestCase):
         self._saved = (anywhere._http_get, anywhere._api_key, data.seoul_stations)
         anywhere._http_get = fake_http()
         anywhere._api_key = lambda: "test-key"
+        # 테스트용 역 목록으로 만든 그래프와 시간표가 다음 테스트로 넘어가지 않게 한다.
+        self.enterContext(mock.patch.object(subway_router, "_G", {}))
+        self.enterContext(mock.patch.object(farhome, "_ST", {}))
         data.seoul_stations = lambda: list(STATIONS)
         self.env.app.state.external.kopis_events[LIVE_EV["id"]] = dict(LIVE_EV)
 

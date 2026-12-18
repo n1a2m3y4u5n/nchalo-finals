@@ -222,6 +222,21 @@ def _dir_ko(bearing: float) -> str:
 
 
 # =========================================================================== 요청 정리
+def _origin(req: dict, area: str) -> dict | None:
+    """공연장 좌표나 직접 고른 출발지. 핵심 지역으로 변환된 center도 좌표를 보존한다."""
+    for point in (req.get("start_point"), req.get("center")):
+        if not isinstance(point, dict):
+            continue
+        try:
+            lat, lng = geo.latlng(point)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if anywhere.in_korea(lat, lng) and anywhere.core_area_of(lat, lng) == area:
+            name = point.get("name")
+            return {"lat": lat, "lng": lng, "name": name.strip() if isinstance(name, str) else ""}
+    return None
+
+
 def _norm_req(req: dict) -> dict:
     r = dict(req or {})
     area = r.get("area") or "jamsil"
@@ -248,7 +263,8 @@ def _norm_req(req: dict) -> dict:
         now = geo.now_kst()
         t0 = now.replace(hour=21, minute=0, second=0, microsecond=0) if now.hour < 21 else \
             geo.floor_to(now + timedelta(minutes=10), 10)
-    dur = int(max(60, min(480, int(r.get("duration_min") or 180))))
+    # /api/plan은 30분부터 받는다. 짧게 다시 계산한 요청을 한 시간으로 늘리지 않는다.
+    dur = max(30, min(480, int(r.get("duration_min") or 180)))
     home = r.get("home") if isinstance(r.get("home"), dict) and r["home"].get("lat") is not None else None
     lang = "en" if r.get("lang") == "en" else "ko"
     prefs = [str(p) for p in (r.get("prefs") or []) if p]
@@ -266,7 +282,7 @@ def _norm_req(req: dict) -> dict:
             "budget": int(r.get("budget_per_person") or 50000), "prefs": prefs, "taste": taste, "home": home,
             "home_name": (home or {}).get("name") or r.get("home_name"),
             "gender": grouping.norm_gender(r.get("gender")), "lang": lang,
-            "start_point": r.get("start_point") if isinstance(r.get("start_point"), dict) else None,
+            "start_point": _origin(r, area) if ev is None else None,
             "late_ok": bool(r.get("late_ok") or r.get("allow_late")),
             "district_scope": scope,
             "raw": r}
@@ -290,7 +306,7 @@ class _Ctx:
         self.scope_gu = None              # district_scope == "same_gu" 일 때 앵커(행사장)의 자치구
         self.ledger = None                # capacity.SeatLedger: 골목 좌석 판매 장부(없으면 빈 장부)
         self.need = q["party_size"]       # 골목에 '자리가 남았다'고 볼 최소 인원
-        self.cap_excluded = 0             # 마지막 후보 계산에서 좌석이 다 차서 뺀 골목 수
+        self.all_full = False             # 후보 골목 전부가 좌석 부족으로 제외됐는지
         self.night_excluded: dict = {}    # 밤 영업 근거가 없어 분산 후보에서 뺀 골목 {code: (이름, 이유)}
 
     def last_ride(self, node: dict):
@@ -453,12 +469,12 @@ def _candidates(ctx: _Ctx, start: dict, theme: dict, used: dict, radius_km: floa
         else:
             ctx.night_excluded[str(a["code"])] = (a.get("name"), why)
     alleys = kept
-    ctx.cap_excluded = 0
+    ctx.all_full = False
     if ctx.ledger is not None:            # 좌석이 다 찬 골목(이용 시간대 어디에도 need 명 자리가 없음)은 뺀다
         n0 = len(alleys)
-        w1 = min(q["t_limit"], q["t0"] + timedelta(minutes=capacity.VISIT_WINDOW_MIN))
-        alleys = [a for a in alleys if ctx.ledger.remaining_seats(a["code"], q["t0"], w1) >= ctx.need]
-        ctx.cap_excluded = n0 - len(alleys)
+        # 일부 시간만 찬 골목은 남기고, 실제 방문 구간 전체의 잔여 좌석은 _evaluate에서 확인한다.
+        alleys = [a for a in alleys if ctx.ledger.max_remaining_seats(a["code"], q["t0"], q["t_limit"]) >= ctx.need]
+        ctx.all_full = n0 > 0 and not alleys
     gu = ctx.scope_gu if q.get("district_scope") == "same_gu" else None
     if gu:
         same = [a for a in alleys if a.get("district") == gu]
@@ -528,7 +544,6 @@ def _tier_extras(ctx: _Ctx, ref, theme: dict, used: dict, have: list[dict], radi
     if not need:
         return []
     refs = {c["ref"] for c in have}
-    w1 = min(q["t_limit"], q["t0"] + timedelta(minutes=capacity.VISIT_WINDOW_MIN))
     want = set().union(*(PREF_KINDS.get(p, set()) for p in q["prefs"])) if q["prefs"] else set()
     want |= tastefit.want_kinds(q)
     gu = ctx.scope_gu if q.get("district_scope") == "same_gu" else None
@@ -543,7 +558,7 @@ def _tier_extras(ctx: _Ctx, ref, theme: dict, used: dict, have: list[dict], radi
             continue
         if not capacity.night_status(a)[0]:
             continue
-        if ctx.ledger is not None and ctx.ledger.remaining_seats(a["code"], q["t0"], w1) < ctx.need:
+        if ctx.ledger is not None and ctx.ledger.max_remaining_seats(a["code"], q["t0"], q["t_limit"]) < ctx.need:
             continue
         ps = tastefit.drop(q, party.drop_bars(q, [p for p in pois_idx[code] if p.get("id") not in used.get("_pois", set())
                                                   and str(p.get("id")) not in refs
@@ -713,7 +728,7 @@ def _evaluate(ctx: _Ctx, route: list[dict], theme: dict, used: dict, depart0):
     if not plan_extras.route_ok(q, route, legs):
         return None
     end = times[-1][1]
-    if end > q["t_limit"] + timedelta(minutes=5):
+    if end > q["t_limit"]:
         return None
     alleys = {n["alley_code"] for n in route if n.get("role") == "poi"}
     if len(alleys) > 2:
@@ -808,14 +823,16 @@ def _orienteer(ctx: _Ctx, start: dict, depart0, cands: list[dict], theme: dict, 
                     route, cur_v, improved = trial, ev[0], True
         if not improved:
             break
-    if not any(n.get("role") == "poi" for n in route):
-        # 확산 골목 최소 1곳: 가장 나은 가능한 가게를 강제로 넣는다(예산·시간 제약은 유지)
+    if max_stops > 0 and not any(n.get("role") == "poi" for n in route):
+        # 선택한 명소 때문에 시간·정거장 수가 꽉 찼다면 고정 구간만 남긴 안도 비교한다.
         best = None
         for c in cands:
             if c.get("role") != "poi":
                 continue
-            for pos in range(fixed, len(route) + 1):
-                trial = route[:pos] + [c] + route[pos:]
+            trials = [route[:fixed] + [c]]
+            if 0 < stops(route) < max_stops:
+                trials.extend(route[:pos] + [c] + route[pos:] for pos in range(fixed, len(route) + 1))
+            for trial in trials:
                 ev = _evaluate(ctx, trial, theme, used, depart0)
                 if ev and (best is None or ev[0] > best[1]):
                     best = (trial, ev[0])
@@ -829,6 +846,21 @@ def _orienteer(ctx: _Ctx, start: dict, depart0, cands: list[dict], theme: dict, 
 # =========================================================================== 앵커
 def _daily_anchors(ctx: _Ctx) -> list[dict]:
     q = ctx.q
+    point = q.get("start_point")
+    if not point and q["duration_min"] < 60:
+        # 지역만 고른 짧은 일정은 30~60분짜리 1차 대신 그 지역의 역을 만남 지점으로 삼는다.
+        center = data.area_center(ctx.area)
+        area_name = data.area(ctx.area)["name"].split("·")[0]
+        station = min(data.subway(ctx.area) or [],
+                      key=lambda s: (s["name"].removesuffix("역") != area_name, geo.dist_km(center, s)), default=None)
+        if station:
+            point = {**station, "name": station["name"].removesuffix("역") + "역"}
+    if point:
+        # 출발지는 만나는 지점이다. 임의의 첫 가게 체류 시간이나 가격을 부과하지 않는다.
+        code = f"origin:{geo.stable_seed(point['lat'], point['lng']):08x}"
+        node = _place_node(q, {**point, "code": code, "name": point["name"] or "출발지"}, "spot", dwell=0)
+        node.update(cong_code=None, poi_kind=None)
+        return [node]
     out = []
     for p in data.places(ctx.area):
         cat = str(p.get("category") or "")
@@ -862,6 +894,7 @@ def _daily_anchors(ctx: _Ctx) -> list[dict]:
         n["score"] = s + 0.1 * (a.get("night_share_pct") or 0)
         out.append(n)
     out = weather_pref.filter_anchors(q, out)
+    out = [n for n in out if n["dwell"] + 20 <= q["duration_min"]]
     out.sort(key=lambda n: (-n["score"], n["key"]))
     return out
 
@@ -896,6 +929,7 @@ def _act_stop(n: dict, arr, dep, lang: str) -> dict:
     return {"activity": True, "activity_label": activities.label(n, geo.minutes_between(arr, dep), lang),
             "kind_label": (activities.defaults(n["poi_kind"]).get("en" if lang == "en" else "ko")),
             "price_pp": n.get("price_pp") or 0, "price_unit": n.get("price_unit"), "hours_source": n.get("hours_source"),
+            "opens": geo.iso(n["opens"]) if n.get("opens") else None,
             "last_entry": geo.iso(n["last_entry"]) if n.get("last_entry") else None,
             "closes": geo.iso(n["close"]) if n.get("close") else None, "source_url": n.get("source_url"),
             "category_name": n.get("category_name")}
@@ -1360,19 +1394,19 @@ def _build_package(ctx: _Ctx, q: dict, route, times, legs, theme: dict, i: int, 
     pkg["meta"]["excluded_alleys"] = [{"code": c, "name": nm, "reason": why}
                                       for c, (nm, why) in sorted(ctx.night_excluded.items())]
     pkg["sold_out_reason"] = None
-    if not any(n.get("role") == "poi" for n in route) and ctx.cap_excluded > 0:
+    if not any(n.get("role") == "poi" for n in route) and ctx.all_full:
         pkg["sold_out_reason"] = ("행사장 근처 골목 좌석이 이 시간대에 모두 찼어요(같은 구·이웃 구 포함)"
                                   if q["lang"] == "ko" else
                                   "Alley seats near the venue are sold out for this time (incl. neighbouring districts)")
     return pkg
 
 
-def _finish(packages: list[dict], q: dict) -> list[dict]:
+def _finish(packages: list[dict], q: dict, ledger=None) -> list[dict]:
     """만든 패키지들에 분산 배정·귀가·선택 기능을 붙이고 언어를 맞춘다."""
     n_buyers = _default_buyers(q)
     user = {"home": q["home"], "gender": q["gender"], "party_size": q["party_size"], "home_name": q["home_name"]}
     from . import exit_pkg   # 퇴장 파동을 패키지마다 배정(#688): 분산 지연을 파동 시각으로
-    out = plan_extras.apply(exit_pkg.attach(assign_dispersion(packages, n_buyers, user=user)), q)
+    out = plan_extras.apply(exit_pkg.attach(assign_dispersion(packages, n_buyers, user=user, ledger=ledger)), q)
     return enlocal.localize_packages(out) if q["lang"] == "en" else out
 
 
@@ -1382,7 +1416,7 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
     ledger: capacity.SeatLedger(행사 밤 골목 좌석 판매 장부). 주면 남은 좌석이 need(기본 = 일행 인원)보다 적은 골목·시간을
     피하고(같은 구 다음 골목 → 이웃 구), 후보가 모두 차면 패키지에 sold_out_reason 을 붙인다. 없으면 빈 장부.
 
-    area="auto" + center{lat,lng}(또는 place_query): 핵심 3개 지역 안이면 그 지역으로 기존과 똑같이, 밖이면 임시 지역에서
+    area="auto" + center{lat,lng}(또는 place_query): 핵심 3개 지역 안이면 그 위치에서 출발하고, 밖이면 임시 지역에서
     기본 모드(_plan_basic, 카카오 가게). 기본 모드로 만들 수 없으면 anywhere.PlanUnavailable(이유 code·message)."""
     req = anywhere.resolve(req)
     q = farhome.swap_home(_norm_req(req))   # 수도권 밖 집 → 방면 터미널까지 계획(#318)
@@ -1397,16 +1431,11 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
         start, depart0 = _start_node(q, anchors, i)
         variety.begin(ctx, i, k)
         cands = _candidates(ctx, start, theme, used, radius_km=SEARCH_KM if q["mode"] == "event" else 2.5)
-        sold_out = (ctx.cap_excluded > 0 and not any(c.get("role") == "poi" for c in cands))
+        sold_out = ctx.all_full and not any(c.get("role") == "poi" for c in cands)
         route, v = _orienteer(ctx, start, depart0, cands, theme, used)
-        relaxed = False
-        if not any(n.get("role") == "poi" for n in route) and ctx.cap_excluded > 0:
-            sold_out = True               # 남은 좌석으로는 동선이 안 나온다(막차 가드를 풀지 않는다)
-        if sold_out:
-            pass
-        elif not any(n.get("role") == "poi" for n in route) and ctx.guard:
+        if not sold_out and not any(n.get("role") == "poi" for n in route):
             # 막차 가드레일 안에 골목이 안 들어가면 먼저 '짧게 한 곳'(체류 절반, 최소 20분)으로 다시 짠다
-            short = [dict(c, dwell=max(20, int(c["dwell"] * 0.5)), short_visit=True) for c in cands
+            short = [dict(c, dwell=min(c["dwell"], max(20, int(c["dwell"] * 0.5))), short_visit=True) for c in cands
                      if c.get("role") == "poi"]
             route, v = _orienteer(ctx, start, depart0, short, theme, used, max_stops=1)
         if not sold_out and not any(n.get("role") == "poi" for n in route) and ctx.guard:
@@ -1426,7 +1455,7 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
             if n.get("role") == "poi":
                 used[str(n["alley_code"])] = used.get(str(n["alley_code"]), 0) + 1
                 used["_pois"].add(n["ref"])
-    return _finish(packages, q)
+    return _finish(packages, q, ledger)
 
 
 def _plan_basic(q: dict, req: dict, k: int) -> list[dict]:
@@ -1497,7 +1526,7 @@ def _pkg_nodes(pkg: dict):
     return start, nodes, keys, prefix, by_key, t0
 
 
-def _fit_last_train(mine: dict, D: dict, area: str, home, t0, letters: dict) -> dict:
+def _fit_last_train(mine: dict, D: dict, area: str, home, t0, letters: dict, t_limit) -> dict:
     """동승 미확정 요청자의 일정을 막차 가드레일(leave_by) 안으로 다시 맞춘다. 못 맞추면 그대로(막차 이후 표시)."""
     from itertools import permutations
     by_key, nodes, prefix = D["by_key"], D["nodes"], D["prefix"]
@@ -1512,7 +1541,7 @@ def _fit_last_train(mine: dict, D: dict, area: str, home, t0, letters: dict) -> 
         if not lr:
             continue
         for off in sorted(set([mine["start_offset_min"], *dispersion.OFFSETS])):
-            opt = dispersion.simulate_option(nodes, prefix, perm[:-1], perm[-1], t0, off, lr["leave_by"],
+            opt = dispersion.simulate_option(nodes, prefix, perm[:-1], perm[-1], t0, off, min(t_limit, lr["leave_by"]),
                                              D["travel"], "__start__")
             if opt["late"] > 0:
                 continue
@@ -1638,7 +1667,26 @@ def ride_probability(area: str, home: dict, gender, party_size: int, n_buyers: i
     return {"p_match": r["p_match"], "p_low": r.get("p_low"), "p_basis": r.get("basis", "simulation")}
 
 
-def assign_dispersion(packages: list[dict], n_buyers: int, user: dict | None = None, seed: int = 7) -> list[dict]:
+def _slot_ok(mine, dispatch, limit, ledger, people):
+    """분산 배정은 혼잡을 줄이기 위한 선택 사항이다. 원래의 필수 제약을 넘길 수 없다."""
+    if mine["times"][-1][2] > limit or mine["times"][-1][2] != geo.parse_iso(mine["end_time"]):
+        return False
+    for key, arr, dep in mine["times"]:
+        stop = dispatch["by_key"][key]
+        if stop.get("opens") and arr < geo.parse_iso(stop["opens"]):
+            return False
+        if stop.get("last_entry") and arr > geo.parse_iso(stop["last_entry"]):
+            return False
+        close = dispatch["nodes"][key]["close"]
+        if close and dep > close:
+            return False
+        if ledger is not None and stop.get("role") == "poi" and stop.get("alley_code"):
+            if ledger.remaining_seats(stop["alley_code"], arr, dep) < (ledger.need or people):
+                return False
+    return True
+
+
+def assign_dispersion(packages: list[dict], n_buyers: int, user: dict | None = None, seed: int = 7, ledger=None) -> list[dict]:
     """귀가 그룹 우선 역산 배정. 각 패키지에 dispersion·ride_home 을 채우고 요청자 슬롯으로 시간표를 다시 만든다.
 
     user: {"home":{"lat","lng"}|None, "gender", "party_size"} (없으면 대표 구매자 1명 기준)
@@ -1660,9 +1708,9 @@ def assign_dispersion(packages: list[dict], n_buyers: int, user: dict | None = N
             continue
         t_nat = geo.parse_iso(pkg["meta"]["natural_end"])
         t_lim = geo.parse_iso(pkg["meta"]["t_limit"])
-        win = (t_nat - timedelta(minutes=10), min(t_nat + timedelta(minutes=35), t_lim + timedelta(minutes=10)))
-        if win[1] < win[0] + timedelta(minutes=15):
-            win = (win[0], win[0] + timedelta(minutes=15))
+        # 분산을 위한 시간 폭은 시작 쪽에서 확보한다. 사용자가 정한 종료 시각을 늦추지 않는다.
+        end = min(t_nat + timedelta(minutes=35), t_lim)
+        win = (min(t_nat - timedelta(minutes=10), end - timedelta(minutes=15)), end)
         buyers = synth_buyers(area, per_pkg, pool_seed, win)
         ps = int((user or {}).get("party_size") or 1)
         me_ids = [f"me-{j + 1}" for j in range(max(1, min(ps, 6)))]
@@ -1698,7 +1746,23 @@ def assign_dispersion(packages: list[dict], n_buyers: int, user: dict | None = N
                            and (my_group.get("min_party_saving") or 0) >= grouping.MIN_SAVING - 0.005)
         if guard and not confirmed_g:
             # 동승이 확정되지 않은 일행은 그룹 출발 회차에 묶이지 않는다 → 막차 가드레일 안에서 끝나게 다시 맞춘다
-            mine = _fit_last_train(mine, D, area, home, t0, res["letters"])
+            mine = _fit_last_train(mine, D, area, home, t0, res["letters"], t_lim)
+        if not _slot_ok(mine, D, t_lim, ledger, ps):
+            # 회차를 놓치거나 변경된 순서가 불가능하면 검증된 원래 일정으로 복귀하고 동승을 해제한다.
+            times = [(k, geo.parse_iso(by_key[k]["arrive"]), geo.parse_iso(by_key[k]["depart"])) for k in keys]
+            mine = dict(mine, seq=keys, times=times, start_offset_min=0, end_key=keys[-1],
+                        end_time=geo.iso(times[-1][2]), slot="→".join(res["letters"][k] for k in keys),
+                        group_id="ME", late_min=0)
+            for mid in me_ids:
+                res["by_buyer"][mid] = mine
+            confirmed_g, my_group = False, None
+            if home:
+                last = by_key[keys[-1]]
+                members = [b for b in buyers if b["id"] in me_ids]
+                unit = grouping._Unit(members, last, my_win)
+                cand = {"code": last.get("alley_code"), "name": last.get("alley_name") or last["name"]}
+                my_group = grouping._finish([unit], geo.latlng(last), times[-1][2], cand, *my_win)
+                my_group["group_id"] = "ME"
         # ---- 요청자 슬롯으로 시간표 재구성
         new_stops = [dict(start)]
         if pkg["mode"] == "event":

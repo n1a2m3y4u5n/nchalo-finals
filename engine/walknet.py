@@ -208,25 +208,25 @@ def bridge_gaps(obj: dict, max_m: float = BRIDGE_M) -> tuple[dict, int]:
         return obj, 0
     # 간선별로 투영점에서 쪼갠다(끝 가까이면 끝점을 쓴다)
     by_edge: dict[int, list] = {}
-    for d, e, off, q, gap in plans:
-        by_edge.setdefault(e, []).append((off, q, d, gap))
-    links = []                                            # (끝점, 대상 점, 길이, 밝기)
+    for d, e, off, q, _ in plans:
+        by_edge.setdefault(e, []).append((off, q, d))
+    links = []                                            # (끝점, 대상 점, 밝기)
     for e, items in by_edge.items():
         items.sort()
         L = E["len"][e]
         cuts = []                                         # (오프셋, 점 번호)
-        for off, q, d, gap in items:
+        for off, q, d in items:
             if off <= BRIDGE_END_M:
-                links.append((d, E["u"][e], gap, E["lit"][e]))
+                links.append((d, E["u"][e], E["lit"][e]))
             elif L - off <= BRIDGE_END_M:
-                links.append((d, E["v"][e], gap, E["lit"][e]))
+                links.append((d, E["v"][e], E["lit"][e]))
             else:
                 if cuts and abs(cuts[-1][0] - off) < 1.0:
-                    links.append((d, cuts[-1][1], gap, E["lit"][e]))
+                    links.append((d, cuts[-1][1], E["lit"][e]))
                     continue
                 nodes.append([round(q[0], 6), round(q[1], 6)])
                 cuts.append((off, len(nodes) - 1))
-                links.append((d, len(nodes) - 1, gap, E["lit"][e]))
+                links.append((d, len(nodes) - 1, E["lit"][e]))
         if not cuts:
             continue
         # 간선 e 를 cuts 로 나눈다: 원래 자리는 첫 조각, 나머지는 뒤에 붙인다
@@ -251,10 +251,15 @@ def bridge_gaps(obj: dict, max_m: float = BRIDGE_M) -> tuple[dict, int]:
             else:
                 for k, val in seg.items():
                     E[k].append(val)
-    for d, t, gap, lit in links:
-        if d == t:
+    added = set()
+    for d, t, lit in links:
+        # 끝점·기존 분할점에 붙이면 실제 연결선이 원래 투영선과 달라진다.
+        gap = _hav_m(nodes[d], nodes[t])
+        pair = tuple(sorted((d, t)))
+        if not 0.5 <= gap <= max_m or pair in added or crosses_major(nodes[d], nodes[t]):
             continue
-        for k, val in (("u", d), ("v", t), ("len", round(max(gap, 0.5), 1)), ("geom", []), ("hw", foot_i),
+        added.add(pair)
+        for k, val in (("u", d), ("v", t), ("len", round(gap, 1)), ("geom", []), ("hw", foot_i),
                        ("kind", 0), ("lit", lit), ("safe", 0), ("park", 0), ("river", 0), ("name", 0)):
             E[k].append(val)
         for k in E:
@@ -263,13 +268,14 @@ def bridge_gaps(obj: dict, max_m: float = BRIDGE_M) -> tuple[dict, int]:
     out = dict(obj)
     out["nodes"] = nodes
     out["edges"] = E
-    return out, len(links)
+    return out, len(added)
 
 
 # =========================================================================== 네트워크 적재
 class _Net:
     def __init__(self, obj: dict):
         self.area = obj["area"]
+        self.cache_token = object()  # 보행망 재적재 시 이전 경로·트리를 재사용하지 않는다.
         self.meta = {k: obj.get(k) for k in ("version", "built_at", "bbox", "osm_base", "attribution",
                                              "lit_threshold", "stats")}
         self.hw_names = list(obj["hw"])
@@ -329,7 +335,6 @@ class _Net:
             self.fac[mode] = f
             self.facl[mode] = f.tolist()
             self.cost[mode] = (self.elen * f).tolist()
-            self.hf[mode] = float(f.min()) * 0.999 if self.m else 1.0
         self._csr: dict[str, tuple] = {}
         self._lock = threading.Lock()
         self._build_snap_index()
@@ -354,15 +359,16 @@ class _Net:
 
     def _build_snap_index(self):
         from scipy.spatial import cKDTree
-        sx, sy, se, so = [], [], [], []
+        sx, sy, se = [], [], []
+        scales = np.ones(self.m)
         kx, ky, lat0, lng0 = self.kx, self.ky, self.lat0, self.lng0
         for e in range(self.m):
             pts = self.edge_pts(e)
             xy = [((p[1] - lng0) * kx, (p[0] - lat0) * ky) for p in pts]
             seglen = [math.hypot(xy[i + 1][0] - xy[i][0], xy[i + 1][1] - xy[i][1]) for i in range(len(xy) - 1)]
-            tot = sum(seglen) or 1.0
-            scale = self.elenl[e] / tot
-            acc = 0.0
+            total = sum(seglen)
+            if total:
+                scales[e] = self.elenl[e] / total
             for i, L in enumerate(seglen):
                 k = max(1, int(L // SNAP_STEP_M) + 1)
                 (x0, y0), (x1, y1) = xy[i], xy[i + 1]
@@ -371,12 +377,12 @@ class _Net:
                     sx.append(x0 + (x1 - x0) * t)
                     sy.append(y0 + (y1 - y0) * t)
                     se.append(e)
-                    so.append((acc + L * t) * scale)
-                acc += L
             sx.append(xy[-1][0])
             sy.append(xy[-1][1])
             se.append(e)
-            so.append(self.elenl[e])
+        # 반올림으로 저장 길이가 좌표상 길이보다 짧을 수 있어, 부분 간선까지 포함한 m당 비용 하한을 쓴다.
+        for mode, f in self.fac.items():
+            self.hf[mode] = float((f * scales).min()) * 0.999 if self.m else 1.0
         self.s_edge = np.asarray(se, dtype=np.int64)
         self.s_tree = cKDTree(np.column_stack([sx, sy]))
         self.n_tree = cKDTree(np.column_stack([self.x, self.y]))
@@ -430,10 +436,11 @@ class _Net:
         out = [at(a)] + [pts[i] for i in range(1, len(pts) - 1) if a < cum[i] < b] + [at(b)]
         return out[::-1] if rev else out
 
-    def snap(self, lat: float, lng: float, k: int = 10):
+    def snap(self, lat: float, lng: float):
         px, py = self._xy(lat, lng)
-        d, ix = self.s_tree.query((px, py), k=min(k, len(self.s_edge)))
-        ix = np.atleast_1d(ix)
+        # 가장 가까운 간선의 투영점에서 양옆 표본 중 하나까지는 표본 간격의 절반 이내다.
+        d, _ = self.s_tree.query((px, py))
+        ix = self.s_tree.query_ball_point((px, py), math.hypot(d, SNAP_STEP_M / 2) + 1e-9)
         best = None
         for e in dict.fromkeys(self.s_edge[ix].tolist()):
             dd, off, la, ln = self.project(e, lat, lng)
@@ -626,9 +633,11 @@ def _assemble(net: _Net, mode: str, sa: dict, sb: dict, seq, cost: float, extra:
     parts: list[tuple[int, float]] = []          # (edge, metres travelled on it)
     line: list = [sa["q"]]
     ea, eb = sa["edge"], sb["edge"]
+    same = sa["q"] == sb["q"]
     if seq is None:
-        line += net.cut(ea, sa["off"], sb["off"])
-        parts.append((ea, abs(sa["off"] - sb["off"])))
+        if not same:  # 같은 위치에서는 보행망까지 왕복하지 않는다.
+            line += net.cut(ea, sa["off"], sb["off"])
+            parts.append((ea, abs(sa["off"] - sb["off"])))
     else:
         first = seq[0][0]
         to = _exit_off(net, ea, first, sa["off"])
@@ -650,7 +659,7 @@ def _assemble(net: _Net, mode: str, sa: dict, sb: dict, seq, cost: float, extra:
         q = [round(float(p[0]), 6), round(float(p[1]), 6)]
         if not out_line or out_line[-1] != q:
             out_line.append(q)
-    conn = sa["dist_m"] + sb["dist_m"]
+    conn = 0.0 if same else sa["dist_m"] + sb["dist_m"]
     stats = _parts_stats(net, parts, conn_m=conn, conn_edges=(ea, eb))
     km = stats["m"] / 1000.0
     straight = geo.haversine_km(sa["q"][0], sa["q"][1], sb["q"][0], sb["q"][1])
@@ -766,7 +775,7 @@ def _dijkstra_from(net: _Net, mode: str, src_pairs, limit: float = INF, data_ove
 
 
 def _tree(net: _Net, mode: str, sa: dict):
-    key = (net.area, id(net), mode, sa["edge"], round(sa["off"], 1))
+    key = (net.cache_token, mode, sa["edge"], sa["off"])
     with _tree_lock:
         hit = _trees.get(key)
         if hit is not None:

@@ -106,7 +106,7 @@ def rank_home_paths(res: dict, area: str, t_dep, home) -> list[tuple[dict, dict]
     """(경로, {"station", "board": 승차 시각, "last_train": 막차|None, "safe": 막차 30분 전 승차}) 또는 None.
 
     순위(#406): 지하철이 있는 경로 먼저, 버스만 있는 경로(막차 모름)는 그 다음. 그 안에서 환승 사슬 막차(farhome.chain_binding)를 지킬 수 있는 경로 먼저 → 막차 BUFFER_MIN 전 승차(safe) →
-    막차 직전·막차 모름 → 각각 빠른 순. 첫 승차가 막차 뒤인 경로는 버린다. meta["binding"] = 사슬 막차(없으면 None)."""
+    막차 직전·막차 모름 → 각각 빠른 순. 첫 승차나 환승이 확인된 막차 뒤인 경로는 버린다. meta["binding"] = 사슬 막차(없으면 None)."""
     ranked = []
     for i, p in enumerate((res or {}).get("paths") or []):
         secs = p.get("sections") or []
@@ -117,13 +117,16 @@ def rank_home_paths(res: dict, area: str, t_dep, home) -> list[tuple[dict, dict]
         if k is None:
             continue
         board = t_dep + timedelta(minutes=sum(float(s.get("minutes") or 0) for s in secs[:k]))
-        st = _station(area, secs[k].get("start"))
+        st = None if bus_only else _station(area, secs[k].get("start"))
         last = _last_train(area, st, home, t_dep) if st else None
         if last is not None and board > last:
             continue                                   # 막차 뒤 승차
         safe = last is not None and board <= last - timedelta(minutes=homeplan.BUFFER_MIN)
         chain = farhome.chain_binding(secs, t_dep)      # 환승역까지 본 막차(#318)
         bad = bool(chain and not chain["feasible"])
+        # 여유가 부족하거나 추정치만 있는 경우는 경고를 유지한다. 실제 막차를 지난 환승만 제외한다.
+        if chain and chain["missed_train"]:
+            continue
         ranked.append(((1 if bus_only else 0, 1 if bad else 0, 0 if safe else 1, float(p["total_min"]), i), p,
                        {"station": st, "board": board, "last_train": last, "safe": safe, "binding": chain}))
     return [(p, meta) for _, p, meta in sorted(ranked, key=lambda x: x[0])]
@@ -290,6 +293,9 @@ def _route_home(pkg: dict, q: dict, lg: dict, a: dict, b: dict, res: dict) -> No
         lg["distance_km"] = round(km, 1)
     if st is not None:
         lg["station"] = st.get("name")
+    elif secs[k]["mode"] == "bus":                      # 근사 지하철 역이 남으면 실시간 열차 조회까지 잘못된다
+        lg.pop("station", None)
+        lg.pop("last_train", None)
     if meta["safe"]:                                   # 승차역 막차·leave_by 도 그 역 시간표로(homeplan 공식)
         lg["last_train"] = geo.hhmm(meta["last_train"])
         margin = int((hp.get("detail") or {}).get("transfer_margin_min") or 0)
@@ -321,7 +327,8 @@ def _route_home(pkg: dict, q: dict, lg: dict, a: dict, b: dict, res: dict) -> No
             live_transit._note(pkg, f"귀가 주의: {bind['station']}역 {bind['line']} 막차{est} {bind['last_train']}에 "
                                     f"닿기 빠듯해요. 늦어지면 택시로 귀가하세요.")
     route = {k2: lg[k2] for k2 in ("source", "transfers", "transfer_text", "fare_won", "route_minutes")}
-    hp["route"] = dict(route, board_station=lg.get("station"), board_at=geo.iso(meta["board"]),
+    board_station = (st or {}).get("name") or secs[k].get("start")
+    hp["route"] = dict(route, board_station=board_station, board_at=geo.iso(meta["board"]),
                        last_train_checked=bool(meta["safe"]), approx=False, sections=route_sections(p))
     _refresh_guard_line(pkg, hp)                       # 승차역·마감이 바뀌었으면 '막차 가드레일' 설명도 같은 값으로
     opts = home_options.transit_options(ranked, a, b, t_dep, live_transit.ASSUMED_WAIT_MIN)   # 귀가 선택지(같은 응답)
@@ -332,7 +339,8 @@ def _route_home(pkg: dict, q: dict, lg: dict, a: dict, b: dict, res: dict) -> No
     else:
         b["arrive"] = b["depart"] = geo.iso(t_dep + timedelta(minutes=lg["minutes"]))
     _fare(pkg, lg["fare_won"])
-    live_transit._note(pkg, f"귀가: {lg.get('station') or ''}역에서 {lg['transfer_text']}, 약 {fmt_dur(lg['minutes'])}, "
+    boarding = f"{board_station}역" if first and board_station and not board_station.endswith("역") else board_station
+    live_transit._note(pkg, f"귀가: {boarding + '에서 ' if boarding else ''}{lg['transfer_text']}, 약 {fmt_dur(lg['minutes'])}, "
                             f"{lg['fare_won']:,}원({ {'local': '자체 지하철 경로', 'seoul': '서울시 환승경로, 요금 어림', 'kakao': '카카오맵 경로'}.get(lg.get('source'), 'ODsay 경로') })")
     return True
 

@@ -71,9 +71,12 @@ class TestBasicPlan(_Base):
     def test_core_identical(self):
         base = {"area": "jamsil", "mode": "daily", "start": "2026-12-15T19:00:00+09:00", "duration_min": 180,
                 "party_size": 2, "budget_per_person": 60000, "prefs": [], "lang": "ko"}
-        a = router.plan_packages(base, k=2)
+        # 같은 지점을 직접 지정하든 자동 지역 판정을 거치든 동일한 핵심 지역 동선이어야 한다.
+        a = router.plan_packages({**base, "start_point": JAMSIL}, k=2)
         b = router.plan_packages({**base, "area": "auto", "center": JAMSIL}, k=2)
         self.assertEqual(json.dumps(a, sort_keys=True, default=str), json.dumps(b, sort_keys=True, default=str))
+        for p in b:
+            self.assertEqual({k: p["stops"][0][k] for k in ("lat", "lng")}, JAMSIL)
         self.assertNotIn("analysis_scope", a[0])
 
 

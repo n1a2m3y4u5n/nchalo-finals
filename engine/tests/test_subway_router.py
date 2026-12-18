@@ -150,6 +150,41 @@ class RealRoutes(unittest.TestCase):
         if any(x[2] == "까치산" for x in r):
             self.assertIn(("수도권 2호선(신정지선)", "신도림", "까치산"), r)
 
+    def test_eungam_loop_only_runs_forward(self):
+        co = subway_router.graph()["coords"]
+        for start, end, stops in [("응암", "구산", 5), ("역촌", "새절", 6), ("구산", "응암", 1)]:
+            with self.subTest(start=start, end=end):
+                p = subway_router.route(co[start], co[end])["paths"][0]
+                self.assertEqual(p["subway_transfers"], 0)
+                s = p["sections"][1]
+                self.assertEqual((s["start"], s["end"], s["stations"]), (start, end, stops))
+
+    def test_switching_branches_requires_transfer(self):
+        co = subway_router.graph()["coords"]
+        for line, a, junction, b in [("수도권 1호선", "구일", "구로", "독산"),
+                                     ("수도권 1호선", "광명", "금천구청", "석수"),
+                                     ("수도권 5호선", "굽은다리", "강동", "올림픽공원")]:
+            for start, end in [(a, b), (b, a)]:
+                with self.subTest(start=start, end=end):
+                    res = subway_router.route(co[start], co[end])
+                    self.assertEqual(rides(res), [(line, start, junction), (line, junction, end)])
+                    p = res["paths"][0]
+                    self.assertEqual(p["subway_transfers"], 1)
+                    self.assertEqual(p["sections"][2]["minutes"], subway_router.TRANSFER_WALK_MIN)
+                    self.assertEqual(p["total_min"], round(sum(s["minutes"] for s in p["sections"])
+                                                            + subway_router.TRANSFER_WAIT_MIN))
+        res = subway_router.route(co["홍대입구"], co["서울"])
+        self.assertIn([("경의중앙선", "홍대입구", "가좌"), ("경의중앙선", "가좌", "서울")],
+                      [rides(res, i) for i in range(len(res["paths"]))])
+
+    def test_through_trains_and_junction_stops_stay_direct(self):
+        co = subway_router.graph()["coords"]
+        for a, b in [("천호", "올림픽공원"), ("굽은다리", "천호"), ("강동", "올림픽공원"),
+                     ("구일", "영등포"), ("독산", "영등포"), ("광명", "금천구청"), ("화전", "서울")]:
+            with self.subTest(a=a, b=b):
+                p = subway_router.route(co[a], co[b])["paths"][0]
+                self.assertEqual((p["first"], p["last"], p["subway_transfers"]), (a, b, 0))
+
     def test_jayang_renamed(self):
         g = subway_router.graph()
         self.assertIn("자양", g["lines"])
