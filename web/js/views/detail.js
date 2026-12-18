@@ -5,11 +5,12 @@ import { homeModesHTML, bindHomeModes, homePickOf } from '../home-modes.js';
 import { withHomePick, homeChoiceOf } from '../course-b.js';
 import { extMapsHTML, estimateNote } from '../ext-maps.js';
 import { t, tt, getLang } from '../i18n.js';
+import { withTier } from '../tier-word.js';
 import { api, MOCK } from '../api.js';
 import { getState, setState, findPackage } from '../state.js';
 import { esc, won, wonHTML, hm, dateLabel, mins, km, pct, people, matchChance, fmtDur, priceHTML, bikeDockText } from '../format.js';
 import { levelFromIndex, levelLabel, tag, emptyBlock, errorBlock, skeleton, toast, ICON, MODE_ICON, legLabel, tipHTML, homePlan, homePlanHTML, spanText, soldOutHTML, seatsLeftText, closeSheet } from '../ui.js';
-import { receiptHTML, fundBarHTML, offPeak, OFFPEAK_TIP, offPeakNone, OFFPEAK_NONE, funderText } from '../price.js';
+import { receiptHTML, fundBarHTML, offPeak, OFFPEAK_TIP, offPeakNone, OFFPEAK_NONE, funderText, tierLineHTML } from '../price.js';
 import { stageMap, chip, frame } from '../stage.js';
 import { drawPackage } from '../map.js';
 import { upgradeHome } from '../home-upgrade.js';
@@ -53,7 +54,7 @@ export function detailTitle(pkg) {
 function kindLine(s, step) {
   if (s.kind === 'home') return tt('귀가 도착', 'Arrive home');
   if (s.kind === 'anchor' || s.order === 1) return tt('출발', 'Start');
-  const kind = getLang() === 'en' ? '' : (actWord(s) || KIND_KO[s.poi_kind] || s.biz || '');
+  const kind = getLang() === 'en' ? '' : withTier(s, actWord(s) || KIND_KO[s.poi_kind] || s.biz || '');   // 숨은 핫플 · 노래방(#651)
   const dwell = Number(s.dwell_min) || Math.round((new Date(s.depart) - new Date(s.arrive)) / 60000) || 0;
   return [kind, dwell > 0 ? tt(`${fmtDur(Math.round(dwell))} 머묾`, `${fmtDur(Math.round(dwell))} stay`) : ''].filter(Boolean).join(' · ');
 }
@@ -318,7 +319,7 @@ export async function render(root, { params }) {
         </section>
         <div class="dt-folds">
           ${foldHTML('price', t('detail.price'), esc(tt(`따로 사면 ${won(price.list_total)} · ${won(disc)} 아껴요`, `Separately ${won(price.list_total)} · save ${won(disc)}`)),
-            `${receiptHTML(price)}${fundBarHTML(price)}${offPeakHTML(pkg)}`)}
+            `${receiptHTML(price)}${tierLineHTML(price)}${fundBarHTML(price)}${offPeakHTML(pkg)}`)}
           ${pkg.dispersion && pkg.mode !== 'daily' ? foldHTML('lanes', t('detail.dispersion'), esc(tt('구매자끼리 시간 나누기', 'Buyers split the times')),
             `<p class="finding">${esc(tt('중간은 흩어지고, 끝은 모여요.', 'The middle spreads out, the end comes together.'))}</p><div data-role="lanes"></div>${why ? `<p class="why">${esc(why)}</p>` : ''}`) : ''}
           ${(pkg.explain || []).length ? foldHTML('why', t('detail.explain'), esc(tt(`근거 ${pkg.explain.length}가지`, `${pkg.explain.length} reasons`)),
@@ -370,7 +371,7 @@ export async function render(root, { params }) {
     const tot = (Number(vp.package_total) || 0) * (vp.per_person === false ? 1 : party);
     root.querySelectorAll('[data-role="buy"]').forEach((x) => { x.textContent = tt(`${people(party)} ${won(tot)} 예약하기`, `Book for ${party} · ${won(tot)}`); });
     const fold = root.querySelector('[data-fold="price"] .fold-body');
-    if (fold) fold.innerHTML = `${receiptHTML(vp)}${fundBarHTML(vp)}${offPeakHTML(v)}`;
+    if (fold) fold.innerHTML = `${receiptHTML(vp)}${tierLineHTML(vp)}${fundBarHTML(vp)}${offPeakHTML(v)}`;
     const sub = root.querySelector('[data-fold="price"] .row-sub');
     if (sub) sub.textContent = tt(`따로 사면 ${won(vp.list_total)} · ${won(Math.max(0, vp.list_total - vp.package_total))} 아껴요`, `Separately ${won(vp.list_total)} · save ${won(Math.max(0, vp.list_total - vp.package_total))}`);
     root.querySelector('.hm [aria-checked="true"]')?.focus({ preventScroll: true });

@@ -265,7 +265,7 @@ export function bookingFromPackage(pkg, { party = 0, homeName = '', eventId = nu
   const anchor = raw.find((s) => s.kind === 'anchor');
   const homeStop = raw.find((s) => s.kind === 'home');
   const shops = raw.filter((s) => s.kind !== 'anchor' && s.kind !== 'home').map((s, i) => ({
-    index: i, name: s.name, category: categoryOf(s), alley_name: s.alley_name, eta: s.arrive || s.eta, lat: s.lat, lng: s.lng,
+    index: i, name: s.name, category: categoryOf(s), tier: s.tier || null, alley_name: s.alley_name, eta: s.arrive || s.eta, lat: s.lat, lng: s.lng,
   }));
   const generic = /^(집|home)$/i;
   const name = [homeName, homeStop && homeStop.name].find((n) => n && !generic.test(String(n).trim())) || '';

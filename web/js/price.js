@@ -45,6 +45,11 @@ export function fundingParts(price) {
     const pkg = Number(r.package) || 0;
     const diff = list - pkg;
     if (diff === 0) continue;
+    const sp = r.split;   // 등급 할인(#651): 가게 몫과 제휴·정책 지원 몫이 따로 온다
+    if (sp && diff > 0 && (Number(sp.shop) || 0) + (Number(sp.partner) || 0) === diff) {
+      for (const [cat, v] of [['shop', Number(sp.shop) || 0], ['partner', Number(sp.partner) || 0]]) if (v) sums.set(cat, (sums.get(cat) || 0) + v);
+      continue;
+    }
     const cat = diff < 0 && isFee(r) ? 'fee' : category(r);
     sums.set(cat, (sums.get(cat) || 0) + diff);
   }
@@ -86,6 +91,12 @@ export function fundBarHTML(price, { compact = false, fold = false } = {}) {
     <div class="fundbar" aria-hidden="true">${bar}</div>
     ${body}
   </div>`;
+}
+
+/** 가격 내역 한 줄(#651): "숨은 핫플 ○○를 들러서 핫플 △△도 10% 싸게". 서버 price.tier_line 그대로, 없으면 ''. */
+export function tierLineHTML(price) {
+  const line = getLang() === 'en' ? '' : String((price && price.tier_line) || '');
+  return line ? `<p class="why tier-line">${esc(line)}</p>` : '';
 }
 
 /** The off-peak (reverse congestion charge) reward on a package, or null. */

@@ -1,6 +1,7 @@
 // 내 예약의 탑승권 (Figma 확인 10 · 217:465). 값은 모두 예약 API(Booking)에서 온다. 없는 칸은 그리지 않는다.
 // 도착지는 집(package.home)뿐이다. 집이 없으면 막차 역으로 대신하지 않고 "집 정하기" 버튼을 둔다. 막차는 한 칸에 한 번만 보인다.
 import { tt } from './i18n.js';
+import { withTier } from './tier-word.js';
 import { esc, hm, dateLabel, people, fixJosa, dayKey, diffMin, fmtDur } from './format.js';
 import { ICON } from './ui.js';
 import { labelForName } from './place-label.js';
@@ -123,7 +124,7 @@ function orderRows(b, failIndex = -1) {
   (p.stops || []).forEach((s, i) => {
     const c = done.get(s.index);
     const now = s.index === nowIdx;
-    const sub = [ordinal(i), now ? tt('지금 여기', 'You are here') : null, c ? tt(`${hm(c.at)} 체크인`, `in ${hm(c.at)}`) : s.category].filter(Boolean).join(' · ');
+    const sub = [ordinal(i), now ? tt('지금 여기', 'You are here') : null, c ? tt(`${hm(c.at)} 체크인`, `in ${hm(c.at)}`) : withTier(s, s.category)].filter(Boolean).join(' · ');
     const bad = i === failIndex;
     rows.push({ t: okT(s.eta) ? hm(s.eta) : '', name: s.name, sub: bad ? tt(`${sub} · 마감`, `${sub} · full`) : sub, cls: bad ? 'bad' : now ? 'now' : c ? 'done' : '' });
   });
