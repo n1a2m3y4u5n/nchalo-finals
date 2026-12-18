@@ -273,7 +273,7 @@ async function renderPay(root, pkgId, bookingId) {
     if (mine.server_time && !Number.isNaN(Date.parse(mine.server_time))) serverNow = Date.parse(mine.server_time);
     b = (mine.bookings || []).find((x) => x.booking_id === bookingId);
   } catch (err) { errorBlock(body, err, () => renderPay(root, pkgId, bookingId)); return undefined; }
-  if (!b) { emptyBlock(body, tt('이 예약을 찾지 못했어요.', 'This booking was not found.'), `<a class="btn btn-primary btn-cta" href="#/my">${esc(tt('내 예약 보기', 'My bookings'))}</a>`); return undefined; }
+  if (!b) { emptyBlock(body, tt('이 예약을 찾지 못했어요.', 'This booking was not found.'), `<a class="btn btn-primary btn-cta" href="#/my">${esc(tt('내 예약 보기', 'My bookings'))}</a>`, { mascot: true }); return undefined; }
   if (b.status !== 'pending_payment') { location.replace('#/my'); return undefined; }
   const skew = serverNow - Date.now();
   const holdEnd = Date.parse(b.created_at) + HOLD_MIN * 60000;

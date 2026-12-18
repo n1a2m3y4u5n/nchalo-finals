@@ -518,7 +518,7 @@ export function runOnboarding(need, { single = false } = {}) {
         <div class="onb-col">
           ${headHTML({ n, total, back: false })}
           <div class="onb-done">
-            <span class="onb-check">${ICO('check', 36)}</span>
+            <img class="onb-malang" src="assets/mascot/malang-home.svg" alt="" width="64" height="64">
             <h1 id="onb-h" class="onb-h" tabindex="-1">${esc(tt(`${name}${josaEul(name)} 집으로 정했어요`, `${name} is home`))}</h1>
             <p class="onb-lead">${esc(tt('이제 공연 끝나고 막차까지 남은 시간을 알려 드릴게요', 'We will show how long you have until the last train'))}</p>
             <div class="scr-bp onb-pass">

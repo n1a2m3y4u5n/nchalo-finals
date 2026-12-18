@@ -98,7 +98,7 @@ function backCardHTML(m) {
 }
 
 /** 막힘 알림 시트 (181:154). */
-function alertHTML(card, m) {
+function alertHTML(card, m, hurry) {
   const cur = card.current || {};
   const planned = m.dest && m.dest.kind === 'home' && m.dest.at ? new Date(m.dest.at).getTime() : NaN;
   const toMs = (s) => { if (!s || !Number.isFinite(planned)) return NaN; const [h, mm] = s.split(':').map(Number); const d = new Date(planned); const k = new Date(`${new Date(d.getTime() + 9 * 3600e3).toISOString().slice(0, 10)}T${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00+09:00`).getTime(); return k - planned > 12 * 3600e3 ? k - 86400e3 : k; };
@@ -109,7 +109,7 @@ function alertHTML(card, m) {
   const sub = `${cur.arrive_home ? esc(tt(`그대로 가면 ${cur.arrive_home} 도착,`, `As is, you arrive ${cur.arrive_home},`)) : ''} ${missed ? `<b class="ai-bad">${esc(tt(`${stn}막차 ${cur.last_train || ''}을 놓쳐요.`, `and miss the ${cur.last_train || ''} last train.`))}</b>` : cur.last_train_margin_min != null ? esc(tt(`막차 여유는 ${cur.last_train_margin_min}분이에요.`, `${cur.last_train_margin_min} min to the last train.`)) : ''}`;
   return `<div class="ai-alert" role="dialog" aria-modal="true" aria-labelledby="ai-alert-h">
     <span class="ai-grab" aria-hidden="true"></span>
-    <p class="ai-alert-h" id="ai-alert-h">${ICON.alert}<span>${esc(title)}</span></p>
+    <p class="ai-alert-h" id="ai-alert-h"><img class="ai-malang" src="assets/mascot/malang-${hurry ? 'hurry' : 'jam'}.svg" alt="" width="40" height="40"><span>${esc(title)}</span></p>
     <p class="ai-alert-sub num">${sub}</p>
     <div class="ai-opts" role="radiogroup" aria-label="${esc(tt('바꿀 안', 'Options'))}">${card.options.map((o, i) => `<button type="button" role="radio" aria-checked="${i === 0}" class="ai-opt${i === 0 ? ' on' : ''}" data-ai-pick="${i}">
       <span class="ai-opt-h"><i class="ai-radio" aria-hidden="true"></i>${optIcon(o)}<b>${esc(o.label)}</b></span>
@@ -139,11 +139,11 @@ export function mountAi(el, b, getModel) {
     toast(tt('바꾼 일정으로 보여 드려요. 새 가게는 예약 할인·체크인에 들어 있지 않아요.', 'Showing the new plan. New places are not covered by the booking discount or check-in.'));
   }
 
-  function openAlert(card) {
+  function openAlert(card, hurry) {
     if (layer) layer.remove();
     layer = document.createElement('div');
     layer.className = 'ai-layer is-alert';
-    layer.innerHTML = `<div class="ai-scrim" data-ai-close></div>${alertHTML(card, getModel())}`;
+    layer.innerHTML = `<div class="ai-scrim" data-ai-close></div>${alertHTML(card, getModel(), hurry)}`;
     el.appendChild(layer);
     let pick = 0;
     layer.addEventListener('click', (e) => {
@@ -215,7 +215,7 @@ export function mountAi(el, b, getModel) {
     } catch (_) { return null; }
   }
 
-  async function send(text, { show, kind }) {
+  async function send(text, { show, kind, hurry }) {
     if (busy) return;
     busy = true;
     chat.push({ role: 'user', content: show || text, sent: text });
@@ -248,11 +248,11 @@ export function mountAi(el, b, getModel) {
     if (modes) html += modesCardHTML(modes);
     if (replan && kind !== 'jam') html += replan.options.map((_, i) => planCardHTML(replan, i, m, chat.length)).join('');
     chat.push({ role: 'assistant', content: res.reply || '', html, card: replan || null });
-    if (replan && kind === 'jam') { openAlert(replan); return; }
+    if (replan && kind === 'jam') { openAlert(replan, hurry); return; }
     paintChat();
     // 이동 수단 비교에서 막차 여유가 10분 아래면, 남은 일정을 바꿀 안을 이어서 묻고 알림으로 보인다.
     const tight = modes && modes.items.filter((x) => x.mode !== 'taxi' && x.last_train_margin_min != null).sort((x, y) => x.minutes - y.minutes)[0];
-    if (tight && tight.last_train_margin_min < 10 && kind !== 'jam') send(tt('막차 여유가 10분이 안 돼요. 막차를 탈 수 있게 남은 일정을 다시 짜 줘.', 'Less than 10 min to the last train. Re-plan the rest so I can catch it.'), { kind: 'jam' });
+    if (tight && tight.last_train_margin_min < 10 && kind !== 'jam') send(tt('막차 여유가 10분이 안 돼요. 막차를 탈 수 있게 남은 일정을 다시 짜 줘.', 'Less than 10 min to the last train. Re-plan the rest so I can catch it.'), { kind: 'jam', hurry: true }); // 막차가 빠듯하면 서두르세요 얼굴
   }
 
   pill.addEventListener('click', openChat);

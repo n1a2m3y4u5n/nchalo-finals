@@ -48,6 +48,10 @@ body[data-route="concierge"] {
 .ac-turn { display: flex; flex-direction: column; gap: 14px; }
 .ac-say { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--ac-ink); white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
 .ac-wait { color: var(--ac-sub); }
+.ac-ai { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 10px; align-items: start; }
+.ac-body { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.ac-ava { position: relative; width: 40px; height: 40px; border-radius: 50%; background: var(--ac-soft); }
+.ac-ava img { position: absolute; left: -4px; bottom: -2px; width: 48px; height: 48px; }
 .ac-wait-s:not(:empty)::before { content: " · "; }
 .ac-me { align-items: flex-end; }
 .ac-mine { margin: 0 0 4px; max-width: min(85%, 560px); padding: 11px 18px; border-radius: 20px; background: var(--ac-blue); color: #fff; font-size: 16px; line-height: 22px; font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere;

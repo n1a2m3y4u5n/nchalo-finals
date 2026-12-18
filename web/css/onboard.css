@@ -127,6 +127,7 @@ dialog.onb.is-leaving { opacity: 0; transition: opacity 180ms var(--nc-ease-in);
 .onb-done { display: flex; flex-direction: column; align-items: center; margin-top: 56px; text-align: center; }
 .onb-check { display: grid; place-items: center; width: 80px; height: 80px; border-radius: 50%; background: #1f5bff; animation: onb-pop 360ms var(--nc-ease-out); }
 .onb-check img { display: block; }
+.onb-malang { display: block; width: 64px; height: 64px; animation: onb-pop 360ms var(--nc-ease-out); }
 @keyframes onb-pop { from { transform: scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
 .onb-done .onb-h { margin-top: 24px; }
 .onb-pass { width: 100%; max-width: 390px; margin-top: 32px; text-align: left; --bp-stub-h: 84px; }
@@ -198,7 +199,7 @@ dialog.onb-sheet::backdrop { background: rgba(0, 0, 0, 0.45); }
 .onb-vpin i::after { content: ""; display: block; width: 10px; height: 10px; margin: 10px 0 0 -4px; border-radius: 50%; background: #1b2540; box-shadow: 0 0 0 2px #fff; }
 
 @media (prefers-reduced-motion: reduce) {
-  dialog.onb, .onb-check, dialog.onb-sheet[open] { animation: none; }
+  dialog.onb, .onb-check, .onb-malang, dialog.onb-sheet[open] { animation: none; }
   .onb-btn1:active:not(:disabled), .onb-btn2:active { transform: none; }
 }
 
