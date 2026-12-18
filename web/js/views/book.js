@@ -1,28 +1,37 @@
-// 예약 확정(#/book/<package_id>) -> 결제(#/book/<package_id>/pay/<booking_id>) -> 내 예약(#/my).
-// 예약은 "다음"에서 결제 대기로 만들어지고, "결제 완료"에서 확정된다. 실제 결제는 없다.
-// 화면은 Figma 확정안(64:119, 12-16): 왼쪽 단계 카드(1 인원·닉네임, 2 결제 수단, 3 예약 검토) + 오른쪽 요약 카드.
-// 폰에서는 같은 카드를 한 줄로 쌓는다. 두 경로가 같은 틀(.bx)을 쓰고 열려 있는 단계만 다르다.
+// 예약과 결제(#/book/<package_id>): 확인 17 · B안 "탑승권이 먼저 채워지는 한 장".
+// 예전의 예약 확인(#/book/…)과 결제(#/book/…/pay/…)를 한 화면으로 합쳤다. 맨 위에 결제 전 탑승권이 있고,
+// 그 아래에서 인원·결제 수단·요금을 고쳐 "결제하기"를 누르면 같은 화면이 QR이 붙은 탑승권으로 바뀐다(실제 돈은 나가지 않는 시연 결제).
+// 예약은 결제하기를 누를 때 만들어 바로 결제한다(같은 멱등 키라 두 번 눌러도 한 건). 결제 대기 예약을 다시 열면(#/book/…/pay/…) 그 예약으로 이어서 결제한다.
+// 인원은 확인 20 · A안의 나이대 표(party.js)를 쓴다.
 import { tt } from '../i18n.js';
 import { findPackage, getState, HOMES } from '../state.js';
-import { esc, won, dateLabel, people, hm } from '../format.js';
-import { emptyBlock, errorBlock, ICON, spanText, homePlan, toast } from '../ui.js';
+import { esc, won, people, hm, diffMin } from '../format.js';
+import { emptyBlock, errorBlock, ICON, toast } from '../ui.js';
 import { createBooking, newIdempotencyKey, payBooking, myBookings, isLocal, localNoteHTML } from '../booking.js';
-import { shortTitle } from './packages.js';
 import { wave } from '../wave.js';
 import { api } from '../api.js';
 import { tasteToast } from '../taste.js';
-import { leafletReady } from '../map.js';
-import { routeOf } from '../routes-map.js';
-import { agesOf, hasMinor, totalOf } from '../party.js';
+import { qrSvg } from '../qr.js';
+import { agesOf, bindParty, hasMinor, partyLabel, partyRowsHTML, totalOf, MAX_PARTY } from '../party.js';
+import { ticketHTML, lastTrainAt, durationText, dayText } from '../my-ticket.js';
 
 const NICK_KEY = 'nchalo.nickname';
 const HOLD_MIN = 30; // server/booking.py PENDING_HOLD_MIN: 결제 대기 예약이 자리를 잡아 두는 시간
 const savedNick = () => { try { return localStorage.getItem(NICK_KEY) || ''; } catch (_) { return ''; } };
-const PAY_ICON = {
+const store = {
+  get: (k) => { try { return sessionStorage.getItem(k); } catch (_) { return null; } },
+  set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (_) { /* 무시 */ } return v; },
+  del: (k) => { try { sessionStorage.removeItem(k); } catch (_) { /* 무시 */ } },
+};
+const slotOf = (pkg) => `nc_idem_${pkg.plan_id || ''}_${pkg.id}`;
+const startOver = () => `<a class="btn btn-primary btn-cta" href="#/start">${esc(tt('패키지 다시 만들기', 'Build packages again'))}</a>`;
+
+const I = {
+  demo: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m10.5 9.5 4 2.5-4 2.5z"/></svg>',
   card: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3 10h18M6.5 15h4"/></svg>',
   easy: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11.5 18h1"/></svg>',
-  bank: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 9.5 12 4l8.5 5.5M5.5 10v7M9.5 10v7M14.5 10v7M18.5 10v7M3.5 20h17"/></svg>',
 };
+
 /** 탑승권 도착지(집, 확인 10): 이번 검색 요청의 집 좌표와 이름(홈 탑승권에서 고른 집). 집을 정하지 않았으면 보내지 않는다. */
 function homeForBooking() {
   const st = getState();
@@ -37,335 +46,287 @@ function homeForBooking() {
   const name = req.home_name || ll.name || (preset ? preset.ko.replace(/\s*\(.*\)$/, '') : null) || (form.customHome && form.customHome.name) || near || null;
   return { home: { lat: ll.lat, lng: ll.lng }, ...(name ? { home_name: String(name).slice(0, 40) } : {}) };
 }
-const startOver = () => `<a class="btn btn-primary btn-cta" href="#/start">${esc(tt('패키지 다시 만들기', 'Build packages again'))}</a>`;
-const slotOf = (pkg) => `nc_idem_${pkg.plan_id || ''}_${pkg.id}`;
-const store = {
-  get: (k) => { try { return sessionStorage.getItem(k); } catch (_) { return null; } },
-  set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (_) { /* 무시 */ } return v; },
-  del: (k) => { try { sessionStorage.removeItem(k); } catch (_) { /* 무시 */ } },
-};
-
-/** 연령 구성이 청소년·어린이를 포함하고 인원을 바꾸지 않았을 때만 예약에 싣는다(#379). 합계는 늘 party_size. */
-function agesForBooking(party) {
-  const a = agesOf(getState().request || {});
-  return hasMinor(a) && totalOf(a) === party ? { party_ages: a } : {};
-}
 
 export async function render(root, { params }) {
   const pkgId = decodeURIComponent(params[0] || '');
-  return params[1] ? renderPay(root, pkgId, decodeURIComponent(params[1])) : renderForm(root, pkgId);
+  return renderBook(root, pkgId, params[1] ? decodeURIComponent(params[1]) : '');
 }
 
-// ------------------------------------------------------------------ 틀: 머리, 요약 카드, 단계 카드
-const head = (pkgId) => `<header class="bx-head">
-  <h1>${esc(tt('예약 확인과 결제', 'Review and pay'))}</h1>
-</header>`;
+// ------------------------------------------------------------------ 탑승권(결제 전) 값
+const when = (s) => s.arrive || s.eta || s.depart;
+const stem = (s) => String(s || '').split('(')[0].trim().replace(/역.*$/, '').split(/\s+/)[0];
+const nth = (i) => tt(`${i + 2}차`, `Stop ${i + 2}`);
 
-const stepH = (n, text) => `<h2 class="bx-step-h">${n}. ${esc(text)}</h2>`;
-const T = {
-  s1: () => tt('인원과 결제 시기', 'People and when to pay'),
-  s2: () => tt('결제 수단 선택', 'Payment method'),
-  s3: () => tt('예약 검토', 'Review'),
-};
-const stepClosed = (n, text) => `<section class="bx-card bx-step" aria-labelledby="bx-s${n}">${stepH(n, text).replace('<h2', `<h2 id="bx-s${n}"`)}</section>`;
-
-/** 요약 카드에 필요한 값을 패키지(예약 전)나 예약(결제 전) 어느 쪽에서든 같은 모양으로 만든다. */
-function viewOf(src, { party, per, total }) {
+/** 패키지(예약 전)나 예약 속 패키지(결제 전) 어느 쪽에서든 같은 모양의 탑승권 값을 만든다. */
+function ticketModel(src) {
   const stops = src.stops || [];
-  const first = stops[0] || {};
+  const anchor = stops.find((s) => s.kind === 'anchor');
+  const homeStop = stops.find((s) => s.kind === 'home') || src.home || null;
   const inner = stops.filter((s) => s.kind !== 'home' && s.kind !== 'anchor');
-  const home = stops.find((s) => s.kind === 'home');
-  const when = (s) => s.arrive || s.eta || s.depart;
-  const hp = (src.home_plan || (src.ride_home && src.ride_home.home_plan)) || null;
+  const hp = src.home_plan || (src.ride_home && src.ride_home.home_plan) || null;
+  const first = anchor || inner[0] || {};
+  const event = src.mode === 'event' && anchor;
+  const t0 = event ? anchor.depart : (first.arrive || first.eta || first.depart);
+  const train = hp && hp.mode === 'subway' && hp.station && hp.last_train ? { station: hp.station, time: hp.last_train, at: lastTrainAt(hp) } : null;
+  const homeAt = homeStop && (homeStop.arrive_iso || homeStop.arrive || homeStop.eta);
+  const t1 = train && train.at ? train.at : (homeAt && !Number.isNaN(new Date(homeAt).getTime()) ? homeAt : null);
+  const homeName = homeStop && homeStop.name && !/^(집|home)$/i.test(homeStop.name) ? stem(homeStop.name) : '';
+  const rows = [];
+  if (anchor) rows.push({ t: hm(event ? anchor.depart : when(anchor)), text: event ? tt('공연 끝 · 출발', 'Show ends') : tt(`1차 · ${anchor.name}`, `Stop 1 · ${anchor.name}`) });
+  inner.forEach((s, i) => rows.push({ t: hm(when(s)), text: tt(`${nth(i)} · ${s.name}`, `${nth(i)} · ${s.name}`), stop: s }));
+  if (train) {
+    const margin = train.at && hp.leave_by ? diffMin(hp.leave_by, train.at) : null;
+    rows.push({ t: train.time, accent: true, text: `${tt(`${train.station}역 막차`, `${train.station} Stn last train`)}${margin != null && margin > 0 ? tt(` · ${margin}분 여유`, ` · ${margin} min spare`) : ''}` });
+  } else if (homeAt) rows.push({ t: hm(homeAt), accent: true, text: tt(homeStop.name && !/^(집|home)$/i.test(homeStop.name) ? `${homeStop.name} 도착` : '집 도착', 'Home') });
   return {
-    pkg: src, party, per, total,
-    title: src.title ? shortTitle(src) : '',
-    stops: inner.map((s) => ({ name: s.name, at: when(s) })),
-    day: first.depart || first.arrive || first.eta,
-    span: first.kind ? spanText(src) : (inner[0] ? tt(`첫 가게 ${hm(when(inner[0]))} 도착`, `First stop at ${hm(when(inner[0]))}`) : ''),
-    eventEnd: src.mode === 'event' && first.kind === 'anchor' ? first.depart : null,
-    home, hp, plan: src.after_last_train !== undefined || hp || src.ride_home ? homePlan(src) : null,
+    from: stem(first.alley_name) || stem(first.name) || tt('출발', 'Start'),
+    to: homeName || (train ? `${train.station}${/역$/.test(train.station) ? '' : tt('역', '')}` : tt('집', 'Home')),
+    dur: t0 && t1 ? durationText(t0, t1) : '', day: t0 ? dayText(t0) : '', rows, inner,
+    barStops: inner.filter((s) => s.poi_kind === 'bar'),
   };
 }
-const nth = (i) => tt(`${i + 2}차`, `Stop ${i + 2}`);
-const subLine = (v) => {
-  const n = v.stops.length;
-  const ords = v.stops.map((_, i) => nth(i)).join(' · ');
-  const way = v.plan ? (v.plan.mode === 'subway' ? tt('막차 귀가', 'last-train ride home') : v.plan.mode === 'taxi_share' ? tt('동승 택시 귀가', 'shared taxi home') : tt('귀가', 'ride home')) : '';
-  return [n ? ords : '', way].filter(Boolean).join(' · ');
-};
 
-function rowsHTML(v) {
-  const row = (k, t) => `<li class="bx-row"><span>${esc(k)}</span>${t ? `<span class="num">${esc(t)}</span>` : ''}</li>`;
-  const out = v.stops.map((s, i) => row(`${nth(i)} ${s.name}`, hm(s.at)));
-  if (v.plan) {
-    if (v.plan.mode === 'subway' && v.hp && v.hp.station && v.hp.last_train) out.push(row(tt(`${v.hp.station}역 막차`, `${v.hp.station} Stn last train`), v.hp.last_train));
-    else out.push(row(v.plan.v, ''));
-  }
-  if (v.home && v.home.arrive) {
-    const generic = !v.home.name || /^(집|home)$/i.test(v.home.name);
-    out.push(row(generic ? tt('집 도착', 'Arrive home') : tt(`${v.home.name} 도착`, `Home: ${v.home.name}`), hm(v.home.arrive)));
-  }
-  return out.join('');
-}
-
-/** 합계까지 바뀌는 부분. 인원을 바꾸면 이것만 다시 그린다. */
-function itemsHTML(v, { change }) {
-  const chg = change ? `<a class="bx-chg" href="#/book/${encodeURIComponent(v.pkgId)}" aria-label="${esc(tt('인원 변경', 'Change people'))}">${esc(tt('변경', 'Change'))}</a>` : '';
-  const day = v.day ? dateLabel(v.day) : '';
-  const dayLine = v.eventEnd ? `${day} · ${tt('공연 끝', 'Show ends')} ${hm(v.eventEnd)}` : day;
-  return `
-    <section class="bx-item"><h3>${esc(tt('무료 취소', 'Free cancellation'))}</h3>
-      <p>${esc(tt('첫 가게에 체크인하기 전까지 전액 환불돼요', 'Full refund until your first check-in'))}</p></section>
-    <section class="bx-item"><h3>${esc(tt('날짜', 'Date'))}</h3>
-      ${dayLine ? `<p class="num">${esc(dayLine)}</p>` : ''}${v.span ? `<p class="num">${esc(v.span)}</p>` : ''}</section>
-    <section class="bx-item bx-item-split"><div><h3>${esc(tt('인원', 'People'))}</h3><p class="num" data-role="s-party">${esc(people(v.party))}</p></div>${chg}</section>
-    <section class="bx-item"><h3>${esc(tt('동선', 'Route'))}</h3><ul class="bx-rows">${rowsHTML(v)}</ul></section>
-    <section class="bx-item"><h3>${esc(tt('요금 내역', 'Price'))}</h3><ul class="bx-rows">
-      <li class="bx-row"><span class="num">${esc(tt(`1인 ${won(v.per)} × ${v.party}명`, `${won(v.per)} × ${v.party}`))}</span><span class="num">${esc(won(v.total))}</span></li>
-      <li class="bx-row"><span>${esc(tt('결제 수수료', 'Payment fee'))}</span><span class="num">${esc(won(0))}</span></li></ul></section>
-    <div class="bx-total"><span>${esc(tt('합계', 'Total'))}</span><strong class="num" data-role="s-total">${esc(won(v.total))}</strong></div>`;
-}
-
-function summaryHTML(v, { change }) {
-  return `<section class="bx-card bx-sum" aria-label="${esc(tt('예약 요약', 'Booking summary'))}">
-    <div class="bx-sum-in">
-      <div class="bx-sum-head">
-        <div class="bx-thumb" data-role="thumb" aria-hidden="true" hidden></div>
-        <div class="bx-sum-name"><p class="bx-sum-title">${esc(v.title)}</p>${subLine(v) ? `<p>${esc(subLine(v))}</p>` : ''}</div>
-      </div>
+function ticketPreHTML(m, { failStop } = {}) {
+  return `<article class="bx-tk" aria-label="${esc(tt('결제 전 탑승권', 'Boarding pass before payment'))}">
+    <div class="bx-tk-top">
+      <div class="bx-tk-head"><span class="bx-tk-logo"><img src="assets/mark-ticket-sm.svg" alt="" width="28" height="20"><b>${esc(tt('N차로 탑승권', 'N-charo boarding pass'))}</b></span>${m.day ? `<span class="bx-tk-day">${esc(m.day)}</span>` : ''}</div>
+      <div class="bx-tk-route"><b>${esc(m.from)}</b>${m.dur ? `<span>${esc(m.dur)}</span>` : ''}<b>${esc(m.to)}</b></div>
+      <ol class="bx-tk-rows">${m.rows.map((r) => {
+        const bad = failStop && r.stop === failStop;
+        return `<li class="${r.accent ? 'is-end' : ''}${bad ? ' is-bad' : ''}"><b class="num">${esc(r.t)}</b><span>${esc(r.text)}${bad ? esc(tt(' · 마감', ' · full')) : ''}</span></li>`;
+      }).join('')}</ol>
     </div>
-    <div data-role="sum-items">${itemsHTML(v, { change })}</div>
-  </section>`;
+    <div class="bx-tk-tear"><i aria-hidden="true"></i><p>${esc(tt('결제하면 여기에 QR이 생겨요', 'Your QR appears here once you pay'))}</p></div>
+  </article>`;
 }
 
-/** 오른쪽 카드 머리의 코스 지도 조각. 지도를 못 불러오면 칸째 숨긴다. */
-function drawThumb(el, v) {
-  const pts = [];
-  const first = (v.pkg.stops || []).find((s) => typeof s.lat === 'number');
-  if (first && first.kind === 'anchor') pts.push([first.lat, first.lng]);
-  const stops = (v.pkg.stops || []).filter((s) => s.kind !== 'home' && s.kind !== 'anchor' && typeof s.lat === 'number');
-  stops.forEach((s) => pts.push([s.lat, s.lng]));
-  if (!leafletReady() || !stops.length) return () => {};
-  const L = window.L;
-  el.hidden = false;
-  const map = L.map(el, { zoomControl: false, attributionControl: true, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false, boxZoom: false, keyboard: false, tap: false });
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" tabindex="-1">OSM</a>' }).addTo(map);
-  map.attributionControl.setPrefix(false);
-  const legs = v.pkg.legs ? routeOf(v.pkg).legs.map((l) => l.line) : [];
-  (legs.length ? legs : [pts]).forEach((line) => L.polyline(line, { color: '#1f5bff', weight: 4, opacity: 0.95, interactive: false }).addTo(map));
-  stops.forEach((s) => L.marker([s.lat, s.lng], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'bx-pin', html: '', iconSize: [14, 14], iconAnchor: [7, 7] }) }).addTo(map));
-  const bounds = L.latLngBounds(stops.map((s) => [s.lat, s.lng]));
-  map.fitBounds(bounds, { padding: [14, 14], maxZoom: 16 });
-  setTimeout(() => { try { map.invalidateSize(); map.fitBounds(bounds, { padding: [14, 14], maxZoom: 16 }); } catch (_) { /* 지도 제거됨 */ } }, 160);
-  return () => map.remove();
+// ------------------------------------------------------------------ 값 계산
+/** 1인 가격과 정가·할인(1인). 서버가 준 값만 쓴다. */
+function priceOf(price, party) {
+  const per = price.per_person === false ? Math.round((price.package_total || 0) / Math.max(1, party)) : (price.package_total || 0);
+  const list = price.per_person === false ? Math.round((price.list_total || 0) / Math.max(1, party)) : (price.list_total || 0);
+  const saving = Math.max(0, list - per);
+  return { per, list: saving > 0 ? list : per, saving };
 }
 
-/** 요약 카드 아래: 남은 자리가 적을 때만 보이는 안내. 서버가 준 값이 없으면 그리지 않는다. */
-function seatsNote(pkg) {
-  const cap = pkg && pkg.meta && pkg.meta.seat_capacity;
-  if (!cap) return '';
-  const low = (pkg.stops || []).filter((s) => s.kind === 'alley').map((s) => {
-    const c = cap[String(s.alley_code ?? s.ref)];
-    return c && typeof c.remaining_seats === 'number' && c.remaining_seats < 300 ? { name: s.name, n: c.remaining_seats } : null;
-  }).filter(Boolean);
-  if (!low.length) return '';
-  return `<div class="bx-note"><span class="bx-note-ico">${ICON.clock}</span><div>
-    <p class="bx-note-h">${esc(tt('남은 자리가 많지 않아요', 'Seats are running low'))}</p>
-    ${low.map((x) => `<p>${esc(x.name)} · ${esc(x.n <= 0 ? tt('자리 없음', 'no seats left') : tt(`남은 자리 ${x.n.toLocaleString('ko-KR')}석`, `${x.n} seats left`))}</p>`).join('')}
-  </div></div>`;
+function feeHTML(pr, n) {
+  const row = (k, v, cls = '') => `<div class="bx-fee-row${cls}"><span>${esc(k)}</span><b class="num">${esc(v)}</b></div>`;
+  return `<div class="bx-fee-rows">
+      ${row(tt(`1인 ${won(pr.list)} × ${people(n)}`, `${won(pr.list)} × ${people(n)}`), won(pr.list * n))}
+      ${pr.saving > 0 ? row(tt(`패키지 할인 (1인 ${won(pr.saving)})`, `Package discount (${won(pr.saving)} each)`), `−${won(pr.saving * n)}`, ' is-save') : ''}
+      ${row(tt('결제 수수료', 'Payment fee'), won(0))}
+    </div>
+    <div class="bx-fee-sum"><span>${esc(tt('합계', 'Total'))}</span><strong class="num">${esc(won(pr.per * n))}</strong></div>
+    <p class="bx-note">${esc(tt('첫 가게에 체크인하기 전까지 전액 환불돼요.', 'Full refund until your first check-in.'))}</p>`;
 }
 
-// ------------------------------------------------------------------ 1. 예약 확정
-async function renderForm(root, pkgId) {
-  const pkg = findPackage(pkgId);
-  if (!pkg || (!pkg.plan_id && !(await isLocal()))) {
-    root.innerHTML = `<div class="bx">${head(pkgId)}<div data-role="e"></div></div>`;
+// ------------------------------------------------------------------ 한 장
+async function renderBook(root, pkgId, bookingId) {
+  let resumed = null;
+  let src = findPackage(pkgId);
+  let serverNow = Date.now();
+  if (bookingId) {
+    root.innerHTML = '<div class="bx"><div data-role="e"></div></div>';
+    try {
+      const mine = await myBookings();
+      if (mine.server_time && !Number.isNaN(Date.parse(mine.server_time))) serverNow = Date.parse(mine.server_time);
+      resumed = (mine.bookings || []).find((x) => x.booking_id === bookingId) || null;
+    } catch (err) { errorBlock(root.querySelector('[data-role="e"]'), err, () => renderBook(root, pkgId, bookingId)); return undefined; }
+    if (!resumed) { emptyBlock(root.querySelector('[data-role="e"]'), tt('이 예약을 찾지 못했어요.', 'This booking was not found.'), `<a class="btn btn-primary btn-cta" href="#/my">${esc(tt('내 예약 보기', 'My bookings'))}</a>`, { mascot: true }); return undefined; }
+    if (resumed.status !== 'pending_payment') { location.replace('#/my'); return undefined; }
+    src = src || resumed.package;
+  }
+  if (!src || (!resumed && !src.plan_id && !(await isLocal()))) {
+    root.innerHTML = '<div class="bx"><div data-role="e"></div></div>';
     emptyBlock(root.querySelector('[data-role="e"]'), tt('이 패키지는 계산한 지 오래돼 예약할 수 없어요. 다시 만들어 주세요.', 'This package is too old to book. Please build it again.'), startOver());
     return undefined;
   }
-  const per = (pkg.price && pkg.price.package_total) || 0;
-  // 두 번 누름·재시도·응답을 못 받고 새로고침해도 예약은 한 건: 결제를 마칠 때까지 키를 이 탭에 유지한다
-  // (결제 화면의 "변경"으로 돌아와 그대로 다시 눌러도 같은 예약이다)
-  const KEY_SLOT = slotOf(pkg);
+  const model = ticketModel(resumed ? resumed.package : src);
+  const KEY_SLOT = slotOf(src);
   const PARTY_SLOT = `${KEY_SLOT}_party`;
-  const savedParty = Number(store.get(PARTY_SLOT));
-  let party = Math.max(1, Math.min(8, savedParty || (getState().request && getState().request.party_size) || 1));
-  const v = { ...viewOf(pkg, { party, per, total: per * party }), pkgId };
-  root.innerHTML = `<div class="bx">${head(pkgId)}
+  const price = resumed ? resumed.price : (src.price || {});
+  const planAges = agesOf(getState().request || {});
+  let ages;
+  try { const j = JSON.parse(store.get(PARTY_SLOT)); ages = j && typeof j === 'object' ? agesOf({ party_ages: j }) : null; } catch (_) { ages = null; }
+  if (resumed) ages = agesOf({ party_ages: (resumed.package || {}).party_ages, party_size: resumed.party_size });
+  ages = ages || { ...planAges };
+  if (totalOf(ages) > MAX_PARTY) ages = { adult: MAX_PARTY, teen: 0, child: 0 };
+  const startAges = { ...ages };
+  const holdEnd = resumed ? Date.parse(resumed.created_at) + HOLD_MIN * 60000 : NaN;
+  const skew = serverNow - Date.now();
+  const pr = () => priceOf(price, totalOf(ages));
+  let failStop = null;
+
+  const card = (id, ico, label, right, on) => `<div class="bx-pm${on ? ' is-on' : ''}" ${on ? 'aria-current="true"' : 'aria-disabled="true"'}>${ico}<span class="bx-pm-t">${esc(label)}</span>${right ? `<span class="bx-pm-r">${esc(right)}</span>` : on ? '<i class="bx-pm-dot" aria-hidden="true"></i>' : ''}</div>`;
+  root.innerHTML = `<div class="bx">
+    <header class="bx-head"><h1>${esc(tt('예약과 결제', 'Book and pay'))}</h1></header>
     ${await localNoteHTML()}
     <div class="bx-grid">
-      <form class="bx-left" novalidate>
-        <div class="bx-steps">
-          <section class="bx-card bx-step" aria-labelledby="bx-s1">
-            ${stepH(1, T.s1()).replace('<h2', '<h2 id="bx-s1"')}
-            <div class="bx-fields">
-              <div class="field">
-                <span class="label" id="bk-party-l">${esc(tt('인원', 'People'))}</span>
-                <div class="stepper" role="group" aria-labelledby="bk-party-l">
-                  <button type="button" data-step="-1" aria-label="${esc(tt('한 명 줄이기', 'One fewer'))}">−</button>
-                  <output id="bk-party" aria-live="polite" class="num"></output>
-                  <button type="button" data-step="1" aria-label="${esc(tt('한 명 늘리기', 'One more'))}">+</button>
-                </div>
-              </div>
-              <div class="field">
-                <label for="bk-nick">${esc(tt('닉네임', 'Nickname'))}</label>
-                <input id="bk-nick" class="input" maxlength="12" required autocomplete="nickname" value="${esc(savedNick())}" aria-describedby="bk-nick-h">
-                <p class="hint" id="bk-nick-h">${esc(tt('거점에서 예약을 확인할 때 보여요. 실명이 아니어도 돼요.', 'Shown at the shop when you check in. It need not be your real name.'))}</p>
-              </div>
-            </div>
-          </section>
-          ${stepClosed(2, T.s2())}
-          ${stepClosed(3, T.s3())}
+      <div class="bx-left">
+        <section class="bx-band" data-role="band" aria-label="${esc(tt('탑승권', 'Boarding pass'))}">
+          <div data-role="tk">${ticketPreHTML(model)}</div>
+          <p class="bx-hold" data-role="hold" role="timer"></p>
+        </section>
+        <div data-role="fail"></div>
+        <section class="bx-sec" aria-labelledby="bx-h-party">
+          <h2 id="bx-h-party">${esc(tt('인원', 'People'))}</h2>
+          <div data-role="party">${partyRowsHTML(ages, 'bx-party-l')}</div>
+          <div class="bx-nick">
+            <label for="bk-nick">${esc(tt('예약자 닉네임', 'Booked under'))}</label>
+            <input id="bk-nick" class="input" maxlength="12" required autocomplete="nickname" value="${esc(resumed ? resumed.nickname : savedNick())}" aria-describedby="bk-nick-h">
+            <p class="bx-hint" id="bk-nick-h">${esc(tt('가게에서 이 이름으로 불러 드려요', 'The shop calls you by this name'))}</p>
+          </div>
+        </section>
+        <section class="bx-sec" aria-labelledby="bx-h-pay">
+          <h2 id="bx-h-pay">${esc(tt('결제 수단', 'Payment method'))}</h2>
+          <div class="bx-pms">
+            ${card('demo', I.demo, tt('시연 결제 · 돈이 나가지 않아요', 'Demo payment · no money moves'), '', true)}
+            ${card('card', I.card, tt('카드', 'Card'), tt('본선 뒤 열려요', 'Opens after the finals'), false)}
+            ${card('easy', I.easy, tt('간편결제', 'Easy pay'), tt('본선 뒤 열려요', 'Opens after the finals'), false)}
+          </div>
+        </section>
+      </div>
+      <aside class="bx-side">
+        <section class="bx-sec bx-fee" aria-labelledby="bx-h-fee">
+          <h2 id="bx-h-fee">${esc(tt('요금', 'Price'))}</h2>
+          <div data-role="fee"></div>
+        </section>
+        <div class="bx-bar">
+          <div data-role="err" class="bx-err"></div>
+          <div class="bx-bar-in">
+            <div class="bx-bar-sum"><span data-role="bar-n"></span><strong class="num" data-role="bar-total"></strong></div>
+            <button type="button" class="btn btn-primary btn-cta" data-role="pay"></button>
+          </div>
         </div>
-        <div class="bx-go">
-          <div data-role="err"></div>
-          <button type="submit" class="btn btn-primary btn-cta btn-block">${esc(tt('결제로 넘어가기', 'Go to payment'))}</button>
-        </div>
-      </form>
-      <aside class="bx-side">${summaryHTML(v, { change: false })}${seatsNote(pkg)}</aside>
-    </div></div>`;
+      </aside>
+    </div>
+  </div>`;
+  document.body.classList.add('has-buybar');
   const $ = (s) => root.querySelector(s);
-  const closeThumb = drawThumb($('[data-role="thumb"]'), v);
-  const drawParty = () => {
-    $('#bk-party').textContent = people(party);
-    const nv = { ...v, party, total: per * party };
-    $('[data-role="sum-items"]').innerHTML = itemsHTML(nv, { change: false });
-    const go = $('button[type="submit"]');
-    go.setAttribute('aria-label', `${tt('결제로 넘어가기', 'Go to payment')}, ${people(party)} ${won(per * party)}`);
+  const btn = $('[data-role="pay"]');
+  /** 술 중심 가게가 든 동선을 미성년 일행으로 바꾸면 이 동선은 쓸 수 없다(엔진 규칙, #379). 동선을 다시 짜야 한다. */
+  const blocked = () => hasMinor(ages) && !hasMinor(planAges) && model.barStops.length > 0;
+  const paint = () => {
+    const n = totalOf(ages);
+    const p = pr();
+    $('[data-role="fee"]').innerHTML = feeHTML(p, n);
+    $('[data-role="bar-n"]').textContent = tt(`${people(n)} 합계`, `${people(n)} total`);
+    $('[data-role="bar-total"]').textContent = won(p.per * n);
+    const bad = blocked();
+    btn.disabled = bad || !!failStop;
+    btn.textContent = failStop ? tt(`${failStop.n}를 바꾸면 결제돼요`, 'Change that stop to pay') : bad ? tt('동선을 다시 짜야 결제돼요', 'Rebuild the route to pay') : tt('결제하기', 'Pay');
+    btn.setAttribute('aria-label', `${btn.textContent} ${people(n)} ${won(p.per * n)}`);
+    $('[data-role="tk"]').innerHTML = ticketPreHTML(model, { failStop: failStop && failStop.stop });
+    $('[data-role="fail"]').innerHTML = failStop ? failHTML(failStop) : bad
+      ? `<section class="bx-fail"><h2>${esc(tt('이 동선에는 술 중심 가게가 있어요', 'This route has a bar'))}</h2><p>${esc(tt('청소년·어린이가 함께면 술 중심 가게는 뺄 수밖에 없어요. 인원에 맞춰 다시 짜 드릴게요.', 'Bars are left out when teens or children come along. We will plan again for your party.'))}</p><a class="bx-fail-link" href="#/start">${esc(tt('다시 짜기', 'Plan again'))}</a></section>` : '';
   };
-  drawParty();
-  root.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => { party = Math.max(1, Math.min(8, party + Number(b.dataset.step))); drawParty(); }));
+  const failHTML = (f) => `<section class="bx-fail" role="alert"><h2>${esc(f.title)}</h2><p>${esc(f.text)}</p><a class="bx-fail-link" href="#/packages">${esc(tt('다른 동선 보기', 'See other routes'))}</a></section>`;
+  const tick = () => {
+    const el = $('[data-role="hold"]');
+    if (!el) return;
+    if (!resumed || Number.isNaN(holdEnd)) {
+      el.innerHTML = `${ICON.clock}<span>${esc(failStop ? tt('자리가 찬 가게를 바꾸면 이어서 결제할 수 있어요', 'Swap the full stop to pay') : tt('결제하는 순간 자리를 잡아요', 'Seats are held the moment you pay'))}</span>`;
+      return;
+    }
+    const ms = holdEnd - (Date.now() + skew);
+    if (ms <= 0) { el.innerHTML = `${ICON.clock}<span>${esc(tt('자리를 잡아 둔 30분이 지났어요. 서둘러 결제해 주세요.', 'The 30-minute hold has run out. Please pay soon.'))}</span>`; return; }
+    const left = Math.ceil(ms / 60000);
+    el.innerHTML = `${ICON.clock}<span>${esc(tt(`${hm(new Date(holdEnd).toISOString())}까지 자리를 잡아 뒀어요 · ${left}분 남음`, `Seats held until ${hm(new Date(holdEnd).toISOString())} · ${left} min left`))}</span>`;
+  };
+  bindParty($('[data-role="party"]'), ages, () => { failStop = null; $('[data-role="err"]').innerHTML = ''; paint(); tick(); });
+  paint();
+  tick();
+  const timer = setInterval(tick, 20000);
+
   let idemKey = store.get(KEY_SLOT) || store.set(KEY_SLOT, newIdempotencyKey());
   const say = (msg, more = '') => { $('[data-role="err"]').innerHTML = `<div class="state-error" role="alert">${ICON.alert}<div class="msg"><p>${esc(msg)}</p>${more}</div></div>`; };
-  $('form').addEventListener('submit', async (e) => {
-    e.preventDefault();
+  const sameAsResumed = (nick) => resumed && nick === resumed.nickname && ['adult', 'teen', 'child'].every((k) => (ages[k] || 0) === (startAges[k] || 0));
+
+  btn.addEventListener('click', async () => {
     const nick = $('#bk-nick').value.trim();
-    const btn = $('button[type="submit"]');
+    $('[data-role="err"]').innerHTML = '';
     if (!nick) { say(tt('닉네임을 넣어 주세요.', 'Please enter a nickname.')); $('#bk-nick').focus(); return; }
     btn.disabled = true;
     btn.classList.add('is-busy');
     try {
-      const body = { plan_id: pkg.plan_id || null, package_id: pkg.id, party_size: party, nickname: nick, ...agesForBooking(party), ...homeForBooking() };
-      const b = await wave(async () => {
-        try { return await createBooking(body, idemKey); } catch (err) {
-          if (err.code !== 'idempotency_conflict') throw err;
-          idemKey = store.set(KEY_SLOT, newIdempotencyKey()); // 인원·닉네임을 바꿔 내용이 달라졌으면 새 예약으로 한 번 더
-          return createBooking(body, idemKey);
+      const n = totalOf(ages);
+      const body = { plan_id: src.plan_id || null, package_id: src.id || pkgId, party_size: n, nickname: nick, ...(hasMinor(ages) ? { party_ages: { ...ages } } : {}), ...homeForBooking() };
+      const paid = await wave(async () => {
+        let bk = sameAsResumed(nick) ? resumed : null;
+        if (!bk) {
+          try { bk = await createBooking(body, idemKey); } catch (err) {
+            if (err.code !== 'idempotency_conflict') throw err;
+            idemKey = store.set(KEY_SLOT, newIdempotencyKey()); // 인원·닉네임을 바꿔 내용이 달라졌으면 새 예약으로 한 번 더
+            bk = await createBooking(body, idemKey);
+          }
         }
-      }, 'book');
+        const r = await payBooking(bk.booking_id);
+        if (r && r.booking_id && r.status === 'confirmed') return r;
+        const mine = await myBookings();
+        return (mine.bookings || []).find((x) => x.booking_id === bk.booking_id) || r;
+      }, 'pay');
       try { localStorage.setItem(NICK_KEY, nick); } catch (_) { /* 무시 */ }
-      store.set(PARTY_SLOT, String(party));
-      location.replace(`#/book/${encodeURIComponent(pkgId)}/pay/${encodeURIComponent(b.booking_id)}`);
+      store.del(KEY_SLOT);
+      store.del(PARTY_SLOT);
+      clearInterval(timer);
+      renderDone(root, paid, src);
     } catch (err) {
-      btn.disabled = false;
       btn.classList.remove('is-busy');
+      btn.disabled = false;
       const d = err.detail && typeof err.detail === 'object' ? err.detail : {};
       if (err.code === 'plan_expired') emptyBlock($('[data-role="err"]'), err.message, startOver());
-      else if (err.code === 'sold_out') say(typeof d.remaining === 'number' && d.remaining > 0
-        ? tt(`남은 자리가 ${d.remaining}석이라 다른 패키지를 골라 주세요. 인원을 줄여도 돼요.`, `Only ${d.remaining} seats left. Pick another package or fewer people.`)
-        : tt('자리가 다 찼어요. 다른 패키지를 골라 주세요.', 'Sold out. Please pick another package.'), startOver());
-      else if (err.code === 'closed') say(tt('이 가게는 오늘 마감했어요. 다른 패키지를 골라 주세요.', 'This shop has closed for today. Please pick another package.'), startOver());
-      else errorBlock($('[data-role="err"]'), err, () => $('form').requestSubmit());
+      else if (err.code === 'sold_out' || err.code === 'closed') {
+        const msg = String(err.message || '');
+        const stop = model.inner.find((s) => s.name && msg.includes(s.name)) || null;
+        const idx = stop ? model.inner.indexOf(stop) : -1;
+        const nm = idx >= 0 ? nth(idx) : tt('가게', 'stop');
+        const few = err.code === 'sold_out' && typeof d.remaining === 'number' && d.remaining > 0;
+        failStop = {
+          stop, n: nm,
+          title: err.code === 'closed' ? tt(`${nm}가 오늘 문을 닫았어요`, `${nm} has closed for today`) : tt(`${nm} 자리가 방금 찼어요`, `${nm} just filled up`),
+          text: few ? tt(`남은 자리가 ${d.remaining}석이에요. 인원을 줄이거나 다른 동선을 골라 주세요.`, `${d.remaining} seats left. Lower the party or pick another route.`)
+            : tt('같은 시간에 갈 수 있는 다른 동선을 골라 주세요.', 'Pick another route that fits the same time.'),
+        };
+        if (few) failStop = { ...failStop, n: tt('인원', 'party') };
+        paint(); tick();
+        $('[data-role="fail"]').scrollIntoView({ block: 'center', behavior: 'smooth' });
+      } else errorBlock($('[data-role="err"]'), err, () => btn.click());
     }
   });
-  return closeThumb;
+  return () => { clearInterval(timer); document.body.classList.remove('has-buybar'); };
 }
 
-// ------------------------------------------------------------------ 2. 결제
-async function renderPay(root, pkgId, bookingId) {
-  // 뒤로는 패키지로 간다. 인원을 바꾸려면 단계 1의 "변경"으로 예약 확정 화면에 돌아간다(같은 내용이면 같은 예약).
-  root.innerHTML = `<div class="bx">${head(pkgId)}<div data-role="body"></div></div>`;
-  const body = root.querySelector('[data-role="body"]');
-  let b;
-  let serverNow = Date.now();
-  try {
-    const mine = await myBookings();
-    if (mine.server_time && !Number.isNaN(Date.parse(mine.server_time))) serverNow = Date.parse(mine.server_time);
-    b = (mine.bookings || []).find((x) => x.booking_id === bookingId);
-  } catch (err) { errorBlock(body, err, () => renderPay(root, pkgId, bookingId)); return undefined; }
-  if (!b) { emptyBlock(body, tt('이 예약을 찾지 못했어요.', 'This booking was not found.'), `<a class="btn btn-primary btn-cta" href="#/my">${esc(tt('내 예약 보기', 'My bookings'))}</a>`, { mascot: true }); return undefined; }
-  if (b.status !== 'pending_payment') { location.replace('#/my'); return undefined; }
-  const skew = serverNow - Date.now();
-  const holdEnd = Date.parse(b.created_at) + HOLD_MIN * 60000;
-  const total = b.price.package_total;
-  const v = { ...viewOf(b.package, { party: b.party_size, per: b.price.per_person, total }), pkgId, title: shortTitle(b.package) };
-  const payLabel = tt(`${people(b.party_size)} ${won(total)} 결제하기`, `Pay ${won(total)} for ${people(b.party_size)}`);
-  const radio = (id, ico, label, on) => `<label class="bx-pm"><span class="bx-pm-ico">${PAY_ICON[ico]}</span><span class="bx-pm-t">${esc(label)}</span><input type="radio" name="bx-pm" value="${id}" ${on ? 'checked' : ''}></label>`;
-  body.innerHTML = `
-    <div class="bx-grid">
-      <div class="bx-left">
-        ${Number.isNaN(holdEnd) ? '' : '<p class="bx-hold" role="timer" data-role="hold"></p>'}
-        <div class="bx-steps">
-          <section class="bx-card bx-step bx-step-split" aria-labelledby="bx-s1">
-            <div>${stepH(1, T.s1()).replace('<h2', '<h2 id="bx-s1"')}<p>${esc(tt(`${people(b.party_size)} · 지금 ${won(total)} 결제`, `${people(b.party_size)} · pay ${won(total)} now`))}</p></div>
-            <a class="bx-chg" href="#/book/${encodeURIComponent(pkgId)}" aria-label="${esc(tt('인원과 결제 시기 변경', 'Change people and payment timing'))}">${esc(tt('변경', 'Change'))}</a>
-          </section>
-          <section class="bx-card bx-step" aria-labelledby="bx-s2">
-            ${stepH(2, T.s2()).replace('<h2', '<h2 id="bx-s2"')}
-            <fieldset class="bx-pms">
-              <legend class="sr-only">${esc(T.s2())}</legend>
-              ${radio('card', 'card', tt('카드 결제', 'Card'), true)}
-              <div class="bx-card-in" data-role="card-in">
-                <div class="bx-cardbox">
-                  <input class="bx-cf" disabled placeholder="${esc(tt('카드 번호', 'Card number'))}" aria-label="${esc(tt('카드 번호', 'Card number'))}">
-                  <div class="bx-cf2"><input class="bx-cf" disabled placeholder="${esc(tt('만료일 MM/YY', 'Expiry MM/YY'))}" aria-label="${esc(tt('만료일', 'Expiry'))}"><input class="bx-cf" disabled placeholder="CVC" aria-label="CVC"></div>
-                </div>
-                <div class="bx-nick"><span>${esc(tt('예약자 닉네임', 'Booked under'))}</span><strong>${esc(b.nickname)}</strong></div>
-              </div>
-              ${radio('easy', 'easy', tt('간편 결제', 'Easy pay'), false)}
-              ${radio('bank', 'bank', tt('계좌 이체', 'Bank transfer'), false)}
-            </fieldset>
-          </section>
-          ${stepClosed(3, T.s3())}
-        </div>
-        <div class="bx-go">
-          <p class="bx-legal">${esc(tt('이 화면에서는 카드 정보를 받지 않아요.', 'No card details are taken on this screen.'))}</p>
-          <div data-role="err"></div>
-          <button type="button" class="btn btn-primary btn-cta btn-block" data-role="pay">${esc(payLabel)}</button>
-        </div>
-      </div>
-      <aside class="bx-side">${summaryHTML(v, { change: true })}</aside>
-    </div>`;
-  const closeThumb = drawThumb(body.querySelector('[data-role="thumb"]'), v);
-  const holdEl = body.querySelector('[data-role="hold"]');
-  const tick = () => {
-    if (!holdEl) return;
-    const ms = holdEnd - (Date.now() + skew);
-    if (ms <= 0) { holdEl.textContent = tt(`자리를 잡아 둔 ${HOLD_MIN}분이 지났어요. 서둘러 결제해 주세요.`, `The ${HOLD_MIN}-minute seat hold has run out. Please pay soon.`); holdEl.classList.add('is-over'); return; }
-    const m = Math.floor(ms / 60000);
-    const s = Math.floor((ms % 60000) / 1000);
-    holdEl.innerHTML = `${ICON.clock}<span>${esc(tt(`자리를 ${m}분 ${s}초 동안 잡아 두었어요.`, `Your seats are held for ${m} min ${s} s.`))}</span>`;
-  };
-  tick();
-  const timer = holdEl ? setInterval(tick, 1000) : null;
-  // 카드 칸은 카드를 고른 때만 보인다(입력은 받지 않는다)
-  body.querySelectorAll('input[name="bx-pm"]').forEach((r) => r.addEventListener('change', () => { body.querySelector('[data-role="card-in"]').hidden = r.value !== 'card'; }));
-  const btn = body.querySelector('[data-role="pay"]');
-  btn.addEventListener('click', async () => {
-    btn.disabled = true;
-    btn.classList.add('is-busy');
-    try {
-      await wave(() => payBooking(b.booking_id), 'pay');
-      const pkg = findPackage(pkgId);
-      if (pkg) { store.del(slotOf(pkg)); store.del(`${slotOf(pkg)}_party`); }
-      location.replace('#/my'); // 뒤로 가기로 결제 화면에 돌아오지 않게
-      // 고른 코스는 다음 추천 순서에 쓰인다(서버가 결제 확정 때 반영). 취향 모델이 쓰인 목록에서만, 취소할 수 있게(262:1478)
-      const pf = pkg && pkg.preference;
-      if (!(pf && pf.applied && pkg.plan_id)) toast(tt('예약했어요. 길 안내는 여기서 볼 수 있어요', 'Booked. Your route guide is here'));
-      else {
-        tasteToast(tt('다음 추천 순서에 반영할게요', 'We will use this pick for the next order'), {
-          undo: async () => {
-            const r = await api.post(`/api/preference/choice/${encodeURIComponent(pkg.plan_id)}/undo`, {});
-            return r && r.undone ? tt('반영하지 않을게요', 'This pick will not be used') : tt('그 뒤 기록이 있어 취소하지 못했어요', 'Could not undo after newer history');
-          },
-        });
-      }
-    } catch (err) {
-      btn.disabled = false;
-      btn.classList.remove('is-busy');
-      errorBlock(body.querySelector('[data-role="err"]'), err, () => btn.click());
+// ------------------------------------------------------------------ 완료: QR이 붙은 탑승권(확인 17 · B3)
+function renderDone(root, b, src) {
+  document.body.classList.remove('has-buybar');
+  const total = b.price && b.price.package_total != null ? b.price.package_total : 0;
+  root.innerHTML = `<div class="bx bx-done">
+    <header class="bx-head"><h1>${esc(tt('탑승권이 나왔어요', 'Your boarding pass is ready'))}</h1></header>
+    <p class="bx-done-p">${esc(tt(`맨 위에서 보던 탑승권에 QR이 붙었어요. ${won(total)} 결제를 마쳤어요.`, `The pass you were looking at now has its QR. ${won(total)} paid.`))}</p>
+    <div class="bx-done-tk">${ticketHTML(b)}</div>
+    <div class="bx-done-act">
+      <a class="btn btn-primary btn-cta btn-block" href="#/my" data-role="to-my">${esc(tt('내 예약에서 보기', 'See it in My bookings'))}</a>
+      <p>${esc(tt('길 안내도 내 예약에서 미리 볼 수 있어요.', 'You can preview the route guide in My bookings too.'))}</p>
+    </div>
+  </div>`;
+  window.scrollTo(0, 0);
+  const tk = root.querySelector('.tk');
+  if (tk) tk.classList.add('tk-in');
+  root.querySelectorAll('[data-qr]').forEach((el) => {
+    qrSvg(el.dataset.qr, tt('체크인 QR', 'Check-in QR')).then((svg) => { if (el.isConnected) el.innerHTML = svg; })
+      .catch(() => { el.innerHTML = `<p class="caption">${esc(tt('QR을 그리지 못했어요. 예약 번호로 체크인해 주세요.', 'Could not draw the QR. Use the booking number to check in.'))}</p>`; });
+  });
+  // 내 예약으로 가면서: 길 안내 입구 안내, 취향 모델이 쓰인 목록이면 "다음 추천에 반영"(되돌릴 수 있게, 262:1478)
+  root.querySelector('[data-role="to-my"]').addEventListener('click', () => {
+    const pf = src && src.preference;
+    if (!(pf && pf.applied && src.plan_id)) toast(tt('예약했어요. 길 안내는 여기서 볼 수 있어요', 'Booked. Your route guide is here'));
+    else {
+      tasteToast(tt('다음 추천 순서에 반영할게요', 'We will use this pick for the next order'), {
+        undo: async () => {
+          const r = await api.post(`/api/preference/choice/${encodeURIComponent(src.plan_id)}/undo`, {});
+          return r && r.undone ? tt('반영하지 않을게요', 'This pick will not be used') : tt('그 뒤 기록이 있어 취소하지 못했어요', 'Could not undo after newer history');
+        },
+      });
     }
   });
-  return () => { if (timer) clearInterval(timer); closeThumb(); };
 }
