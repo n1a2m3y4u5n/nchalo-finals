@@ -91,7 +91,7 @@
 .bx-done { padding-bottom: 32px; }
 .bx-done .bx-head { padding-top: 16px; }
 .bx-done .bx-head h1 { font-size: var(--nc-fs-title); }
-.bx-done-p { margin: 0 0 20px; padding: 0 20px; font-size: var(--nc-fs-s); line-height: 1.6; }
+.bx-done-p { margin: 0 0 20px; padding: 16px 20px 0; font-size: var(--nc-fs-s); line-height: 1.6; }
 .bx-done-tk { padding: 0 16px; }
 .bx-done-act { display: grid; gap: 12px; padding: 24px 20px 0; }
 .bx-done-act p { margin: 0; font-size: var(--nc-fs-cap); line-height: 1.5; color: var(--nc-text-muted); text-align: center; }
