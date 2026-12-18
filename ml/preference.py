@@ -81,6 +81,27 @@ def new_user(prefs: list[str] | None = None) -> dict:
             "q": {f: PRIOR_PRECISION for f in FEATURES}, "n_choices": 0, "n_reviews": 0}
 
 
+def _prior_mu(prefs: list[str] | None) -> dict:
+    mu = {f: 0.0 for f in FEATURES}
+    for p in prefs or []:
+        for f, v in PREF_PRIOR.get(p, {}).items():
+            mu[f] += v
+    return mu
+
+
+def reseed(user: dict | None, prefs: list[str] | None) -> dict:
+    """취향 설문을 다시 했다: 사전평균만 새 취향으로 바꾸고, 선택·후기로 배운 만큼(μ − 옛 사전평균)과 정밀도 q 는 그대로 둔다.
+    상태가 없으면 new_user 와 같다. 모르는 취향 단어는 무시한다."""
+    if not isinstance(user, dict) or not isinstance(user.get("mu"), dict):
+        return new_user(prefs)
+    u = copy.deepcopy(user)
+    old, new = _prior_mu(u.get("prefs")), _prior_mu(prefs)
+    for f in FEATURES:
+        u["mu"][f] = u["mu"].get(f, 0.0) + new[f] - old[f]
+    u["prefs"] = list(prefs or [])
+    return u
+
+
 def new_item() -> dict:
     return {"m": 0.0, "q": ITEM_PRIOR_PRECISION, "n": 0}
 
@@ -232,11 +253,13 @@ def update_review(user: dict, items_state: dict | None, item: dict, liked: bool)
 
 
 def prefer(request: dict) -> dict:
-    """서버용 단일 진입점. op: new_user | rank | choice | review. 예외 대신 {"error": {...}}."""
+    """서버용 단일 진입점. op: new_user | reseed | rank | choice | review. 예외 대신 {"error": {...}}."""
     try:
         op = request.get("op")
         if op == "new_user":
             return {"user": new_user(request.get("prefs"))}
+        if op == "reseed":
+            return {"user": reseed(request.get("user"), request.get("prefs"))}
         user = request.get("user") or new_user(request.get("prefs"))
         if op == "rank":
             return rank(user, request["courses"], request.get("items_state"), k=request.get("k", 3),
