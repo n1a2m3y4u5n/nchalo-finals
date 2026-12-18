@@ -283,7 +283,8 @@ const routeCache = new Map();
 function route(area, a, b, mode = 'walk') {
   const k = `${area}|${a.lat.toFixed(5)},${a.lng.toFixed(5)}|${b.lat.toFixed(5)},${b.lng.toFixed(5)}|${mode}`;
   if (routeCache.has(k)) return routeCache.get(k);
-  const p = (MOCK ? Promise.resolve(null) : optional('POST', '/api/route', { area, a: { lat: a.lat, lng: a.lng }, b: { lat: b.lat, lng: b.lng }, mode }))
+  // 임시 지역(g_…, 3개 지역 밖·전국 #375)은 서버 보행망이 없어 묻지 않는다(422 대신 바로 직선·leg 좌표)
+  const p = (MOCK || /^g_/.test(String(area)) ? Promise.resolve(null) : optional('POST', '/api/route', { area, a: { lat: a.lat, lng: a.lng }, b: { lat: b.lat, lng: b.lng }, mode }))
     .then((r) => (r && Array.isArray(r.line) && r.line.length > 1 ? r : null))
     .catch(() => null);
   routeCache.set(k, p);

@@ -1,6 +1,6 @@
 """전국 장소·주소 검색 (#375): GET /api/geo/search?q= → [{name, addr, lat, lng}].
 
-- 카카오 로컬 키워드 검색(최대 8건)을 먼저 부르고, 결과가 없으면 주소 검색을 부른다. 전국이 대상이다.
+- 카카오 로컬 키워드 검색(15건을 받아 이름이 맞는 곳을 앞세워 8건)을 먼저 부르고, 결과가 없으면 주소 검색을 부른다. 전국이 대상이다.
 - 키는 KAKAO_REST_API_KEY 환경변수에서만 읽고 로그·응답·예외 문구에 남기지 않는다.
 - 검색어는 앞뒤 공백을 지우고 40자까지만 쓴다. 한 번의 HTTP 호출 제한 시간은 3초.
 - 결과는 메모리에 10분(실패는 1분) 둔다. 키가 없거나 호출이 실패하면 빈 목록을 돌려준다(화면은 '찾지 못함'으로 보인다).
@@ -22,7 +22,8 @@ KEYWORD_URL = "https://dapi.kakao.com/v2/local/search/keyword.json"
 ADDRESS_URL = "https://dapi.kakao.com/v2/local/search/address.json"
 MAX_Q = 40
 MIN_Q = 1
-SIZE = 8
+SIZE = 8                      # 돌려주는 건수
+FETCH = 15                    # 카카오에서 받는 건수(이름 순위를 매긴 뒤 SIZE 건만)
 TIMEOUT_S = 3.0
 CACHE_TTL_S = 600
 FAIL_TTL_S = 60
@@ -72,14 +73,16 @@ def _row(doc: dict, address: bool) -> dict | None:
 
 
 def _call(url: str, q: str, key: str, address: bool) -> list[dict]:
-    doc = _http_get(url, {"query": q, "size": SIZE}, key, TIMEOUT_S)
+    doc = _http_get(url, {"query": q, "size": FETCH}, key, TIMEOUT_S)
     out, seen = [], set()
     for d in (doc or {}).get("documents") or []:
         r = _row(d, address) if isinstance(d, dict) else None
         if r and (r["name"], r["addr"]) not in seen:
             seen.add((r["name"], r["addr"]))
             out.append(r)
-    return out
+    k = q.replace(" ", "")
+    rank = lambda r: (0 if r["name"].replace(" ", "") in (k, k + "역") else 1 if r["name"].replace(" ", "").startswith(k) else 2)
+    return sorted(out, key=rank)[:SIZE]   # 이름이 검색어와 같거나 검색어로 시작하는 곳 먼저("서면" → 서면역, 순천 서면 휴양림보다)
 
 
 def search(q: str | None, key: str | None = None) -> list[dict]:
@@ -98,6 +101,12 @@ def search(q: str | None, key: str | None = None) -> list[dict]:
     failed = False
     try:
         rows = _call(KEYWORD_URL, q, key, address=False)
+        k = q.replace(" ", "")
+        if rows and not any(r["name"].replace(" ", "").startswith(k) for r in rows) and not k.endswith("역") and len(k) <= 6:
+            # "서면"처럼 같은 이름의 면·동이 많은 지명: 역 이름으로 한 번 더 찾아 앞에 둔다(부산 서면역)
+            st = [r for r in _call(KEYWORD_URL, q + "역", key, address=False) if r["name"].replace(" ", "").startswith(k)]
+            seen = {(r["name"], r["addr"]) for r in st}
+            rows = (st + [r for r in rows if (r["name"], r["addr"]) not in seen])[:SIZE]
         if not rows:
             rows = _call(ADDRESS_URL, q, key, address=True)
     except Exception as e:  # noqa: BLE001 - 바깥 API 실패는 빈 결과로

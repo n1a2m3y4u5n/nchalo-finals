@@ -82,3 +82,23 @@ def test_query_limits(app, monkeypatch):
     assert c.get("/api/geo/search", params={"q": "가" * 300}).status_code == 422
     c.get("/api/geo/search", params={"q": "나" * 100})
     assert len(calls[-1][1]["query"]) == geo_search.MAX_Q
+
+
+def test_name_match_first(app, monkeypatch):
+    far = {"place_name": "순천자연휴양림", "address_name": "전남 순천시 서면 운평리", "x": "127.47", "y": "35.04"}
+    stub(monkeypatch, keyword=[far, SEOMYEON])
+    items = TestClient(app).get("/api/geo/search", params={"q": "서면"}).json()["items"]
+    assert items[0]["name"].startswith("서면")
+
+
+def test_station_retry_when_no_name_match(app, monkeypatch):
+    far = {"place_name": "순천자연휴양림", "address_name": "전남 순천시 서면 운평리", "x": "127.47", "y": "35.04"}
+    calls = []
+
+    def fake(url, params, key, timeout):
+        calls.append(params["query"])
+        return {"documents": [SEOMYEON] if params["query"] == "서면역" else [far]}
+    monkeypatch.setattr(geo_search, "_http_get", fake)
+    items = TestClient(app).get("/api/geo/search", params={"q": "서면"}).json()["items"]
+    assert calls == ["서면", "서면역"]
+    assert items[0]["name"].startswith("서면역") and items[1]["name"] == "순천자연휴양림"

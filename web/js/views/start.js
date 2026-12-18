@@ -231,7 +231,7 @@ export async function render(root) {
     const daily = isNoShow(form);
     const endIso = ev && ev.end;
     // 출발: 공연 동네(큰 글씨)와 공연장(작은 글씨)
-    const from = (ev && areaShort(ev.area)) || (ev && (ev.venue_name || ev.hall)) || (daily ? tt('지금 여기', 'Here') : tt('공연장', 'Venue'));
+    const from = (ev && areaShort(ev.area)) || (ev && (ev.venue_name || ev.hall)) || (daily ? ((form.startPlace && form.startPlace.name) || tt('지금 여기', 'Here')) : tt('공연장', 'Venue')); // 공연 없이: 고른 출발지(#375)
     set('from', from);
     bigSize($('[data-role="from"]'), from);
     set('venue', daily ? tt('공연 없이', 'No show') : ev ? (ev.venue_name || ev.hall || evName(ev)) : tt('공연 고르기', 'Pick a show'));
@@ -370,7 +370,8 @@ export async function render(root) {
   async function drawStage() {
     const ev = currentEvent();
     if (gone) return;
-    const v = ev && typeof ev.lat === 'number' ? { lat: ev.lat, lng: ev.lng } : KSPO;
+    const sp = !ev && isNoShow(form) && form.startPlace && typeof form.startPlace.lat === 'number' ? form.startPlace : null; // #375
+    const v = ev && typeof ev.lat === 'number' ? { lat: ev.lat, lng: ev.lng } : sp ? { lat: sp.lat, lng: sp.lng } : KSPO;
     if (map) {
       if (ctl) ctl.remove();
       if (venuePinMarker) venuePinMarker.remove();
