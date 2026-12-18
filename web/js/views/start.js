@@ -230,6 +230,13 @@ export async function render(root) {
     return s || null;
   };
   const bigSize = (el, text) => { if (!el) return; const n = String(text || '').length; el.classList.toggle('is-long', n > 4 && n <= 6); el.classList.toggle('is-xlong', n > 6); };
+  const fromStn = new Map(); // 공연 id → 가까운 역 이름('' = 없음)
+  const fromBusy = new Set();
+  function paintFrom(text) {
+    set('from', text);
+    bigSize($('[data-role="from"]'), text);
+    $('[data-role="show"]').setAttribute('aria-label', tt(`출발 ${text}, 공연 바꾸기`, `Depart ${text}, change show`));
+  }
   function drawTicket() {
     if (gone) return;
     const ev = currentEvent();
@@ -240,16 +247,18 @@ export async function render(root) {
     // 큰 글씨는 짧은 동네 이름(#401): 핵심 지역이면 그 이름, 아니면 공연장에서 가까운 역 이름(혜화 등).
     // 공연장 이름은 아래 작은 줄에 한 번만 둔다.
     const area = ev && areaShort(ev.area);
-    const from = area || (ev && shortPlace(ev.venue_name || ev.hall)) || (daily ? (shortPlace(form.startPlace && form.startPlace.name) || tt('지금 여기', 'Here')) : tt('공연장', 'Venue')); // 공연 없이: 고른 출발지(#375)
-    set('from', from);
-    bigSize($('[data-role="from"]'), from);
-    if (ev && !area && typeof ev.lat === 'number') {
+    // 출발지 큰 글씨는 공연마다 한 번만 정한다: 공연 동네가 있으면 그 이름, 없으면 가까운 역(찾으면 fromStn 에 남겨 다시 그려도 그대로).
+    const stn = ev && !area ? fromStn.get(ev.id) : undefined;
+    const from = area || stn || (ev && shortPlace(ev.venue_name || ev.hall)) || (daily ? (shortPlace(form.startPlace && form.startPlace.name) || tt('지금 여기', 'Here')) : tt('공연장', 'Venue')); // 공연 없이: 고른 출발지(#375)
+    paintFrom(from);
+    if (ev && !area && stn === undefined && typeof ev.lat === 'number' && !fromBusy.has(ev.id)) {
       const evId = ev.id;
-      nearestStation(ev, 1500).then((st) => {
-        if (gone || !st || !st.name || (currentEvent() || {}).id !== evId) return;
-        set('from', st.name);
-        bigSize($('[data-role="from"]'), st.name);
-      }).catch(() => {});
+      fromBusy.add(evId);
+      nearestStation(ev, 1500).then((st) => st && st.name, () => '').then((name) => {
+        fromBusy.delete(evId);
+        fromStn.set(evId, name || '');
+        if (!gone && name && (currentEvent() || {}).id === evId) paintFrom(name);
+      });
     }
     set('venue', daily ? tt('공연 없이', 'No show') : ev ? (ev.venue_name || ev.hall || evName(ev)) : tt('공연 고르기', 'Pick a show'));
     // 날짜·공연 끝·도착
@@ -278,7 +287,6 @@ export async function render(root) {
     set('last-k', lastTrain ? lastTrain.label : tt('막차', 'Last train'));
     set('last', lastTrain ? lastTrain.value : '—');
     toBtn.setAttribute('aria-label', home ? tt(`도착 ${home.name || '집'}, 바꾸기`, `Arrive ${home.name || 'home'}, change`) : tt('집 정하기', 'Set home'));
-    $('[data-role="show"]').setAttribute('aria-label', tt(`출발 ${from}, 공연 바꾸기`, `Depart ${from}, change show`));
   }
 
   /** 막차: 동선 플랜의 귀가 지하철(집 방향)이 있으면 그것, 없으면 공연장에서 가까운 역 시간표. */

@@ -62,7 +62,9 @@ let stationsP = null;
 /** 서울 지하철역 374곳(data/stations_seoul.json을 줄인 web/assets/stations.json): 이름, 노선, 좌표, 막차. */
 function stations() {
   if (!stationsP) {
-    stationsP = fetch('assets/stations.json').then((r) => (r.ok ? r.json() : null)).then((d) => (d && Array.isArray(d.rows) ? d.rows.map(([name, lines, lat, lng, last, lastWe]) => ({ name, lines, lat, lng, last, lastWe })) : [])).catch(() => []);
+    // 받기에 한 번 실패해도 그 값(빈 목록)을 화면이 닫힐 때까지 붙들지 않는다: 다음 부름에서 다시 받는다
+    const p = fetch('assets/stations.json').then((r) => (r.ok ? r.json() : null)).then((d) => (d && Array.isArray(d.rows) ? d.rows.map(([name, lines, lat, lng, last, lastWe]) => ({ name, lines, lat, lng, last, lastWe })) : null)).catch(() => null);
+    stationsP = p.then((rows) => { if (!rows) stationsP = null; return rows || []; });
   }
   return stationsP;
 }
