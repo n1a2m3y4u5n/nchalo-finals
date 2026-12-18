@@ -200,6 +200,18 @@ def _iso(v: Any) -> dt.datetime | None:
         return None
 
 
+def _tonight_at(hm: str) -> str:
+    """'22:00' → 오늘 밤 그 시각(ISO). 새벽(0~5시)에 말하면 어젯밤 기준, 0~5시 시각은 그 밤의 다음 날."""
+    from .clock import app_now
+    now = app_now()
+    h, mi = (int(x) for x in hm.split(":"))
+    base = now - dt.timedelta(days=1) if now.hour < 6 else now
+    out = base.replace(hour=h % 24, minute=mi, second=0, microsecond=0)
+    if h < 6:
+        out += dt.timedelta(days=1)
+    return out.isoformat()
+
+
 def _on_day(v: str, day0: dt.datetime | None) -> str:
     """대화에서 들은 시각을 앱이 고른 날짜로 옮긴다(#756). 새벽(0~5시)은 그 날 밤의 다음 날. 날짜가 없으면 그대로."""
     t = _iso(v)
@@ -288,6 +300,7 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
         filled["show"] = "event"
         fields.update({"mode": "event", "event_id": event_id})
 
+    said_end: str | None = None   # 손님이 말한 공연 끝 시각(앱에서 공연을 고르지 않았을 때만)
     day0 = _iso(app_start)
     if day0 is not None:   # 앱에서 고른 날짜·시작 시각(#756, N01): 다시 묻지 않는다. 말로 바꾸면 그 말을 따른다
         fields["start"] = day0.isoformat()
@@ -386,6 +399,10 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
         if m.get("time") and p.get("start"):
             fields["start"] = _on_day(p["start"], day0)
             tparts.add("start")
+            if not event_id and re.fullmatch(r"\d{1,2}:\d{2}", str(m.get("time") or "")):
+                said_end = _tonight_at(str(m["time"]))   # 공연 끝 시각을 직접 말함(N08): 시연 행사의 종료 시각 대신 이 시각
+        if said_end and fields.get("mode") == "event":
+            fields["start"] = said_end
         if m.get("home_by") and p.get("home_by"):   # 귀가 마감은 시작 시각과 따로 둔다(#649)
             fields["home_by"] = _on_day(p["home_by"], day0)
         if "start" not in tparts and not m.get("time") and ((expected == "time" and NOW_START_RE.search(text)) or NOW_EXPLICIT_RE.search(text)):
@@ -486,8 +503,8 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
         if now is not None and st.tzinfo is not None and now.tzinfo is not None and st < now - dt.timedelta(minutes=10):
             fields["start"] = now.isoformat()
     req = {k: v for k, v in fields.items() if v is not None or k == "event_id"}
-    if req.get("mode") == "event":
-        req.pop("start", None)  # 행사 모드는 행사 종료 시각에서 시작한다
+    if req.get("mode") == "event" and not said_end:
+        req.pop("start", None)  # 행사 모드는 행사 종료 시각에서 시작한다(공연 끝 시각을 말했으면 그 시각, N08)
     if area and "area" not in req:
         req["area"] = area
     return SlotState(filled=filled, waived=waived, waived_now=waived_now, missing=missing(), req=req, time_parts=tparts,
