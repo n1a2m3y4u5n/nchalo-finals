@@ -25,6 +25,9 @@ import { agesOf, hasMinor } from '../party.js';
 import { savedHome } from './onboard.js';
 import { itinHTML, itinText, openPlace, openRoute, shareText, drawItinMaps } from './concierge-itin.js';
 import { calcReplyScrollTop, scrollBehavior, slicePackages, moreCoursesLabel, reviewToggleLabel, compactReplyLines, foldCardSummary } from '../concierge-compact.js';
+import { myBookings } from '../booking.js';
+import { requestBookingConcierge, modesCardHTML, bookingPlanCardHTML } from '../my-move-ai.js';
+import { PRE_TRIP_ASKS, shouldUsePosition, pickActiveBooking, bookingBannerSummary, conciergeTripBarHTML, ensureTripChatStyle } from '../trip-chat.js';
 
 // 말랑이(마스코트) 40px 원형 아바타. 모자가 원 위로 살짝 나온다. 장식이라 alt를 비운다. 답을 만드는 동안에는 생각 중 얼굴로 바꾼다.
 const MALANG_AVA = '<span class="ac-ava" aria-hidden="true"><img src="assets/mascot/malang-base.svg" alt="" width="48" height="48"></span>';
@@ -233,6 +236,8 @@ function cardHTML(c, key, hasPkgs, openFolds = {}) {
         return hasPkgs && html ? foldWrap(`lt-${key}`, foldCardSummary(c, en), html, !!openFolds[`lt-${key}`], tt('막차', 'Last train')) : html;
       }
       case 'plan': return hasPkgs ? '' : planCard(c, key, !!openFolds[`plan-${key}`]); // 패키지 목록이 같이 오면 그쪽이 더 자세하다
+      case 'modes': return Array.isArray(c.items) && c.items.length ? modesCardHTML(c) : '';
+      case 'replan': return Array.isArray(c.options) && c.options.length ? c.options.map((_, oi) => bookingPlanCardHTML(c, oi)).join('') : '';
       default: return '';
     }
   } catch (e) { console.warn('card skipped', c.type, e); return ''; }
@@ -330,6 +335,10 @@ export async function render(root) {
   const maps = [];
   let eventsLoaded = false;
   let gone = false;
+  let availBooking = null; // 오늘 또는 다가오는 활성 예약
+  let tripBooking = null;  // 예약 일정 상담 모드일 때 현재 예약
+  let savedPlanChat = null;
+  ensureTripChatStyle();
   const eventsReady = api.events().then((xs) => { events = xs || []; }).catch(() => { events = []; }).then(() => { eventsLoaded = true; });
   // 지도(leaflet)는 답에 지도가 있을 때만 필요하다. 화면을 먼저 보이고 뒤에서 받는다(입장을 막지 않는다)
   // (카카오 또는 Leaflet 고르기도 여기서 뒤에서 한다: 다른 화면은 라우터가 입장 전에 하지만 이 화면은 입장을 막지 않는다)
@@ -342,11 +351,12 @@ export async function render(root) {
       <header class="ac-head">
         <div class="ac-head-in">
           <button type="button" class="ac-x" data-role="close" aria-label="${esc(tt('대화 닫기', 'Close chat'))}">${ICON.close}</button>
-          <h1 class="ac-title">${esc(tt('오늘 밤 정하기', 'Plan tonight'))}</h1>
+          <h1 class="ac-title" data-role="title">${esc(tt('오늘 밤 정하기', 'Plan tonight'))}</h1>
           <p class="ac-step num" data-role="step" aria-live="polite"></p>
         </div>
-        <div class="ac-bar" aria-hidden="true"><span data-role="bar"></span></div>
+        <div class="ac-bar" data-role="bar-wrap" aria-hidden="true"><span data-role="bar"></span></div>
       </header>
+      <div class="ac-trip-bar" data-role="trip-bar" hidden></div>
       <ol class="ac-log" data-role="log" aria-label="${esc(tt('대화', 'Conversation'))}"></ol>
       <p class="sr-only" data-role="live" aria-live="polite"></p>
       <div class="ac-err" data-role="err" aria-live="assertive"></div>
@@ -382,9 +392,61 @@ export async function render(root) {
     return 1;
   }
   function drawStep() {
+    const stepEl = $('[data-role="step"]');
+    const barWrap = $('[data-role="bar-wrap"]');
+    if (tripBooking) {
+      if (stepEl) stepEl.hidden = true;
+      if (barWrap) barWrap.hidden = true;
+      return;
+    }
+    if (stepEl) stepEl.hidden = false;
+    if (barWrap) barWrap.hidden = false;
     const n = step();
-    $('[data-role="step"]').innerHTML = `<span class="sr-only">${esc(tt('진행', 'Progress'))} </span>${n} / ${STEPS}`;
+    stepEl.innerHTML = `<span class="sr-only">${esc(tt('진행', 'Progress'))} </span>${n} / ${STEPS}`;
     $('[data-role="bar"]').style.width = `${(n / STEPS) * 100}%`;
+  }
+
+  function drawTripBar() {
+    const bar = $('[data-role="trip-bar"]');
+    const titleEl = $('[data-role="title"]');
+    if (titleEl) titleEl.textContent = tripBooking ? '내 일정 묻기' : tt('오늘 밤 정하기', 'Plan tonight');
+    if (input) input.placeholder = tripBooking ? '예약한 일정에 대해 물어보세요' : tt('직접 말해도 돼요', 'Or just type here');
+    if (!bar) return;
+    const target = tripBooking || availBooking;
+    if (!target) { bar.hidden = true; bar.innerHTML = ''; return; }
+    bar.hidden = false;
+    bar.innerHTML = conciergeTripBarHTML(target, { activeMode: !!tripBooking });
+  }
+
+  function tripGreeting(b) {
+    const summary = bookingBannerSummary(b);
+    const content = summary
+      ? `${summary} 예약 일정에 대해 궁금한 점을 물어보세요.`
+      : '예약한 일정에 대해 궁금한 점을 물어보세요.';
+    return { role: 'assistant', content, meta: { local: true, cards: [], tripAsks: true } };
+  }
+
+  function enterTripMode() {
+    if (!availBooking || busy) return;
+    savedPlanChat = chat.slice();
+    tripBooking = availBooking;
+    chat = [tripGreeting(tripBooking)];
+    errEl.innerHTML = '';
+    drawTripBar();
+    draw();
+    window.scrollTo({ top: 0 });
+  }
+
+  function exitTripMode() {
+    if (!tripBooking || busy) return;
+    tripBooking = null;
+    chat = Array.isArray(savedPlanChat) && savedPlanChat.length ? savedPlanChat.slice() : [];
+    savedPlanChat = null;
+    errEl.innerHTML = '';
+    drawTripBar();
+    if (!chat.length) start();
+    else draw();
+    window.scrollTo({ top: 0 });
   }
 
   function confirmHTML(m, i) {
@@ -489,6 +551,7 @@ export async function render(root) {
       ${cards.join('')}
       ${pkgs.length && isLast ? `<div class="ac-vn" data-vn="${i}"></div>` : ''}
       ${pkgs.length && !itin ? pkgsBlock(pkgs, i, { expanded: !!meta.pkgsExpanded, initial: 2, labelText: tt('추천 패키지', 'Suggested packages'), openRevs }) : ''}
+      ${meta.tripAsks && isLast ? `<ul class="ai-asks">${PRE_TRIP_ASKS.map(([, labelText]) => `<li><button type="button" data-say="${esc(labelText)}">${esc(labelText)}${ICON.chevR}</button></li>`).join('')}</ul>` : ''}
       ${sugg.length ? `<p class="ac-say">${esc(suggTitle)}</p>
         <ul class="ac-sugg" aria-label="${esc(tt('먼저 제안하는 코스', 'Suggested plans'))}">${sugg.slice(0, 3).map((s, k) => {
           const rec = (s && typeof s === 'object' && s.recommended) || (k === 0 && !sugg.some((x) => x && typeof x === 'object' && x.recommended));
@@ -547,6 +610,7 @@ export async function render(root) {
   eventsReady.then(() => { if (confirmIdx() >= 0) draw(); });
 
   function persist() {
+    if (tripBooking) return;
     const chatPackages = {};
     chat.forEach((m, i) => { if (m.meta && m.meta.packages) chatPackages[i] = m.meta.packages; });
     setState({ chat, chatPackages });
@@ -594,6 +658,9 @@ export async function render(root) {
     if (!(await hasEndpoint('/api/concierge'))) return null;
     const messages = chat.map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content })).slice(-12);
     while (messages.length && messages[0].role !== 'user') messages.shift();
+    if (tripBooking) {
+      return requestBookingConcierge(tripBooking, messages, { ruleOnly: false, onEvent, usePosition: shouldUsePosition(tripBooking) });
+    }
     const f = getState().form || {};
     let said = null;
     chat.forEach((m) => { if (m.role === 'user') said = showIntent(m.content) || said; });
@@ -659,15 +726,22 @@ export async function render(root) {
       const msg = await (async () => {
       let res = null;
       try { res = await askAI((ev) => liveSteps.push(ev)); } catch (_) { res = null; }
+      if (!res && tripBooking) {
+        const messages = chat.map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content })).slice(-12);
+        while (messages.length && messages[0].role !== 'user') messages.shift();
+        try { res = await requestBookingConcierge(tripBooking, messages, { ruleOnly: true, usePosition: shouldUsePosition(tripBooking) }); } catch (_) { res = null; }
+      }
       let msg;
       if (res && res.reply) {
-        const planned = !res.ask && !!(res.request || (res.packages && res.packages.length));
+        const planned = !tripBooking && !res.ask && !!(res.request || (res.packages && res.packages.length));
         const req = planned ? (res.request || {}) : null;
         msg = { role: 'assistant', content: res.reply, meta: {
           packages: planned ? res.packages || null : null, plan_id: res.plan_id || null, tool_calls: res.tool_calls || [], model: res.model || null,
-          fallback: !!res.fallback, request: req, ask: res.ask || null, form: req ? resolveForm(req) : null,
-          cards: Array.isArray(res.cards) ? res.cards : [], suggestions: suggestionsOf(res), suggestionsTitle: res.suggestions_title || null,
+          fallback: !!res.fallback, request: req, ask: tripBooking ? null : (res.ask || null), form: req ? resolveForm(req) : null,
+          cards: Array.isArray(res.cards) ? res.cards : [], suggestions: tripBooking ? null : suggestionsOf(res), suggestionsTitle: res.suggestions_title || null,
         } };
+      } else if (tripBooking) {
+        msg = { role: 'assistant', content: '지금은 AI가 답하지 못했어요. 잠시 뒤 다시 물어봐 주세요.', meta: { packages: null, tool_calls: [], model: null, fallback: true, request: null, ask: null, form: null, cards: [] } };
       } else {
         const parsed = await api.post('/api/parse', { text: userText() || content });
         const ask = localAsk(parsed);
@@ -811,7 +885,10 @@ export async function render(root) {
     const say = e.target.closest('[data-say]');
     if (say) { send(say.dataset.say); return; }
     if (e.target.closest('[data-role="type"]')) { input.focus(); return; }
-    if (e.target.closest('[data-role="reset"]')) { chat = []; persist(); draw(); start(); return; }
+    if (e.target.closest('[data-role="reset"]')) {
+      if (tripBooking) { chat = [tripGreeting(tripBooking)]; draw(); return; }
+      chat = []; persist(); draw(); start(); return;
+    }
     const moreBtn = e.target.closest('[data-pkgs-more]');
     if (moreBtn) {
       const idx = Number(moreBtn.dataset.pkgsMore);
@@ -890,6 +967,15 @@ export async function render(root) {
   });
 
   $('[data-role="close"]').addEventListener('click', () => { location.hash = '#/start'; });
+  $('[data-role="trip-bar"]').addEventListener('click', (e) => {
+    if (e.target.closest('[data-role="trip-enter"]')) enterTripMode();
+    else if (e.target.closest('[data-role="trip-exit"]')) exitTripMode();
+  });
+  myBookings().then((res) => {
+    if (gone) return;
+    availBooking = pickActiveBooking(res && res.bookings);
+    drawTripBar();
+  }).catch(() => {});
   $('[data-role="form"]').addEventListener('submit', (e) => {
     e.preventDefault();
     const v = input.value;
