@@ -132,10 +132,17 @@ function resetEnv({ search = '', auth = null, tourTargets = {}, seen = true } = 
   }
 }
 
-test('한 번 본 소개는 다시 뜨지 않는다', () => {
+test('첫 방문 홈에 소개가 저절로 뜨지 않는다(N13), 다시 보기로는 열린다', () => {
   resetEnv({ seen: false });
   assert.equal(tour.maybeShow('/login'), false, '로그인 화면에는 소개를 띄우지 않는다(왼쪽 애니메이션)');
-  assert.equal(tour.maybeShow('/start'), true, '첫 방문 홈에서는 소개가 떠야 한다');
+  assert.equal(tour.maybeShow('/start'), false, '첫 방문 홈에서도 소개를 저절로 띄우지 않는다');
+  assert.equal(tour.readState().introDone, true);
+  assert.equal(bodyChildren.find((x) => x.className === 'tour-intro'), undefined);
+});
+
+test('한 번 본 소개는 다시 뜨지 않는다', () => {
+  resetEnv({ seen: false });
+  assert.ok(tour.replay('/start'), '메뉴 사용법 다시 보기는 소개를 연다');
   const dlg = bodyChildren.find((x) => x.className === 'tour-intro');
   assert.ok(dlg && dlg.open, 'dialog로 열려야 한다');
   assert.equal(dlg.getAttribute('aria-modal'), 'true');
@@ -229,7 +236,7 @@ test('소개 3장 끝까지 보고 "시작하기"를 누르면 데모 로그인 
   });
   globalThis.localStorage.setItem('nchalo.auth.v1', JSON.stringify({ kind: 'demo', name: '데모 사용자', at: '2026-12-18T12:00:00Z' }));
   assert.equal(tour.maybeShow('/login'), false, '로그인 화면에는 소개가 없다');
-  assert.equal(tour.maybeShow('/start'), true, '데모로 들어온 첫 홈에서 소개가 뜬다');
+  assert.ok(tour.replay('/start'), '메뉴 사용법 다시 보기로 소개를 연다(첫 홈에 저절로 뜨지는 않는다, N13)');
   const dlg = bodyChildren.find((x) => x.className === 'tour-intro');
   const next = dlg.querySelector('[data-role="next"]');
   next.dispatch('click'); // 1 -> 2
