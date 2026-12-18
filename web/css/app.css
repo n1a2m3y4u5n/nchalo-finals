@@ -717,7 +717,7 @@ svg.lanes { display: block; overflow: visible; font-family: var(--nc-font-sans);
 .tl-body { padding-bottom: 4px; min-width: 0; }
 .tl-name { font-size: var(--nc-fs-s); font-weight: 700; line-height: 1.4; }
 .tl-leg { min-height: 44px; }
-.tl-bar { justify-self: center; width: 0; border-left: 3px solid var(--nc-text-muted); margin: 4px 0; }
+.tl-bar { justify-self: center; width: 0; border-left: 3px solid var(--nc-text-muted); margin: 0; }
 .tl-leg.m-walk .tl-bar { border-left: 3px solid #1f5bff; }
 .tl-leg.m-bike .tl-bar { border-left-color: var(--nc-mode-bike); }
 .tl-leg.m-run .tl-bar { border-left-color: var(--nc-mode-run); }
@@ -822,7 +822,7 @@ path.leg-run { stroke: var(--nc-mode-run); }
 path.leg-bus { stroke: var(--nc-mode-bus); stroke-width: 6.5px; }
 path.leg-taxi_share { stroke: #111827; stroke-width: 6.5px; stroke-dasharray: none; }
 path.leg-halo.h-taxi_share, path.leg-halo.h-taxi, path.leg-halo.h-subway, path.leg-halo.h-bus { stroke-width: 10.5px; }
-path.leg-taxi { stroke: #111827; stroke-width: 6.5px; }
+path.leg-taxi, path.leg-car { stroke: #111827; stroke-width: 6.5px; }
 path.leg-subway { stroke: #111827; stroke-width: 6.5px; }
 path.leg-approx { stroke-dasharray: none; stroke-width: 3px; stroke-opacity: 0.55; } /* 직선 근사: 얇고 옅은 실선 */
 path.leg-halo.h-approx { stroke-width: 5px; stroke-opacity: 0.55; }

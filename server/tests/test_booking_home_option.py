@@ -156,3 +156,12 @@ def test_booking_with_car_kind_end_to_end(app):
     assert b["price"]["package_total"] == pk["price"]["package_total"] - fare
     assert c.post("/api/bookings", json={"plan_id": plan["plan_id"], "package_id": pk["id"], "party_size": 1, "nickname": "x",
                                          "home_kind": "bike"}).status_code == 422
+
+
+def test_car_reuses_taxi_road_path():
+    """자차 길찾기 선이 없으면 같은 출발·도착의 택시 도로 선을 쓴다(지도에 곧은 가짜 선 대신)."""
+    src = _car_pkg()
+    road = [[37.55, 126.92], [37.57, 126.99], [37.60, 127.01]]
+    src["home_plan"]["home_options"][1]["path"] = road
+    out = apply_home_option(src, 2, "car")
+    assert out["home_plan"]["home_options"][2]["path"] == road
