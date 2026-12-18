@@ -109,6 +109,10 @@
 .bx-done .bx-head { padding-top: 16px; }
 .bx-done .bx-head h1 { font-size: var(--nc-fs-title); }
 .bx-done-p { margin: 0 0 20px; padding: 16px 20px 0; font-size: var(--nc-fs-s); line-height: 1.6; }
+/* 결제 완료: 한 줄 안내 옆에 체크인 QR 바로 보기(N16) */
+.bx-done-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 20px; padding: 16px 20px 0; }
+.bx-done-top .bx-done-p { margin: 0; padding: 0; }
+.bx-done-qr { flex: none; min-height: 40px; padding: 8px 14px; font-size: var(--nc-fs-s); font-weight: 700; }
 .bx-done-tk { padding: 0 16px; }
 .bx-done-act { display: grid; gap: 12px; padding: 12px 16px 0; }
 .bx-done-ad { padding-top: 32px; }
@@ -130,7 +134,7 @@
   .bx-bar-sum { display: none; }
   .bx-done { --tk-page: var(--nc-bg); }
   .bx-done .tk-city, .bx-done .tk-city.long { font-size: 36px; line-height: 44px; }
-  .bx-done-p, .bx-done-tk { padding-left: 0; padding-right: 0; }
+  .bx-done-p, .bx-done-tk, .bx-done-top { padding-left: 0; padding-right: 0; }
   .bx-done-act { display: flex; justify-content: flex-end; padding: 16px 0 0; }   /* PC: 탑승권 오른쪽 QR 쪽 바로 아래 */
   .bx-done-act .btn { width: 360px; }
 }
