@@ -25,7 +25,7 @@ def fixture_doc(monkeypatch):
 
 # ------------------------------------------------------------------ 파싱
 def _xlsx(tmp_path, rows):
-    import openpyxl
+    openpyxl = pytest.importorskip("openpyxl")     # 시간표 줄이기(pipeline) 전용 의존성. 없으면 건너뛴다
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "경부선"
