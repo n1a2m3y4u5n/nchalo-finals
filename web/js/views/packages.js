@@ -10,8 +10,9 @@ import { stageMap, chip, frame } from '../stage.js';
 import { routeColor, inkOn, perPerson, routeOf, refineLegs, drawRoutes, venuePin, pointsOf } from '../routes-map.js';
 import { stagger } from '../motion.js';
 import { wave } from '../wave.js';
-import { prefLineHTML, noneHTML, bindPref } from '../pref.js';
+import { prefLineHTML, origToggleHTML, noneHTML, bindPref, playReorder, reorderTo, rectsOf, flipFrom } from '../pref.js';
 import { renderVenueNow } from '../venue-now.js';
+import { runOnboarding } from './onboard.js';
 import { emptyBlock, errorBlock, ICON, modeLabel, toast, pickLang, homePlan, soldOutHTML, kindLabel, openSheet, closeSheet, legLabel } from '../ui.js';
 
 const SAMPLE_TEXT = '12월 12일 잠실 콘서트 끝나고 둘이서 3시간, 1인 5만원, 마곡 귀가';
@@ -389,7 +390,8 @@ export async function render(root) {
       
       ${prefLineHTML(packages)}
       <div data-role="venue-now">${venueNowCache}</div>
-      <ul class="ps-list" aria-label="${esc(tt('동선 목록', 'Routes'))}">${shown.map((p, i) => `<li>${i === sel ? selCard(p, party) : pickRow(p, i, party)}</li>`).join('')}</ul>
+      <ul class="ps-list" aria-label="${esc(tt('동선 목록', 'Routes'))}">${shown.map((p, i) => `<li data-pid="${esc(String(p.id))}">${i === sel ? selCard(p, party) : pickRow(p, i, party)}</li>`).join('')}</ul>
+      ${origToggleHTML(packages)}
       <div class="ps-more">${shown.length > 1 ? `<button type="button" class="hs-more" data-role="compare">${esc(tt('모두 비교', 'Compare'))}</button>` : '<span></span>'}<a class="hs-more" href="#/package/${encodeURIComponent(cur.id)}">${esc(tt('동선과 가격 자세히 보기', 'Route and price details'))}</a></div>
       ${noneHTML(packages)}
       ${needsGender(packages) ? genderAskHTML('pk-g', { card: true }) : ''}
@@ -408,8 +410,9 @@ export async function render(root) {
     }));
     body.querySelector('[data-role="compare"]')?.addEventListener('click', () => openCompare(shown, party, (i) => { sel = i; setState({ pick: sel }); draw(getState().packages); drawMap(getState().packages); }));
     body.querySelector('[data-role="party"]').addEventListener('click', () => openParty(party, replanWithParty));
-    bindPref(body, packages);
+    bindPref(body, packages, { onOrder: reorder, onRetaste: retaste });
     fillVenueNow(body.querySelector('[data-role="venue-now"]'), req);
+    playReorder(body, packages); // 새 목록 처음 한 번: 엔진 순서 자리 → 취향 순서 자리(확인 14 · 2차)
     body.querySelectorAll('[data-gender]').forEach((b) => b.addEventListener('click', () => pickGender(b.dataset.gender, b)));
     body.querySelector('[data-role="to-en"]')?.addEventListener('click', () => setLang('en'));
   };
@@ -432,6 +435,40 @@ export async function render(root) {
     await renderVenueNow(el, at, day);
     venueNowCache = el.innerHTML;
   }
+  /** 원래 순서(엔진) ↔ 취향 순서. 고른 동선은 그대로 두고 자리만 옮긴다(FLIP, transform 만). */
+  function reorder(mode) {
+    const cur = getState().packages || [];
+    const next = reorderTo(cur, mode);
+    if (next === cur) return;
+    const keep = cur[sel] && String(cur[sel].id);
+    const before = rectsOf(body.querySelector('.ps-list'));
+    sel = Math.max(0, next.findIndex((x) => String(x.id) === keep));
+    setState({ packages: next, pick: sel });
+    draw(next);
+    flipFrom(body.querySelector('.ps-list'), before);
+    body.querySelector('[data-role="pref-orig"]')?.focus({ preventScroll: true });
+  }
+  /** 취향 바꾸기: 설문만 1/1로 열고, 바꿨으면 같은 요청으로 다시 찾는다(새 순서가 다시 움직인다). */
+  async function retaste() {
+    const r = await runOnboarding({ taste: true }, { single: true });
+    if (r && r.done && r.taste) await replanSame();
+  }
+  async function replanSame() {
+    const cur = getState();
+    const req = { ...(cur.request || {}) };
+    delete req.parsed;
+    if (!req.area) return;
+    try {
+      const res = await wave(() => api.post('/api/plan', req), 'plan');
+      const pkgs = (res && res.packages) || [];
+      sel = 0;
+      setState({ request: res.request || req, packages: pkgs, pick: 0 });
+      draw(pkgs);
+      drawMap(pkgs);
+    } catch (err) { errorBlock(body, err, replanSame); }
+  }
+  const onTaste = () => { replanSame(); };
+  window.addEventListener('nchalo:taste', onTaste);
   /** 인원만 바꿔 같은 요청을 다시 계산한다(성별 다시 묻기와 같은 길). */
   async function replanWithParty(n) {
     const cur = getState();
@@ -483,5 +520,5 @@ export async function render(root) {
   } else {
     draw([]);
   }
-  return () => { mapSeq += 1; closeSheet(); closeSheet('party'); if (map) map.remove(); };
+  return () => { window.removeEventListener('nchalo:taste', onTaste); mapSeq += 1; closeSheet(); closeSheet('party'); if (map) map.remove(); };
 }

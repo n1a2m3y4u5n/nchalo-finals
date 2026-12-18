@@ -6,6 +6,7 @@ import { t, tt, getLang, setLang, onLang, applyI18n } from './i18n.js';
 import { MOCK, mockHref, api } from './api.js';
 import { errorBlock, ensureLibs, loadStyle, openSheet, ICON } from './ui.js';
 import { esc } from './format.js';
+import { tasteSummary } from './taste.js';
 
 const ROUTES = [
   { re: /^\/?(?:start)?$/, load: () => import('./views/start.js'), nav: 'start', libs: ['leaflet'], stage: true },
@@ -146,6 +147,7 @@ function menuBody() {
   const radio = (name, value, label, checked, lang) => `<label><input type="radio" name="${name}" value="${value}" ${checked ? 'checked' : ''}><span${lang ? ` lang="${lang}"` : ''}>${esc(label)}</span></label>`;
   return `
     <ul class="rows rows-flush">
+      <li><button type="button" class="row row-taste" data-role="taste"><span class="row-ico">${ICON.chat}</span><span class="row-text"><span class="row-title">${esc(en ? 'Change my taste' : '내 취향 바꾸기')}</span></span>${tasteSummary() ? `<span class="row-val">${esc(tasteSummary())}</span>` : ''}${ICON.chevR}</button></li>
       <li class="menu-phone"><a class="row" href="#/dashboard" data-go><span class="row-ico">${ICON.db}</span><span class="row-text"><span class="row-title">${esc(t('nav.console'))}</span><span class="row-sub">${esc(en ? 'For organizers: demand and policy' : '주최사용: 수요와 정책 보기')}</span></span>${ICON.chevR}</a></li>
       <li><a class="row" href="#/run" data-go><span class="row-ico">${ICON.run}</span><span class="row-text"><span class="row-title">${esc(t('nav.run'))}</span><span class="row-sub">${esc(en ? 'Night running courses and plogging' : '밤 러닝 코스와 플로깅 인증')}</span></span>${ICON.chevR}</a></li>
       <li><a class="row" href="#/shop" data-go><span class="row-ico">${ICON.store}</span><span class="row-text"><span class="row-title">${esc(en ? 'Shop check-in' : '거점 체크인')}</span><span class="row-sub">${esc(en ? 'For shop staff: sign in and scan QR' : '가게 직원용: 로그인하고 QR 스캔')}</span></span>${ICON.chevR}</a></li>
@@ -157,6 +159,13 @@ function menuBody() {
 function wireMenu(dlg) {
   dlg.querySelectorAll('input[name="m-lang"]').forEach((r) => r.addEventListener('change', () => setLang(r.value)));
   dlg.querySelectorAll('[data-go]').forEach((a) => a.addEventListener('click', () => { dlg._noReturn = true; dlg.close(); }));
+  // 내 취향 바꾸기(249:71): 설문만 1/1로 연다. 바꾸면 지금 목록 화면이 같은 요청으로 다시 찾는다(packages.js 가 nchalo:taste 를 듣는다)
+  dlg.querySelector('[data-role="taste"]')?.addEventListener('click', async () => {
+    dlg._noReturn = true; dlg.close();
+    const { runOnboarding } = await import('./views/onboard.js');
+    const r = await runOnboarding({ taste: true }, { single: true });
+    if (r && r.done && r.taste) window.dispatchEvent(new CustomEvent('nchalo:taste'));
+  });
 }
 function openMenu() {
   const dlg = openSheet({ key: 'menu', title: t('menu.title'), body: menuBody() });

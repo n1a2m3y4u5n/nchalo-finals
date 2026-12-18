@@ -6,7 +6,11 @@ import { esc, won, dateLabel, hm, people } from './format.js';
 import { modeLabel, openSheet } from './ui.js';
 
 export const MODES = ['event', 'running', 'daily', 'foreign'];
-export const PREFS = [['야경', 'Night view'], ['음식', 'Food'], ['디저트', 'Dessert'], ['조용한 곳', 'Quiet'], ['플로깅', 'Plogging']];
+// 값은 엔진 어휘(engine/router.py PREF_KINDS)만: 예전 '음식'·'조용한 곳'·'플로깅'은 엔진이 모르는 말이라 아무 효과가 없었다(#368).
+// [값, 한국어 이름, 영어 이름]. 플로깅은 러닝 모드(#/run)가 따로 맡는다.
+export const PREFS = [['야경', '야경', 'Night view'], ['맛집', '식사', 'Food'], ['술', '술', 'Drinks'], ['디저트', '디저트', 'Dessert'], ['카페', '카페', 'Café'], ['조용', '조용한 곳', 'Quiet'], ['산책', '산책', 'Walk']];
+const PREF_OLD = { 음식: '맛집', '조용한 곳': '조용' }; // 저장된 예전 값
+export const prefLabel = (v) => { const r = PREFS.find(([k]) => k === v); return r ? r[getLang() === 'en' ? 2 : 1] : v; };
 // event_id is picked once the event list arrives: the demo event (시연 행사, /api/events top) when there is one,
 // otherwise FALLBACK_EVENT, otherwise the first event (#54).
 export const DEFAULT_FORM = { mode: 'event', event_id: null, party_size: 2, budget_per_person: 50000, home: 'magok', prefs: [], gender: null };
@@ -60,7 +64,7 @@ export function formFromRequest(req, base) {
     form.home = 'custom';
     form.customHome = { lat: req.home.lat, lng: req.home.lng, name: req.home.name || req.home_name || null };
   } else form.home = '';
-  form.prefs = (req.prefs || []).filter((p) => PREFS.some(([ko]) => ko === p));
+  form.prefs = [...new Set((req.prefs || []).map((p) => PREF_OLD[p] || p).filter((p) => PREFS.some(([ko]) => ko === p)))];
   if (req.gender === 'F' || req.gender === 'M') form.gender = req.gender;
   if (req.duration_min) form.duration_min = req.duration_min;
   return form;
@@ -77,7 +81,7 @@ export function homeName(form) {
 export function conditionRows(form, req, { events = [], packages = null } = {}) {
   const en = getLang() === 'en';
   const min = form.duration_min || (req && req.duration_min) || null;
-  const prefs = (form.prefs || []).map((p) => (en ? (PREFS.find(([k]) => k === p) || [p, p])[1] : p));
+  const prefs = (form.prefs || []).map((p) => prefLabel(PREF_OLD[p] || p));
   const ev = events.find((e) => e.id === form.event_id);
   const first = packages && packages[0] && packages[0].stops && packages[0].stops[0];
   const at = first && (first.arrive || first.depart) ? hm(first.arrive || first.depart) : null;
@@ -144,7 +148,8 @@ export function requestFromForm(form, events, base = {}) {
     duration_min: form.duration_min || base.duration_min || (form.mode === 'running' ? 150 : 180),
     party_size: form.party_size,
     budget_per_person: form.budget_per_person,
-    prefs: [...new Set([...(form.prefs || []), ...((base.prefs || []).filter((p) => /km$/i.test(p)))])],
+    prefs: [...new Set([...(form.prefs || []).map((p) => PREF_OLD[p] || p).filter((p) => PREFS.some(([k]) => k === p)), ...((base.prefs || []).filter((p) => /km$/i.test(p)))])],
+    ...(form.indoor ? { indoor: true } : {}), // 취향 설문 "걷기 조금만"(#368): 바깥 장소 빼고 가게 사이 도보 600m 이하
     home: home ? { lat: home.lat, lng: home.lng } : (form.home === 'custom' && form.customHome ? { lat: form.customHome.lat, lng: form.customHome.lng } : null),
     gender: form.gender || null,
     lang: form.mode === 'foreign' ? 'en' : getLang(),
@@ -193,7 +198,7 @@ export function openConditions({ form, events = [], onClose }) {
         <div class="seg">${[['F', t('gender.F')], ['M', t('gender.M')], ['', t('start.genderNone')]].map(([v, l]) => `<label><input type="radio" name="c-gender" value="${v}" ${(form.gender || '') === v ? 'checked' : ''}><span>${esc(l)}</span></label>`).join('')}</div>
         <p class="hint" style="margin-top:8px">${esc(tt('동승 택시는 같은 성별끼리만 묶어요.', 'Shared taxis pair the same gender only.'))}</p></fieldset>
       <fieldset class="field"><legend>${esc(t('start.prefs'))}</legend>
-        <div class="chip-wrap">${PREFS.map(([ko, enL]) => `<label class="chip chip-check"><input type="checkbox" name="c-prefs" value="${esc(ko)}" ${(form.prefs || []).includes(ko) ? 'checked' : ''}><span>${esc(en ? enL : ko)}</span></label>`).join('')}</div></fieldset>
+        <div class="chip-wrap">${PREFS.map(([v, koL, enL]) => `<label class="chip chip-check"><input type="checkbox" name="c-prefs" value="${esc(v)}" ${(form.prefs || []).map((p) => PREF_OLD[p] || p).includes(v) ? 'checked' : ''}><span>${esc(en ? enL : koL)}</span></label>`).join('')}</div></fieldset>
       `,
     foot: `<button type="button" class="btn btn-primary" data-close>${esc(t('start.done'))}</button>`,
     onClose: () => { if (onClose) onClose(form); },

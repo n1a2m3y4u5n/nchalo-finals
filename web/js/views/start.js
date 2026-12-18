@@ -148,7 +148,7 @@ function trendHTML(it, i) {
 export async function render(root) {
   // 첫 진입(Figma 확인 9): 고른 공연·저장한 집이 없으면 그것부터 묻는다(views/onboard.js). 다른 화면으로 떠나면 홈을 그리지 않는다.
   const need = onboardNeeds();
-  if (need.event || need.home) {
+  if (need.event || need.home || need.taste) {
     root.innerHTML = '<div class="scr scr-onb-wait"></div>';
     const r = await runOnboarding(need);
     if (r.left) return undefined;
@@ -224,6 +224,7 @@ export async function render(root) {
   };
 
   // ---------------------------------------------------------------- 탑승권
+  const bigSize = (el, text) => { if (!el) return; const n = String(text || '').length; el.classList.toggle('is-long', n > 4 && n <= 6); el.classList.toggle('is-xlong', n > 6); };
   function drawTicket() {
     if (gone) return;
     const ev = currentEvent();
@@ -232,6 +233,7 @@ export async function render(root) {
     // 출발: 공연 동네(큰 글씨)와 공연장(작은 글씨)
     const from = (ev && areaShort(ev.area)) || (ev && (ev.venue_name || ev.hall)) || (daily ? tt('지금 여기', 'Here') : tt('공연장', 'Venue'));
     set('from', from);
+    bigSize($('[data-role="from"]'), from);
     set('venue', daily ? tt('공연 없이', 'No show') : ev ? (ev.venue_name || ev.hall || evName(ev)) : tt('공연 고르기', 'Pick a show'));
     // 날짜·공연 끝·도착
     const startMin = daily ? Math.ceil(minOf(new Date().toISOString()) / 10) * 10 : (endIso ? minOf(endIso) : null);
@@ -247,6 +249,7 @@ export async function render(root) {
     const toBtn = $('[data-role="home"]');
     if (home) {
       set('to', home.name || tt('집', 'Home'));
+      bigSize($('[data-role="to"]'), home.name || tt('집', 'Home'));
       set('to-sub', home.name ? tt('집', 'Home') : tt('현재 위치 기준', 'From your location'));
       toBtn.classList.remove('is-unset');
     } else {

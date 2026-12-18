@@ -7,6 +7,7 @@
 //  - 실패하면 덮지 않고 200ms 만에 사라지며 오류를 그대로 던진다(부르는 쪽의 오류 화면이 받는다).
 //  - transform·opacity만 움직이고, rAF 고리는 하나이며 숨으면 멈춘다. 움직임 줄이기면 멈춘 물결과 단계별 수위만.
 import { getLang } from './i18n.js';
+import { tasteKnown } from './taste.js';
 
 const DELAY = 350;
 const COVER_MS = 600;
@@ -22,6 +23,16 @@ const LINES = {
   pay: [['결제를 마치고 있어요', 'Finishing the payment']],
   photo: [['보내 주신 사진을 확인하고 있어요', 'Checking your photo']],
 };
+// 동선 찾기(/api/plan)의 단계 줄(확인 14 · 2차, 260:1390). 엔진이 막차·동선으로 후보를 찾고 추린 뒤, 취향 모델이 그 안에서 순서만 정한다.
+// 취향 단계는 설문을 했거나 배운 기록이 있는 일행에게만 보인다(없으면 그 줄을 빼서 하지 않는 일을 한다고 말하지 않는다).
+const STEPS = [
+  { id: 'find', done: ['막차와 동선으로 갈 곳을 찾았어요', 'Found places that fit the last train and route'], now: ['막차와 동선으로 갈 곳을 찾는 중', 'Finding places that fit the last train and route'], at: 0 },
+  { id: 'cut', done: ['그중 후보 3개를 추렸어요', 'Narrowed it to three options'], now: ['후보 3개를 추리는 중', 'Narrowing to three options'], at: 900 },
+  { id: 'taste', done: ['취향·고른 코스·후기로 순서를 정했어요', 'Ordered by your taste, picks and reviews'], now: ['취향·고른 코스·후기로 순서를 정하는 중', 'Ordering by your taste, picks and reviews'], at: 1800 },
+  { id: 'show', done: ['정리해서 보여 드릴게요', 'Putting it on screen'], now: ['정리해서 보여 드릴게요', 'Putting it on screen'], at: Infinity },
+];
+const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M7 12.5l3.2 3.2L17 9"/></svg>';
+
 // 기다림 예상(ms): 수위가 이 시간 즈음 로고 높이에 닿는다. 100%는 응답이 와야만.
 const EXPECT = { concierge: 4500, plan: 2600, replan: 4500, book: 1200, pay: 1200, photo: 3000 };
 
@@ -39,6 +50,7 @@ function build() {
   root.setAttribute('aria-hidden', 'true');
   root.innerHTML = `<div class="wave-msg"><span></span></div>
     <div class="wave-sea"><svg class="wave-svg"><g class="wave-layer"><path fill="#c7d6ff"/></g><g class="wave-layer"><path fill="#6f95ff"/></g><g class="wave-layer"><path fill="#1f5bff"/></g></svg></div>
+    <div class="wave-steps" hidden><ol></ol><p class="wave-steps-note"></p></div>
     <div class="wave-brand">${LOGO}<b>N차로</b></div>
     <div class="wave-malang">${MALANG}</div>`;
   const live = document.createElement('p');
@@ -50,6 +62,7 @@ function build() {
   ui = {
     root, live,
     msg: root.querySelector('.wave-msg'), text: root.querySelector('.wave-msg span'),
+    steps: root.querySelector('.wave-steps'),
     sea: root.querySelector('.wave-sea'), svg: root.querySelector('.wave-svg'),
     brand: root.querySelector('.wave-brand'), malang: root.querySelector('.wave-malang'),
     // 뒤 9초, 가운데 6초, 앞 4초 주기. 서로 다른 방향·속도로 흐른다.
@@ -117,8 +130,37 @@ function frame(now) {
   if (state.on && state.phase !== 'slide') state.raf = requestAnimationFrame(frame);
 }
 
+let stepTimers = [];
+/** 단계 줄: 앞 단계는 시간에 맞춰 체크되고, 마지막 "정리해서 보여 드릴게요"는 응답이 와야 체크된다. */
+function steps(on, finished = false) {
+  stepTimers.forEach(clearTimeout);
+  stepTimers = [];
+  const box = ui.steps;
+  if (!on) { if (!finished) box.hidden = true; return; }
+  const list = STEPS.filter((x) => x.id !== 'taste' || tasteKnown());
+  box.hidden = false;
+  box.querySelector('.wave-steps-note').textContent = list.some((x) => x.id === 'taste')
+    ? say(['AI는 후보 3개 안에서 순서만 정해요', 'AI only orders the three options']) : '';
+  const ol = box.querySelector('ol');
+  ol.innerHTML = list.map((x) => `<li data-s="${x.id}"><i>${CHECK}</i><span></span><b class="wave-bar" aria-hidden="true"><b></b></b></li>`).join('');
+  const set = (k) => {
+    list.forEach((x, i) => {
+      const li = ol.children[i];
+      const st = i < k ? 'done' : i === k ? 'now' : 'todo';
+      li.className = st;
+      li.querySelector('span').textContent = say(st === 'done' ? x.done : x.now);
+    });
+    const cur = list[k];
+    if (cur) ui.live.textContent = say(cur.now);
+  };
+  set(0);
+  list.forEach((x, i) => { if (i > 0 && Number.isFinite(x.at)) stepTimers.push(setTimeout(() => set(i), x.at)); });
+  box._finish = () => { stepTimers.forEach(clearTimeout); set(list.length); };
+}
+
 function lines(on) {
   clearInterval(state.lineTimer);
+  if (state.kind === 'plan') { steps(on); if (on) { ui.text.textContent = ''; } return; }
   if (!on) return;
   const list = LINES[state.kind] || LINES.plan;
   state.line = 0;
@@ -145,6 +187,7 @@ function show(kind) {
   delete r.dataset.logo;
   ui.sea.style.transition = 'none';
   ui.malang.style.opacity = ''; ui.msg.style.opacity = '';
+  ui.steps.style.opacity = ''; ui.steps.style.transition = ''; ui.steps.hidden = true;
   ui.malang.style.transition = ui.msg.style.transition = '';
   ui.brand.classList.remove('on', 'leave');
   paths();
@@ -159,6 +202,7 @@ function hideNow() {
   cancelAnimationFrame(state.raf);
   lines(false);
   if (!ui) return;
+  ui.steps.hidden = true;
   ui.root.className = 'wave';
   ui.live.textContent = '';
   ui.sea.style.transition = 'none';
@@ -168,13 +212,16 @@ function hideNow() {
 
 /** 성공: 물이 화면 위로 넘칠 때까지 차오른다(600ms). 다 덮으면 풀린다. 그 뒤 물이 빠지는 건 따로 돈다. */
 function cover() {
-  lines(false);
+  if (state.kind === 'plan' && ui.steps._finish) { ui.steps._finish(); ui.steps._finish = null; }
+  clearInterval(state.lineTimer);
+  stepTimers.forEach(clearTimeout);
   ui.root.dataset.progress = '1';
   if (reduced()) { hideNow(); return Promise.resolve(); }
   return new Promise((done) => {
     state.phase = 'cover';
     ui.malang.style.transition = 'opacity 200ms cubic-bezier(.2,0,0,1)'; ui.malang.style.opacity = '0';
     ui.msg.style.transition = 'opacity 120ms cubic-bezier(.2,0,0,1)'; ui.msg.style.opacity = '0';
+    ui.steps.style.transition = 'opacity 200ms cubic-bezier(.2,0,0,1) 160ms'; ui.steps.style.opacity = '0';
     const from = state.level, start = performance.now();
     const ease = (x) => 1 - (1 - x) ** 3.2; // cubic-bezier(.3,0,0,1)에 가깝게
     cancelAnimationFrame(state.raf);
