@@ -160,3 +160,49 @@ export async function renderVenueNow(el, at, day = new Date()) {
       <div class="vn-c"><span class="vn-tag is-live">${esc(tt('실측', 'Live'))}</span>${liveHTML(lv, place)}</div>
     </div></section>`;
 }
+
+// ---- 화면 여러 곳에서 같은 카드(#403): 홈(고른 공연), AI 상담(추천 코스 위), 결과 화면.
+const htmlCache = new Map();
+
+/** 행사 → 카드 자리(좌표·이름·실시간 장소 코드)와 날짜. 좌표가 없으면 null. */
+export function eventAt(ev) {
+  if (!ev || typeof ev.lat !== 'number' || typeof ev.lng !== 'number') return null;
+  const start = ev.start && !Number.isNaN(new Date(ev.start).getTime()) ? new Date(ev.start) : new Date();
+  return { at: { lat: ev.lat, lng: ev.lng, name: ev.venue_name || ev.place || null, code: ev.venue_code || null }, day: start };
+}
+
+function htmlFor(key, make) {
+  if (!htmlCache.has(key)) htmlCache.set(key, make().catch(() => ''));
+  return htmlCache.get(key);
+}
+
+async function htmlAt(x) {
+  if (!x) return '';
+  const tmp = document.createElement('div');
+  await renderVenueNow(tmp, x.at, x.day);
+  return tmp.innerHTML;
+}
+
+/** 카드 HTML(없으면 ''). 행사 하나당 한 번만 계산한다. */
+export const venueNowForEvent = (ev) => htmlFor(`ev:${ev && ev.id}`, () => htmlAt(eventAt(ev)));
+
+/** 계획 요청(event_id 또는 center) → 카드 HTML. */
+export function venueNowForRequest(req) {
+  const r = req || {};
+  return htmlFor(`rq:${JSON.stringify([r.event_id || null, r.center || null])}`, async () => {
+    if (r.event_id) {
+      const evs = await api.events();
+      const ev = (evs || []).find((e) => e.id === r.event_id);
+      if (ev) return htmlAt(eventAt(ev));
+    }
+    const c = r.center;
+    return c && typeof c.lat === 'number' ? htmlAt({ at: { lat: c.lat, lng: c.lng, name: c.name || null }, day: new Date() }) : '';
+  });
+}
+
+/** 계산이 끝난 뒤 그 순간 화면에 있는 자리(getEl)에 넣는다: 기다리는 동안 화면이 다시 그려져도 카드가 사라지지 않게. */
+export async function fillWhenReady(getEl, htmlP) {
+  const h = await htmlP;
+  const el = getEl();
+  if (el) el.innerHTML = h || '';
+}

@@ -304,3 +304,6 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 @media (max-width: 360px) { .vn-grid { grid-template-columns: 1fr; } }
 .vn-new { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 6px 0 0; font-size: 15px; line-height: 1.4; color: var(--nc-text); }
 .vn-badge { flex: none; padding: 1px 6px; border-radius: 6px; font-size: 15px; font-weight: 700; background: var(--nc-accent-soft); color: var(--nc-accent-ink); }
+.home-vn:empty, .ac-vn:empty { display: none; }
+.home-vn .vn { margin: 12px 0; }
+.ac-vn .vn { margin: 8px 0 12px; }

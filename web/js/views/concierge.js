@@ -9,6 +9,7 @@
 import { t, tt, getLang } from '../i18n.js';
 import { api, hasEndpoint } from '../api.js';
 import { getState, setState, HOMES } from '../state.js';
+import { venueNowForRequest, fillWhenReady } from '../venue-now.js';
 import { esc, won, wonHTML } from '../format.js';
 import { errorBlock, ICON, rideSummary, spanText, toast } from '../ui.js';
 import { shortTitle } from './packages.js';
@@ -332,6 +333,15 @@ export async function render(root) {
     </section></li>`;
   }
 
+  /** 마지막 추천 답 위에 공연장 주변 지하철 카드(#403). 그 답의 계획 요청(event_id·center)으로 찾는다. */
+  function fillVenueNow() {
+    const el = log.querySelector('[data-vn]');
+    const m = el && chat[Number(el.dataset.vn)];
+    const req = m && m.meta && m.meta.request;
+    if (!req) return;
+    const i = el.dataset.vn;
+    fillWhenReady(() => log.querySelector(`[data-vn="${i}"]`), venueNowForRequest(req));
+  }
   function aiHTML(m, i, isLast) {
     const meta = m.meta || {};
     const pkgs = meta.packages || [];
@@ -355,6 +365,7 @@ export async function render(root) {
       <p class="sr-only">${esc(tt('AI 답변', 'AI reply'))}</p>
       ${lines.map((x) => `<p class="ac-say">${esc(noVirtual(x))}</p>`).join('')}
       ${cards.join('')}
+      ${pkgs.length && isLast ? `<div class="ac-vn" data-vn="${i}"></div>` : ''}
       ${pkgs.length && !itin ? `<ol class="ac-pkgs" aria-label="${esc(tt('추천 패키지', 'Suggested packages'))}">${pkgs.slice(0, 3).map((p) => pkgCard(p, i)).join('')}</ol>` : ''}
       ${sugg.length ? `<p class="ac-say">${esc(suggTitle)}</p>
         <ul class="ac-sugg" aria-label="${esc(tt('먼저 제안하는 코스', 'Suggested plans'))}">${sugg.slice(0, 3).map((s, k) => {
@@ -402,6 +413,7 @@ export async function render(root) {
       out.push(`<li class="ac-turn ac-reset"><button type="button" class="ac-textbtn" data-role="reset">${esc(tt('처음부터 다시', 'Start over'))}</button></li>`);
     }
     log.innerHTML = out.join('');
+    fillVenueNow();
     drawStep();
     drawMaps();
   }
