@@ -311,11 +311,11 @@ export async function render(root) {
       }
       if (!path) return;
       const walk = sec.mode === 'walk';
-      lines.push({ path, mode: sec.mode, color: walk ? '#1F5BFF' : sec.mode === 'taxi' ? '#111827' : lineColor(sec), weight: walk ? 5 : 6.5 });
+      lines.push({ path, mode: sec.mode, color: walk ? '#1F5BFF' : sec.mode === 'taxi' || sec.mode === 'car' ? '#111827' : lineColor(sec), weight: walk ? 5 : 6.5 });
     });
     // 대중교통은 마지막 정류장 → 집 걷기를 잇는다
     const last = lines[lines.length - 1];
-    if (last && last.mode !== 'taxi' && home) {
+    if (last && last.mode !== 'taxi' && last.mode !== 'car' && home) {
       const end = last.path[last.path.length - 1];
       if (Math.hypot(end[0] - home[0], (end[1] - home[1]) * 0.8) > 0.0003) lines.push({ path: [end, home], mode: 'walk', color: '#1F5BFF', weight: 5 });
     }
@@ -367,7 +367,7 @@ export async function render(root) {
     });
     const avoid = shopsOf(cur).filter((s) => isNum(s.lat)).map((s) => [s.lat, s.lng]);
     homeArrows = routeArrows(map, () => lines.map((l) => ({ pts: l.path, gap: 120 })), { avoid: () => avoid });
-    const taxi = hmap.sections.some((x) => x.mode === 'taxi');
+    const taxi = hmap.sections.some((x) => x.mode === 'taxi' || x.mode === 'car'); // 택시·자차는 막차 이름표·갈아타는 표지가 없다
     if (!taxi) homeMarks = addMarks(L, map, homeLayer, sectionMarks(hmap.sections, { home: false }), { avoid });
     const tag = (ll, html, cls = '') => homeTags.push({ ll, m: L.marker(ll, { icon: L.divIcon({ className: 'rend-wrap', iconSize: [0, 0], html: `<span class="rlbl cb-hl${cls}">${html}</span>` }), interactive: false, keyboard: false, zIndexOffset: 1200 }).addTo(homeLayer) });
     homeTags = [];
@@ -653,5 +653,5 @@ export async function render(root) {
   } else {
     draw([]);
   }
-  return () => { window.removeEventListener('nchalo:taste', onTaste); mapSeq += 1; closeSheet(); closeSheet('party'); if (map) map.remove(); };
+  return () => { window.removeEventListener('nchalo:taste', onTaste); mapSeq += 1; closeSheet(); closeSheet('party'); if (homeArrows) { homeArrows.remove(); homeArrows = null; } if (ctl) { ctl.remove(); ctl = null; } if (map) { map.stop(); map.remove(); } };
 }

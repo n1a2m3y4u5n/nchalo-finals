@@ -457,7 +457,7 @@ export function mountNightMap(root, b) {
     const layer = L.layerGroup().addTo(map);
     hm0.sections.forEach((s) => {
       if (!Array.isArray(s.path) || s.path.length < 2) return;
-      const c = s.mode === 'walk' ? '#1f5bff' : s.mode === 'taxi' ? '#111827' : lineColor(s);
+      const c = s.mode === 'walk' ? '#1f5bff' : s.mode === 'taxi' || s.mode === 'car' ? '#111827' : lineColor(s);
       L.polyline(s.path, { color: '#fff', weight: 9, opacity: 1, interactive: false }).addTo(layer);
       L.polyline(s.path, { color: c, weight: s.mode === 'walk' ? 4 : 6, opacity: 1, interactive: false }).addTo(layer);
     });

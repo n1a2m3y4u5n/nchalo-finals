@@ -1,7 +1,8 @@
 // 패키지 상세 (A안): the route on a real map up top; the sheet: title, big price, time bar -> steps (1차 · 2차 · 귀가) -> the way home
 // (last-train plan, shared ride, inline gender choice) -> folded details (price breakdown with who funds it
 // and the off-peak reward, crowd spreading, reasons, data) -> sticky "N명 X원 예약하기" -> booking (views/book.js).
-import { homeModesHTML } from '../home-modes.js';
+import { homeModesHTML, bindHomeModes, homePickOf } from '../home-modes.js';
+import { withHomePick } from '../course-b.js';
 import { extMapsHTML, estimateNote } from '../ext-maps.js';
 import { t, tt, getLang } from '../i18n.js';
 import { api, MOCK } from '../api.js';
@@ -221,6 +222,8 @@ export async function render(root, { params }) {
     return;
   }
   recordView(pkg);
+  const base = pkg;
+  pkg = withHomePick(pkg, homePickOf(pkg)); // 고른 귀가(코스 시트·집까지 가는 방법 공용)대로 가격·집 도착
   const stops = pkg.stops || [];
   const first = stops[0];
   const head = detailTitle(pkg);
@@ -298,6 +301,22 @@ export async function render(root, { params }) {
 
   // booking: people and nickname, then the payment (views/book.js)
   root.querySelectorAll('[data-role="buy"]').forEach((b) => b.addEventListener('click', () => { location.hash = `#/book/${encodeURIComponent(pkg.id)}`; }));
+  // 집까지 가는 방법을 고르면 그 자리에서 가격·귀가·광고만 바꾼다(지도와 스크롤은 그대로)
+  bindHomeModes(root.querySelector('[data-role="ride"]'), base, () => {
+    const v = withHomePick(base, homePickOf(base));
+    const vp = v.price || {};
+    const ride = root.querySelector('[data-role="ride"]');
+    if (ride) ride.innerHTML = `${rideHTML(v)}${homeModesHTML(base)}`;
+    const dp = root.querySelector('.dt-price');
+    if (dp) dp.innerHTML = priceHTML({ list: vp.list_total, pay: vp.package_total, per: tt('1인', 'each'), big: true, save: true, cls: 'dt-pv' });
+    const tot = (Number(vp.package_total) || 0) * (vp.per_person === false ? 1 : party);
+    root.querySelectorAll('[data-role="buy"]').forEach((x) => { x.textContent = tt(`${people(party)} ${won(tot)} 예약하기`, `Book for ${party} · ${won(tot)}`); });
+    const fold = root.querySelector('[data-fold="price"] .fold-body');
+    if (fold) fold.innerHTML = `${receiptHTML(vp)}${fundBarHTML(vp)}${offPeakHTML(v)}`;
+    const sub = root.querySelector('[data-fold="price"] .row-sub');
+    if (sub) sub.textContent = tt(`따로 사면 ${won(vp.list_total)} · ${won(Math.max(0, vp.list_total - vp.package_total))} 아껴요`, `Separately ${won(vp.list_total)} · save ${won(Math.max(0, vp.list_total - vp.package_total))}`);
+    root.querySelector('.hm [aria-checked="true"]')?.focus({ preventScroll: true });
+  });
 
   // inline gender choice: re-plan, then reopen the package with the same theme
   root.querySelectorAll('[data-gender]').forEach((b) => b.addEventListener('click', async () => {

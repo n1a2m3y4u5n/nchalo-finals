@@ -7,6 +7,8 @@ import { esc, fmtDur } from './format.js';
 import { extMapsHTML, estimateNote } from './ext-maps.js';
 import { homeRoute, legsHTML } from './move-transit.js';
 import { partnerSlotHTML } from './partner-ads.js';
+import { getState, setState } from './state.js';
+import { homeOptions, pickedIndex, modeOfOption, withHomePick } from './course-b.js';
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const m0 = (v) => Math.round(v);
@@ -83,23 +85,81 @@ function stepsHTML(pkg, hp, open) {
   return `<details class="hm-steps"${open ? ' open' : ''}><summary><b>${esc(tt('대중교통 길 순서', 'Transit steps'))}</b><span>${esc(sum)}</span></summary>${legsHTML({ ...hr, ext: null })}</details>`;
 }
 
+/** 이 패키지에서 지금 고른 귀가 선택지 번호(코스 시트와 같은 state.homePick). */
+export const homePickOf = (pkg) => {
+  const v = pkg && (getState().homePick || {})[pkg.id];
+  return v == null ? null : v;
+};
+/** 수단 줄(transit|car|taxi) → 고를 귀가 선택지 번호. 대중교통은 지금 고른 것이 대중교통이면 그대로, 아니면 기본 대중교통 길. */
+function indexFor(opts, key, cur) {
+  if (key === 'transit') {
+    if (cur >= 0 && opts[cur] && modeOfOption(opts[cur]) === 'transit') return cur;
+    const d = opts.findIndex((o) => o.default && modeOfOption(o) === 'transit');
+    return d >= 0 ? d : opts.findIndex((o) => modeOfOption(o) === 'transit');
+  }
+  return opts.findIndex((o) => modeOfOption(o) === key);
+}
+
+/**
+ * 집까지 가는 방법: 대중교통 · 자차 · 택시 라디오 카드(#544 코스 시트 카드와 같은 모양). 고른 값은 state.homePick[pkg.id]
+ * (코스 시트·예약 요청과 같은 값)이고, 고르면 bindHomeModes 의 onChange 가 화면을 다시 그린다.
+ */
 export function homeModesHTML(pkg, { open = true } = {}) {
   const hp = homePlanOf(pkg);
   const modes = homeModes(hp);
   if (modes.length < 2) return '';
+  const opts = homeOptions(pkg);
+  const cur = pickedIndex(pkg, homePickOf(pkg));
+  const curMode = cur >= 0 && opts[cur] ? modeOfOption(opts[cur]) : 'transit';
+  const view = withHomePick(pkg, cur >= 0 ? cur : null);
   const lm = hp.last_mile && num(hp.last_mile.minutes) ? hp.last_mile : null;
   const lmText = lm ? tt(`${lm.from || '내린 곳'}에서 집 문 앞까지 ${lm.mode === 'taxi' ? '택시' : '걸어서'} ${dur(lm.minutes)}${num(lm.fare_won) ? ` · ${won(lm.fare_won)}` : ''}`,
     `${lm.from || 'Stop'} to your door: ${lm.mode === 'taxi' ? 'taxi' : 'walk'} ${dur(lm.minutes)}`) : '';
   const carSrc = hp.car && hp.car.source === 'kakao' ? tt('자차는 카카오모빌리티 기준', 'Car: Kakao Mobility') : hp.car ? tt('자차는 거리 기준 어림', 'Car: estimated from distance') : '';
-  const steps = stepsHTML(pkg, hp, open);   // 길 순서가 있으면 마지막 도보가 이미 들어 있어 '집 문 앞까지' 도보 줄은 뺀다(#475)
-  const row = (m) => `<li class="hm-r is-${m.key}${m.key === 'transit' ? ' is-pick' : ''}"><div class="hm-top"><span class="hm-l">${esc(m.label)}</span><b class="hm-t num">${esc(m.time)}</b></div>${[m.cost, m.note].filter(Boolean).length ? `<p class="hm-d">${esc([m.cost, m.note].filter(Boolean).join(' · '))}</p>` : ''}</li>`;
+  const steps = curMode === 'transit' ? stepsHTML(pkg, hp, open) : '';   // 길 순서는 대중교통을 골랐을 때만
+  const row = (m) => {
+    const i = indexFor(opts, m.key, cur);
+    const on = m.key === curMode;
+    const body = `<span class="hm-radio" aria-hidden="true"></span><span class="hm-c"><span class="hm-top"><span class="hm-l">${esc(m.label)}</span><b class="hm-t num">${esc(m.time)}</b></span>${[m.cost, m.note].filter(Boolean).length ? `<span class="hm-d">${esc([m.cost, m.note].filter(Boolean).join(' · '))}</span>` : ''}</span>`;
+    if (i < 0) return `<li class="hm-r is-${m.key} is-off"><div class="hm-b" aria-disabled="true">${body}</div></li>`;
+    return `<li class="hm-r is-${m.key}${on ? ' is-pick' : ''}"><button type="button" class="hm-b" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" data-hm-pick="${i}">${body}</button></li>`;
+  };
   return `<section class="hm" aria-label="${esc(tt('집까지 가는 방법', 'Ways home'))}">
-    <h3 class="hm-h">${esc(tt('집까지 가는 방법', 'Ways home'))}</h3>
-    <ul class="hm-list">${modes.map(row).join('')}</ul>
+    <h3 class="hm-h" id="hm-h-${esc(String(pkg.id))}">${esc(tt('집까지 가는 방법', 'Ways home'))}</h3>
+    <p class="hm-hint">${esc(tt('골라서 바꿀 수 있어요', 'Pick one to switch'))}</p>
+    <ul class="hm-list" role="radiogroup" aria-labelledby="hm-h-${esc(String(pkg.id))}">${modes.map(row).join('')}</ul>
     ${steps}
-    ${lmText && !(steps && lm.mode === 'walk') ? `<p class="hm-lm">${esc(lmText)}${lm.note ? ` ${esc(lm.note)}` : ''}</p>` : ''}
-    ${carSrc ? `<p class="hm-src">${esc(carSrc)}</p>` : ''}
-    ${extLinksHTML(pkg, hp)}
-    ${partnerSlotHTML('home', pkg)}
+    ${curMode === 'transit' && lmText && !(steps && lm.mode === 'walk') ? `<p class="hm-lm">${esc(lmText)}${lm.note ? ` ${esc(lm.note)}` : ''}</p>` : ''}
+    ${curMode === 'car' && carSrc ? `<p class="hm-src">${esc(carSrc)}</p>` : ''}
+    ${curMode === 'transit' ? extLinksHTML(pkg, hp) : ''}
+    ${partnerSlotHTML('home', view)}
   </section>`;
+}
+
+/** 라디오 카드 동작: 누르거나 화살표로 고르면 state.homePick[pkg.id] 를 바꾸고 onChange(번호). 위임이라 다시 그려도 한 번만 묶는다. */
+export function bindHomeModes(root, pkg, onChange) {
+  if (!root || root.__hmBound) return;
+  root.__hmBound = true;
+  const pick = (i) => {
+    setState({ homePick: { ...(getState().homePick || {}), [pkg.id]: i } });
+    onChange(i);
+  };
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-hm-pick]');
+    if (!b || !root.contains(b) || b.getAttribute('aria-checked') === 'true') return;
+    pick(Number(b.dataset.hmPick));
+  });
+  root.addEventListener('keydown', (e) => {
+    const b = e.target.closest('[data-hm-pick]');
+    if (!b) return;
+    const d = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const all = [...root.querySelectorAll('[data-hm-pick]')];
+    const nx = all[(all.indexOf(b) + d + all.length) % all.length];
+    if (!nx) return;
+    const i = Number(nx.dataset.hmPick);
+    pick(i);
+    root.querySelector(`[data-hm-pick="${i}"]`)?.focus();
+  });
 }

@@ -18,7 +18,7 @@ import secrets
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, Request
 from pydantic import BaseModel, Field
@@ -190,6 +190,8 @@ class BookingBody(BaseModel):
     home_name: str | None = Field(None, max_length=40)
     # 코스 시트에서 고른 귀가 선택지 번호(home_plan.home_options 의 순번). 없으면 계획의 기본(default) 선택지.
     home_option: int | None = Field(None, ge=0, le=9)
+    # 고른 귀가 수단. 번호가 가리키는 선택지와 다르면 이 수단의 선택지를 찾는다(자차·택시는 home_plan.car·taxi 로 만든다).
+    home_kind: Literal["transit", "taxi", "car"] | None = None
 
 
 class PayBody(BaseModel):
@@ -476,6 +478,8 @@ def request_fingerprint(body: "BookingBody") -> str:
     parts = [body.plan_id, body.package_id, body.party_size, body.nickname.strip()]
     if body.home_option is not None:   # 예전 지문과 같게: 고른 귀가가 있을 때만 붙인다
         parts.append(body.home_option)
+    if body.home_kind is not None:
+        parts.append(body.home_kind)
     raw = json.dumps(parts, ensure_ascii=False)
     return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
@@ -710,44 +714,111 @@ def home_of(pkg: dict, req: dict | None = None, given: dict | None = None, given
 _HOME_ROW = re.compile(r"^(귀가|Subway home|Bus home)")
 
 
-def _is_taxi(o: dict) -> bool:
+def _mode_of(o: dict) -> str:
+    """귀가 선택지의 수단: 'taxi' | 'car' | 'transit' (web course-b.js modeOfOption 과 같다)."""
     secs = [x for x in (o.get("sections") or []) if isinstance(x, dict)]
-    return o.get("kind") == "taxi" or (bool(secs) and all(x.get("mode") == "taxi" for x in secs))
+    if o.get("kind") == "car" or (secs and all(x.get("mode") == "car" for x in secs)):
+        return "car"
+    if o.get("kind") == "taxi" or (secs and all(x.get("mode") == "taxi" for x in secs)):
+        return "taxi"
+    return "transit"
 
 
-def apply_home_option(pkg: dict, index: int | None) -> dict:
-    """고른 귀가 선택지를 패키지에 반영한 사본. 선택지가 없거나 번호가 틀리면 그대로.
-    - 고른 선택지만 default:true, 예약 스냅숏에 home_choice{index, kind, mode}를 남긴다(내 예약·이동 중이 그 길을 그린다).
-    - 택시: 앱이 택시비를 받지 않는다. 결제에서 귀가 대중교통 줄(귀가 지하철 등)을 빼고 합계를 줄이며,
-      0원 줄 {name, separate_won, approx}로 '택시 약 N원 · 따로 내요'를 남긴다. 지하철·버스는 가격을 바꾸지 않는다."""
-    hp = pkg.get("home_plan") or (pkg.get("ride_home") or {}).get("home_plan")
-    opts = hp.get("home_options") if isinstance(hp, dict) else None
-    if index is None or not isinstance(opts, list) or not (0 <= index < len(opts)) or not isinstance(opts[index], dict):
+def _num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _plus_min(t: str | None, m) -> str | None:
+    try:
+        return (dt.datetime.fromisoformat(t) + dt.timedelta(minutes=float(m))).isoformat() if t and _num(m) else None
+    except ValueError:
+        return None
+
+
+def synth_options(pkg: dict, hp: dict, base: list) -> list:
+    """home_plan.taxi·car 로 만든 귀가 선택지(web course-b.js synthOptions 와 같은 규칙·순서). 그 수단이 home_options 에 없을 때만."""
+    shops = [x for x in (pkg.get("stops") or []) if isinstance(x, dict) and x.get("kind") != "home"]
+    last = shops[-1] if shops else {}
+    d = next((o for o in base if o.get("default")), base[0] if base else {})
+    d0 = d.get("depart_at") or last.get("depart") or last.get("arrive")
+    at = [last["lat"], last["lng"]] if _num(last.get("lat")) and _num(last.get("lng")) else None
+    have = {_mode_of(o) for o in base}
+    out = []
+    t = hp.get("taxi") if isinstance(hp.get("taxi"), dict) else None
+    if "taxi" not in have and t and _num(t.get("minutes")) and _num(t.get("fare_won")):
+        o = {"kind": "taxi", "default": False, "synthetic": True, "depart_at": d0, "arrive_at": _plus_min(d0, t["minutes"]),
+             "total_min": t["minutes"], "fare_won": t["fare_won"], "source": "estimate" if t.get("approx") else t.get("source"),
+             "sections": [{"mode": "taxi", "minutes": t["minutes"], "from_name": last.get("name"), "start_point": at}]}
+        if isinstance(t.get("path"), list):
+            o["path"] = t["path"]
+        out.append(o)
+    c = hp.get("car") if isinstance(hp.get("car"), dict) else None
+    if "car" not in have and c and _num(c.get("minutes")):
+        cost = (c.get("fuel_won") if _num(c.get("fuel_won")) else 0) + (c.get("toll_won") if _num(c.get("toll_won")) else 0)
+        o = {"kind": "car", "default": False, "synthetic": True, "depart_at": d0, "arrive_at": _plus_min(d0, c["minutes"]),
+             "total_min": c["minutes"], "cost_won": cost or None, "fuel_won": c.get("fuel_won"), "toll_won": c.get("toll_won"),
+             "approx": bool(c.get("approx")) or c.get("source") != "kakao",
+             "sections": [{"mode": "car", "minutes": c["minutes"], "from_name": last.get("name"), "start_point": at}]}
+        path = c.get("path") if isinstance(c.get("path"), list) else c.get("geometry") if isinstance(c.get("geometry"), list) else None
+        if path:
+            o["path"] = path
+        out.append(o)
+    return out
+
+
+def apply_home_option(pkg: dict, index: int | None, kind: str | None = None) -> dict:
+    """고른 귀가 선택지를 패키지에 반영한 사본. 선택지가 없거나 번호·수단이 맞지 않으면 그대로.
+    - 선택지 = home_options + home_plan.taxi·car 로 만든 것. 고른 것만 default:true, 스냅숏에 home_choice{index, kind, mode}.
+    - 번호가 가리키는 선택지의 수단이 kind 와 다르면 그 수단의 첫 선택지(대중교통은 기본 길)를 고른다.
+    - 집 도착 = 고른 길 도착. 택시·자차: 결제에서 귀가 대중교통 줄을 빼고 합계를 줄이며 0원 줄(separate_won)로 '따로 내요'를 남긴다."""
+    if index is None and kind is None:
         return pkg
+    hp = pkg.get("home_plan") or (pkg.get("ride_home") or {}).get("home_plan")
+    if not isinstance(hp, dict):
+        return pkg
+    base = [o for o in (hp.get("home_options") or []) if isinstance(o, dict) and isinstance(o.get("sections"), list)]
+    opts = base + synth_options(pkg, hp, base)
+    if not opts:
+        return pkg
+    if index is None or not (0 <= index < len(opts)) or (kind and _mode_of(opts[index]) != kind):
+        if not kind:
+            return pkg
+        cand = [i for i, o in enumerate(opts) if _mode_of(o) == kind]
+        if kind == "transit":
+            cand = [i for i in cand if opts[i].get("default")] or cand
+        if not cand:
+            return pkg
+        index = cand[0]
     out = copy.deepcopy(pkg)
     hp2 = out.get("home_plan") or (out.get("ride_home") or {}).get("home_plan")
-    for i, o in enumerate(hp2["home_options"]):
-        if isinstance(o, dict):
-            o["default"] = i == index
-    o = hp2["home_options"][index]
-    taxi = _is_taxi(o)
-    out["home_choice"] = {"index": index, "kind": o.get("kind"), "mode": "taxi" if taxi else "transit"}
+    opts = copy.deepcopy(opts)
+    for i, o in enumerate(opts):
+        o["default"] = i == index
+    hp2["home_options"] = opts
+    o = opts[index]
+    mode = _mode_of(o)
+    out["home_choice"] = {"index": index, "kind": o.get("kind"), "mode": mode}
     if o.get("arrive_at"):   # 집 도착 시각은 고른 길의 도착(탑승권·내 예약이 집 정거장 시각을 쓴다)
         for st in out.get("stops") or []:
             if isinstance(st, dict) and st.get("kind") == "home":
                 st["arrive"] = o["arrive_at"]
-    if taxi and isinstance(out.get("price"), dict):
+    if mode != "transit" and isinstance(out.get("price"), dict):
         pr = out["price"]
         rows = [r for r in (pr.get("breakdown") or []) if isinstance(r, dict)]
         gone = [r for r in rows if _HOME_ROW.match(str(r.get("name") or ""))]
         keep = [r for r in rows if r not in gone]
         dl = sum(int(r.get("list") or 0) for r in gone)
         dp = sum(int(r.get("package") or 0) for r in gone)
-        fare = o.get("fare_won")
         en = (out.get("meta") or {}).get("lang") == "en"
-        if isinstance(fare, (int, float)) and fare > 0:
-            keep.append({"name": "Taxi home (paid separately)" if en else "귀가 택시 (따로 내요)", "list": 0, "package": 0,
+        fare = o.get("fare_won")
+        if mode == "taxi" and _num(fare) and fare > 0:
+            keep.append({"name": "Taxi home (paid separately)" if en else "귀가 택시 (따로 내요)", "kind": "taxi", "list": 0, "package": 0,
                          "separate_won": int(round(fare)), "approx": o.get("source") != "kakao_navi", "funded_by": ""})
+        if mode == "car":
+            cost = o.get("cost_won")
+            keep.append({"name": "Driving home (paid separately)" if en else "귀가 자차 (따로 내요)", "kind": "car", "list": 0, "package": 0,
+                         "separate_won": int(round(cost)) if _num(cost) else 0,
+                         "minutes": int(round(o["total_min"])) if _num(o.get("total_min")) else None, "approx": True, "funded_by": ""})
         pr["breakdown"] = keep
         if "list_total" in pr:
             pr["list_total"] = int(pr.get("list_total") or 0) - dl
@@ -868,7 +939,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         pkg = next((x for x in json.loads(p["packages_json"]) if x.get("id") == body.package_id), None)
         if not pkg:
             raise err(404, "not_found", "그 패키지를 찾을 수 없습니다.")
-        pkg = apply_home_option(pkg, body.home_option)
+        pkg = apply_home_option(pkg, body.home_option, body.home_kind)
         req = json.loads(p["request_json"])
         event_id = req.get("event_id") or f"free-{req.get('area')}-{(req.get('start') or '')[:10]}"
         key = request.headers.get("Idempotency-Key")
