@@ -252,28 +252,46 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 /* 순서: 시각 · 표시 · 이름 · 값(오른쪽). 사이에는 머묾과 이동만 짧게 */
 .ps-detail { display: none; border-top: 1px solid var(--nc-border); }
 .ps-steps { margin: 0; padding: 6px var(--pk-x) 8px; list-style: none; }
-.st { display: flex; align-items: center; gap: 10px; }
-.st-t { flex: none; width: 50px; font-size: var(--nc-fs-m); line-height: 1.4; font-weight: 700; color: var(--nc-text); }
+.st { display: flex; align-items: center; gap: 8px; }
+.st-t { flex: none; width: 48px; font-size: var(--nc-fs-s); line-height: 1.4; font-weight: 700; color: var(--nc-text); }
 .st-stop { padding: 6px 0; }
-.st-mk { flex: none; display: grid; place-items: center; width: 30px; height: 30px; }
+.st-mk { flex: none; display: grid; place-items: center; width: 24px; height: 24px; }
+.st-stop:not(.st-stn):has(.st-pay) .st-kind { display: none; }
 .st-mk img { display: block; }
 .st-nm { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; line-height: 1.4; }
-.st-name { font-size: var(--nc-fs-m); font-weight: 700; color: var(--nc-text); overflow-wrap: anywhere; }
+.st-name { font-size: var(--nc-fs-s); font-weight: 700; color: var(--nc-text); overflow-wrap: anywhere; }
 .st-kind { font-size: var(--nc-fs-cap); font-weight: 500; color: var(--nc-text-muted); }
-.st-val { flex: none; font-size: var(--nc-fs-cap); line-height: 1.4; font-weight: 500; color: var(--nc-text); white-space: nowrap; }
+.st-val { flex: none; display: flex; align-items: baseline; gap: 6px; font-size: var(--nc-fs-cap); line-height: 1.4; font-weight: 500; color: var(--nc-text); white-space: nowrap; }
+.st-was { font-size: var(--nc-fs-cap); font-weight: 500; color: var(--nc-text-muted); text-decoration: line-through; }
+.st-pay { font-size: var(--nc-fs-s); font-weight: 700; color: var(--nc-text); }
+.st-lastt { font-size: var(--nc-fs-cap); font-weight: 500; color: var(--nc-accent-ink); }
+.st-lastt.bad { color: var(--nc-bad); }
 .st-last { font-size: var(--nc-fs-s); font-weight: 700; color: var(--nc-accent-ink); }
 .st-last.bad { color: var(--nc-bad); }
-.st-stn-mk { display: grid; place-items: center; box-sizing: border-box; width: 30px; height: 30px; border: 3px solid var(--nc-accent); border-radius: 9px; background: #fff; font-size: var(--nc-fs-cap); line-height: 18px; font-weight: 700; color: var(--nc-accent-ink); }
+.st-stn-mk { display: grid; place-items: center; box-sizing: border-box; width: 24px; height: 24px; border: 2px solid var(--nc-accent); border-radius: 6px; background: #fff; font-size: var(--nc-fs-cap); line-height: 18px; font-weight: 700; color: var(--nc-accent-ink); }
 .st-home svg { display: block; width: 24px; height: 24px; fill: none; stroke: var(--nc-text); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.st-mv { min-height: 30px; }
-.st-mv .st-t { height: 30px; }
-.st-ln { position: relative; flex: none; width: 30px; height: 30px; align-self: stretch; }
+.st-mv { min-height: 26px; }
+.st-mv .st-t { height: 26px; }
+.st-ln { position: relative; flex: none; width: 24px; height: 26px; align-self: stretch; }
 .st-ln::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1.5px; background: var(--nc-accent); }
 .st-mv.on-foot .st-ln::before { width: 4px; margin-left: -2px; background: radial-gradient(circle at 50% 50%, var(--nc-accent) 1.6px, transparent 2.2px) 0 0 / 4px 8px repeat-y; }
 .st-mv.stay .st-ln::before { width: 10px; margin-left: -5px; }
 .st-tx { min-width: 0; font-size: var(--nc-fs-cap); line-height: 1.4; font-weight: 500; color: var(--nc-text-sub); }
 .st-mv.stay .st-tx { color: var(--nc-accent-ink); }
 .st-mv.warn .st-tx { color: var(--nc-warn); font-weight: 700; }
+
+/* 가격 합계: 수수료·분산 보상 → 따로 살 때 합계 → 아끼는 돈 → 1인 결제 */
+.ps-sum { display: grid; gap: 8px; margin: 0; padding: 10px var(--pk-x) 14px; border-top: 1px solid var(--nc-border); }
+.sm-r { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: var(--nc-fs-s); line-height: 23px; font-weight: 500; white-space: nowrap; }
+.sm-r dt { margin: 0; color: var(--nc-text-sub); white-space: normal; }
+.sm-r dd { margin: 0; color: var(--nc-text); }
+.sm-r dd.is-save { font-weight: 700; color: var(--nc-accent-ink); }
+.sm-r.sep { padding-top: 8px; border-top: 1px solid var(--nc-border); }
+.sm-r dd.sm-list { color: var(--nc-text-muted); }
+.sm-save dt, .sm-save dd { font-weight: 700; color: var(--nc-accent-ink); }
+.sm-save dd { font-size: var(--nc-fs-m); line-height: 25px; }
+.sm-pay dt { font-size: var(--nc-fs-m); line-height: 25px; font-weight: 700; color: var(--nc-text); }
+.sm-pay dd { font-size: 22px; line-height: 32px; font-weight: 700; }
 
 .ps-extra { display: grid; gap: 4px; padding: 8px var(--pk-x) 0; border-top: 1px solid var(--nc-border); }
 .ps-extra:not(:has(*)) { display: none; }

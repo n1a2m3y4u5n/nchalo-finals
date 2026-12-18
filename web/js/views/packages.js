@@ -262,6 +262,11 @@ function priceOf(p, party) {
   return { pay, list: good ? list : null, save: good ? save : null, rate: good ? Math.round((save / list) * 100) : null };
 }
 const breakdownOf = (p) => (p.price && Array.isArray(p.price.breakdown) ? p.price.breakdown : []);
+/** 귀가 지하철 요금(1인). */
+function fareOf(p, party) {
+  const row = breakdownOf(p).find((b) => /^귀가/.test(String(b.name || '')) && isNum(b.package) && b.package > 0);
+  return row ? eachOf(p, row.package, party) : null;
+}
 /** 코스 전체의 "왜 싸요" 한 줄: 가게 할인(덜 붐비는 시간이면 그것도), 분산 보상. 이유가 될 것이 없으면 ''. */
 function priceWhy(p, party) {
   const pr = priceOf(p, party);
@@ -275,11 +280,30 @@ function priceWhy(p, party) {
   if (A) return A.replace('깎아 주고', '깎아 줘요');
   return B;
 }
+/** 자세히의 가격 합계: 서비스 이용료·분산 보상 줄(있을 때) → 따로 살 때 합계 → 아끼는 돈 → 1인 결제. 수수료는 숨기지 않는다. */
+function priceSumHTML(p, party) {
+  const pr = priceOf(p, party);
+  if (!pr) return '';
+  const fees = breakdownOf(p).filter((b) => isNum(b.package) && b.package !== 0 && (!isNum(b.list) || b.list === 0) && !/^귀가/.test(String(b.name || '')));
+  const feeRows = fees.map((b) => {
+    const v = eachOf(p, b.package, party);
+    const dispersal = /분산/.test(String(b.name || ''));
+    const name = dispersal ? tt(`분산 보상${v < 0 ? ' · 붐비는 역을 피해 가서' : ''}`, 'Dispersal reward') : String(b.name || '').replace(/\s*\(.*\)\s*$/, '');
+    return `<div class="sm-r"><dt>${esc(name)}</dt><dd class="num${v < 0 ? ' is-save' : ''}">${esc(v < 0 ? `−${won(-v)}` : `+${won(v)}`)}</dd></div>`;
+  }).join('');
+  return `<dl class="ps-sum">
+    ${feeRows}
+    ${pr.list != null ? `<div class="sm-r${feeRows ? ' sep' : ''}"><dt>${esc(tt('따로 살 때 합계', 'Buying separately'))}</dt><dd class="num sm-list">${esc(won(pr.list))}</dd></div>
+    <div class="sm-r sm-save"><dt>${esc(tt('아끼는 돈', 'You save'))}</dt><dd class="num">${esc(won(pr.save))}</dd></div>` : ''}
+    <div class="sm-r sm-pay${feeRows || pr.list != null ? ' sep' : ''}"><dt>${esc(tt('1인 결제', 'You pay'))}</dt><dd class="num">${esc(won(pr.pay))}</dd></div>
+  </dl>`;
+}
+
 /**
  * 순서 목록(확인 16 A 2차): "시각 · 표시 · 이름 · 값(오른쪽)" 한 줄씩, 사이에는 머묾과 이동만 짧게.
  * 가게 줄은 data-place 로 구분하고 이름·종류·값을 따로 둔다(다음 라운드에서 가게 상세·할인 강조를 얹기 쉽게).
  */
-function stepsHTML(p) {
+function stepsHTML(p, party) {
   const shops = shopsOf(p);
   const rows = [];
   const mv = (cls, text) => `<li class="st st-mv ${cls}"><span class="st-t"></span><span class="st-ln" aria-hidden="true"></span><span class="st-tx">${esc(text)}</span></li>`;
@@ -294,32 +318,33 @@ function stepsHTML(p) {
   shops.forEach((s, i) => {
     if (i > 0) rows.push(move(shops[i - 1], s));
     const first = i === 0;
-    const price = !first && s.item && typeof s.item.package === 'number' ? s.item.package : null;
+    const price = !first && s.item && typeof s.item.package === 'number' ? s.item : null;
     rows.push(`<li class="st st-stop" data-place="${esc(String(s.ref || s.order))}"><b class="st-t num">${esc(hm(first ? (s.depart || s.arrive) : s.arrive))}</b>
       <span class="st-mk"><img src="assets/icons/${first ? 'step-start' : 'step-stop'}.svg" alt="" width="${first ? 22 : 24}" height="${first ? 22 : 24}"></span>
       <span class="st-nm"><b class="st-name">${esc(s.name_ko && getLang() !== 'en' ? s.name_ko : s.name)}</b><span class="st-kind">${esc(first ? tt('출발', 'Start') : kindWord(s))}</span></span>
-      ${price != null ? `<span class="st-val num">${esc(won(price))}</span>` : ''}</li>`);
+      ${price ? `<span class="st-val num">${typeof price.list === 'number' && price.list > price.package ? `<s class="st-was">${esc(won(price.list))}</s>` : ''}<b class="st-pay">${esc(won(price.package))}</b></span>` : ''}</li>`);
     const stay = Math.round(Number(s.dwell_min) || (msOf(s.depart) - msOf(s.arrive)) / 60000);
     if (!first && stay > 0) rows.push(mv('stay', tt(`${stay}분 머물러요`, `Stay ${stay} min`)));
   });
   const hp = lastTrainOf(p);
   const last = shops[shops.length - 1];
   const mg = marginOf(p);
+  const fare = fareOf(p, party);
+  const fareHTML = fare != null ? `<span class="st-val num"><b class="st-pay">${esc(won(fare))}</b></span>` : '';
   if (hp && last) {
     const walk = Math.round(Number(hp.walk_min) || 0);
     const at = msOf(last.depart || last.arrive) + (Number(hp.walk_min) || 0) * 60000;
     if (walk >= 1) rows.push(mv('on-foot', tt(`걷기 ${walk}분`, `Walk ${walk} min`)));
     rows.push(`<li class="st st-stop st-stn"><b class="st-t num">${esc(hm(new Date(at).toISOString()))}</b>
       <span class="st-mk"><span class="st-stn-mk" aria-hidden="true">${esc(tt('역', 'M'))}</span></span>
-      <span class="st-nm"><b class="st-name">${esc(tt(`${hp.station}역`, `${hp.station} Stn`))}</b><span class="st-kind">${esc(hp.direction ? tt(`${hp.direction} 방면`, `to ${hp.direction}`) : '')}</span></span>
-      <span class="st-val st-last num${mg.bad ? ' bad' : ''}">${esc(tt(`막차 ${hp.last_train}`, `Last ${hp.last_train}`))}</span></li>`);
+      <span class="st-nm"><b class="st-name">${esc(tt(`${hp.station}역`, `${hp.station} Stn`))}</b>${hp.direction ? `<span class="st-kind">${esc(tt(`${hp.direction} 방면`, `to ${hp.direction}`))}</span>` : ''}<span class="st-lastt${mg.bad ? ' bad' : ''}">${esc(tt(`막차 ${hp.last_train}`, `Last ${hp.last_train}`))}</span></span>${fareHTML}</li>`);
   } else {
     const hl = homeLine(p);
     if (hl) rows.push(mv(`ride${hl.warn ? ' warn' : ''}`, hl.text));
     const home = (p.stops || []).find((s) => s.kind === 'home');
     rows.push(`<li class="st st-stop"><b class="st-t num">${esc(hm(home ? home.arrive : homeAt(p)))}</b>
       <span class="st-mk"><span class="st-home" aria-hidden="true">${ICON.home}</span></span>
-      <span class="st-nm"><b class="st-name">${esc(tt('집', 'Home'))}</b></span></li>`);
+      <span class="st-nm"><b class="st-name">${esc(tt('집', 'Home'))}</b></span>${fareHTML}</li>`);
   }
   return `<ol class="ps-steps" aria-label="${esc(tt('코스 순서', 'Route order'))}">${rows.join('')}</ol>`;
 }
@@ -505,7 +530,8 @@ export async function render(root) {
           ${soldOutHTML(cur, { short: true })}
         </div>
         <div class="ps-detail" id="pk-detail">
-          ${stepsHTML(cur)}
+          ${stepsHTML(cur, party)}
+          ${priceSumHTML(cur, party)}
           <div class="ps-extra">
             ${needsGender(packages) ? genderAskHTML('pk-g', { card: true }) : ''}
             ${prefLineHTML(packages)}
