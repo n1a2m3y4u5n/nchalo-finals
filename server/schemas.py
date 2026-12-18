@@ -82,6 +82,8 @@ class PlanRequest(BaseModel):
     mode: Literal["event", "daily", "foreign"] = "daily"
     event_id: ShortText | None = None
     start: IsoTime | None = None
+    date: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")] | None = Field(
+        None, description="코스 날짜(KST, YYYY-MM-DD). start 가 없을 때 그 날짜의 행사 끝(행사) 또는 21:00(공연 없이)로 시작을 정한다(#633)")
     duration_min: int = Field(180, ge=30, le=720)
     party_size: int = Field(2, ge=1, le=12)
     party_ages: PartyAges | None = Field(None, description="연령 구성 {adult, teen, child}. 있으면 합계가 party_size 가 된다(#379)")

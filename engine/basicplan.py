@@ -59,7 +59,7 @@ def _home(pkg: dict, q: dict, last: dict, depart_t) -> None:
     pkg["last_train_known"] = lr is not None
     hp = {"mode": mode, "station": lrj["station"] if lrj else None, "last_train": lrj["last_train"] if lrj else None,
           "leave_by": lrj["leave_by"] if lrj else None, "schedule": lrj["schedule"] if lrj else None,
-          "direction": lrj["direction"] if lrj else None, "walk_min": lrj["walk_min"] if lrj else None,
+          "schedule_day": lrj["schedule_day"] if lrj else None, "direction": lrj["direction"] if lrj else None, "walk_min": lrj["walk_min"] if lrj else None,
           "depart": last["depart"], "fallback": None, "detail": lrj}
     if lr is None and not anywhere.in_seoul(*data.area_center(area)):
         # 서울 밖(#375): 이 지역 막차 시간표가 없다. 막차를 지어내지 않고 택시만 대안으로 둔다(N버스는 서울 노선).
