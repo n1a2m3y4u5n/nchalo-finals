@@ -41,8 +41,9 @@ export function stageMap(el, { center = [KSPO.lat, KSPO.lng], zoom = 15 } = {}) 
   if (!leafletReady()) { mapOff(el); return null; }
   const L = window.L;
   const map = L.map(el, {
-    // 확대·이동: PC는 끌기·휠, 휴대폰은 두 손가락 확대만(한 손가락은 화면 스크롤에 양보) + 아래 +/− 버튼
-    zoomControl: false, attributionControl: true, dragging: !L.Browser.mobile, touchZoom: true, scrollWheelZoom: !L.Browser.mobile,
+    // 확대·이동: 끌어서 이동은 휴대폰·PC 모두(사장님 12-18: 이동이 안 된다), 두 손가락 확대 + 오른쪽 위 +/− 버튼.
+    // 휠 확대는 PC만(휴대폰은 화면 스크롤과 겹친다). 휴대폰 지도는 화면 62% 높이라 지도 밖을 밀면 화면이 스크롤된다.
+    zoomControl: false, attributionControl: true, dragging: true, touchZoom: true, scrollWheelZoom: !L.Browser.mobile,
     doubleClickZoom: true, boxZoom: false, keyboard: true, tap: false, zoomSnap: 0.25,
     zoomAnimation: false, markerZoomAnimation: false, // a view that leaves mid-zoom must not throw (_leaflet_pos)
   });
