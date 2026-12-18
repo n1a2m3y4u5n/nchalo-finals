@@ -88,6 +88,8 @@ export function lastTrainBlock(b) {
   if (hp && hp.mode === 'intercity') {
     const t = hp.intercity || {};
     if (!t.terminal) return null;
+    const hs = t.hsr && t.hsr.options && t.hsr.options[0];
+    if (hs) return { title: `${hs.origin_name} ${hs.kind} 막차`, sub: `${hs.dep} 출발 · ${hs.dest_name} ${hs.arr} 도착${hs.fare_won ? ` · ${hs.fare_won.toLocaleString('ko-KR')}원` : ''}` };
     return { title: tt(`${t.terminal}까지 안내해요`, `We take you to ${t.terminal}`), sub: [t.kind, t.lines].filter(Boolean).join(' · ') + tt(' · 막차는 운영사 앱에서 확인해 주세요', ' · check the last departure with the operator') };
   }
   const d = (hp && hp.detail) || {};

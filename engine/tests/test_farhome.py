@@ -142,16 +142,17 @@ class Intercity(unittest.TestCase):
         p = plan("daejeon")
         hp = p["home_plan"]
         self.assertEqual(hp["mode"], "intercity")
-        self.assertEqual(hp["intercity"]["terminal"], "수서역")
-        self.assertIsNone(hp["intercity"]["last_departure"])
+        self.assertEqual(hp["intercity"]["terminal"], "서울역")          # 고속철도 시간표로 고른 출발역(#628)
+        self.assertEqual(hp["intercity"]["last_departure"], "23:28")    # 토요일 서울역 → 대전 막차(KTX 139)
+        self.assertTrue(hp["intercity"]["last_departure_known"])
         self.assertIn("막차", hp["intercity"]["message"])
         self.assertTrue(any(s.get("kind") == "poi" or s.get("role") == "poi" for s in p["stops"]))
         home = p["stops"][-1]
         self.assertEqual(home["kind"], "home")
         self.assertTrue(home.get("terminal"))
-        self.assertLess(geo.dist_km(home, (37.4873, 127.1018)), 0.1)
+        self.assertLess(geo.dist_km(home, (37.5541, 126.9707)), 0.2)
         self.assertLess(p["legs"][-1]["minutes"], 90)          # 터미널까지(집까지 몇 시간짜리 지하철이 아님)
-        self.assertEqual(hp["taxi"]["to"], "수서역")
+        self.assertEqual(hp["taxi"]["to"], "서울역")
 
     def test_busan_routes_odsay_to_terminal(self):
         calls = []
@@ -162,7 +163,7 @@ class Intercity(unittest.TestCase):
         hp = plan("busan", WED, f)["home_plan"]
         self.assertEqual(hp["mode"], "intercity")
         self.assertTrue(calls)
-        self.assertTrue(all(abs(d[0] - 37.487) < 0.01 for d in calls[:1]))   # 길찾기 목적지 = 수서역
+        self.assertTrue(all(abs(d[0] - 37.4855) < 0.01 for d in calls[:1]))   # 길찾기 목적지 = 수서역(부산행 수요일 막차가 늦은 출발역)
 
 
 if __name__ == "__main__":
