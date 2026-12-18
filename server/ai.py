@@ -1114,15 +1114,17 @@ def to_api_messages(body: ConciergeRequest, context: str) -> list[dict]:
 
 # =========================================================================== 컨시어지: 규칙 기반 대체
 REPLY_T = {
-    "ko": {"head": "요청을 이렇게 이해했어요: {area}, {mode}, {party}명, 1인 예산 {budget:,}원, {dur}분.",
+    "ko": {"head": "요청을 이렇게 이해했어요: {area}, {mode}, {party}명, 1인 예산 {budget:,}원(일행 총 {total:,}원), {dur}분.",
            "event": " 행사: {event}.", "none": "조건에 맞는 패키지를 찾지 못했어요. 지역·시간·예산을 바꿔 다시 물어봐 주세요.",
            "pkg": "{i}) {title} — 1인 {pkg:,}원 (단품 합계 {lst:,}원, {save:,}원 절약)",
+           "pkg_more": "{i}) {title} — 1인 {pkg:,}원 (단품 합계 {lst:,}원보다 {more:,}원 더 내요)",
            "ride": " · 귀가 {n}인 동승 1인 {fare:,}원",
            "fail": "지금은 패키지를 만들 수 없어요({why}). 잠시 후 다시 시도해 주세요.",
            "modes": {"event": "공연·경기 후", "daily": "데일리", "foreign": "외국인 야간"}},
-    "en": {"head": "Here's what I understood: {area}, {mode}, {party} people, {budget:,} won per person, {dur} min.",
+    "en": {"head": "Here's what I understood: {area}, {mode}, {party} people, {budget:,} won per person ({total:,} won in total), {dur} min.",
            "event": " Event: {event}.", "none": "I couldn't find a package for that. Try another area, time or budget.",
            "pkg": "{i}) {title} — {pkg:,} won per person (list {lst:,} won, save {save:,} won)",
+           "pkg_more": "{i}) {title} — {pkg:,} won per person (list {lst:,} won, {more:,} won more)",
            "ride": " · shared ride home for {n}, {fare:,} won each",
            "fail": "I can't build packages right now ({why}). Please try again shortly.",
            "modes": {"event": "after an event", "daily": "daily night out",
@@ -1130,12 +1132,14 @@ REPLY_T = {
     "ja": {"head": "ご希望をこう理解しました: {area}、{mode}、{party}名、1人あたり予算{budget:,}ウォン、{dur}分。",
            "event": " イベント: {event}。", "none": "条件に合うパッケージが見つかりませんでした。地域・時間・予算を変えてお試しください。",
            "pkg": "{i}) {title} — 1人{pkg:,}ウォン(単品合計{lst:,}ウォン、{save:,}ウォンお得)",
+           "pkg_more": "{i}) {title} — 1人{pkg:,}ウォン(単品合計より{more:,}ウォン高い)",
            "ride": " · 帰りは{n}人で相乗り、1人{fare:,}ウォン",
            "fail": "現在パッケージを作成できません({why})。しばらくしてからお試しください。",
            "modes": {"event": "公演・試合の後", "daily": "デイリー", "foreign": "旅行者向け夜遊び"}},
     "zh": {"head": "我这样理解您的需求：{area}，{mode}，{party}人，每人预算{budget:,}韩元，{dur}分钟。",
            "event": " 活动：{event}。", "none": "没有找到符合条件的套餐。请更换地区、时间或预算再试。",
            "pkg": "{i}) {title} — 每人{pkg:,}韩元（单品合计{lst:,}韩元，节省{save:,}韩元）",
+           "pkg_more": "{i}) {title} — 每人{pkg:,}韩元（比单品合计{lst:,}韩元多{more:,}韩元）",
            "ride": " · 回家{n}人拼车，每人{fare:,}韩元",
            "fail": "暂时无法生成套餐（{why}）。请稍后再试。",
            "modes": {"event": "演出・比赛之后", "daily": "日常夜游", "foreign": "游客夜游"}},
@@ -1157,6 +1161,7 @@ def template_reply(deps: ServerDeps, lang: str, req: dict, packages: list) -> st
     lines = [t["head"].format(area=names.get(req.get("area"), req.get("area")),
                               mode=t["modes"].get(req.get("mode"), req.get("mode")),
                               party=_int0(req.get("party_size")), budget=_int0(req.get("budget_per_person")),
+                              total=_int0(req.get("budget_per_person")) * max(1, _int0(req.get("party_size"))),
                               dur=_int0(req.get("duration_min")))]
     if req.get("event_id"):
         ev = next((e for e in deps.st.store.get("events", []) or []
@@ -1171,8 +1176,10 @@ def template_reply(deps: ServerDeps, lang: str, req: dict, packages: list) -> st
             continue
         price = p.get("price") if isinstance(p.get("price"), dict) else {}
         title = (p.get("package_name_ko") or p.get("title")) if lang == "ko" else (p.get("package_name_en") or p.get("title_en") or p.get("title"))
-        line = t["pkg"].format(i=i, title=title, pkg=_int0(price.get("package_total")),
-                               lst=_int0(price.get("list_total")), save=_int0(price.get("saving")))
+        save = _int0(price.get("saving"))
+        tpl = t["pkg_more"] if save < 0 and "pkg_more" in t else t["pkg"]   # 음수 절약 대신 더 내는 금액(#758, N12)
+        line = tpl.format(i=i, title=title, pkg=_int0(price.get("package_total")),
+                          lst=_int0(price.get("list_total")), save=save, more=-save)
         rh = p.get("ride_home") if isinstance(p.get("ride_home"), dict) else None
         if rh and rh.get("fare_each"):
             line += t["ride"].format(n=_int0(rh.get("group_size")), fare=_int0(rh.get("fare_each")))
