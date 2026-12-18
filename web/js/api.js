@@ -250,15 +250,19 @@ export const isDemoEvent = (e) => !!e && (e.is_demo === true || e.source === 'de
 /**
  * Events for the pickers: the KOPIS / Seoul-culture list when the server has it (else /api/events), with the
  * demo event(s) from /api/events put first, since the external list never has them (#54).
+ * No area = all of Seoul (#308): the server returns every area it knows; sample events from areas the external
+ * list did not cover are kept, so Mapo·Yeouido shows stay pickable even while the external list is one area.
  */
-async function events(area = 'jamsil') {
-  const q = `?area=${encodeURIComponent(area)}`;
+async function events(area) {
+  const q = area ? `?area=${encodeURIComponent(area)}` : '';
   const [ext, own] = await Promise.all([
     optional('GET', `/api/external/events${q}`).catch(() => null),
     call('GET', `/api/events${q}`).catch(() => null),
   ]);
   const local = Array.isArray(own) ? own : [];
-  const base = ext && Array.isArray(ext.events) && ext.events.length ? ext.events : local;
+  const extList = ext && Array.isArray(ext.events) && ext.events.length ? ext.events : null;
+  const extAreas = new Set((extList || []).map((e) => e.area));
+  const base = extList ? [...extList, ...local.filter((e) => !isDemoEvent(e) && !extAreas.has(e.area))] : local;
   const demos = local.filter(isDemoEvent);
   return [...demos, ...base.filter((e) => !demos.some((d) => d.id === e.id))];
 }
