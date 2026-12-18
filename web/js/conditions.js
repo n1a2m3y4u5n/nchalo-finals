@@ -183,7 +183,7 @@ export function openConditions({ form, events = [], onClose }) {
       </div>
       <div class="field">
         <label for="c-budget">${esc(t('start.budget'))}</label>
-        <div class="input-suffix"><input id="c-budget" class="input num" type="number" inputmode="numeric" min="5000" max="500000" step="5000" value="${form.budget_per_person}"><span>${en ? 'KRW' : '원'}</span></div>
+        <div class="input-suffix"><input id="c-budget" class="input num" type="text" inputmode="numeric" autocomplete="off" value="${Number(form.budget_per_person).toLocaleString('en-US')}"><span>${en ? 'KRW' : '원'}</span></div>
       </div>
       <div class="field">
         <label for="c-home">${esc(t('start.home'))}</label>
@@ -205,7 +205,10 @@ export function openConditions({ form, events = [], onClose }) {
   bindParty(dlg, ages, () => setAges(form, ages));
   dlg.querySelectorAll('input[name="c-mode"]').forEach((r) => r.addEventListener('change', () => { form.mode = r.value; dlg.querySelector('[data-role="c-event"]').hidden = r.value !== 'event'; }));
   dlg.querySelector('#c-ev').addEventListener('change', (e) => { form.event_id = e.target.value || null; });
-  dlg.querySelector('#c-budget').addEventListener('change', (e) => { form.budget_per_person = Math.max(5000, Number(e.target.value) || 50000); });
+  const budget = dlg.querySelector('#c-budget');   // 화면에는 50,000처럼 쉼표를 넣고, 저장하는 값은 숫자 그대로
+  const digits = () => Number(String(budget.value).replace(/\D/g, '')) || 0;
+  budget.addEventListener('input', () => { const n = digits(); budget.value = n ? Math.min(n, 500000).toLocaleString('en-US') : ''; });
+  budget.addEventListener('change', () => { form.budget_per_person = Math.max(5000, digits() || 50000); budget.value = form.budget_per_person.toLocaleString('en-US'); });
   dlg.querySelector('#c-home').addEventListener('change', (e) => { form.home = e.target.value; });
   dlg.querySelectorAll('input[name="c-gender"]').forEach((r) => r.addEventListener('change', () => { form.gender = r.value || null; }));
   dlg.querySelectorAll('input[name="c-prefs"]').forEach((c) => c.addEventListener('change', () => {
