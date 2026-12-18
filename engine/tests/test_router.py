@@ -83,6 +83,7 @@ class TestPlanPackages(unittest.TestCase):
             if p["ride_home"]["fare_each"] is not None:
                 self.assertLessEqual(p["ride_home"]["fare_each"], p["ride_home"]["fare_solo"])
 
+    @unittest.skipUnless(router.SHARE_RIDES, '동승을 끈 동안(12-19)은 동승 그룹이 없다')
     def test_ride_share_saving_and_gender(self):
         # 성별(F)을 알면 같은 성별 중형 동승을 찾고, 동승이면 일행별 20% 이상 절감
         matched = [p for p in self.pk if p["ride_home"]["matched"]]
@@ -254,6 +255,7 @@ class TestRideProbability(unittest.TestCase):
                    "duration_min": 180, "party_size": 2, "budget_per_person": 50000, "prefs": ["술"],
                    "home": {"lat": 37.5600, "lng": 126.8250}, "gender": "F", "lang": "ko"}
 
+    @unittest.skipUnless(router.SHARE_RIDES, '동승을 끈 동안(12-19)은 동승 그룹이 없다')
     def test_ride_probability_fields_added_when_ml_present(self):
         seen = []
 
@@ -285,6 +287,7 @@ class TestRideProbability(unittest.TestCase):
             for p in router.plan_packages(dict(self.req, home=None), k=2):
                 self.assertNotIn("p_match", p["ride_home"])   # 귀가지가 없으면 확률도 없다
 
+    @unittest.skipUnless(router.SHARE_RIDES, '동승을 끈 동안(12-19)은 동승 그룹이 없다')
     def test_ride_probability_real_model_if_available(self):
         try:
             import ml  # noqa: F401

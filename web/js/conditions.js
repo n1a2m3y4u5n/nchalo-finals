@@ -220,9 +220,6 @@ export function openConditions({ form, events = [], onClose }) {
           ${HOMES.map((h) => `<option value="${h.id}" ${form.home === h.id ? 'selected' : ''}>${esc(en ? h.en : h.ko)}</option>`).join('')}
         </select>
       </div>
-      <fieldset class="field"><legend>${esc(t('start.gender'))}</legend>
-        <div class="seg">${[['F', t('gender.F')], ['M', t('gender.M')], ['', t('start.genderNone')]].map(([v, l]) => `<label><input type="radio" name="c-gender" value="${v}" ${(form.gender || '') === v ? 'checked' : ''}><span>${esc(l)}</span></label>`).join('')}</div>
-        <p class="hint" style="margin-top:8px">${esc(tt('동승 택시는 같은 성별끼리만 묶어요.', 'Shared taxis pair the same gender only.'))}</p></fieldset>
       <fieldset class="field"><legend>${esc(t('start.prefs'))}</legend>
         <div class="chip-wrap">${PREFS.map(([v, koL, enL]) => `<label class="chip chip-check"><input type="checkbox" name="c-prefs" value="${esc(v)}" ${(form.prefs || []).map((p) => PREF_OLD[p] || p).includes(v) ? 'checked' : ''}><span>${esc(en ? enL : koL)}</span></label>`).join('')}</div></fieldset>
       `,

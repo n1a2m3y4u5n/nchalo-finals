@@ -80,7 +80,6 @@ class TestGuardrail(unittest.TestCase):
         pk = router.plan_packages(_req(ev), k=3)
         self.assertEqual(len(pk), 3)
         for p in pk:
-            self.assertTrue(p["ride_home"]["needs_gender"])
             self.assertEqual(p["home_plan"]["schedule"], "주말·공휴일")
         self._check_guarded(pk, "23:30")
         nohome = router.plan_packages(_req(ev, home=None), k=2)
@@ -93,6 +92,7 @@ class TestGuardrail(unittest.TestCase):
             self.assertEqual(p["home_plan"]["schedule"], "평일")
         self._check_guarded(pk, "00:30")
 
+    @unittest.skipUnless(router.SHARE_RIDES, '동승을 끈 동안(12-19)은 성사된 동승이 없다')
     def test_matched_ride_has_fallback(self):
         found = []
         for ev in (_event(True), _event(False)):
