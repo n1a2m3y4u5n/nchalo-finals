@@ -19,6 +19,7 @@ def app():
     return create_app()
 
 
+@pytest.mark.skipif(not __import__('engine.router', fromlist=['VOUCHERS']).VOUCHERS, reason='금액권을 끈 동안(12-19)')
 def test_booking_keeps_voucher_face_and_paid(app, monkeypatch):
     monkeypatch.setenv("NCHALO_SHOP_CAPACITY", "0")
     c = TestClient(app)

@@ -80,6 +80,8 @@ PIGOUVIAN_FUNDER = {"ko": "행사 주최·서울시 (분산 보상)", "en": "Eve
 
 # 동승 택시(같은 방향 손님끼리 묶기)를 쓸지(12-19 끔: 시연에서 뺌)
 SHARE_RIDES = False
+# 금액권(식당·술집·카페·디저트 정액권, #698)을 쓸지(12-19 끔: 정해진 1인 메뉴로 돌아감)
+VOUCHERS = False
 
 
 # =========================================================================== 공통 도우미
@@ -199,7 +201,7 @@ def _night_close(t0, close_by: str | None):
 def _price_of(poi: dict, budget: int | None = None) -> int:
     if activities.is_activity(poi.get("kind")):
         return activities.list_price(poi)
-    if voucher.is_voucher_kind(poi.get("kind")):      # 식당·술집·카페·디저트: 금액권 기본 액면(#698, 참가격 기준)
+    if VOUCHERS and voucher.is_voucher_kind(poi.get("kind")):      # 식당·술집·카페·디저트: 금액권 기본 액면(#698, 참가격 기준)
         return voucher.default_face(poi.get("kind"), budget)
     base = BASE_PRICE.get(poi.get("kind"), 12000)
     f = 0.85 + 0.35 * (geo.stable_seed(poi.get("id")) % 1000) / 1000.0
@@ -1036,7 +1038,7 @@ def _items(pkg: dict) -> list[dict]:
         vc = None
         if s.get("activity"):
             nm = activities.item_name(s, lang)
-        elif voucher.is_voucher_kind(s.get("poi_kind")):
+        elif VOUCHERS and voucher.is_voucher_kind(s.get("poi_kind")):
             # 금액권(#698): 액면 안에서 메뉴는 가게에서 자유롭게, 넘는 금액은 가게에서 따로. 할인은 액면에 붙는다.
             nm = voucher.label(lst, lang)
             vc = {"face": lst, "options": voucher.options(s.get("poi_kind")), "kind": s.get("poi_kind"),
