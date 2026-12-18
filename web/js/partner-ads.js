@@ -90,6 +90,12 @@ function firstWalk(hp) {
   const w = secs.find((x) => x && x.mode === 'walk');
   return secs.length && w === secs[0] && num(w.minutes) ? Math.round(w.minutes) : null;
 }
+/** 고른 귀가 선택지의 택시 요금(home_options 의 default). */
+const pickedFare = (pkg) => {
+  const hp = homePlan(pkg) || {};
+  const o = (hp.home_options || []).find((x) => x && x.default);
+  return o && num(o.fare_won) ? o.fare_won : null;
+};
 /** 고른 귀가 선택지가 택시인가(결제 뒤 home_choice 또는 home_plan.mode). */
 const pickedTaxi = (pkg) => !!((pkg && pkg.home_choice && pkg.home_choice.mode === 'taxi') || (homePlan(pkg) && /taxi/.test(homePlan(pkg).mode || '')));
 
@@ -117,9 +123,12 @@ export function partnerSlotHTML(slot, pkg) {
     const hp = homePlan(pkg) || {};
     const taxiFare = hp.taxi && num(hp.taxi.fare_won) ? hp.taxi.fare_won : null;
     if (slot === 'home') {
+      // 택시 광고는 귀가를 택시로 골랐을 때만, 자차를 골랐으면 광고 없음, 대중교통이면 역까지 10분 넘게 걸을 때 킥보드
+      const mode = pkg && pkg.home_choice ? pkg.home_choice.mode : 'transit';
+      if (mode === 'taxi') return taxiFare || pickedFare(pkg) ? card(PARTNERS.taxi, { fare: taxiFare || pickedFare(pkg), coupon: PARTNERS.taxi.coupon }) : '';
+      if (mode === 'car') return '';
       const walk = firstWalk(hp);
       if (walk != null && walk >= 10) return card(PARTNERS.scooter, { walk });
-      if (taxiFare) return card(PARTNERS.taxi, { fare: taxiFare, coupon: PARTNERS.taxi.coupon });
       return '';
     }
     if (slot === 'done') {

@@ -11,10 +11,12 @@ const A = await import('../web/js/partner-ads.js');
 const pkg = (walk, extra = {}) => ({ stops: [{ kind: 'anchor', name: '공연장' }, { kind: 'alley', name: '코코스타디움' }, { kind: 'home', name: '집' }],
   home_plan: { mode: 'subway', taxi: { minutes: 76, fare_won: 37400 }, route: { sections: [{ mode: 'walk', minutes: walk }, { mode: 'subway', minutes: 40 }] } }, ...extra });
 
-test('역까지 10분 넘게 걸으면 킥보드 광고, 아니면 택시 광고', () => {
+test('집까지 가는 방법: 택시를 골랐을 때만 택시 광고, 자차면 없음, 대중교통이면 역까지 10분 넘게 걸을 때 킥보드', () => {
   assert.match(A.partnerSlotHTML('home', pkg(13)), /지쿠/);
-  const t = A.partnerSlotHTML('home', pkg(4));
+  assert.equal(A.partnerSlotHTML('home', pkg(4)), '');
+  const t = A.partnerSlotHTML('home', pkg(4, { home_choice: { mode: 'taxi' } }));
   assert.match(t, /카카오 T 택시/); assert.match(t, /34,400원/);
+  assert.equal(A.partnerSlotHTML('home', pkg(13, { home_choice: { mode: 'car' } })), '');
 });
 
 test('결제 완료: 택시를 골랐으면 택시, 아니면 마지막 가게 근처 프랜차이즈', () => {

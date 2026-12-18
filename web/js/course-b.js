@@ -15,7 +15,8 @@ const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
 const msOf = (x) => (x ? new Date(x).getTime() : NaN);
 const iso = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
 const shopsOf = (p) => (p.stops || []).filter((s) => s.kind !== 'home');
-const RIDE = new Set(['subway', 'bus', 'train', 'taxi']);
+const RIDE = new Set(['subway', 'bus', 'train', 'taxi', 'car']);
+const INK = '#111827';
 
 /** 노선 색을 글자에 쓸 만큼 어둡게(흰 바탕 대비). */
 function ink(hex) {
@@ -31,10 +32,11 @@ const bare = (s) => String(s || '').replace(/\s*\(.*\)\s*$/, '').replace(/역$/,
 export function rideName(sec) {
   if (!sec) return '';
   if (sec.mode === 'taxi') return tt('택시', 'Taxi');
+  if (sec.mode === 'car') return tt('자차', 'Car');
   if (sec.mode === 'bus') { const no = String(sec.bus_no || sec.line || '').replace(/번$/, ''); return no ? tt(`${no}번`, `Bus ${no}`) : tt('버스', 'Bus'); }
   return String(sec.line || '').replace(/^(수도권|서울)\s*/, '') || (sec.mode === 'train' ? tt('기차', 'Train') : tt('지하철', 'Subway'));
 }
-const secColor = (sec) => (sec.mode === 'taxi' ? TAXI : lineColor(sec));
+const secColor = (sec) => (sec.mode === 'taxi' ? TAXI : sec.mode === 'car' ? INK : lineColor(sec));
 const segOf = (sec) => (!sec || sec.mode === 'walk' || sec.mode === 'bike' ? { c: GREY, w: 3 } : { c: secColor(sec), w: 6 });
 const dist = (m) => (isNum(m) && m > 0 ? (m < 1000 ? `${Math.round(m / 10) * 10}m` : `${(m / 1000).toFixed(1)}km`) : '');
 const trivialWalk = (s) => s && s.mode === 'walk' && !(Number(s.minutes) >= 1) && !(Number(s.distance_m) >= 80);
@@ -43,8 +45,46 @@ const trivialWalk = (s) => s && s.mode === 'walk' && !(Number(s.minutes) >= 1) &
  * 귀가 선택지. 서버가 home_options 를 주면 그것, 아니면 계획의 귀가 구간 하나로 만든 한 줄(택시·동승 택시 귀가 등).
  * 요금은 서버 값만: 없으면 비워 둔다.
  */
+/** 귀가 선택지의 수단: 'taxi' | 'car' | 'transit'. */
+export function modeOfOption(o) {
+  const secs = ((o && o.sections) || []).filter(Boolean);
+  if (o && (o.kind === 'car' || (secs.length && secs.every((x) => x.mode === 'car')))) return 'car';
+  if (o && (o.kind === 'taxi' || (secs.length && secs.every((x) => x.mode === 'taxi')))) return 'taxi';
+  return 'transit';
+}
+const addMin = (iso0, m) => { const t = msOf(iso0); return Number.isFinite(t) && isNum(m) ? iso(t + m * 60000) : null; };
+/**
+ * home_plan.taxi·car 로 만든 귀가 선택지(서버 booking.synth_options 와 같은 규칙). home_options 에 그 수단이 없을 때만 뒤에 붙인다.
+ * 출발 = 기본 선택지 출발(없으면 마지막 가게 출발), 도착 = 출발 + 걸리는 분.
+ */
+function synthOptions(p, hp, base) {
+  if (!hp) return [];
+  const last = shopsOf(p).slice(-1)[0];
+  const d0 = ((base.find((o) => o.default) || base[0]) || {}).depart_at || (last && (last.depart || last.arrive)) || null;
+  const at = last && isNum(last.lat) && isNum(last.lng) ? [last.lat, last.lng] : undefined;
+  const from = last ? stopName(last) : '';
+  const have = new Set(base.map(modeOfOption));
+  const out = [];
+  const t = hp.taxi;
+  if (!have.has('taxi') && t && isNum(t.minutes) && isNum(t.fare_won)) {
+    out.push({ kind: 'taxi', label: tt('택시', 'Taxi'), default: false, synthetic: true, depart_at: d0, arrive_at: addMin(d0, t.minutes), total_min: t.minutes, fare_won: t.fare_won,
+      source: t.approx ? 'estimate' : t.source, ...(Array.isArray(t.path) ? { path: t.path } : {}), sections: [{ mode: 'taxi', minutes: t.minutes, from_name: from, start_point: at }] });
+  }
+  const c = hp.car;
+  if (!have.has('car') && c && isNum(c.minutes)) {
+    const cost = (isNum(c.fuel_won) ? c.fuel_won : 0) + (isNum(c.toll_won) ? c.toll_won : 0);
+    const path = Array.isArray(c.path) ? c.path : Array.isArray(c.geometry) ? c.geometry : null;
+    out.push({ kind: 'car', label: tt('자차', 'Car'), default: false, synthetic: true, depart_at: d0, arrive_at: addMin(d0, c.minutes), total_min: c.minutes, cost_won: cost || undefined,
+      fuel_won: c.fuel_won, toll_won: c.toll_won, approx: !!c.approx || c.source !== 'kakao', ...(path ? { path } : {}), sections: [{ mode: 'car', minutes: c.minutes, from_name: from, start_point: at }] });
+  }
+  return out;
+}
 export function homeOptions(p) {
   const hp = p.home_plan || (p.ride_home && p.ride_home.home_plan) || null;
+  const base = baseOptions(p, hp);
+  return base.concat(synthOptions(p, hp, base));
+}
+function baseOptions(p, hp) {
   const opts = hp && Array.isArray(hp.home_options) ? hp.home_options.filter((o) => o && Array.isArray(o.sections)) : [];
   if (opts.length) return opts;
   const stops = p.stops || [];
@@ -133,9 +173,9 @@ function homeRows(o, lastShop) {
     } else prev.seg = segOf(s);
     // 탄 구간
     const lines = [];
-    if (s.mode === 'taxi') {
+    if (s.mode === 'taxi' || s.mode === 'car') {
       const m = Math.round(Number(s.minutes) || 0);
-      const fare = isNum(o.fare_won) ? `${o.fare_approx || o.source === 'estimate' ? tt('약 ', 'about ') : ''}${won(o.fare_won)}` : '';
+      const fare = s.mode === 'car' ? (isNum(o.cost_won) && o.cost_won > 0 ? tt(`유류·통행료 약 ${won(o.cost_won)}`, `fuel and tolls about ${won(o.cost_won)}`) : '') : isNum(o.fare_won) ? `${o.fare_approx || o.source === 'estimate' ? tt('약 ', 'about ') : ''}${won(o.fare_won)}` : '';
       lines.push(`<p class="cb-ln"><b style="color:${ink(color)}">${esc(name)}</b> · ${esc([m ? tt(`약 ${fmtDur(m)}`, `about ${fmtDur(m)}`) : '', fare].filter(Boolean).join(' · '))}</p>`);
     } else {
       const dir = s.direction ? tt(`${bare(s.direction)} 방면`, `towards ${bare(s.direction)}`) : '';
@@ -242,19 +282,23 @@ export function homeChooserHTML(p, choice) {
   if (!opts.length) return '';
   const on = pickedIndex(p, choice);
   // 비교 말: 도착이 가장 이른 길, 요금이 가장 싼 길(같은 값이 둘이면 붙이지 않는다)
-  const isTaxi = (o) => o.kind === 'taxi' || (o.sections || []).every((x) => x.mode === 'taxi');
-  const arr = opts.map((o) => (isTaxi(o) ? NaN : msOf(o.arrive_at))); // 택시는 '가장 빠른 길' 비교에서 뺀다
+  const arr = opts.map((o) => (modeOfOption(o) !== 'transit' ? NaN : msOf(o.arrive_at))); // 택시·자차는 '가장 빠른 길' 비교에서 뺀다
   const fares = opts.map((o) => (isNum(o.fare_won) ? o.fare_won : NaN));
   const only = (xs, i) => Number.isFinite(xs[i]) && xs.filter((x) => Number.isFinite(x)).length > 1 && xs.every((x, j) => j === i || !Number.isFinite(x) || x > xs[i]);
   const rows = opts.map((o, i) => {
-    const taxi = o.kind === 'taxi' || (o.sections || []).every((s) => s.mode === 'taxi');
+    const mo = modeOfOption(o);
+    const taxi = mo === 'taxi';
+    const car = mo === 'car';
     const approx = o.fare_approx || o.source === 'estimate';
     const fare = isNum(o.fare_won) ? `${approx && !taxi ? tt('약 ', 'about ') : ''}${won(o.fare_won)}` : ''; // 택시는 시간 앞 '약' 하나로 충분
-    const dur = isNum(o.total_min) ? `${taxi ? tt('약 ', 'about ') : ''}${fmtDur(Math.round(o.total_min))}` : '';
+    const dur = isNum(o.total_min) ? `${taxi || car ? tt('약 ', 'about ') : ''}${fmtDur(Math.round(o.total_min))}` : '';
     const cmp = [only(arr, i) ? tt('가장 빠른 길', 'fastest') : '', only(fares, i) ? tt('가장 싼 길', 'cheapest') : ''].filter(Boolean);
-    const l2 = [dur, fare, ...cmp].filter(Boolean).join(' · ');
+    const carCost = car && isNum(o.cost_won) && o.cost_won > 0 ? tt(`유류·통행료 약 ${won(o.cost_won)}`, `fuel and tolls about ${won(o.cost_won)}`) : '';
+    const l2 = [dur, car ? carCost : fare, ...cmp].filter(Boolean).join(' · ');
     let l3 = '';
-    if (taxi) {
+    if (car) {
+      l3 = tt('직접 운전해요 · 막차 걱정 없어요', 'You drive · no last-train limit');
+    } else if (taxi) {
       const t = (o.sections || []).find((s) => s.mode === 'taxi');
       const from = t && t.from_name ? t.from_name : '';
       l3 = from ? tt(`${from} 앞에서 타요`, `Pick-up at ${from}`) : '';
@@ -305,6 +349,9 @@ export function payListHTML(p, pr, eachOf, choice) {
     name = /분산/.test(name) ? tt('분산 보상', 'Dispersal reward') : name.split(' · ')[0].replace(/\s*\(.*\)\s*$/, '');
     return `<div class="cb-pay-r"><dt>${esc(name)}</dt><dd class="num${v < 0 ? ' is-save' : ''}">${esc(v < 0 ? `−${won(-v)}` : won(v))}</dd></div>`;
   });
+  bd.filter((b) => b.separate_won != null && (b.separate_won > 0 || b.kind === 'car')).forEach((b) => {
+    rows.push(`<div class="cb-pay-r is-apart"><dt>${esc(b.kind === 'car' ? tt('자차', 'Car') : tt('택시', 'Taxi'))}</dt><dd class="num">${esc(apartText(b))}</dd></div>`);
+  });
   const o = homeOptions(p)[pickedIndex(p, choice)];
   if (o && isNum(o.fare_won) && !bd.some((b) => /^귀가/.test(String(b.name || '')))) {
     const ride = (o.sections || []).find((s) => RIDE.has(s.mode));
@@ -323,23 +370,24 @@ export function payListHTML(p, pr, eachOf, choice) {
  */
 export function withHomePick(p, index) {
   const hp = p && (p.home_plan || (p.ride_home && p.ride_home.home_plan));
-  const opts = hp && Array.isArray(hp.home_options) ? hp.home_options : null;
-  if (index == null || !opts || !(index >= 0 && index < opts.length) || !opts[index]) return p;
+  if (!hp || index == null) return p;
+  const opts = homeOptions(p);
+  if (!(index >= 0 && index < opts.length) || !opts[index]) return p;
   const o = opts[index];
-  const secs = (o.sections || []).filter(Boolean);
-  const taxi = o.kind === 'taxi' || (secs.length > 0 && secs.every((x) => x.mode === 'taxi'));
+  const mode = modeOfOption(o);
   const out = {
-    ...p, home_plan: { ...hp, home_options: opts.map((x, i) => (x ? { ...x, default: i === index } : x)) },
-    home_choice: { index, kind: o.kind, mode: taxi ? 'taxi' : 'transit' },
+    ...p, home_plan: { ...hp, home_options: opts.map((x, i) => ({ ...x, default: i === index })) },
+    home_choice: { index, kind: o.kind, mode },
     stops: (p.stops || []).map((s) => (s && s.kind === 'home' && o.arrive_at ? { ...s, arrive: o.arrive_at } : s)),
   };
-  if (!taxi || !p.price || !Array.isArray(p.price.breakdown)) return out;
+  if (mode === 'transit' || !p.price || !Array.isArray(p.price.breakdown)) return out;
   const home = (r) => /^(귀가|Subway home|Bus home)/.test(String(r.name || ''));
   const gone = p.price.breakdown.filter(home);
   const keep = p.price.breakdown.filter((r) => !home(r));
   const dl = gone.reduce((a, r) => a + (Number(r.list) || 0), 0);
   const dp = gone.reduce((a, r) => a + (Number(r.package) || 0), 0);
-  if (isNum(o.fare_won) && o.fare_won > 0) keep.push({ name: tt('귀가 택시 (따로 내요)', 'Taxi home (paid separately)'), list: 0, package: 0, separate_won: Math.round(o.fare_won), approx: o.source !== 'kakao_navi' });
+  if (mode === 'taxi' && isNum(o.fare_won) && o.fare_won > 0) keep.push({ name: tt('귀가 택시 (따로 내요)', 'Taxi home (paid separately)'), kind: 'taxi', list: 0, package: 0, separate_won: Math.round(o.fare_won), approx: o.source !== 'kakao_navi' });
+  if (mode === 'car') keep.push({ name: tt('귀가 자차 (따로 내요)', 'Driving home (paid separately)'), kind: 'car', list: 0, package: 0, separate_won: isNum(o.cost_won) ? Math.round(o.cost_won) : 0, minutes: isNum(o.total_min) ? Math.round(o.total_min) : null, approx: true });
   const pr = { ...p.price, breakdown: keep };
   if (isNum(pr.list_total)) pr.list_total -= dl;
   if (isNum(pr.package_total)) pr.package_total -= dp;
@@ -347,17 +395,25 @@ export function withHomePick(p, index) {
   return { ...out, price: pr };
 }
 
+/** 따로 내는 귀가 줄의 글: '약 18,400원 · 따로 내요', '약 50분 · 유류·통행료 약 3,200원 · 따로 내요'. */
+export function apartText(r) {
+  if (r.kind === 'car') {
+    return [r.minutes ? tt(`약 ${fmtDur(r.minutes)}`, `about ${fmtDur(r.minutes)}`) : '', r.separate_won > 0 ? tt(`유류·통행료 약 ${won(r.separate_won)}`, `fuel and tolls about ${won(r.separate_won)}`) : '', tt('따로 내요', 'paid separately')].filter(Boolean).join(' · ');
+  }
+  return `${r.approx ? tt('약 ', 'about ') : ''}${won(r.separate_won)} · ${tt('따로 내요', 'paid separately')}`;
+}
+
 export function homeMapOf(p, choice) {
   const o = homeOptions(p)[pickedIndex(p, choice)];
   if (!o) return null;
   const okPath = (x) => Array.isArray(x) && x.length >= 2 && x.every((q) => Array.isArray(q) && isNum(q[0]) && isNum(q[1]));
   // 택시 구간에 길이 없으면 선택지의 차 길(home_options[i].path)을 쓴다
-  const secs = (o.sections || []).map((s) => ({ ...s, start: s.from_name, end: s.to_name, ...(s.mode === 'taxi' && !okPath(s.path) && okPath(o.path) ? { path: o.path } : {}) }));
+  const secs = (o.sections || []).map((s) => ({ ...s, start: s.from_name, end: s.to_name, ...((s.mode === 'taxi' || s.mode === 'car') && !okPath(s.path) && okPath(o.path) ? { path: o.path } : {}) }));
   const first = secs.find((s) => RIDE.has(s.mode));
   const at = first && ((Array.isArray(first.path) && first.path[0]) || first.start_point);
   const label = first && at ? {
     ll: at,
-    name: first.mode === 'subway' ? stn(first.from_name) : first.mode === 'taxi' ? tt('택시 타는 곳', 'Taxi pickup') : (first.from_name || ''),
+    name: first.mode === 'subway' ? stn(first.from_name) : first.mode === 'taxi' ? tt('택시 타는 곳', 'Taxi pickup') : first.mode === 'car' ? tt('자차 출발', 'Drive from') : (first.from_name || ''),
     sub: o.last_departure ? tt(`막차 ${o.last_departure}`, `last ${o.last_departure}`) : rideName(first),
   } : null;
   return { option: o, sections: secs, label };

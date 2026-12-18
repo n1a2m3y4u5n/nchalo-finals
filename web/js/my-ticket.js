@@ -81,7 +81,7 @@ const MARK_IMG = '<img src="assets/mark-ticket-sm.svg" alt="" width="28" height=
  * 집이 없으면 "집을 정하면 막차를 알려 드려요". 모르면 null.
  */
 export function lastTrainBlock(b) {
-  if (b.package && b.package.home_choice && b.package.home_choice.mode === 'taxi') return null; // 택시로 고른 귀가는 막차를 따지지 않는다
+  if (b.package && b.package.home_choice && (b.package.home_choice.mode === 'taxi' || b.package.home_choice.mode === 'car')) return null; // 택시·자차로 고른 귀가는 막차를 따지지 않는다
   const hp = homePlanOf(b);
   const home = b.package.home;
   if (hp && hp.mode === 'intercity') {

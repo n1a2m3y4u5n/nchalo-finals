@@ -15,7 +15,7 @@ import { qrSvg } from '../qr.js';
 import { agesOf, bindParty, hasMinor, partyLabel, partyRowsHTML, totalOf, MAX_PARTY } from '../party.js';
 import { ticketHTML, lastTrainBlock, dayText } from '../my-ticket.js';
 import { labelForName } from '../place-label.js';
-import { withHomePick } from '../course-b.js';
+import { withHomePick, apartText } from '../course-b.js';
 import { bookingFromPackage, ordinal, startNameOf, departOf, homeArriveOf, tripSpan, shortPlace } from '../trip.js';
 import { partnerSlotHTML } from '../partner-ads.js';
 
@@ -120,7 +120,7 @@ function feeLines(price) {
   for (const r of rows) {
     const list = Number(r.list) || 0; const pay = Number(r.package) || 0;
     const name = String(r.name || '');
-    if (r.separate_won > 0) { apart.push({ name: tt('택시', 'Taxi'), list: 0, pay: 0, apart: `${r.approx ? tt('약 ', 'about ') : ''}${won(r.separate_won)} · ${tt('따로 내요', 'paid separately')}` }); continue; }
+    if (r.separate_won > 0 || (r.kind === 'car' && r.separate_won != null)) { apart.push({ name: r.kind === 'car' ? tt('자차', 'Car') : tt('택시', 'Taxi'), list: 0, pay: 0, apart: apartText(r) }); continue; }
     if (list === 0 && pay === 0) continue;
     if (/귀가|따릉이|택시|지하철|버스|교통|ride home|bike|subway|taxi/i.test(name) && list >= 0 && !/물품보관함/.test(name)) { ride.list += list; ride.pay += pay; ride.n += 1; continue; }
     if (list > 0 && !/물품보관함|locker/i.test(name)) { shops.push({ name: clean(name.split(' · ')[0]), list, pay }); continue; }
@@ -213,7 +213,7 @@ async function renderBook(root, pkgId, bookingId) {
         <div data-role="fail"></div>
         <section class="bx-sec" aria-labelledby="bx-h-party">
           <h2 id="bx-h-party">${esc(tt('인원', 'People'))}</h2>
-          <div data-role="party"${((resumed ? resumed.package : src) || {}).home_choice && ((resumed ? resumed.package : src) || {}).home_choice.mode === 'taxi' ? ' class="is-taxi-home"' : ''}>${partyRowsHTML(ages, 'bx-party-l')}</div>
+          <div data-role="party"${((resumed ? resumed.package : src) || {}).home_choice && ((resumed ? resumed.package : src) || {}).home_choice.mode !== 'transit' ? ' class="is-taxi-home"' : ''}>${partyRowsHTML(ages, 'bx-party-l')}</div>
           <div class="bx-nick">
             <label for="bk-nick">${esc(tt('예약자 닉네임', 'Booked under'))}</label>
             <input id="bk-nick" class="input" maxlength="12" required autocomplete="nickname" value="${esc(resumed ? resumed.nickname : savedNick())}" aria-describedby="bk-nick-h">
@@ -305,7 +305,7 @@ async function renderBook(root, pkgId, bookingId) {
     btn.classList.add('is-busy');
     try {
       const n = totalOf(ages);
-      const body = { plan_id: src.plan_id || null, package_id: src.id || pkgId, party_size: n, nickname: nick, ...(hasMinor(ages) ? { party_ages: { ...ages } } : {}), ...homeForBooking(), ...(homePick != null ? { home_option: homePick } : {}) };
+      const body = { plan_id: src.plan_id || null, package_id: src.id || pkgId, party_size: n, nickname: nick, ...(hasMinor(ages) ? { party_ages: { ...ages } } : {}), ...homeForBooking(), ...(homePick != null ? { home_option: homePick, ...(src.home_choice ? { home_kind: src.home_choice.mode } : {}) } : {}) };
       const paid = await wave(async () => {
         let bk = sameAsResumed(nick) ? resumed : null;
         if (!bk) {

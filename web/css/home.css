@@ -526,3 +526,21 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 @media (min-width: 768px) { .rcap-t { max-width: 260px; } .plab { max-width: 260px; } }
 .rcap.is-ep-hide { padding: 0; border-color: transparent; background: none; box-shadow: none; }
 .rcap.is-ep-hide .rcap-t { display: none; }
+
+/* 집까지 가는 방법: 고를 수 있는 라디오 카드(코스 시트 귀가 카드 #544와 같은 모양). 고른 값은 state.homePick */
+.hm-hint { margin: 0 0 12px; font-size: 15px; line-height: 1.5; color: #6b7280; }
+.hm-list { display: grid; gap: 8px; }
+.hm-r, .hm-r:first-child { padding: 0; border: 0; }
+.hm-b { box-sizing: border-box; display: grid; grid-template-columns: 20px 1fr; align-items: start; column-gap: 12px; width: 100%; min-height: 56px; margin: 0; padding: 14px 16px; border: 1px solid #E5E8EB; border-radius: 12px; background: #fff; color: inherit; font: inherit; text-align: left; cursor: pointer; appearance: none; transition: border-color .15s ease, background-color .15s ease; }
+.hm-r.is-pick .hm-b { padding: 13px 15px; border: 2px solid #1F5BFF; }
+.hm-b:hover { background: #F8F9FB; }
+.hm-r.is-pick .hm-b:hover { background: #fff; }
+.hm-b:active { background: #F2F4F6; }
+.hm-b:focus-visible { outline: 3px solid var(--nc-focus, #1F5BFF); outline-offset: 1px; }
+.hm-radio { box-sizing: border-box; width: 20px; height: 20px; margin-top: 2px; border: 2px solid #C2C7D1; border-radius: 50%; background: #fff; transition: border-width .15s ease, border-color .15s ease; }
+.hm-r.is-pick .hm-radio { border: 6px solid #1F5BFF; }
+.hm-c { display: grid; gap: 2px; min-width: 0; }
+.hm-r.is-pick .hm-l { color: var(--nc-text); }
+.hm-d { display: block; margin: 0; color: #4b5563; }
+.hm-r.is-off .hm-b { cursor: default; }
+.hm-r.is-off .hm-radio { visibility: hidden; }

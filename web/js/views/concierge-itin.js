@@ -3,7 +3,7 @@
 //  B2차-2 286:15 / 286:130 장소 시트: 위 지도 + 개요·메뉴 탭(줄은 "아이콘 · 이름 · 값(오른쪽)")
 //  B2차-4 288:19 길 단계: 막차 여유 한 줄 + 숫자 셋 + 수단 막대 + 시각 목록. PC 288:415 는 오른쪽 패널
 // 서버가 준 패키지 값만 쓴다. 사진·별점·리뷰 수·영업시간은 서버에 없으니 그리지 않는다(없는 칸은 줄째 뺀다).
-import { homeModesHTML } from '../home-modes.js';
+import { homeModesHTML, bindHomeModes } from '../home-modes.js';
 import { tt } from '../i18n.js';
 import { esc, hm, won, fmtDur, priceHTML, discountPct } from '../format.js';
 import { ICON, homePlan, openSheet, closeSheet, toast } from '../ui.js';
@@ -213,8 +213,11 @@ export function drawItinMaps(root, pkgOf) {
   const out = [];
   root.querySelectorAll('[data-itin-map]').forEach((el) => {
     const pkg = pkgOf(Number(el.dataset.itinMap));
+    const card = el.closest('.ci-cin') ? el.closest('.ci-cin') : el.parentElement && el.parentElement.querySelector('.ci-cin');
     const m = pkg ? drawMiniMap(el, pkg) : (el.remove(), null);
     if (m) out.push(m);
+    // 집까지 가는 방법 카드: 고르면 그 부분만 다시 그린다(코스 시트·예약과 같은 state.homePick)
+    if (pkg && card) bindHomeModes(card, pkg, () => { const sec = card.querySelector('.hm'); if (sec) sec.outerHTML = homeModesHTML(pkg, { open: false }); });
   });
   return out;
 }
