@@ -102,6 +102,17 @@ def _road(area: str, a, b) -> list | None:
     return ext["line"] if ext else None
 
 
+def _car(a, b) -> list | None:
+    """자동차 도로 경로 좌표(없으면 None). 버스 근사선용."""
+    try:
+        from . import extroute
+        r = extroute.car_route(a, b)
+    except Exception:  # noqa: BLE001
+        return None
+    line = (r or {}).get("line")
+    return line if isinstance(line, list) and len(line) > 2 else None
+
+
 def _piece(mode: str, line: list | None, a, b, approx: bool | None = None) -> dict:
     if line and len(line) >= 2:
         return {"mode": mode, "line": simplify(line), "approx": bool(approx)}
@@ -142,6 +153,120 @@ def densify_bus(area: str, pts: list) -> list:
     return out
 
 
+BUS_VIA_DETOUR = 1.5      # 도로로 이은 길이가 노선 좌표를 이은 길이(또는 구간 거리)의 이 배(+500m)를 넘으면 버린다
+BUS_TWO_POINT_DETOUR = 2.0
+
+
+def _len_m(pts: list) -> float:
+    return sum(_dist_m(a, b) for a, b in zip(pts, pts[1:]))
+
+
+_bus_line = None          # 서버가 꽂는다(server/bus_route_path, 서울 노선 실제 좌표): fn(버스 번호, [[lat,lng],…]) → 좌표 | None
+
+
+def set_bus_line(fn=None) -> None:
+    global _bus_line
+    _bus_line = fn
+
+
+def shape_bus(area: str, pts: list, dist_m: float | None = None, road: bool = True, bus_no: str | None = None) -> list:
+    """버스 노선 좌표 → 도로를 따라가는 선(12-19 사용자 신고: 버스만 직선).
+
+    카카오 버스 path 는 20km 노선도 점 7~8개, 서울시 환승경로는 탄 곳·내린 곳 두 점뿐이라 지도에 직선으로 보였다.
+    0) 서버가 서울 노선 좌표(15000193 getRoutePath)를 꽂았고 버스 번호가 있으면 그 노선의 탄 곳~내린 곳.
+    1) 노선 좌표를 차례로 지나는 자동차 도로 경로(extroute.car_via, OSRM 한 번·24시간 캐시) — 버스가 실제로 다니는 차도를 따른다.
+       길이가 노선 좌표 길이(또는 응답의 구간 거리)보다 크게 길면(맞은편 차로로 붙어 돈 경우) 버린다.
+    2) 안 되면 보행망 안에서 점 사이를 메운다(densify_bus, #875).
+    3) 그래도 안 되면 받은 좌표 그대로."""
+    if not isinstance(pts, list) or len(pts) < 2:
+        return pts
+    if bus_no and _bus_line is not None:            # 0) 서울 버스 노선 실제 좌표(탄 곳~내린 곳)
+        try:
+            real = _bus_line(bus_no, pts)
+        except Exception:  # noqa: BLE001
+            real = None
+        if isinstance(real, list) and len(real) > 2:
+            return simplify(real, TOL_M)
+    try:
+        from . import extroute
+        r = extroute.car_via(pts)
+    except Exception:  # noqa: BLE001 - 외부 경로 실패는 다음 방법으로
+        r = None
+    line = (r or {}).get("line")
+    if isinstance(line, list) and len(line) > len(pts):
+        ref = max(_len_m(pts), float(dist_m or 0))
+        loose = len(pts) == 2                      # 두 점뿐(서울시 환승경로): 노선을 모르니 가장 빠른 차도로 이은 근사, 더 너그럽게
+        if _len_m(line) <= ref * (BUS_TWO_POINT_DETOUR if loose else BUS_VIA_DETOUR) + 500.0:
+            return simplify(line, TOL_M)
+    pair = _pairwise_car(pts)                       # 경유점 한 번이 맞은편 차로로 붙어 크게 돌면: 점 사이마다 따로(각각 확인)
+    if pair:
+        return simplify(pair, TOL_M)
+    return densify_bus(area, pts) if road else pts
+
+
+PAIR_DETOUR = 1.6
+
+
+def _pairwise_car(pts: list) -> list | None:
+    """노선 점 사이마다 자동차 도로 경로. 크게 도는 조각은 그 조각만 직선. 하나도 못 받으면 None."""
+    from concurrent.futures import ThreadPoolExecutor
+    from . import extroute
+
+    def one(ab):
+        a, b = ab
+        d = _dist_m(a, b)
+        if d < DENSE_GAP_M:
+            return None
+        try:
+            r = extroute.car_route(a, b)
+        except Exception:  # noqa: BLE001
+            return None
+        line = (r or {}).get("line")
+        if isinstance(line, list) and len(line) > 2 and _len_m(line) <= d * PAIR_DETOUR + 300.0:
+            return [list(x) for x in line[1:-1]]
+        return None
+    pairs = list(zip(pts, pts[1:]))
+    with ThreadPoolExecutor(max_workers=min(4, max(1, len(pairs)))) as pool:
+        segs = list(pool.map(one, pairs))
+    if not any(segs):
+        return None
+    out = [list(pts[0])]
+    for (_a, b), seg in zip(pairs, segs):
+        out += seg or []
+        out.append(list(b))
+    return out
+
+
+def _shape_sec(area: str, sec: dict, road: bool) -> None:
+    if sec.get("mode") == "bus" and isinstance(sec.get("path"), list) and len(sec["path"]) >= 2 and not sec.get("dense"):
+        try:
+            no = sec.get("bus_no") or (sec.get("lines") or [None])[0] or sec.get("line")
+            sec["path"] = shape_bus(area, sec["path"], sec.get("distance_m"), road, no)
+            sec["dense"] = True
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _shape_buses(pkg: dict, road: bool) -> None:
+    """귀갓길 sections·귀가 선택지 sections·가게 사이 버스 path 를 도로 모양으로. 코스 상세·길 안내·AI 답 지도가 같이 쓴다."""
+    area = pkg.get("area") or "jamsil"
+    hp = pkg.get("home_plan") or (pkg.get("ride_home") or {}).get("home_plan") or {}
+    for sec in ((hp.get("route") or {}).get("sections") or []):
+        _shape_sec(area, sec, road)
+    for opt in hp.get("home_options") or []:
+        for sec in (opt or {}).get("sections") or []:
+            _shape_sec(area, sec, road)
+    for lg in pkg.get("legs") or []:
+        if lg.get("mode") == "bus" and lg.get("routed") and isinstance(lg.get("path"), list) and len(lg["path"]) >= 4 and not lg.get("dense"):
+            try:
+                rides = [x for x in lg.get("segments") or [] if x.get("mode") in ("bus", "subway")]
+                no = rides[0].get("line") if len(rides) == 1 and rides[0].get("mode") == "bus" else None
+                lg["path"] = lg["path"][:1] + shape_bus(area, lg["path"][1:-1], None, road, no) + lg["path"][-1:]
+                lg["dense"] = True
+            except Exception:  # noqa: BLE001
+                pass
+
+
 def _ride_path(pkg: dict, lg: dict, b: dict) -> list | None:
     """대중교통 탈것 좌표: 귀가면 home_plan.route.sections(#297), 아니면 구간 path(transit_route._summary)."""
     if b.get("kind") == "home":
@@ -180,8 +305,8 @@ def _pieces(pkg: dict, lg: dict, a: dict, b: dict, road: bool) -> list[dict]:
                                 _walk_piece(area, ride[-1], pb, road)) if x]
         if mode == "subway" and len(line) == 3:      # [마지막 가게, 역, 집]: 역까지는 도보 경로, 그 뒤는 직선
             return [x for x in (_walk_piece(area, pa, line[1], road), _piece(mode, None, line[1], pb)) if x]
-        if mode == "bus" and road:                   # 노선을 못 받은 버스(12-19): 직선 대신 도로를 따라 그린 근사선(근사 표시는 그대로)
-            shape = _road(area, pa, pb)
+        if mode == "bus":                            # 노선을 못 받은 버스(12-19): 직선 대신 차도(없으면 보행망)를 따라 그린 근사선(근사 표시는 그대로)
+            shape = _car(pa, pb) or (_road(area, pa, pb) if road else None)
             if shape and len(shape) > 2:
                 return [_piece(mode, shape, pa, pb, approx=True)]
     return [_piece(mode, None, pa, pb)]              # 택시·자차·버스 근사: 차도 그래프가 없어 직선
@@ -204,21 +329,7 @@ def apply(pkg: dict, road: bool | None = None) -> dict:
     """패키지의 구간마다 line·geometry·line_approx(·parts)를 채운다. 패키지를 제자리에서 고치고 돌려준다."""
     if road is None:
         road = _walknet_on()
-    if road:                                       # 버스 노선 좌표를 도로 모양으로(귀갓길 sections·가게 사이 버스 path). 지도·이동 화면이 같이 쓴다
-        area = pkg.get("area") or "jamsil"
-        hp = pkg.get("home_plan") or (pkg.get("ride_home") or {}).get("home_plan") or {}
-        for sec in ((hp.get("route") or {}).get("sections") or []):
-            if sec.get("mode") == "bus" and isinstance(sec.get("path"), list) and not sec.get("dense"):
-                try:
-                    sec["path"] = densify_bus(area, sec["path"]); sec["dense"] = True
-                except Exception:  # noqa: BLE001
-                    pass
-        for lg in pkg.get("legs") or []:
-            if lg.get("mode") == "bus" and lg.get("routed") and isinstance(lg.get("path"), list) and len(lg["path"]) >= 4 and not lg.get("dense"):
-                try:
-                    lg["path"] = lg["path"][:1] + densify_bus(area, lg["path"][1:-1]) + lg["path"][-1:]; lg["dense"] = True
-                except Exception:  # noqa: BLE001
-                    pass
+    _shape_buses(pkg, road)
     stops = pkg.get("stops") or []
     by = {s.get("order"): s for s in stops}
     for lg in pkg.get("legs") or []:
