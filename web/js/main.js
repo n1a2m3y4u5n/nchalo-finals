@@ -25,7 +25,7 @@ const ROUTES = [
   { re: /^\/my(?:\/(find))?$/, load: () => import('./views/my.js'), nav: 'my', libs: ['leaflet'], stage: true, back: () => ({ href: '#/start', label: tt('홈으로', 'Back to home'), phoneOnly: true }) },
   { re: /^\/shop(?:\/(scan))?$/, load: () => import('./views/shop.js'), nav: 'shop' },
   { re: /^\/checkin\/(.+)$/, load: () => import('./views/shop.js').then((m) => ({ render: m.renderCheckin })), nav: 'shop' },
-  { re: /^\/(?:concierge|chat)$/, load: () => import('./views/concierge.js'), nav: 'concierge', libs: ['leaflet'], css: ['css/chat.css'] }, // AI 대화(#282): 홈 'AI와 오늘 밤 정하기'도 여기로
+  { re: /^\/(?:concierge|chat)$/, load: () => import('./views/concierge.js'), nav: 'concierge', css: ['css/chat.css'] }, // AI 대화(#282): 홈 'AI와 오늘 밤 정하기'도 여기로. 지도(leaflet)는 화면이 답에 필요할 때 스스로 불러 와 입장을 막지 않는다
   { re: /^\/dashboard(?:\/(.*))?$/, load: () => import('./views/dashboard.js'), nav: 'dashboard', libs: ['leaflet', 'chart'], css: ['css/console.css'], wide: true },
   { re: /^\/sources$/, load: () => import('./views/sources.js'), nav: 'sources' },
 ];
@@ -90,7 +90,13 @@ function markNav(nav, tab = nav) {
   document.querySelectorAll('[data-route]').forEach((a) => {
     if (a.dataset.route === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
-  document.body.dataset.route = nav;
+}
+// 화면 바깥(위 막대·아래 탭·여백)은 새 화면을 그리는 순간에 바꾼다. 불러오는 동안 먼저 바꾸면 아직 떠 있는 옛 화면이 한 번 깨져 보인다.
+function applyChrome(r, keepFocus) {
+  document.body.dataset.route = r.nav;
+  document.body.classList.toggle('wide', !!r.wide);
+  document.body.classList.toggle('staged', !!r.stage);
+  if (!keepFocus) window.scrollTo(0, 0);
 }
 
 // 단계 화면(코스 고르기)의 위 바: 휴대폰은 [←] 제목 / 요청 요약, PC는 왼쪽 메뉴라 화면 안 제목만 쓴다(css/flow-step.css).
@@ -112,8 +118,6 @@ async function route({ keepFocus = false } = {}) {
   // 청중 첫 화면(#/start, 맨 처음 /)만 로그인을 거친다. 딥링크·콘솔·체크인은 막지 않는다.
   if (/^#?\/?(?:start)?$/.test(location.hash) && needsLogin()) { location.replace('#/login'); return; }
   const my = ++token;
-  if (typeof cleanup === 'function') { try { cleanup(); } catch (e) { console.warn(e); } }
-  cleanup = null;
   const path = location.hash.replace(/^#/, '') || '/';
   if (path !== curPath) { rememberFrom(curPath, path); curPath = path; }
   const r = match(location.hash);
@@ -121,9 +125,12 @@ async function route({ keepFocus = false } = {}) {
   markBack(r);
   stepNow = null;
   markStep(null);
-  document.body.classList.toggle('wide', !!r.wide);
-  document.body.classList.toggle('staged', !!r.stage);
-  if (!keepFocus) window.scrollTo(0, 0);
+  // 옛 화면은 새 화면이 준비될 때까지 그대로 둔다(정리·바깥 바꾸기를 불러온 뒤로 미룸): 빈 칸·지도 날아감이 보이지 않게
+  const leave = () => {
+    if (typeof cleanup === 'function') { try { cleanup(); } catch (e) { console.warn(e); } }
+    cleanup = null;
+    applyChrome(r, keepFocus);
+  };
   view.setAttribute('aria-busy', 'true');
   try {
     const [mod] = await Promise.all([
@@ -134,12 +141,13 @@ async function route({ keepFocus = false } = {}) {
     if (my !== token) return;
     if (r.libs && r.libs.includes('leaflet')) await useMapMode(); // 카카오(기본) 또는 Leaflet: window.L 을 고른다
     if (my !== token) return;
+    leave();
     if (r.step) { stepNow = () => r.step(); markStep(stepNow()); }
     const c = await mod.render(view, { params: r.params });
     if (my === token) cleanup = c; else if (typeof c === 'function') c();
   } catch (err) {
     console.error(err);
-    if (my === token) errorBlock(view, err, route);
+    if (my === token) { leave(); errorBlock(view, err, route); }
   }
   if (my === token) {
     view.removeAttribute('aria-busy');
@@ -153,8 +161,25 @@ async function route({ keepFocus = false } = {}) {
     // (a theme or language switch redraws the screen but leaves focus on the control the reader just used)
     if (!firstRender && !keepFocus && !view.contains(document.activeElement)) view.focus({ preventScroll: true });
     firstRender = false;
+    prewarm();
   }
 }
+
+// 홈 같은 첫 화면이 그려지고 한가해지면 AI 상담 화면(코드·CSS·그림)을 미리 받아 둔다. 누르는 순간에는 불러올 것이 없어 바로 뜬다.
+let warmed = false;
+function prewarm() {
+  if (warmed) return;
+  warmed = true;
+  const go = () => {
+    loadStyle('css/chat.css');
+    import('./views/concierge.js').then((m) => { if (m.prewarm) m.prewarm(); }).catch(() => { warmed = false; });
+  };
+  if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 1500 }); else setTimeout(go, 1000);
+}
+// 한가해지기 전에 누르려는 손가락이 닿으면 그 순간 받기 시작한다(누르는 사이의 0.1초도 번다)
+document.addEventListener('pointerdown', (e) => {
+  if (!warmed && e.target.closest && e.target.closest('a[href="#/concierge"], .bp-go')) { warmed = true; loadStyle('css/chat.css'); import('./views/concierge.js').then((m) => { if (m.prewarm) m.prewarm(); }).catch(() => { warmed = false; }); }
+}, { passive: true, capture: true });
 
 function shell() {
   applyI18n(document);

@@ -11,7 +11,8 @@ import { api, hasEndpoint } from '../api.js';
 import { getState, setState, HOMES } from '../state.js';
 import { venueNowForRequest, fillWhenReady } from '../venue-now.js';
 import { esc, won, wonHTML, fmtDur, priceHTML } from '../format.js';
-import { errorBlock, ICON, rideSummary, spanText, toast } from '../ui.js';
+import { useMapMode } from '../map-mode.js';
+import { errorBlock, ensureLibs, ICON, rideSummary, spanText, toast } from '../ui.js';
 import { shortTitle } from './packages.js';
 import { createMap, fit } from '../map.js';
 import { stages, enter } from '../motion.js';
@@ -30,6 +31,13 @@ const AI_TIMEOUT_MS = 25000;
 const STEPS = 6; // show · party · budget · time · home · prefs
 const A = 'assets/chat/';
 const img = (name, size, cls = '') => `<img class="ac-ico${cls ? ` ${cls}` : ''}" src="${A}${name}.svg" alt="" width="${size}" height="${size}">`;
+
+/** 라우터가 한가할 때 미리 부른다: 첫 화면에 쓰이는 그림을 받아 두어, 들어올 때 아바타·화살표가 뒤늦게 뜨지 않게 한다. */
+export function prewarm() {
+  ['malang-base', 'malang-thinking'].forEach((n) => { const i = new Image(); i.src = `assets/mascot/${n}.svg`; });
+  ['chev-gray', 'chev-blue', 'send'].forEach((n) => { const i = new Image(); i.src = `${A}${n}.svg`; });
+  api.events().catch(() => {}); // 공연 목록을 미리 받아 두면 첫 말이 공연 이름으로 바로 그려진다
+}
 
 // 서버가 답하지 못할 때 화면이 직접 묻는 질문(server/slots.py QUESTIONS와 같은 문장, 같은 순서)
 const ASK_ORDER = ['show', 'party', 'budget', 'time', 'home', 'prefs'];
@@ -265,7 +273,13 @@ export async function render(root) {
   let busy = false;
   let events = [];
   const maps = [];
-  const eventsReady = api.events().then((xs) => { events = xs || []; }).catch(() => { events = []; });
+  let eventsLoaded = false;
+  let gone = false;
+  const eventsReady = api.events().then((xs) => { events = xs || []; }).catch(() => { events = []; }).then(() => { eventsLoaded = true; });
+  // 지도(leaflet)는 답에 지도가 있을 때만 필요하다. 화면을 먼저 보이고 뒤에서 받는다(입장을 막지 않는다)
+  // (카카오 또는 Leaflet 고르기도 여기서 뒤에서 한다: 다른 화면은 라우터가 입장 전에 하지만 이 화면은 입장을 막지 않는다)
+  let mapsOk = false;
+  const mapsLib = ensureLibs(['leaflet']).then(() => useMapMode()).catch(() => {}).then(() => { mapsOk = true; });
 
   const kbd = !window.matchMedia || matchMedia('(hover: hover) and (pointer: fine)').matches;
   root.innerHTML = `
@@ -388,6 +402,7 @@ export async function render(root) {
   function partyAt(k) { const m = chat[Number(k)]; const r = (m && m.meta && m.meta.request) || {}; return Number(r.party_size) || null; }
 
   function drawMaps() {
+    if (!mapsOk && log.querySelector('[data-minimap], [data-itin-map]')) { mapsLib.then(() => { if (!gone) drawMaps(); }); return; }
     while (maps.length) { try { maps.pop().remove(); } catch (_) { /* gone */ } }
     log.querySelectorAll('[data-minimap]').forEach((el) => {
       const [i, k] = el.dataset.minimap.split('-').map(Number);
@@ -627,8 +642,8 @@ export async function render(root) {
     if (!chat.length) {
       chat.push(greeting());
       draw();
-      // 공연 목록이 늦게 오면 첫 말을 공연 이름으로 다시 쓴다(아직 아무 말도 안 했을 때만)
-      eventsReady.then(() => { if (chat.length === 1 && chat[0].meta && chat[0].meta.local) { chat[0] = greeting(); draw(); } });
+      // 공연 목록이 늦게 오면 첫 말을 공연 이름으로 다시 쓴다(아직 아무 말도 안 했을 때만). 보통은 start()가 목록을 기다린 뒤라 여기서 바뀌지 않는다
+      eventsReady.then(() => { if (!gone && chat.length === 1 && chat[0].meta && chat[0].meta.local && chat[0].content !== greeting().content) { chat[0] = greeting(); draw(); } });
     }
   }
 
@@ -713,7 +728,12 @@ export async function render(root) {
 
   draw();
   if (chat.length) scrollEnd();
-  start();
+  // 첫 말이 공연 이름을 쓰는데 목록이 아직 안 왔으면 잠깐(0.35초) 기다렸다 한 번에 그린다: 일반 말을 그렸다가 바꾸면 글이 튄다.
+  // 그 사이에도 위 막대·입력칸은 이미 떠 있고, 말 자리는 비워 둔 채 높이만 잡힌다(.ac-log flex:1)
+  const f0 = getState().form || {};
+  if (!chat.length && !getState().pendingAsk && !eventsLoaded && f0.event_id && f0.mode !== 'daily') {
+    Promise.race([eventsReady, new Promise((ok) => setTimeout(ok, 350))]).then(() => { if (!gone) start(); });
+  } else start();
 
-  return () => { while (maps.length) { try { maps.pop().remove(); } catch (_) { /* gone */ } } };
+  return () => { gone = true; while (maps.length) { try { maps.pop().remove(); } catch (_) { /* gone */ } } };
 }
