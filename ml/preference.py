@@ -12,7 +12,10 @@
 - 코스 선택(모델 A): 노출된 코스들과 "고르지 않음"(효용 0) 중 하나를 고른 다항 로짓. φ_u 만 갱신.
   코스 특징은 그 코스 거점 특징의 평균이다. 코스를 골랐다고 그 안의 거점을 모두 좋아했다고 보지 않는다.
 
-순위(rank): 앞 두 자리는 평균 점수. 세 번째 자리만 탐색한다.
+순위(rank): 앞 두 자리는 평균 점수에서 앞서 고른 코스와 닮은 만큼 뺀 값(MMR, #328). 세 번째 자리만 탐색한다.
+- 다양성: 점수 − λ × (이미 고른 코스와의 최대 유사도). 유사도 = 거점 겹침과 업종 겹침(자카드)의 평균.
+  λ 기본 DIVERSITY=0.1(점수는 거점 '좋아할 확률' 평균이라 0~1). λ=0 이면 pref-0.2 와 같은 순서(대조군).
+  Airbnb 검색 다양화의 저비용 근사(그쪽은 보조 신경망). 효과는 선택 기록이 생긴 뒤 λ=0 과 비교해야 한다.
 - "thompson": φ_u·β 를 한 번 뽑아 남은 후보 중 최고. 시연용. 노출 확률은 기록하지 않는다(propensity=None).
 - "uniform": 남은 적격 후보 m 개 중 균등 추첨. 시범 로그용. propensity=1/m 을 돌려준다.
 
@@ -25,10 +28,11 @@ import copy
 import math
 import random
 
-MODEL_VERSION = "pref-0.2"
+MODEL_VERSION = "pref-0.3"
 KINDS = ("restaurant", "bar", "cafe", "dessert", "spot")
 FEATURES = KINDS + ("price", "hidden", "market")
 # 조용함은 실측이 없어 특징에서 뺐다. 업종의 결정적 함수라 업종 원핫과 겹쳐 대각 갱신이 이중 반영된다(#107 검토).
+DIVERSITY = 0.1
 PRICE_SCALE = 30000.0  # 1인 정가 3만 원을 1로
 # 등록 취향 → 개인 취향 사전평균. engine/router.py PREF_KINDS 와 같은 어휘(술·디저트·카페·맛집·노포·야경·산책·조용).
 PREF_PRIOR = {
@@ -117,18 +121,48 @@ def _course_score(course: dict, phi: dict, items_state: dict | None, draw: tuple
     return sum(_sig(_beta(items_state, it, draw) + _dot(phi, z)) for it, z in parts) / len(parts)
 
 
+def _jac(a: set, b: set) -> float:
+    return len(a & b) / len(a | b) if a | b else 0.0
+
+
+def similarity(c1: dict, c2: dict) -> float:
+    """두 코스의 닮은 정도 0~1: 거점(id) 겹침과 업종 겹침의 자카드 평균."""
+    p1, p2 = _course_parts(c1), _course_parts(c2)
+    ids = _jac({_key(it) for it, _ in p1}, {_key(it) for it, _ in p2})
+    kinds = _jac({it.get("poi_kind") for it, _ in p1}, {it.get("poi_kind") for it, _ in p2})
+    return (ids + kinds) / 2
+
+
+def _mmr(courses: list[dict], score: list[float], n: int, lam: float) -> tuple[list[int], list[float]]:
+    """점수 − λ·(고른 것과 최대 유사도) 로 n 개를 차례로 고른다. 동점은 점수 순."""
+    chosen, sims = [], []
+    left = sorted(range(len(courses)), key=lambda i: -score[i])
+    while left and len(chosen) < n:
+        def gain(i):
+            m = max((similarity(courses[i], courses[j]) for j in chosen), default=0.0)
+            return score[i] - lam * m, m
+        best = max(left, key=lambda i: gain(i)[0])
+        sims.append(round(gain(best)[1], 3))
+        chosen.append(best)
+        left.remove(best)
+    return chosen, sims
+
+
 def rank(user: dict, courses: list[dict], items_state: dict | None = None, *, k: int = 3,
-         explore: str | None = "thompson", seed: int | None = None) -> dict:
-    """코스 순위. 앞 k−1 자리는 평균 점수, 마지막 자리는 탐색(explore=None 이면 평균 점수)."""
+         explore: str | None = "thompson", seed: int | None = None, diversity: float = DIVERSITY) -> dict:
+    """코스 순위. 앞 k−1 자리는 평균 점수 + 다양성(MMR), 마지막 자리는 탐색(explore=None 이면 앞과 같은 규칙)."""
     if not courses:
         raise PreferenceError("bad_request", "courses 가 비었다")
     if not isinstance(k, int) or k < 1:
         raise PreferenceError("bad_request", "k 는 1 이상 정수")
+    if not isinstance(diversity, (int, float)) or not 0 <= diversity <= 1:
+        raise PreferenceError("bad_request", "diversity 는 0~1")
     mean = [_course_score(c, user["mu"], items_state) for c in courses]
     by_mean = sorted(range(len(courses)), key=lambda i: -mean[i])
     k = min(k, len(courses))
-    order = by_mean[:k - 1] if explore else by_mean[:k]
-    out = {"model_version": MODEL_VERSION, "scores": [round(s, 4) for s in mean], "explore": None}
+    order, sims = _mmr(courses, mean, k - 1 if explore else k, float(diversity))
+    out = {"model_version": MODEL_VERSION, "scores": [round(s, 4) for s in mean], "explore": None,
+           "diversity": {"lambda": float(diversity), "max_sim_to_earlier": sims}}
     if explore:
         rest = [i for i in by_mean if i not in order]
         if rest:
@@ -206,7 +240,8 @@ def prefer(request: dict) -> dict:
         user = request.get("user") or new_user(request.get("prefs"))
         if op == "rank":
             return rank(user, request["courses"], request.get("items_state"), k=request.get("k", 3),
-                        explore=request.get("explore", "thompson"), seed=request.get("seed"))
+                        explore=request.get("explore", "thompson"), seed=request.get("seed"),
+                        diversity=request.get("diversity", DIVERSITY))
         if op == "choice":
             return {"user": update_choice(user, request["courses"], request.get("chosen"))}
         if op == "review":

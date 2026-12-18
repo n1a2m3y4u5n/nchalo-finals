@@ -92,3 +92,31 @@ def test_review_fixes_from_pr107():
     st = {"s": {"m": 0.0, "q": 0.01, "n": 0}}                                 # 불확실성 큼
     r = rank(new_user([]), cs, st, explore="thompson", seed=4)
     assert r["explore"]["course"] == r["order"][2] == 2                       # 같은 표본 → 동점이면 첫 후보
+
+
+def _c(cid, items):
+    return {"id": cid, "items": [{"id": i, "poi_kind": k, "list_price": 20000} for i, k in items]}
+
+
+def test_mmr_pushes_a_near_duplicate_course_down():
+    """A·B 는 같은 거점 둘(점수 최고), C 는 다른 업종(조금 낮음). λ=0 이면 A,B / λ>0 이면 A,C (#328)."""
+    a = _c("A", [("p1", "bar"), ("p2", "restaurant")])
+    b = _c("B", [("p1", "bar"), ("p2", "restaurant")])
+    c = _c("C", [("p3", "cafe"), ("p4", "spot")])
+    u = new_user(["술", "맛집"])
+    same = rank(u, [a, b, c], k=2, explore=None, diversity=0.0)
+    div = rank(u, [a, b, c], k=2, explore=None, diversity=1.0)
+    assert same["ids"] == ["A", "B"]
+    assert div["ids"] == ["A", "C"]
+    assert div["diversity"]["max_sim_to_earlier"] == [0.0, 0.0]
+    assert same["diversity"]["max_sim_to_earlier"][1] == 1.0
+
+
+def test_similarity_bounds_and_default_lambda():
+    from ml.preference import DIVERSITY, prefer, similarity
+    a = _c("A", [("p1", "bar")])
+    assert similarity(a, a) == 1.0
+    assert similarity(a, _c("Z", [("q", "cafe")])) == 0.0
+    r = prefer({"op": "rank", "user": new_user([]), "courses": [a, _c("Z", [("q", "cafe")])], "k": 2, "explore": None})
+    assert r["diversity"]["lambda"] == DIVERSITY
+    assert prefer({"op": "rank", "user": new_user([]), "courses": [a], "diversity": 2})["error"]["code"] == "bad_request"
