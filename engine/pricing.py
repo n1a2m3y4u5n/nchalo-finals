@@ -90,8 +90,12 @@ def price_package(items: list[dict], ride: dict | None) -> dict:
             continue
         lst = int(round(float(it.get("list") or 0)))
         pkg = int(round(float(it.get("package") if it.get("package") is not None else lst)))
-        breakdown.append({"name": it.get("name", "항목"), "list": lst, "package": pkg,
-                          "funded_by": it.get("funded_by") or ""})
+        row = {"name": it.get("name", "항목"), "list": lst, "package": pkg, "funded_by": it.get("funded_by") or ""}
+        if it.get("split"):              # 할인을 낸 곳별 금액(가게·제휴·정책 지원), 숨은 핫플 등급 할인(#651)
+            row["split"] = dict(it["split"])
+        if it.get("tier"):
+            row["tier"] = it["tier"]
+        breakdown.append(row)
     if ride and (ride.get("fare_solo") or ride.get("fare_each")):
         solo = int(ride.get("fare_solo") or ride.get("fare_each") or 0)
         each = int(ride.get("fare_each") if ride.get("fare_each") is not None else solo)

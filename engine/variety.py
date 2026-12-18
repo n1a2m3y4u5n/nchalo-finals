@@ -173,9 +173,14 @@ def package_names(route: list[dict]) -> list[tuple[str, str]]:
     return uniq
 
 
+HIDDEN_NAME = ("숨은 핫플 찾기 패키지", "Hidden gems package")
+
+
 def pick_name(ctx, route: list[dict]) -> dict:
     """보이는 안들(이번 추천) 안에서 겹치지 않는 이름을 고른다. 다 겹치면 기본 이름."""
     names = package_names(route)
+    if sum(1 for n in route if n.get("tier") == "hidden" and n.get("list")) >= 2:
+        names = [HIDDEN_NAME] + names    # 숨은 핫플이 둘 이상일 때만, 이번 추천에서 한 안에만(#651)
     d = getattr(ctx, "div", None)
     used = d.setdefault("names", set()) if d is not None else set()
     ko, en = next((o for o in names if o[0] not in used), names[0])
