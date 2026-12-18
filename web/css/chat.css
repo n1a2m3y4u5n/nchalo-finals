@@ -263,7 +263,7 @@ ol.ac-md-l { list-style: decimal outside; }
 .ci-go { display: flex; align-items: center; justify-content: center; min-height: 56px; padding: 0 20px; border-radius: 16px; background: var(--nc-accent-fill); color: #fff; font-size: 17px; font-weight: 700; text-decoration: none;
   box-shadow: 0 2px 4px rgba(31, 91, 255, 0.22), 0 6px 14px rgba(31, 91, 255, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.2); transition: transform 0.08s ease; }
 .ci-go:active { transform: translateY(2px); }
-@media (min-width: 1024px) { .ci-go { align-self: flex-start; min-width: 280px; } }
+@media (min-width: 1024px) { .ci-go { align-self: center; min-width: 280px; } } /* 이 코스로 정하기: 카드 가운데(12-19) */
 .ci-alt { margin: 4px 0 0; padding-top: 16px; border-top: 1px solid var(--nc-border); font-size: 17px; line-height: 26px; font-weight: 700; }
 /* 지도 표시 */
 .ci-mk span { display: grid; place-items: center; width: 28px; height: 28px; border: 2px solid #fff; border-radius: 14px; background: var(--nc-accent); color: #fff; font-size: 15px; font-weight: 700; box-sizing: border-box; }

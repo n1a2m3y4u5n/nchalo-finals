@@ -684,6 +684,26 @@ def _t_parse(ctx: ToolCtx, inp: dict) -> Any:
     return req
 
 
+def plan_parts(pkgs: Any) -> list[str]:
+    """동선 계산(plan_packages) 한 번 안에서 엔진이 실제로 한 계산들. 결과에 그 값이 있을 때만 적는다(지어내지 않는다)."""
+    ps = [p for p in (pkgs or []) if isinstance(p, dict)]
+    if not ps:
+        return []
+    stops = [s for p in ps for s in (p.get("stops") or []) if isinstance(s, dict)]
+    hps = [(p.get("home_plan") or (p.get("ride_home") or {}).get("home_plan") or {}) for p in ps]
+    hps = [h for h in hps if isinstance(h, dict)]
+    out = []
+    if any(s.get("congestion") for s in stops):
+        out.append("forecast_congestion")
+    if any(h.get("last_train") for h in hps):
+        out.append("subway_arrivals")
+    if any(isinstance(h.get("route"), dict) and h["route"].get("sections") for h in hps):
+        out.append("home_route")
+    if any(p.get("dispersion") for p in ps):
+        out.append("simulate_dispersion")
+    return out
+
+
 def _t_plan(ctx: ToolCtx, inp: dict) -> Any:
     k = max(1, min(3, int(inp.get("k") or 3)))
     if ctx.slot_req:  # 모델이 빠뜨린 조건은 대화에서 모은 값으로(모델이 준 값이 우선)
@@ -1004,8 +1024,13 @@ def run_tool(ctx: ToolCtx, by_name: dict[str, Tool], block: Any, log_calls: list
         except Exception as e:  # noqa: BLE001 - 도구 실패는 모델에게 오류로 알리고 계속한다
             log.exception("concierge 도구 %s 오류", name)
             err = f"도구 실행 오류: {type(e).__name__}"
-    log_calls.append({"name": name, "input_summary": summarize_input(inp), "ok": err is None,
-                      "ms": int((time.monotonic() - t0) * 1000)})
+    call = {"name": name, "input_summary": summarize_input(inp), "ok": err is None,
+            "ms": int((time.monotonic() - t0) * 1000)}
+    if err is None and str(name) == "plan_packages":
+        parts = plan_parts(getattr(ctx, "packages", None))
+        if parts:
+            call["parts"] = parts   # 동선 계산 안에서 실제로 한 계산(결과에 값이 있는 것만, 12-19)
+    log_calls.append(call)
     live_done(ctx, sid, str(name), err is None, tool_summary(str(name), result) if err is None else "")
     if err is not None:
         return {"type": "tool_result", "tool_use_id": tid, "content": err, "is_error": True}
