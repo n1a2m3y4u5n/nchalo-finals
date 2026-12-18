@@ -566,15 +566,32 @@ function sampleArgs(ev, { home: at, start: sp, when: whenAt } = {}) {
 }
 
 /** 서버에 세 가지(기본, 디저트 저예산, 야경)를 한꺼번에 묻는다. 같은 열쇠로 이미 묻는 중이면 그 약속을 같이 쓴다. */
+// 서버가 '이 요청으로는 못 만든다'(4xx, 예: 그 동네 가게 정보 없음 422)고 답한 열쇠는 10분 동안 다시 묻지 않는다(#760, 사용성 시험 N07: 같은 422 를 72번 반복)
+const refused = new Map();
+const REFUSE_MS = 10 * 60 * 1000;
+const isRefusal = (x) => x.status === 'rejected' && x.reason && Number(x.reason.status) >= 400 && Number(x.reason.status) < 500 && Number(x.reason.status) !== 429;
 function fetchSample(key, base, { max = 8, onChange, alive } = {}) {
   if (inflight.has(key)) return inflight.get(key); // 미리 받기와 겹치면 같은 약속을 쓴다
+  const no = refused.get(key);
+  if (no && Date.now() - no.t < REFUSE_MS) {
+    const empty = [];
+    empty.failed = true;
+    empty.reason = no.reason;
+    empty.done = Promise.resolve();
+    return Promise.resolve(empty);
+  }
   const p = (async () => {
     // 서버가 잠깐 안 받을 때(배포 중 502, 시간 초과) 세 요청이 다 실패하면 2·5·10초 뒤 다시 묻는다. 빈 결과(그 동네에 동선 없음)는 다시 묻지 않는다.
+    // 4xx 거절(같은 요청을 다시 보내도 같은 답)은 다시 묻지 않는다.
     let plans = [];
     for (const wait of [0, 2000, 5000, 10000]) {
       if (wait) { await new Promise((ok) => setTimeout(ok, wait)); if (alive && !alive()) break; }
       plans = await Promise.allSettled(VARIANTS.map((v) => api.post('/api/plan?k=5', { ...base, ...v })));
       if (plans.some((x) => x.status === 'fulfilled')) break;
+      if (plans.every(isRefusal)) {
+        refused.set(key, { t: Date.now(), reason: (plans[0].reason && plans[0].reason.message) || '' });
+        break;
+      }
     }
     const seen = new Set();
     const routes = [];
@@ -593,6 +610,7 @@ function fetchSample(key, base, { max = 8, onChange, alive } = {}) {
     const refined = routes.map((r) => refineLegs(r, onChange, { alive }));
     const settle = () => { if (routes.length && !routes.some((r) => r.legs.some((l) => l.rough))) stash(key, { t: Date.now(), routes: [...routes] }); };
     routes.failed = !plans.some((x) => x.status === 'fulfilled'); // 끝내 못 받음(빈 동네와 구분)
+    if (routes.failed && plans.length && plans.every(isRefusal)) routes.reason = (plans[0].reason && plans[0].reason.message) || ''; // 서버가 알려 준 이유(#760)
     routes.done = Promise.all(refined).then(settle);
     Promise.all(refined.map((x) => x.all)).then(settle);
     return routes;
