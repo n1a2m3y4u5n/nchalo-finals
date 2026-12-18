@@ -248,6 +248,29 @@ export function reviewsHTML(b) {
   }).join('')}</ul></section>`;
 }
 
+const eun = (w) => { const c = String(w || '').slice(-1).charCodeAt(0); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 !== 0 ? '은' : '는'; };
+const KO_N = ['', '한', '두', '세', '네', '다섯', '여섯'];
+const KO_O = ['', '첫', '두', '세', '네', '다섯', '여섯'];
+const lonely = (n) => KO_N[n] || String(n);
+
+/** 끝난 뒤 후기(확인 18 · 278:1006): 다녀온 곳을 한 곳씩 묻는다. 답하면 다음 곳이 나오고, 다 답했으면 한 줄로 끝낸다. */
+export function reviewOneHTML(b) {
+  const done = new Set((b.checkins || []).map((c) => c.stop_index));
+  const stops = (b.package.stops || []).filter((s) => done.has(s.index));
+  if (!stops.length) return '';
+  const left = stops.filter((s) => !revOf(b, s.index));
+  const nth = stops.length - left.length + 1;
+  const bid = esc(b.booking_id);
+  if (!left.length) return `<section class="rv rv-one" data-booking="${bid}"><p class="rv-fin">${esc(tt('후기를 모두 남겼어요', 'Thanks, all reviewed'))}</p><p class="rv-sub">${esc(tt('누른 답은 다음 추천 순서에만 반영해요.', 'Your answers only change the order of the next suggestions.'))}</p></section>`;
+  const s = left[0];
+  const sub = stops.length > 1 ? tt(`${lonely(stops.length)} 곳 중 ${KO_O[nth] || nth} 번째예요.`, `${nth} of ${stops.length}.`) : '';
+  return `<section class="rv rv-one" data-booking="${bid}"><ul class="rv-list"><li data-stop="${s.index}">
+    <h2 class="rv-q">${esc(tt(`${s.name}${eun(s.name)} 어땠나요?`, `How was ${s.name}?`))}</h2>
+    <p class="rv-sub">${esc([sub, tt('누른 답은 다음 추천 순서에만 반영해요.', 'Your answer only changes the order of the next suggestions.')].filter(Boolean).join(' '))}</p>
+    <div class="rv-btns"><button type="button" class="rv-b" data-rv="0">${'<svg class="ico" viewBox="0 0 22 22" aria-hidden="true"><path d="M15.6 12.8v-11H5.1a2 2 0 0 0-1.8 1.6L2 10.7a2 2 0 0 0 1.9 2.1h5.3l-.9 3.8a2.7 2.7 0 0 0 3.7 3.1z"/></svg>'}<b>${esc(tt('별로예요', 'Not for me'))}</b></button><button type="button" class="rv-b yes" data-rv="1">${'<svg class="ico" viewBox="0 0 22 22" aria-hidden="true"><path d="M6.4 9.2v11h10.5a2 2 0 0 0 1.8-1.6L20 11.3a2 2 0 0 0-1.9-2.1h-5.3l.9-3.8a2.7 2.7 0 0 0-3.7-3.1z"/></svg>'}<b>${esc(tt('좋았어요', 'Good'))}</b></button></div>
+    <p class="rv-err" role="alert" hidden></p></li></ul></section>`;
+}
+
 /** 화면 안의 후기 버튼 전부(티켓·다른 예약 카드)를 한 번에 잇는다. */
 export function bindReviews(root) {
   root.addEventListener('click', async (e) => {
@@ -269,6 +292,7 @@ export function bindReviews(root) {
       li.querySelector('.rv-btns')?.remove();
       err?.remove();
       li.insertAdjacentHTML('beforeend', `<p class="rv-done" role="status">${esc(revDone(r))}</p>`);
+      sec.dispatchEvent(new CustomEvent('nchalo:review', { bubbles: true, detail: { booking: bookingId } })); // 한 곳씩 묻는 화면이 다음 곳을 그린다
     };
     try {
       const res = await postReview(bookingId, stop, liked);

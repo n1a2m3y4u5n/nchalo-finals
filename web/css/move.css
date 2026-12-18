@@ -93,12 +93,6 @@
 .mv-late:active { transform: translateY(2px); box-shadow: 0 1px 0 #c7d6ff; }
 .wk.mv .mv-sheet .rv { margin-top: 24px; }
 
-/* 반 시트 아래 흐려짐 + "올려서 남은 일정 보기" */
-.mv-fade { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; height: 132px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: calc(24px + env(safe-area-inset-bottom)); box-sizing: border-box; background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.92) 55%, #fff); pointer-events: none; transition: opacity 0.2s; }
-.mv-more { display: inline-flex; align-items: center; gap: 6px; padding: 10px 18px 10px 16px; border: 0; border-radius: 22px; background: #fff; color: var(--mv-blue); font: inherit; font-size: 15px; font-weight: 700; box-shadow: 0 4px 14px rgba(18, 26, 51, 0.14); pointer-events: auto; cursor: pointer; }
-.mv-more svg { width: 12px; height: 8px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.wk.mv.is-full .mv-fade { opacity: 0; pointer-events: none; }
-.wk.mv.is-full .mv-more { pointer-events: none; }
 .wk.mv .wk-mk span.white { background: #fff; border-color: #8c949e; color: #59616e; }
 
 /* 귀가 대중교통 경로 (Figma 145:700 아래 줄 198:119 · 199:133 · 198:292, 선 규칙 199:231, #296)
@@ -143,7 +137,6 @@
   .wk.mv .wk-banner { left: 24px; right: auto; width: 480px; }
   .wk.mv .mv-sheet { padding: 0 40px 40px; overflow-y: auto; }
   .wk.mv.is-full .mv-sheet { height: var(--mv-half); }
-  .wk.mv .mv-fade { display: none; }
   .mv-fabs { left: 24px; right: 24px; }
 }
 /* PC (131:766): 오른쪽 고정 판, 지도 단추는 지도 오른쪽 아래 */
@@ -152,7 +145,7 @@
   .wk.mv .wk-map { right: var(--mv-panel); }
   .wk.mv .wk-banner { left: 24px; right: auto; top: 24px; width: 480px; }
   .wk.mv .mv-sheet, .wk.mv.is-full .mv-sheet { --mv-side: 1; left: auto; right: 0; top: 0; bottom: 0; width: var(--mv-panel); height: auto; padding: 24px 24px 32px; overflow-y: auto; border-radius: 0; box-shadow: -1px 0 0 var(--mv-line); }
-  .wk.mv .mv-grab, .wk.mv .mv-fade { display: none; }
+  .wk.mv .mv-grab { display: none; }
   .mv-fabs { left: 24px; right: calc(var(--mv-panel) + 24px); bottom: 24px; justify-content: flex-start; }
   .mv-fabs > :nth-child(2) { margin-left: auto; }
   .wk.mv.is-full .mv-fabs { opacity: 1; }

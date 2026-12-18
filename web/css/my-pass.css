@@ -1,0 +1,151 @@
+/* 내 예약 B안 "파란 탑승권, 상태가 색으로" (Figma 확인 18 · 278:898 출발 전 · 278:967 이동 중 · 278:1006 끝난 뒤 · 279:2 PC).
+   그러데이션·배지·점선 상자 없음. 빨강은 막차 여유가 15분 아래일 때만. 글자는 15px 이상. */
+
+/* ------------------------------------------------------------ 출발 전 · 끝난 뒤 */
+.pz { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.pz-l, .pz-r { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.pz-title { margin: 0; padding-top: 8px; font-size: 22px; line-height: 1.4; font-weight: 700; letter-spacing: -0.02em; color: var(--nc-text); word-break: keep-all; overflow-wrap: anywhere; }
+
+/* 파란 탑승권: 위 파란 칸 + 아래 흰 칸(QR). 양쪽 홈은 화면 바탕색 */
+.pz-tk { position: relative; overflow: hidden; border-radius: 22px; background: var(--nc-surface); }
+.pz-up { display: grid; gap: 12px; padding: 18px 22px 20px; background: var(--nc-accent); color: var(--nc-on-accent, #fff); }
+.pz-up > p { margin: 0; }
+.pz-brand { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 21px; }
+.pz-brand b { flex: 1 1 auto; min-width: 0; font-weight: 700; }
+.pz-date { flex: none; font-weight: 500; white-space: nowrap; }
+.pz-logo { flex: none; display: block; }
+.pz-big { display: flex; align-items: baseline; gap: 10px; }
+.pz-big b { font-size: 36px; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; }
+.pz-big span { font-size: 19px; line-height: 1.4; font-weight: 700; }
+.pz-meet { font-size: 17px; line-height: 1.4; font-weight: 500; overflow-wrap: anywhere; word-break: keep-all; }
+.pz-cols { display: flex; margin: 0; padding: 0; list-style: none; }
+.pz-cols li { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; padding: 22px 6px 0 0; line-height: 1.4; }
+.pz-cols i { position: absolute; left: 0; top: 0; box-sizing: border-box; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; background: var(--nc-accent); }
+.pz-cols li:first-child i { background: #fff; }
+.pz-cols li:not(:last-child)::after { content: ""; position: absolute; top: 6px; left: 14px; right: 0; height: 2px; background: #fff; }
+.pz-cols b { font-size: 16px; font-weight: 700; }
+.pz-cols span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px; font-weight: 500; word-break: keep-all; overflow-wrap: anywhere; }
+.pz-low { position: relative; display: grid; justify-items: center; gap: 8px; padding: 20px; background: var(--nc-surface); }
+.pz-low::before, .pz-low::after { content: ""; position: absolute; top: -10px; width: 20px; height: 20px; border-radius: 50%; background: var(--nc-surface-2, #f2f4f6); }
+.pz-low::before { left: -10px; }
+.pz-low::after { right: -10px; }
+.pz-qr { width: 120px; height: 120px; }
+.pz-qr .qr, .pz-qr-big .qr { display: block; width: 100%; height: 100%; }
+.pz-qr .caption { font-size: 15px; }
+.pz-code { margin: 0; font-size: 18px; line-height: 1.4; font-weight: 700; letter-spacing: 0.12em; color: var(--nc-text); }
+.pz-note { margin: 0; font-size: 15px; line-height: 1.4; font-weight: 500; color: var(--nc-text-sub); text-align: center; }
+.pz-qr-big { width: min(260px, 72vw); aspect-ratio: 1; margin: 8px auto 12px; }
+.pz-guide .btn { width: 100%; }
+
+/* 접힌 칸: 한 장의 흰 칸 안에서 줄만 나뉜다 */
+.pz .pz-map, .pz .pz-d { display: none; }
+.pz-card { display: grid; align-content: start; border-radius: 18px; background: var(--nc-surface); }
+.pz .pz-d { display: none; }
+.pz-fold { display: block; margin: 0 20px; color: var(--nc-text); text-decoration: none; }
+.pz-fold + .pz-fold { border-top: 1px solid var(--nc-border); }
+.pz-fold > summary, a.pz-fold { display: flex; align-items: center; gap: 8px; min-height: 60px; list-style: none; cursor: pointer; }
+.pz-fold > summary::-webkit-details-marker { display: none; }
+.pz-fl { flex: 1 1 auto; min-width: 0; font-size: 16px; line-height: 1.4; font-weight: 500; overflow-wrap: anywhere; }
+.pz-fv { flex: none; font-size: 16px; font-weight: 500; color: var(--nc-text-sub); white-space: nowrap; }
+.pz-chev { display: grid; flex: none; width: 20px; height: 20px; color: var(--nc-text-sub); transition: transform var(--nc-dur-2, 200ms) var(--nc-ease-out, ease-out); }
+.pz-chev .ico { width: 20px; height: 20px; }
+.pz-fold[open] > summary .pz-chev { transform: rotate(90deg); }
+.pz-fold:focus-within { outline: none; }
+.pz-fold > summary:focus-visible, a.pz-fold:focus-visible { outline: 2px solid var(--nc-accent); outline-offset: 2px; border-radius: 8px; }
+.pz-fb { display: grid; gap: 12px; padding: 0 0 16px; }
+.pz-txt { margin: 0; font-size: 16px; line-height: 1.5; color: var(--nc-text-sub); }
+.pz-sched { margin: 0; padding: 0; list-style: none; }
+.pz-sched li { display: flex; align-items: center; gap: 16px; min-height: 44px; font-size: 16px; line-height: 1.4; }
+.pz-sched b { flex: none; width: 52px; font-weight: 700; }
+.pz-sched span { flex: 1 1 auto; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.pz-sched em { flex: none; max-width: 40%; font-style: normal; font-weight: 500; color: var(--nc-text-sub); text-align: right; overflow-wrap: anywhere; }
+.pz-sched li.done b, .pz-sched li.done span { color: var(--nc-text-sub); }
+.pz-pay { display: grid; gap: 8px; }
+.pz-kv { display: flex; justify-content: space-between; gap: 16px; margin: 0; font-size: 16px; line-height: 1.4; }
+.pz-kv span { color: var(--nc-text-sub); font-weight: 500; }
+.pz-kv b { font-weight: 700; }
+.pz-cancel { justify-self: start; color: var(--nc-text-sub); }
+
+/* 예약 번호로 찾기: 접힌 한 칸 */
+.my .pz-find { border-radius: 18px; background: var(--nc-surface); }
+.pz-find > summary { display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 0 20px; list-style: none; cursor: pointer; font-size: 16px; font-weight: 500; }
+.pz-find > summary::-webkit-details-marker { display: none; }
+.pz-find > summary span { flex: 1 1 auto; }
+.pz-find > summary i { display: grid; width: 20px; height: 20px; color: var(--nc-text-sub); transition: transform var(--nc-dur-2, 200ms) var(--nc-ease-out, ease-out); }
+.pz-find > summary i .ico { width: 20px; height: 20px; }
+.pz-find[open] > summary i { transform: rotate(90deg); }
+.pz-find > .bk-find { margin: 0; padding: 0 20px 20px; }
+
+/* 끝난 뒤: 탑승권은 회색 한 줄 */
+.pz-done { gap: 16px; }
+.pz-used { display: flex; align-items: center; gap: 10px; margin: 0; padding: 16px 20px; border-radius: 18px; background: var(--nc-surface); font-size: 16px; line-height: 1.4; font-weight: 500; color: var(--nc-text-sub); }
+.pz-used > span:first-of-type { flex: 1 1 auto; min-width: 0; }
+.pz-r1 { flex: none; white-space: nowrap; }
+.pz-logo.grey rect { fill: var(--nc-accent); }
+.pz-logo.grey path { stroke: #fff; }
+.pz-review { padding: 24px 0 8px; }
+.pz-review:empty { display: none; }
+.rv.rv-one { gap: 16px; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.rv-one .rv-list { margin: 0; padding: 0; }
+.rv-one .rv-list li { display: grid; gap: 16px; padding: 0; border: 0; }
+.rv-one .rv-q { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 700; letter-spacing: -0.02em; word-break: keep-all; overflow-wrap: anywhere; color: var(--nc-text); }
+.rv-sub { margin: 0; font-size: 16px; line-height: 1.4; font-weight: 500; color: var(--nc-text); word-break: keep-all; }
+.rv-fin { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 700; color: var(--nc-text); }
+.rv-b { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 64px; padding: 0 18px; border: 1.5px solid var(--nc-border); border-radius: 16px; background: var(--nc-surface); color: var(--nc-text); font: inherit; font-size: 16px; box-shadow: 0 3px 0 #d9dee5; cursor: pointer; transition: transform var(--nc-dur-1, 120ms) var(--nc-ease-out, ease-out), box-shadow var(--nc-dur-1, 120ms) var(--nc-ease-out, ease-out); }
+.rv-b b { font-weight: 700; }
+.rv-b .ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rv-b.yes { border-color: transparent; background: var(--nc-accent); color: var(--nc-on-accent, #fff); box-shadow: 0 3px 0 #1747d1; }
+.rv-b:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #d9dee5; }
+.rv-b.yes:active:not(:disabled) { box-shadow: 0 1px 0 #1747d1; }
+.rv-b:disabled { opacity: 0.6; }
+.rv-one .rv-done { font-size: 16px; font-weight: 500; color: var(--nc-text-sub); }
+
+@media (min-width: 1024px) {
+  .my:not(.is-walk) .tk-col { max-width: 1120px; }
+  .pz { grid-template-columns: 440px minmax(0, 640px); column-gap: 40px; justify-content: start; align-items: start; }
+  .pz.pz-done { grid-template-columns: minmax(0, 640px); }
+  .pz-l { gap: 20px; }
+  .pz-title { padding-top: 0; line-height: 1.3; }
+  .pz-up { padding: 18px 26px 20px; }
+  .pz-meet { font-size: 18px; }
+  .pz-low { padding: 24px; }
+  .pz-qr { width: 150px; height: 150px; }
+  .pz-r { gap: 16px; margin-top: 49px; }
+  .pz .pz-map { display: block; height: 200px; overflow: hidden; border-radius: 18px; background: #e9edf2; }
+  .pz .pz-map[hidden] { display: none; }
+  .pz .pz-d { display: grid; }
+  .pz .pz-mo { display: none; }
+  .pz-d .pz-sched { padding: 8px 24px; }
+  .pz-d .pz-sched li { min-height: 52px; }
+  .pz-d .pz-sched li + li { border-top: 1px solid var(--nc-border); }
+  .pz-d .pz-fold { margin: 0 24px; }
+  .my .tk-col > .pz-find { max-width: 440px; }
+}
+
+/* ------------------------------------------------------------ 이동 중 시트 (278:967) */
+.mz-lead { display: flex; align-items: baseline; gap: 10px; min-height: 44px; }
+.mz-m { flex: none; margin: 0; font-size: 36px; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; color: var(--mv-blue); }
+.mz-m.urgent { color: #b8433a; }
+.mz-k { margin: 0; min-width: 0; font-size: 17px; line-height: 1.4; font-weight: 700; color: var(--mv-ink); overflow-wrap: anywhere; }
+.mz-leave { margin: 12px 0 0; font-size: 16px; line-height: 1.4; font-weight: 500; color: var(--mv-ink); }
+.mz-hr { height: 0; margin: 12px 0; border: 0; border-top: 1px solid var(--mv-line); }
+.mz-ai { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 16px; line-height: 1.4; font-weight: 500; color: var(--mv-ink); }
+.mz-ai .ico { flex: none; width: 22px; height: 22px; color: var(--mv-blue); }
+.mz-btns { display: flex; gap: 10px; margin-top: 12px; }
+.mz-b { display: flex; flex: 1 1 0; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 56px; padding: 6px 14px; border: 1.5px solid #e5e8eb; border-radius: 16px; background: #fff; color: var(--mv-ink); font: inherit; font-size: 16px; box-shadow: 0 3px 0 #d9dee5; cursor: pointer; transition: transform 0.12s ease-out, box-shadow 0.12s ease-out; }
+.mz-b b { font-weight: 700; line-height: 1.3; }
+.mz-b .ico { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mz-b.pri { border-color: transparent; background: var(--mv-blue); color: #fff; box-shadow: 0 3px 0 #1747d1; }
+.mz-b:active { transform: translateY(2px); box-shadow: 0 1px 0 #d9dee5; }
+.mz-b.pri:active { box-shadow: 0 1px 0 #1747d1; }
+.mz-adv { display: block; width: 100%; min-height: 48px; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--mv-blue); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.mz-fold { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 52px; margin-top: 12px; padding: 0; border: 0; border-top: 1px solid var(--mv-line); background: none; color: var(--mv-ink); font: inherit; font-size: 16px; font-weight: 500; text-align: left; cursor: pointer; }
+.mz-fold span { flex: 1 1 auto; min-width: 0; }
+.mz-fold .ico { flex: none; width: 20px; height: 20px; color: var(--mv-sub); transition: transform 0.2s ease-out; }
+.wk.mv.is-full .mz-fold .ico { transform: rotate(180deg); }
+.mz-kv { display: flex; justify-content: space-between; gap: 16px; margin: 12px 0 0; font-size: 16px; line-height: 1.4; }
+.mz-kv span { color: var(--mv-sub); }
+.mz-kv b { font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .pz-chev, .mz-fold .ico, .rv-b, .mz-b { transition: none; } }
+.is-walk .pz-find { display: none; }
+.pz-qr-big ~ .pz-code, .pz-qr-big ~ .pz-note { text-align: center; }
