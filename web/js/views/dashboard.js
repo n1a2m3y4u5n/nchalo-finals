@@ -117,7 +117,6 @@ export async function render(root) {
         <header class="cx-head">
           <div>
             <h1>${esc(L('정책·상권 콘솔', 'Policy & commerce console'))}</h1>
-            <p class="cx-lede">${esc(L('행사 밤 인파, 골목 매출, 할인 예산을 서울 8.20 야간경제 계획의 지표로 봐요.', 'Event-night crowds, alley sales and discount budgets, measured against Seoul’s 8.20 night-economy plan.'))}</p>
           </div>
         </header>
         <div class="cx-tabs" role="tablist" aria-label="${esc(L('콘솔 섹션', 'Console sections'))}" data-role="tabs">

@@ -77,6 +77,23 @@ function capHTML(pin, stop, color, n) {
   return `<span class="rcap is-bare" data-cap="${text ? 1 : 0}">${pinHTML(pin.kind, color, n)}${text ? `<span class="rcap-t">${text}</span>` : ''}</span>`;
 }
 
+/** 카카오 지도 기본 축척(10px)만 숨기고 카카오 로고는 그대로 둔다. */
+function hideKakaoScale(el) {
+  const isScaleText = (s) => /^\d+(?:\.\d+)?\s*(?:m|km)$/i.test(String(s || '').trim());
+  const hide = () => {
+    el.querySelectorAll('div, span').forEach((n) => {
+      if (n.querySelector('a, img') || !isScaleText(n.textContent)) return;
+      const p = n.parentElement;
+      const box = p && !p.querySelector('a, img') && isScaleText(p.textContent) ? p : n;
+      box.style.display = 'none';
+    });
+  };
+  hide();
+  const mo = new MutationObserver(hide);
+  mo.observe(el, { childList: true, subtree: true });
+  return () => mo.disconnect();
+}
+
 /**
  * 카카오 지도를 el 에 띄운다. 키가 없거나 SDK 가 4초 안에 안 뜨면 null(부르는 쪽이 Leaflet 으로).
  * 돌려주는 것: { setView, frame, venuePin, exits, drawRoutes, relayout, remove } — start.js 홈이 Leaflet 지도 대신 쓴다.
@@ -101,6 +118,7 @@ export async function kakaoHomeMap(el, { center = [37.5199, 127.1272], zoom = 15
   try {
     map = new K.Map(el, { center: LL(center), level: level(zoom), scrollwheel: !mobile(), disableDoubleClickZoom: false });
   } catch (_) { return null; }
+  const stopScale = hideKakaoScale(el);
   const zoomOf = () => 20 - map.getLevel();
   const pt = (p) => { const q = map.getProjection().containerPointFromCoords(LL(p)); return { x: q.x, y: q.y }; };
   const toLL = (x, y) => { const c = map.getProjection().coordsFromContainerPoint(new K.Point(x, y)); return [c.getLat(), c.getLng()]; };
@@ -167,6 +185,7 @@ export async function kakaoHomeMap(el, { center = [37.5199, 127.1272], zoom = 15
     remove() {
       alive = false;
       clearTimeout(frameT);
+      stopScale();
       if (ro) ro.disconnect();
       listeners.forEach(([ev, fn]) => K.event.removeListener(map, ev, fn));
       el.innerHTML = '';

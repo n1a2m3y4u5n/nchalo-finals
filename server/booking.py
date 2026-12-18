@@ -1355,9 +1355,10 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
 
     @app.get("/api/demo/whoami")
     def demo_whoami(request: Request):
-        # org: 데모든 코드 로그인이든 주최사 세션이 있는가(콘솔 AI 상담이 세션 없이 /api/organizer/events 를 불러 403 이 나지 않게)
+        # org·shop: 데모든 코드·인증번호 로그인이든 세션이 있는가(세션 없이 /api/organizer/events·/api/shop/today 를 불러 403 이 나지 않게)
         return ok({"shop_demo": is_demo_auth(store, request, "shop"), "org_demo": is_demo_auth(store, request, "org"),
-                   "org": auth_row(store, request, "org", ORG_COOKIE) is not None})
+                   "org": auth_row(store, request, "org", ORG_COOKIE) is not None,
+                   "shop": auth_row(store, request, "shop", SHOP_COOKIE) is not None})
 
     @app.post("/api/demo/exit")
     def demo_exit(request: Request, body: DemoExitBody):

@@ -54,12 +54,12 @@ dialog.sheet[data-key="login"] h2 { text-wrap: balance; }
   .lg-map-pic { position: absolute; inset: 0; display: block; }
   .lg-map { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
 
-  /* 지도 위 흰 캡슐 라벨 */
+  /* 지도 위 글자 라벨(칩 장식 없이 평탄화) */
   .lg-cap {
-    position: absolute; display: inline-flex; align-items: center; height: 40px; padding: 0 15px;
-    border: 1px solid var(--nc-border); border-radius: 100px; background: var(--nc-surface);
-    font-size: var(--nc-fs-cap); font-weight: 500; line-height: 1; color: var(--nc-text);
-    white-space: nowrap; box-shadow: 0 4px 12px rgba(25, 31, 40, 0.08);
+    position: absolute; display: inline-flex; align-items: center; padding: 2px 4px;
+    border: 0; border-radius: 0; background: none; box-shadow: none;
+    font-size: var(--nc-fs-cap); font-weight: 700; line-height: 1.3; color: var(--nc-text);
+    white-space: nowrap; text-shadow: 0 0 4px #fff, 0 0 4px #fff, 0 0 6px #fff;
   }
   .lg-cap-venue { left: 8.2%; top: 30.8%; }
   .lg-cap-alley { left: 34.8%; top: 52.7%; }

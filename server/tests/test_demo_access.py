@@ -69,7 +69,7 @@ def test_real_code_login_unchanged(app):
     assert c.post("/api/organizer/login", json={"code": "wrong"}).status_code == 403
     r = c.post("/api/organizer/login", json={"code": FAKE_CODE})
     assert r.status_code == 200 and r.json() == {"ok": True}
-    assert c.get("/api/demo/whoami").json() == {"shop_demo": False, "org_demo": False, "org": True}
+    assert c.get("/api/demo/whoami").json() == {"shop_demo": False, "org_demo": False, "org": True, "shop": False}
     # 코드 로그인은 쓰기 동작도 된다
     assert c.post("/api/organizer/demo/reset", json={"end_in_min": 20}).status_code == 200
     live = c.get("/api/organizer/live").json()
@@ -81,7 +81,9 @@ def test_real_shop_pin_login_unchanged(app, demo_ready):
     s = d["shops"][0]
     c = TestClient(app)
     assert c.post("/api/shop/login", json={"shop_id": s["shop_id"], "pin": "000000" if s["pin"] != "000000" else "111111"}).status_code == 403
+    assert c.get("/api/demo/whoami").json()["shop"] is False
     assert c.post("/api/shop/login", json={"shop_id": s["shop_id"], "pin": s["pin"]}).status_code == 200
+    assert c.get("/api/demo/whoami").json()["shop"] is True
     assert c.get("/api/shop/today").json()["shop"]["demo"] is False
 
 

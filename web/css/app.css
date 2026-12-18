@@ -892,6 +892,7 @@ body.has-buybar .canvas { padding-bottom: calc(110px + env(safe-area-inset-botto
 .leaflet-bar a { width: 44px !important; height: 44px !important; line-height: 44px !important; background: var(--nc-surface) !important; color: var(--nc-text) !important; border-bottom-color: var(--nc-border) !important; font-size: var(--nc-fs-l) !important; }
 .leaflet-bar a:hover { background: var(--nc-surface-2) !important; }
 .leaflet-bar a:focus-visible { outline: 2px solid var(--nc-focus); outline-offset: -2px; }
+.leaflet-control-scale, .maplibregl-ctrl-scale { display: none !important; }
 path.leg-halo { stroke: var(--nc-surface); stroke-opacity: 1; stroke-linecap: round; stroke-linejoin: round; }
 path.leg { stroke-linecap: round; stroke-linejoin: round; stroke: var(--nc-mode-walk); }
 path.leg-walk { stroke: #1f5bff; stroke-width: 5px; stroke-dasharray: none; } /* 걷기 = 파랑 실선 5px + 흰 둘레 9px (점선 없음) */
@@ -1045,7 +1046,9 @@ path.leg-halo.h-approx { stroke-width: 5px; stroke-opacity: 0.55; }
 .count { font-size: var(--nc-fs-s); color: var(--nc-text-muted); font-weight: 600; }
 .ds-index { display: grid; gap: 0; }
 .ds-index li { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--nc-border); font-size: var(--nc-fs-s); }
+.ds-index.is-plain li { display: block; }
 .ds-index li:first-child { border-top: 0; padding-top: 0; }
+.src-lic .fold-body { display: grid; gap: 14px; }
 .src-file .fold-body { gap: 10px; }
 .method { font-size: var(--nc-fs-s); color: var(--nc-text-sub); line-height: 1.6; }
 .method b { color: var(--nc-text); margin-right: 4px; }

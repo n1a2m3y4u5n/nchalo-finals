@@ -23,6 +23,29 @@ export function normalizeSources(src) {
   };
 }
 
+/** 한국어 화면용 출처 줄 정리: contributors → 기여자, 괄호 속 라이선스 약어는 자세한 라이선스 접힘 영역으로 옮긴다. */
+function cleanAttrLine(line, en) {
+  if (en) return line;
+  return String(line)
+    .replace(/\bcontributors\b/gi, '기여자')
+    .replace(/\s*\(ODbL[^)]*\)/gi, '')
+    .trim();
+}
+
+/** 한국어 화면용 데이터셋 이름 정리: 좌표계·영문 추출 문구를 다듬고 S-DoT 단독 표기에 한국어 설명을 붙인다. */
+function cleanDatasetName(id, name, en) {
+  const raw = String(name || id || '').trim();
+  if (en) return raw;
+  if (/^OpenStreetMap\s*\(Overpass API extract\)$/i.test(raw) || id === 'OSM') {
+    return 'OpenStreetMap 보행·지도 데이터';
+  }
+  let out = raw.replace(/\s*\(좌표계:\s*WGS1984\)/gi, '').trim();
+  if (/S-DoT/.test(out) && !/도시데이터\s*센서/.test(out)) {
+    out = out.replace(/S-DoT/g, 'S-DoT(서울시 도시데이터 센서)');
+  }
+  return out;
+}
+
 export async function render(root) {
   const en = getLang() === 'en';
   root.innerHTML = `
@@ -41,7 +64,7 @@ export async function render(root) {
             <div><dt>${tag('sim')}</dt><dd>${esc(tt('분산 시뮬레이터나 혼잡 모델이 만든 값', 'Values from the dispersion simulator or the congestion model'))}</dd></div>
             <div><dt>${tag('sample')}</dt><dd>${esc(tt('공연 일정 키가 없을 때 쓰는 저장된 행사 일정', 'Stored event dates used while there is no showtime key'))}</dd></div>
             <div><dt>${tag('timetable')}</dt><dd>${esc(tt('실시간 도착정보 대신 저장된 시간표', 'Stored timetable instead of live arrivals'))}</dd></div>
-            <div><dt>${tag('approx')}</dt><dd>${esc(tt('실제 길이 아닌 직선이나 근사 경로', 'A straight or approximate path, not the real street'))}</dd></div>
+            <div><dt>${tag('approx')}</dt><dd>${esc(tt('실제 길이 아닌 직선이나 예상 경로', 'A straight or estimated path, not the real street'))}</dd></div>
             <div><dt><span class="tag tag-rule">${esc(t('chat.fallback'))}</span></dt><dd>${esc(tt('계산 엔진으로 만든 답', 'An answer from the calculation engine'))}</dd></div>
             ${MOCK ? `<div><dt>${tag('sampleData')}</dt><dd>${esc(tt('목 모드: web/mock 파일의 값', 'Mock mode: values from web/mock files'))}</dd></div>` : ''}
           </dl>
@@ -49,16 +72,26 @@ export async function render(root) {
         <section class="card" aria-labelledby="lib-h">
           <div class="card-head"><h2 id="lib-h">${esc(t('src.libs'))}</h2></div>
           <ul class="req-lines">
-            <li>${esc(tt('지도 데이터·타일', 'Map data and tiles'))} © OpenStreetMap contributors (ODbL)</li>
-            <li>${esc(tt('보행 경로망', 'Walking network'))} © OpenStreetMap contributors (ODbL)</li>
-            <li>Leaflet 1.9.4 (BSD-2), Chart.js 4.4.4 (MIT), Pretendard 1.3.9 (SIL OFL 1.1)</li>
+            <li>${esc(tt('지도 데이터·타일 © OpenStreetMap 기여자', 'Map data and tiles © OpenStreetMap contributors'))}</li>
+            <li>${esc(tt('보행 경로망 © OpenStreetMap 기여자', 'Walking network © OpenStreetMap contributors'))}</li>
+            <li>${esc(tt('지도·차트·글꼴 오픈소스: Leaflet, Chart.js, Pretendard', 'Open-source map, chart and font: Leaflet, Chart.js, Pretendard'))}</li>
           </ul>
         </section>
+        <details class="card fold src-lic">
+          <summary><span class="row-text"><span class="row-title">${esc(tt('자세한 라이선스', 'License & dataset details'))}</span></span>${ICON.chevD}</summary>
+          <div class="fold-body">
+            <ul class="req-lines">
+              <li>${esc(tt('지도 데이터·타일 및 보행 경로망: OpenStreetMap 기여자 (ODbL)', 'Map data, tiles and walking network: OpenStreetMap contributors (ODbL)'))}</li>
+              <li>Leaflet 1.9.4 (BSD-2), Chart.js 4.4.4 (MIT), Pretendard 1.3.9 (SIL OFL 1.1)</li>
+            </ul>
+            <ul class="ds-index" data-role="lic-ids"></ul>
+          </div>
+        </details>
       </div>
       <div class="src-main">
         <section class="card" aria-labelledby="ids-h">
           <div class="card-head"><h2 id="ids-h">${esc(tt('쓰인 데이터셋', 'Datasets used'))}</h2><span class="count num" data-role="id-count"></span></div>
-          <ul class="ds-index" data-role="ids"></ul>
+          <ul class="ds-index is-plain" data-role="ids"></ul>
         </section>
         <details class="card fold src-dev">
           <summary><span class="row-text"><span class="row-title">${esc(t('src.files'))}</span></span>${ICON.chevD}</summary>
@@ -69,13 +102,16 @@ export async function render(root) {
 
   await loadBlock(root.querySelector('[data-role="files"]'), () => api.get('/api/sources'), (src) => {
     const { files, required, notes } = normalizeSources(src);
-    const lines = [...new Set([...BASE_REQUIRED, ...required.filter((l) => !/CARTO/i.test(l))])];
+    const lines = [...new Set([...BASE_REQUIRED, ...required.filter((l) => !/CARTO/i.test(l))].map((l) => cleanAttrLine(l, en)))];
     root.querySelector('[data-role="req"]').innerHTML = lines.map((l) => `<li>${esc(l)}</li>`).join('')
-      + notes.map((l) => `<li class="muted">${esc(l)}</li>`).join('');
+      + notes.map((l) => `<li class="muted">${esc(cleanAttrLine(l, en))}</li>`).join('');
     const ids = new Map();
     for (const f of files) for (const d of f.datasets || []) if (d.id && !ids.has(d.id)) ids.set(d.id, d.name || '');
+    const sorted = [...ids.entries()].sort(([a], [b]) => a.localeCompare(b));
     root.querySelector('[data-role="id-count"]').textContent = tt(`${ids.size}종`, `${ids.size}`);
-    root.querySelector('[data-role="ids"]').innerHTML = [...ids.entries()].sort(([a], [b]) => a.localeCompare(b))
+    root.querySelector('[data-role="ids"]').innerHTML = sorted
+      .map(([id, name]) => `<li><span>${esc(cleanDatasetName(id, name, en))}</span></li>`).join('');
+    root.querySelector('[data-role="lic-ids"]').innerHTML = sorted
       .map(([id, name]) => `<li><span class="ds-id">${esc(id)}</span><span>${esc(name)}</span></li>`).join('');
     root.querySelector('[data-role="files"]').innerHTML = files.filter((f) => (f.datasets || []).length > 0).map((f) => `<details class="fold src-file">
         <summary><span class="row-text"><span class="row-title">${esc(f.file || '—')}</span><span class="row-sub">${esc(tt(`데이터셋 ${(f.datasets || []).length}종`, `${(f.datasets || []).length} datasets`))}${f.built_at ? ` · ${en ? 'built' : '생성'} ${esc(String(f.built_at).slice(0, 10))}` : ''}</span></span>${ICON.chevD}</summary>

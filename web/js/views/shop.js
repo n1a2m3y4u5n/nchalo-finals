@@ -70,7 +70,7 @@ async function renderLogin(root) {
   body.innerHTML = `<form class="stack sh-form" novalidate>
       <div class="field"><label for="sh-id">${esc(tt('가게', 'Shop'))}</label>
         <select id="sh-id" class="input">${shops.map((s) => `<option value="${esc(s.shop_id)}">${esc([s.name, s.alley_name].filter(Boolean).join(' · '))}</option>`).join('')}</select></div>
-      <div class="field"><label for="sh-pin">${esc(tt('PIN 6자리', '6-digit PIN'))}</label>
+      <div class="field"><label for="sh-pin">${esc(tt('인증번호 6자리', '6-digit code'))}</label>
         <input id="sh-pin" class="input num sh-pin" inputmode="numeric" maxlength="6" autocomplete="off" required></div>
       <div data-role="err"></div>
       <button type="submit" class="btn btn-primary btn-cta btn-block">${esc(tt('로그인', 'Sign in'))}</button>
@@ -129,10 +129,12 @@ async function renderToday(root) {
     try {
       const d = await shopToday();
       if (alive) draw(d);
+      return true;
     } catch (err) {
-      if (!alive) return;
+      if (!alive) return false;
       clearInterval(timer);
       if (err.code === 'forbidden') renderLogin(root); else if (first) errorBlock(root, err, () => renderToday(root));
+      return false;
     }
   }
   function askClose() {
@@ -147,8 +149,14 @@ async function renderToday(root) {
     });
   }
   root.innerHTML = '<div class="card"><span class="sk sk-line" style="width:60%" aria-hidden="true"></span></div>';
-  await load(true);
-  timer = setInterval(() => { if (!document.hidden) load(false); }, POLL_MS);
+  const who = await demoWhoami().catch(() => null);
+  if (!alive) return () => { alive = false; clearInterval(timer); closeSheet(); };
+  if (who && 'shop' in who && !who.shop) {
+    renderLogin(root);
+    return () => { alive = false; clearInterval(timer); closeSheet(); };
+  }
+  const ok = await load(true);
+  if (alive && ok) timer = setInterval(() => { if (!document.hidden) load(false); }, POLL_MS);
   return () => { alive = false; clearInterval(timer); closeSheet(); };
 }
 
