@@ -3,7 +3,7 @@
 // 그 아래에서 인원·결제 수단·요금을 고쳐 "결제하기"를 누르면 같은 화면이 QR이 붙은 탑승권으로 바뀐다(실제 돈은 나가지 않는 시연 결제).
 // 예약은 결제하기를 누를 때 만들어 바로 결제한다(같은 멱등 키라 두 번 눌러도 한 건). 결제 대기 예약을 다시 열면(#/book/…/pay/…) 그 예약으로 이어서 결제한다.
 // 인원은 확인 20 · A안의 나이대 표(party.js)를 쓴다.
-import { tt } from '../i18n.js';
+import { getLang, tt } from '../i18n.js';
 import { findPackage, getState, HOMES } from '../state.js';
 import { esc, won, people, hm, diffMin } from '../format.js';
 import { emptyBlock, errorBlock, ICON, toast } from '../ui.js';
@@ -109,15 +109,55 @@ function priceOf(price, party) {
   return { per, list: saving > 0 ? list : per, saving };
 }
 
-function feeHTML(pr, n) {
-  const row = (k, v, cls = '') => `<div class="bx-fee-row${cls}"><span>${esc(k)}</span><b class="num">${esc(v)}</b></div>`;
-  return `<div class="bx-fee-rows">
-      ${row(tt(`1인 ${won(pr.list)} × ${people(n)}`, `${won(pr.list)} × ${people(n)}`), won(pr.list * n))}
-      ${pr.saving > 0 ? row(tt(`패키지 할인 (1인 ${won(pr.saving)})`, `Package discount (${won(pr.saving)} each)`), `−${won(pr.saving * n)}`, ' is-save') : ''}
-      ${row(tt('결제 수수료', 'Payment fee'), won(0))}
+/**
+ * 요금 줄: 서버 price.breakdown(1인 기준 항목)을 가게별 · 교통비 · 이용료 묶음으로 나눈다.
+ * 줄 값의 합이 패키지 합계와 맞지 않거나(예전 예약 등 항목이 없을 때) 나눌 수 없으면 null → 한 줄 요약으로 대신한다.
+ */
+function feeLines(price) {
+  const rows = Array.isArray(price && price.breakdown) ? price.breakdown : [];
+  if (!rows.length) return null;
+  const per = price.per_person !== false;
+  const sumP = rows.reduce((a, r) => a + (Number(r.package) || 0), 0);
+  const sumL = rows.reduce((a, r) => a + (Number(r.list) || 0), 0);
+  if (!per || sumP !== Number(price.package_total) || sumL !== Number(price.list_total)) return null;
+  const clean = (nm) => String(nm || '').replace(/\s*\(.*\)\s*$/, '').trim();
+  const shops = []; const ride = { list: 0, pay: 0, n: 0 }; const extra = [];
+  for (const r of rows) {
+    const list = Number(r.list) || 0; const pay = Number(r.package) || 0;
+    const name = String(r.name || '');
+    if (list === 0 && pay === 0) continue;
+    if (/귀가|따릉이|택시|지하철|버스|교통|ride home|bike|subway|taxi/i.test(name) && list >= 0 && !/물품보관함/.test(name)) { ride.list += list; ride.pay += pay; ride.n += 1; continue; }
+    if (list > 0 && !/물품보관함|locker/i.test(name)) { shops.push({ name: clean(name.split(' · ')[0]), list, pay }); continue; }
+    const fee = list === 0 && pay > 0;
+    extra.push({ name: fee ? (getLang() === 'en' ? 'Service fee' : clean(name)) : clean(name), list, pay, fee });
+  }
+  extra.sort((x, y) => Number(y.fee) - Number(x.fee));
+  const groups = [];
+  if (shops.length) groups.push({ title: tt('가게별', 'By shop'), lines: shops });
+  if (ride.n) groups.push({ lines: [{ name: tt('교통비', 'Transport'), list: ride.list, pay: ride.pay }] });
+  if (extra.length) groups.push({ lines: extra });
+  return groups;
+}
+
+function feeHTML(pr, n, price, open) {
+  const groups = feeLines(price) || [{ lines: [{ name: tt('패키지 (가게·교통)', 'Package'), list: pr.list, pay: pr.per }] }];
+  const count = groups.reduce((a, g) => a + g.lines.length, 0);
+  const fold = count > 6;
+  const line = (l) => {
+    const free = l.pay === 0;
+    const strike = l.list > 0 && l.list > l.pay ? `<s class="bx-fee-was num">${esc(won(l.list))}</s>` : '';
+    const val = l.pay < 0 ? `−${won(-l.pay)}` : free ? tt('무료', 'Free') : won(l.pay);
+    return `<li class="bx-fee-row${l.pay < 0 ? ' is-save' : ''}"><span class="bx-fee-nm">${esc(l.name)}</span><span class="bx-fee-v">${strike}<b class="num">${esc(val)}</b></span></li>`;
+  };
+  const body = groups.map((g) => `<div class="bx-fee-grp">${g.title ? `<h3>${esc(g.title)}</h3>` : ''}<ul>${g.lines.map(line).join('')}</ul></div>`).join('');
+  return `<div class="bx-fee-hd"><h2 id="bx-h-fee">${esc(tt('요금', 'Price'))}<span class="bx-fee-unit">${esc(tt(' · 1인 기준', ' · per person'))}</span></h2>${fold ? `<button type="button" class="bx-fee-tg" aria-expanded="${open}" aria-controls="bx-fee-body">${esc(open ? tt('접기', 'Hide') : tt('자세히', 'Details'))}</button>` : ''}</div>
+    <div class="bx-fee-body" id="bx-fee-body"${fold && !open ? ' hidden' : ''}>${body}</div>
+    <div class="bx-fee-tot">
+      <div class="bx-fee-pay"><span>${esc(tt('1인 결제', 'You pay'))}</span><strong class="num">${esc(won(pr.per))}</strong></div>
+      <p class="bx-fee-all num">${esc(tt(`총 ${people(n)} · 합계 ${won(pr.per * n)}`, `${people(n)} total · ${won(pr.per * n)}`))}</p>
+      ${pr.saving > 0 ? `<p class="bx-fee-save">${esc(tt(`정가보다 ${won(pr.saving)} 아껴요`, `${won(pr.saving)} less than list price`))}</p>` : ''}
     </div>
-    <div class="bx-fee-sum"><span>${esc(tt('합계', 'Total'))}</span><strong class="num">${esc(won(pr.per * n))}</strong></div>
-    <p class="bx-note">${esc(tt('첫 가게에 체크인하기 전까지 전액 환불돼요.', 'Full refund until your first check-in.'))}</p>`;
+    <p class="bx-note">${esc(tt('결제 수수료는 없고, 첫 가게에 체크인하기 전까지 전액 환불돼요.', 'No payment fee. Full refund until your first check-in.'))}</p>`;
 }
 
 // ------------------------------------------------------------------ 한 장
@@ -156,6 +196,7 @@ async function renderBook(root, pkgId, bookingId) {
   const skew = serverNow - Date.now();
   const pr = () => priceOf(price, totalOf(ages));
   let failStop = null;
+  let feeOpen = false;
 
   const card = (id, ico, label, right, on) => `<div class="bx-pm${on ? ' is-on' : ''}" ${on ? 'aria-current="true"' : 'aria-disabled="true"'}>${ico}<span class="bx-pm-t">${esc(label)}</span>${right ? `<span class="bx-pm-r">${esc(right)}</span>` : on ? '<i class="bx-pm-dot" aria-hidden="true"></i>' : ''}</div>`;
   root.innerHTML = `<div class="bx">
@@ -188,7 +229,6 @@ async function renderBook(root, pkgId, bookingId) {
       </div>
       <aside class="bx-side">
         <section class="bx-sec bx-fee" aria-labelledby="bx-h-fee">
-          <h2 id="bx-h-fee">${esc(tt('요금', 'Price'))}</h2>
           <div data-role="fee"></div>
         </section>
         <div class="bx-bar">
@@ -209,7 +249,10 @@ async function renderBook(root, pkgId, bookingId) {
   const paint = () => {
     const n = totalOf(ages);
     const p = pr();
-    $('[data-role="fee"]').innerHTML = feeHTML(p, n);
+    const feeEl = $('[data-role="fee"]');
+    feeEl.innerHTML = feeHTML(p, n, price, feeOpen);
+    const tg = feeEl.querySelector('.bx-fee-tg');
+    if (tg) tg.onclick = () => { feeOpen = !feeOpen; paint(); const again = $('.bx-fee-tg'); if (again) again.focus(); };
     $('[data-role="bar-n"]').textContent = tt(`${people(n)} 합계`, `${people(n)} total`);
     $('[data-role="bar-total"]').textContent = won(p.per * n);
     const bad = blocked();
