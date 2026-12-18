@@ -8,7 +8,7 @@ import { lineColor } from './line-color.js';
 import { stopKind } from './routes-map.js';
 import { stopName } from './place-sheet.js';
 import { GLYPH } from './mode-marks.js';
-import { homeSummaryOf, startRowOf } from './trip.js';
+import { homeSummaryOf, startRowOf, exitWaveRowOf } from './trip.js';
 import { withTier } from './tier-word.js';
 
 const GREY = '#C2C7D1';
@@ -227,6 +227,7 @@ function rowsOf(p, choice) {
   const rows = [];
   const o = homeOptions(p)[pickedIndex(p, choice)];
   const hr = o ? homeRows(o, shops[shops.length - 1]) : { rows: [], firstSeg: { c: GREY, w: 3 } };
+  const ew = exitWaveRowOf(p); // 퇴장 순서가 있으면 첫 줄은 "퇴장 · 2번째 순서 · ○○역 덜 붐벼요"(#688)
   shops.forEach((s, i) => {
     const first = i === 0;
     const isLast = i === shops.length - 1;
@@ -236,12 +237,14 @@ function rowsOf(p, choice) {
     const stay = Math.round(Number(s.dwell_min) || (msOf(s.depart) - msOf(s.arrive)) / 60000);
     const item = !first && s.item && isNum(s.item.package) ? s.item : null;
     const nextSeg = isLast ? hr.firstSeg : (legRow(p, s, shops[i + 1]).seg);
-    const titleHTML = first
+    const titleHTML = first && ew
+      ? `<b>${esc(ew.text.split(' · ')[0])}</b> · ${esc(ew.text.split(' · ').slice(1).join(' · '))}`
+      : first
       ? `<b>${esc(sr.label)}</b>${(sr.place || stopName(s)) ? ` · ${esc(sr.place || stopName(s))}` : ''}`
       : `<b>${esc(stopName(s))}</b>${kind ? ` · ${esc(kind)}` : ''}`;
     rows.push({
       type: 'stop', mk: first ? 'start' : 'shop', t: first ? (s.depart || s.arrive) : s.arrive, seg: nextSeg, place: first ? null : s.order,
-      body: `<p class="cb-nm">${titleHTML}</p>${item ? `<p class="cb-pr">${priceHTML({ list: item.list, pay: item.package, arrow: true })}</p>` : ''}`,
+      body: `<p class="cb-nm">${titleHTML}</p>${first && ew ? ew.more.map((m) => `<p class="cb-nm cb-ew">${esc(m)}</p>`).join('') : ''}${item ? `<p class="cb-pr">${priceHTML({ list: item.list, pay: item.package, arrow: true })}</p>` : ''}`,
       right: !first && stay > 0 ? fmtDur(stay) : '',
     });
   });

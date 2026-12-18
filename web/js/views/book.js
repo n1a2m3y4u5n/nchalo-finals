@@ -16,7 +16,7 @@ import { lastTrainBlock, dayText } from '../my-ticket.js';
 import { ticketHTML, mountTicketQRs } from '../ticket.js';
 import { labelForName } from '../place-label.js';
 import { withHomePick, apartText } from '../course-b.js';
-import { bookingFromPackage, ordinal, startNameOf, startRowOf, departOf, homeArriveOf, tripSpan } from '../trip.js';
+import { bookingFromPackage, ordinal, startNameOf, startRowOf, exitWaveRowOf, departOf, homeArriveOf, tripSpan } from '../trip.js';
 import { partnerSlotHTML } from '../partner-ads.js';
 
 const NICK_KEY = 'nchalo.nickname';
@@ -68,7 +68,9 @@ function ticketModel(bk, rawShops) {
   const lt = lastTrainBlock(bk);
   const home = p.home && p.home.name && !/^(집|home)$/i.test(p.home.name) ? p.home.name : '';
   const rows = [];
-  if (t0) rows.push({ t: hm(t0), text: startRowOf(bk).text });
+  const ew = !bk.departure && exitWaveRowOf(bk); // 퇴장 순서(#688): "퇴장 · 2번째 순서 · ○○역 덜 붐벼요"
+  if (ew) rows.push({ t: hm(t0 || ew.t), text: [ew.text, ...ew.more].join(' · ') });
+  else if (t0) rows.push({ t: hm(t0), text: startRowOf(bk).text });
   (p.stops || []).forEach((s, i) => rows.push({ t: hm(s.eta), text: `${ordinal(i)} · ${s.name}`, stop: rawShops[i] }));
   if (lt && lt.time) rows.push({ t: lt.time, accent: true, text: `${lt.title}${lt.margin ? ` · ${lt.margin}` : ''}` });
   if (t1) rows.push({ t: hm(t1), text: home ? tt(`${home} 집 도착`, `Home, ${home}`) : tt('집 도착', 'Home') });

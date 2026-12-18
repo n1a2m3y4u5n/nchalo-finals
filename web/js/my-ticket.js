@@ -5,7 +5,7 @@ import { withTier } from './tier-word.js';
 import { esc, hm, dateLabel, people, fixJosa, dayKey, diffMin, fmtDur } from './format.js';
 import { ICON } from './ui.js';
 import { labelForName } from './place-label.js';
-import { ordinal, startNameOf, startRowOf, departOf, homeArriveOf, homeSummaryOf, tripSpan, shortPlace } from './trip.js';
+import { ordinal, startNameOf, startRowOf, exitWaveRowOf, departOf, homeArriveOf, homeSummaryOf, tripSpan, shortPlace } from './trip.js';
 
 export { ordinal }; // 차수는 trip.js 한 곳: 가게만 1차부터 센다
 const station = (s) => (s ? (/역$/.test(s) ? s : tt(`${s}역`, `${s} Stn`)) : '');
@@ -120,7 +120,9 @@ function orderRows(b, failIndex = -1) {
   const rows = [];
   const t0 = departOf(b);
   const sr = startRowOf(b);
-  if (t0 && sr.place) rows.push({ t: hm(t0), name: sr.text, sub: '', cls: 'start' });
+  const ew = !b.departure && exitWaveRowOf(b); // 퇴장 순서(#688). 주최 측이 출구·시각을 따로 정했으면 그 줄을 쓴다
+  if (ew) rows.push({ t: hm(t0 || ew.t), name: ew.more.length ? `${ew.text} · ${ew.more.join(' · ')}` : ew.text, sub: '', cls: 'start' });
+  else if (t0 && sr.place) rows.push({ t: hm(t0), name: sr.text, sub: '', cls: 'start' });
   (p.stops || []).forEach((s, i) => {
     const c = done.get(s.index);
     const now = s.index === nowIdx;
