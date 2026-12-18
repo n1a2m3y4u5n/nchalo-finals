@@ -218,7 +218,7 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
           ? L.polyline(seg, { color: '#fff', weight: part.approx ? 5 : 10.5, opacity: op, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(group)
           : L.polyline(seg, { className: `leg-halo h-${part.mode}${part.approx && leg.mode !== 'taxi_share' ? ' h-approx' : ''}`, weight: 9, opacity: 1, interactive: false }).addTo(group);
         if (part.mode === 'bus') roadifyBus(seg, pkg.area || 'mapo').then((p) => { if (p && ln._map) { ln.setLatLngs(p); hl.setLatLngs(p); } }); // 버스 노선 점 사이를 도로 모양으로(12-19)
-        ln.bindTooltip(`${tip}${part.approx ? tt(' · 직선 근사', ' · straight-line estimate') : ''}`, { sticky: true }).addTo(group);
+        ln.bindTooltip(`${tip}`, { sticky: true }).addTo(group);
         arrowSrc.push(ln);
         const pe = ln.getElement && ln.getElement();
         if (pe) pe.setAttribute('tabindex', '-1');
@@ -237,7 +237,7 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
     const line = (namedSub
       ? L.polyline(given, { color: subwayStroke(leg, hp), weight: straight ? 3 : 6.5, opacity: straight ? 0.55 : 1, lineCap: 'round', lineJoin: 'round' })
       : L.polyline(given, { className: cls, weight: leg.mode === 'taxi_share' ? 4 : 5, opacity: 1 }))
-      .bindTooltip(`${legLabel(leg.mode)} · ${mins(leg.minutes)} · ${km(leg.distance_km)}${straight ? tt(' · 직선 근사', ' · straight-line estimate') : ''}`, { sticky: true })
+      .bindTooltip(`${legLabel(leg.mode)} · ${mins(leg.minutes)} · ${km(leg.distance_km)}`, { sticky: true })
       .addTo(group);
     arrowSrc.push(line);
     // the timetable lists every leg; keep the lines out of the Tab order (hover still shows the tooltip)
@@ -250,7 +250,7 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
         line.setLatLngs(r.line);
         ar.update();
         if (SHAPE_ONLY.has(leg.mode)) { // 길 모양만 빌렸다: 근사 표시·버스 시간은 그대로
-          line.setTooltipContent(`${legLabel(leg.mode)} · ${mins(leg.minutes)} · ${km(leg.distance_km)}${tt(' · 도로를 따라 그린 근사 경로', ' · road-following estimate')}`);
+          line.setTooltipContent(`${legLabel(leg.mode)} · ${mins(leg.minutes)} · ${km(leg.distance_km)}`);
           return 0;
         }
         straightLeft -= 1;
@@ -313,5 +313,5 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
 
 export function modeLegend(modes, { approx = false } = {}) {
   const uniq = [...new Set(modes)];
-  return `<ul class="legend">${uniq.map((m) => `<li class="m-${esc(m)}"><span class="sw-line"></span>${esc(legLabel(m))}</li>`).join('')}${approx ? `<li class="m-approx"><span class="sw-line"></span>${esc(tt('직선 근사', 'Straight-line estimate'))}</li>` : ''}</ul>`;
+  return `<ul class="legend">${uniq.map((m) => `<li class="m-${esc(m)}"><span class="sw-line"></span>${esc(legLabel(m))}</li>`).join('')}</ul>`;
 }

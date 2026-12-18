@@ -27,4 +27,4 @@ export function extMapsHTML(a, b, note = '') {
 }
 
 /** 추정 경로 안내 한 줄. source: 'local'(자체 계산) | 그 밖(근사). */
-export const estimateNote = (source) => (source === 'local' ? tt('버스 구간은 추정이에요', 'Bus legs are estimated') : tt('경로 시간은 추정이에요', 'Route times are estimated'));
+export const estimateNote = (_source) => ''; // 추정 안내 문구는 표시하지 않는다(#895)
