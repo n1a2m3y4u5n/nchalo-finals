@@ -277,6 +277,11 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
         m = _matched(p)
         if m.get("area") and expected != "home":
             fields["area"] = m["area"]
+            fields.pop("center", None)
+        elif m.get("place") and p.get("area") == "auto" and isinstance(p.get("center"), dict) and expected != "home":
+            fields.update({"area": "auto", "center": p["center"]})   # 3개 지역 밖 지명(광화문 등, #575)
+        if m.get("play") and expected not in ("drink", "indoor", "home"):   # 하고 싶은 것(놀거리, #575)
+            fields["taste"] = {"play": list(dict.fromkeys(list((fields.get("taste") or {}).get("play") or []) + list(m["play"])))}
 
         # ---- indoor (날씨가 나쁠 때)
         if expected == "indoor" and (INDOOR_NO_RE.search(text) or WAIVE_RE.search(text)) and not re.search(r"실내\s*위주", text):

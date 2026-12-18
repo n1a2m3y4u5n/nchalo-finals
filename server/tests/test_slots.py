@@ -229,3 +229,12 @@ def test_every_pill_answers_its_question(app):
             assert "처럼" not in asked["question"]
             nxt = outs[-1].get("ask")
             assert not nxt or slot not in nxt["missing"], (slot, o, nxt)
+
+
+def test_out_of_area_place_and_play_carry_to_plan_request(deps):
+    """#575: '광화문에서 … 놀거리' → 슬롯 요청이 광화문 중심(area=auto + center)과 놀거리를 들고 간다."""
+    st = slot_state(deps, msgs("광화문에서 둘이 저녁 먹고 놀거리, 3시간"), area="jamsil")
+    assert st.req["area"] == "auto" and st.req["center"]["name"] == "광화문"
+    assert "karaoke" in st.req["taste"]["play"]
+    st = slot_state(deps, msgs("광화문에서 둘이 저녁", "아니다 잠실로 할게요"), area="jamsil")
+    assert st.req["area"] == "jamsil" and "center" not in st.req
