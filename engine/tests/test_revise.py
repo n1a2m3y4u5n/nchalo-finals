@@ -6,7 +6,8 @@ import pytest
 from engine import revise, revise_rules, router
 
 REQ = {"area": "jamsil", "mode": "event", "party_size": 2, "budget_per_person": 50000,
-       "home": {"lat": 37.56, "lng": 126.825, "name": "마곡"}}
+       "home": {"lat": 37.56, "lng": 126.825, "name": "마곡"},
+       "taste": {"avoid": ["activity"]}}   # 놀거리 자료가 늘어도 이 시험의 코스가 달라지지 않게
 
 
 @pytest.fixture(scope="module")
@@ -102,9 +103,10 @@ def test_every_new_stop_is_a_real_candidate(plan):
 
 
 # ---------------------------------------------------------------- 가드
-def test_activity_cap_one_per_course(plan):
-    assert any(s.get("activity") for s in shops(plan))   # 이 계획에는 놀거리(셀프 사진관)가 이미 있다
-    r = revise.revise_package(REQ, plan, [{"op": "add_stop", "kind": "karaoke"}])
+def test_activity_cap_one_per_course():
+    req = {k: v for k, v in REQ.items() if k != "taste"}
+    plan = next(p for p in router.plan_packages(dict(req), 3) if any(s.get("activity") for s in shops(p)))   # 놀거리가 이미 든 코스
+    r = revise.revise_package(req, plan, [{"op": "add_stop", "kind": "karaoke"}])
     assert r["ok"] is False and r["code"] == "one_activity"
 
 
