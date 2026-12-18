@@ -26,3 +26,12 @@ export function toggleRide(id, k) {
   try { localStorage.setItem(KEY, JSON.stringify(a)); } catch (_) { /* 저장이 막혀도 화면은 이어 간다 */ }
   return cur.has(k);
 }
+
+/** 예약 전에 고른 구간을 만든 예약으로 옮긴다(#715). */
+export function moveRides(from, to) {
+  const a = all();
+  if (!Array.isArray(a[from])) return;
+  a[to] = a[from];
+  delete a[from];
+  try { localStorage.setItem(KEY, JSON.stringify(a)); } catch (_) { /* 무시 */ }
+}
