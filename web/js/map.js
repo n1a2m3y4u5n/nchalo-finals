@@ -160,7 +160,7 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
         const seg = given.slice(part.i[0], part.i[1] + 1);
         if (seg.length < 2) return;
         const ln = L.polyline(seg, { className: `leg leg-${part.mode}${part.approx && leg.mode !== 'taxi_share' ? ' leg-approx' : ''}`, weight: 5, opacity: 1 });
-        L.polyline(seg, { className: `leg-halo h-${part.mode}`, weight: 9, opacity: 1, interactive: false }).addTo(group);
+        L.polyline(seg, { className: `leg-halo h-${part.mode}${part.approx && leg.mode !== 'taxi_share' ? ' h-approx' : ''}`, weight: 9, opacity: 1, interactive: false }).addTo(group);
         ln.bindTooltip(`${tip}${part.approx ? tt(' · 직선 근사', ' · straight-line estimate') : ''}`, { sticky: true }).addTo(group);
         const pe = ln.getElement && ln.getElement();
         if (pe) pe.setAttribute('tabindex', '-1');
@@ -172,7 +172,7 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
     if (!straight && leg.mode !== 'taxi_share') realGiven += 1;
     if (straight && leg.mode !== 'taxi_share') straightLeft += 1;
     const cls = `leg leg-${leg.mode}${straight && leg.mode !== 'taxi_share' ? ' leg-approx' : ''}`;
-    const halo = L.polyline(given, { className: `leg-halo h-${leg.mode}`, weight: 9, opacity: 1, interactive: false }).addTo(group);
+    const halo = L.polyline(given, { className: `leg-halo h-${leg.mode}${straight && leg.mode !== 'taxi_share' ? ' h-approx' : ''}`, weight: 9, opacity: 1, interactive: false }).addTo(group);
     const line = L.polyline(given, { className: cls, weight: leg.mode === 'taxi_share' ? 4 : 5, opacity: 1 })
       .bindTooltip(`${legLabel(leg.mode)} · ${mins(leg.minutes)} · ${km(leg.distance_km)}${straight ? tt(' · 직선 근사', ' · straight-line estimate') : ''}`, { sticky: true })
       .addTo(group);
@@ -187,6 +187,8 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
         line.setLatLngs(r.line);
         const el = line.getElement && line.getElement();
         if (el) el.classList.remove('leg-approx');
+        const he = halo.getElement && halo.getElement();
+        if (he) he.classList.remove('h-approx');
         line.setTooltipContent(`${legLabel(leg.mode)} · ${mins(r.minutes ?? leg.minutes)} · ${km(r.distance_km ?? leg.distance_km)}${typeof r.lit_ratio === 'number' ? tt(` · 밝은 길 ${Math.round(r.lit_ratio * 100)}%`, ` · ${Math.round(r.lit_ratio * 100)}% lit`) : ''}`);
         return 1;
       };

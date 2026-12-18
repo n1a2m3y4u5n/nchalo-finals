@@ -63,9 +63,9 @@ body.staged .canvas { padding-top: 0; }
 /* routes */
 .stage-map path.rt { stroke: var(--nc-accent); stroke-linecap: round; stroke-linejoin: round; fill: none; }
 .stage-map path.rt-halo { stroke: #fff; stroke-linecap: round; stroke-linejoin: round; fill: none; }
-.stage-map path.rt-approx { stroke-dasharray: 2 9; stroke-width: 4; }
+.stage-map path.rt-approx { stroke-dasharray: none; stroke-width: 3px; stroke-opacity: 0.55; }
 .stage-map path.leg-run, .stage-map path.leg-bike { stroke: var(--nc-accent); stroke-dasharray: none; }
-.stage-map path.leg-approx { stroke-dasharray: 2 9; }
+.stage-map path.leg-approx { stroke-dasharray: none; }
 .stage-map .stop-marker span { width: 32px; height: 32px; font-weight: 800; }
 .stage-map .stop-marker.k-anchor span { background: var(--nc-surface); color: var(--nc-text); box-shadow: inset 0 0 0 5px var(--nc-text), 0 0 0 3px var(--nc-surface); font-size: 0; }
 

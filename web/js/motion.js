@@ -14,7 +14,7 @@ const INOUT = 'cubic-bezier(0.65, 0, 0.35, 1)';
 const NOOP = { skip() {}, done: Promise.resolve(), ms: 0 };
 
 /**
- * Leaflet 선(polyline)을 stroke-dashoffset으로 그어 나가게 한다. 끝나면 dasharray를 원래대로 돌린다.
+ * Leaflet 선(polyline)을 stroke-dashoffset으로 그어 나가게 한다. 끝나면 dasharray를 원래대로(실선은 none) 돌린다.
  * 돌려주는 것: skip()(바로 마지막 모습으로), done(끝나면 풀리는 Promise), ms(걸리는 시간).
  * 지도가 확대·재투영하면 길이가 달라지므로 부르는 쪽에서 그때 skip() 한다.
  */

@@ -208,7 +208,7 @@ body.my-walk .canvas { padding-bottom: 0; }
 .wk-me { position: relative; }
 .wk-me span { position: absolute; left: 12px; top: 12px; width: 20px; height: 20px; box-sizing: border-box; border: 3px solid #fff; border-radius: 50%; background: var(--nc-accent); box-shadow: 0 2px 8px rgba(25, 31, 40, 0.3); }
 .wk-me i { position: absolute; inset: 0; border-radius: 50%; background: rgba(31, 91, 255, 0.16); }
-.stage-map path.rt-rest { stroke-dasharray: 2 9; opacity: 0.7; }
+.stage-map path.rt-rest { stroke-dasharray: none; opacity: 0.55; stroke-width: 3px; }
 .wk .leaflet-control-attribution { margin-bottom: 4px !important; }
 
 /* 다녀온 곳 후기(#164): 체크인한 거점마다 좋았어요 / 별로예요 */

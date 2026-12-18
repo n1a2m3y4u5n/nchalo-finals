@@ -208,7 +208,7 @@ export function drawHome(L, layer, hr, map, { home = true, avoid = [], labels = 
   };
   if (!hr.real) {
     if (!hr.to) return none;
-    add(L.polyline([hr.from, hr.to], { ...pane, color: GRAY, weight: 4, opacity: 1, dashArray: '10 8', lineCap: 'butt' }));
+    add(L.polyline([hr.from, hr.to], { ...pane, color: GRAY, weight: 3, opacity: 0.55, lineCap: 'round' }));
     // 직선이 화면에서 보이도록 출발에서 약 900m 앞 지점까지 틀에 담는다.
     const km = Math.hypot((hr.to[0] - hr.from[0]) * 111, (hr.to[1] - hr.from[1]) * 88);
     const k = km > 0 ? Math.min(1, 0.9 / km) : 0;
@@ -229,7 +229,7 @@ export function drawHome(L, layer, hr, map, { home = true, avoid = [], labels = 
       api.routeRetry('auto', ar, zr, mode, { alive: () => layer.hasLayer(polys[0]) }).then(apply);
     });
   };
-  // 선 규칙(확인 23 A): 걷기 = 파랑 점(4.5px, 간격 10px, 흰 둘레), 지하철·버스 = 노선 색 6px 실선 + 흰 테두리, 택시 = #111827 6px 실선 + 흰 테두리
+  // 선 규칙(확인 23 A): 걷기 = 파랑 실선(5px, 흰 둘레 9px), 지하철·버스 = 노선 색 6.5px 실선 + 흰 테두리, 택시 = #111827 6px 실선 + 흰 테두리
   const solid = (path, color, weight, extra = {}) => {
     const cas = add(L.polyline(path, { ...pane, color: '#fff', weight: weight + 4, opacity: 1, lineCap: 'round', lineJoin: 'round' }));
     const ln = add(L.polyline(path, { ...pane, color, weight, opacity: 1, lineCap: 'round', lineJoin: 'round', ...extra }));
@@ -240,24 +240,23 @@ export function drawHome(L, layer, hr, map, { home = true, avoid = [], labels = 
       const a = i === 0 ? hr.from : (ends[i - 1] || [])[1];
       const z = i === secs.length - 1 ? hr.to : (ends[i + 1] || [])[0];
       if (a && z) {
-        const dots = { ...pane, opacity: 1, dashArray: '0.1 10', lineCap: 'round' };
-        const cas = add(L.polyline([a, z], { ...dots, color: '#fff', weight: 8.5 }));
-        const ln = add(L.polyline([a, z], { ...dots, color: WALK_BLUE, weight: 4.5 }));
+        const solidWalk = { ...pane, opacity: 1, lineCap: 'round', lineJoin: 'round' };
+        const cas = add(L.polyline([a, z], { ...solidWalk, color: '#fff', weight: 9 }));
+        const ln = add(L.polyline([a, z], { ...solidWalk, color: WALK_BLUE, weight: 5 }));
         follow([cas, ln], a, z, 'walk');
       }
       return;
     }
     if (s.path.length < 2) return;
     if (s.mode === 'taxi') {
-      follow(solid(s.path, INK, 6), s.path[0], s.path[s.path.length - 1], 'car');
+      follow(solid(s.path, INK, 6.5), s.path[0], s.path[s.path.length - 1], 'car');
       return;
     }
     rides.push(s);
   });
-  rides.forEach((s) => add(L.polyline(s.path, { ...pane, color: '#fff', weight: 10, opacity: 1, lineCap: 'round', lineJoin: 'round' })));
+  rides.forEach((s) => add(L.polyline(s.path, { ...pane, color: '#fff', weight: 11, opacity: 1, lineCap: 'round', lineJoin: 'round' })));
   rides.forEach((s) => {
-    add(L.polyline(s.path, { ...pane, color: lineColor(s), weight: 6, opacity: 1, lineCap: 'round', lineJoin: 'round' }));
-    if (s.mode === 'bus') add(L.polyline(s.path, { ...pane, color: '#fff', weight: 1.5, opacity: 1, dashArray: '7 6', lineCap: 'butt' })); // 버스: 가운데 흰 끊은 줄
+    add(L.polyline(s.path, { ...pane, color: lineColor(s), weight: 6.5, opacity: 1, lineCap: 'round', lineJoin: 'round' }));
   });
   // 타는 곳 · 환승 · 내리는 곳: 내리는 곳은 흰 원 + 노선색 테두리, 타는 곳은 아래 이동수단 표지가 덮는다. 역 이름 15px
   rides.forEach((s, k) => {
