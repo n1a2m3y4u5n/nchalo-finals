@@ -16,6 +16,7 @@ import { homePlanOf } from './my-ticket.js';
 import { homeRoute, legsHTML, drawHome, busLive } from './move-transit.js';
 import { loadExits, drawExits } from './venue-exits.js';
 import { openQrSheet } from './my-pass.js';
+import { openPlaceSheet } from './place-sheet.js';
 import { ACT_PIN, isActivity } from './activity-kinds.js';
 import { partnerSlotHTML, partnerPinHTML, dismissPin } from './partner-ads.js';
 import { walkSheetPerksHTML, mountPerkPins } from './route-perks.js';
@@ -141,7 +142,7 @@ function listHTML(b, m, walkInfo, hr) {
     else if (s.kind === 'stay') {
       const target = s.s.index === ph.stop.index;
       const st = spanText(s.a, s.b);
-      rows.push(`<li class="mv-row stop${target ? ' target' : ''}${s.s.local ? ' added' : ''}"><span class="mv-t num">${esc(t2(s.a))}</span><span class="mv-dot${target ? ' on' : ''}" aria-hidden="true">${glyphOf(s.s)}</span><span class="mv-name">${esc(s.s.name)}</span>${st ? `<span class="mv-r num">${esc(tt(`${st} 머묾`, `${st} stay`))}</span>` : ''}</li>`);
+      rows.push(`<li class="mv-row stop${target ? ' target' : ''}${s.s.local ? ' added' : ''}" data-stop-i="${esc(String(s.s.index))}" data-stop-name="${esc(s.s.name || '')}" role="button" tabindex="0" aria-haspopup="dialog"><span class="mv-t num">${esc(t2(s.a))}</span><span class="mv-dot${target ? ' on' : ''}" aria-hidden="true">${glyphOf(s.s)}</span><span class="mv-name">${esc(s.s.name)}</span>${st ? `<span class="mv-r num">${esc(tt(`${st} 머묾`, `${st} stay`))}</span>` : ''}</li>`);
     } else if (s.kind === 'ride' && hr) trip();
     else if (s.kind === 'ride' && m.train && !m.train.taxi) rows.push(leg([`${m.train.line}${m.train.dir ? tt(` ${m.train.dir}행`, ` to ${m.train.dir}`) : ''}`, tt(`약 ${fmtDur(Math.round((s.b - s.a) / MIN))}`, `~${fmtDur(Math.round((s.b - s.a) / MIN))}`)].join(' · '), 'ride'));
     if (s.kind === 'wait' || (s.kind === 'walk' && s.toStation && !m.segs.some((x) => x.kind === 'wait'))) {
@@ -446,5 +447,25 @@ export function mountWalk(el, b) {
     if (k !== nearKey) { nearKey = k; paint(); }
   });
   el.classList.toggle('has-live', !!locFix());
-  return { refresh: paint, model: () => nightModel(b, ph, walkCur, legs, clock()), preview, watch: () => isWalking(b), dispose: () => { alive = false; offLoc(); dot(); perkPins(); locCtl(); bus.dispose(); if (ro) ro.disconnect(); if (map) map.remove(); } };
+  // 가게 줄을 누르면 가게 정보(이름·가격·도착·다음 곳·리뷰 링크)를 띄운다(12-19 사장님). 닫기는 시트의 ✕
+  let placeHost = null;
+  const openStop = (row) => {
+    const i = Number(row.dataset.stopI);
+    const name = row.dataset.stopName || '';
+    const stops = (b.package && b.package.stops) || [];
+    const stop = stops.find((x) => x.index === i && (!name || x.name === name)) || stops.find((x) => x.name === name) || stops.find((x) => x.index === i);
+    if (!stop) return;
+    if (!placeHost) { placeHost = document.createElement('div'); placeHost.className = 'pk-place-host wk-place-host'; el.appendChild(placeHost); }
+    openPlaceSheet(stop, { anchor: placeHost, pkg: b.package, idx: 0, party: b.party_size || 1, pick: false });
+  };
+  const onRow = (e) => {
+    const row = e.target.closest && e.target.closest('.mv-row.stop[data-stop-i]');
+    if (!row || !el.contains(row)) return;
+    if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.type === 'keydown') e.preventDefault();
+    openStop(row);
+  };
+  el.addEventListener('click', onRow);
+  el.addEventListener('keydown', onRow);
+  return { refresh: paint, model: () => nightModel(b, ph, walkCur, legs, clock()), preview, watch: () => isWalking(b), dispose: () => { alive = false; el.removeEventListener('click', onRow); el.removeEventListener('keydown', onRow); if (placeHost) placeHost.remove(); offLoc(); dot(); perkPins(); locCtl(); bus.dispose(); if (ro) ro.disconnect(); if (map) map.remove(); } };
 }
