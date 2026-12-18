@@ -46,6 +46,18 @@ class TestPlanAnywhere(unittest.TestCase):
                                                "nickname": "테스트"})
         self.assertEqual(b.status_code, 201, b.text)               # 기본 모드 패키지도 예약 흐름을 탄다
 
+    def test_replan_with_returned_temp_area(self):
+        """응답 request 의 임시 지역(g_…)을 그대로 다시 보내도(인원·성별·취향 다시 계산) 같은 지역으로 계산한다."""
+        self.c.post("/api/session", json={})
+        first = self._plan(center=GANGNAM).json()["request"]
+        self.assertTrue(first["area"].startswith("g_"))
+        again = self.c.post("/api/plan?k=2", json={**first, "party_size": 3})
+        self.assertEqual(again.status_code, 200, again.text)
+        self.assertEqual(again.json()["request"]["area"], first["area"])
+        self.assertEqual(again.json()["request"]["party_size"], 3)
+        no_center = {k: v for k, v in first.items() if k != "center"}
+        self.assertEqual(self.c.post("/api/plan?k=2", json=no_center).status_code, 200)  # center 가 없어도 g_ id 에서 좌표를 되살린다
+
     def test_auto_place_query_and_core(self):
         r = self._plan(place_query="강남역")
         self.assertEqual(r.status_code, 200, r.text)

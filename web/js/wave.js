@@ -43,11 +43,18 @@ const reduced = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motio
 const say = (pair) => (getLang() === 'en' ? pair[1] : pair[0]);
 
 let ui = null;
+/** 파도 덮개를 맨 위층에 올리고 내린다(popover를 못 쓰는 브라우저는 z-index만으로 둔다). */
+function layer(on) {
+  const r = ui && ui.root;
+  if (!r || !r.showPopover) return;
+  try { if (on !== r.matches(':popover-open')) (on ? r.showPopover() : r.hidePopover()); } catch (_) { /* 이미 그 상태 */ }
+}
 function build() {
   if (ui) return ui;
   const root = document.createElement('div');
   root.className = 'wave';
   root.setAttribute('aria-hidden', 'true');
+  if (root.showPopover) root.setAttribute('popover', 'manual'); // 맨 위층(top layer): 인원 바꾸기 같은 시트(dialog) 위로도 물이 차오른다
   root.innerHTML = `<div class="wave-msg"><span></span></div>
     <div class="wave-sea"><svg class="wave-svg"><g class="wave-layer"><path fill="#c7d6ff"/></g><g class="wave-layer"><path fill="#6f95ff"/></g><g class="wave-layer"><path fill="#1f5bff"/></g></svg></div>
     <div class="wave-steps" hidden><ol></ol><p class="wave-steps-note"></p></div>
@@ -184,6 +191,7 @@ function show(kind) {
   Object.assign(state, { on: true, phase: 'rise', level: 0, target: 0.04, logo: false, kind });
   const r = ui.root;
   r.className = 'wave on';
+  layer(true);
   delete r.dataset.logo;
   ui.sea.style.transition = 'none';
   ui.malang.style.opacity = ''; ui.msg.style.opacity = '';
@@ -204,6 +212,7 @@ function hideNow() {
   if (!ui) return;
   ui.steps.hidden = true;
   ui.root.className = 'wave';
+  layer(false);
   ui.live.textContent = '';
   ui.sea.style.transition = 'none';
   ui.brand.classList.remove('on', 'leave');

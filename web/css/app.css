@@ -1000,7 +1000,7 @@ dialog.sheet.is-closing::backdrop { animation: fade-out var(--nc-dur-2) var(--nc
 .m-rise { animation: m-rise var(--nc-dur-3) var(--nc-ease-standard) var(--m-delay, 0ms) backwards; } /* 카드 목록: 12px, 320ms, 40ms 간격 */
 
 /* ------------------------------------------------------------------ 파도 로딩(확인 12, js/wave.js) */
-.wave { position: fixed; inset: 0; z-index: 200; background: #ffffff; overflow: hidden; pointer-events: none; opacity: 0; visibility: hidden; contain: strict; }
+.wave { position: fixed; inset: 0; z-index: 200; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #ffffff; overflow: hidden; pointer-events: none; opacity: 0; visibility: hidden; contain: strict; }
 .wave.on { opacity: 1; visibility: visible; pointer-events: auto; }
 .wave.out { background: transparent; pointer-events: none; }
 .wave.gone { opacity: 0; transition: opacity var(--nc-dur-2) var(--nc-ease-standard); pointer-events: none; }
