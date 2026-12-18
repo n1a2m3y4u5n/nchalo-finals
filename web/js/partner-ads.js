@@ -19,12 +19,19 @@ const CSS = `
 .pa-note{grid-area:note;margin:8px 0 0;font-size:15px;color:#6b7684}
 .pa-more{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .pa.pa-still .pa-img{animation:none}
-.pab{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;margin:12px 0;padding:14px 16px;border-radius:16px;text-decoration:none;color:#191f28;background:linear-gradient(100deg,#FFF7B8 0%,#DDF7EC 55%,#FFE3EF 100%)}
+.pab{position:relative;display:grid;margin:12px 0;border-radius:16px;overflow:hidden;text-decoration:none;color:#191f28;min-height:76px}
+.pab-s{grid-area:1/1;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:12px 16px;background:var(--pab-bg);animation:pab-rot 9s infinite;opacity:0;visibility:hidden}
+.pab-s:nth-child(1){animation-delay:0s}.pab-s:nth-child(2){animation-delay:-6s}.pab-s:nth-child(3){animation-delay:-3s}
 .pab-t{display:grid;gap:2px;min-width:0}
-.pab-k{font-size:15px;font-weight:600;color:#4e5968}
-.pab-h{font-size:17px;font-weight:800;line-height:1.35;word-break:keep-all}
-.pab-imgs{display:flex}
-.pab-imgs img{width:44px;height:33px;object-fit:contain;margin-left:-6px}
+.pab-k{font-size:14px;font-weight:600;color:#4e5968}
+.pab-h{font-size:18px;font-weight:800;line-height:1.3;word-break:keep-all;color:var(--pab-ink)}
+.pab-s img{width:56px;height:42px;object-fit:contain}
+.pab-ad{position:absolute;top:6px;right:8px;z-index:2;font-size:9px;font-weight:700;letter-spacing:.04em;line-height:1;padding:2px 4px;border-radius:4px;color:#4e5968;background:rgba(255,255,255,.7)}
+.pab-dots{position:absolute;left:16px;bottom:6px;z-index:2;display:flex;gap:4px}
+.pab-dots i{width:5px;height:5px;border-radius:50%;background:rgba(25,31,40,.25);animation:pab-dot 9s infinite}
+.pab-dots i:nth-child(2){animation-delay:-6s}.pab-dots i:nth-child(3){animation-delay:-3s}
+@keyframes pab-rot{0%{opacity:1;visibility:visible}30%{opacity:1;visibility:visible}33.3%{opacity:0;visibility:hidden}97%{opacity:0;visibility:hidden}100%{opacity:1;visibility:visible}}
+@keyframes pab-dot{0%,30%{background:rgba(25,31,40,.7)}33.3%,100%{background:rgba(25,31,40,.25)}}
 .pap-w{position:absolute;left:0;top:0;transform:translate(-50%,calc(-100% - 20px));display:flex;align-items:center;gap:2px;pointer-events:auto;filter:drop-shadow(0 2px 6px rgba(25,31,40,.28))}
 .pap{display:flex;align-items:center;gap:6px;min-height:44px;padding:4px 10px 4px 6px;border-radius:22px;background:var(--pa-bg,#fff);color:#191f28;text-decoration:none;white-space:nowrap}
 .pap img{width:36px;height:27px;object-fit:contain}
@@ -136,14 +143,18 @@ export function partnerPreviewHTML(kind, ctx = {}) {
 
 /** 홈 화면 띠(#619): 오늘 밤 제휴 혜택 3가지로 #/partners 를 연다. '광고' 표기. ?ads=0 이면 ''. */
 export function partnerHomeBannerHTML() {
+  // 3초마다 한 곳씩(#730): 택시 → 지쿠 → 배라. CSS 애니메이션만 써서 화면을 떠나도 지울 타이머가 없다. 'AD' 는 오른쪽 위에 아주 작게.
   try {
-    if (typeof location !== 'undefined' && /[?&]ads=0\b/.test(location.search || '')) return '';
+    if (typeof location !== 'undefined' && /[?&]ads=0/.test(location.search || '')) return '';
     ensureStyle();
-    const ks = ['taxi', 'scooter', 'franchise'];
-    return `<a class="pab" href="#/partners" aria-label="${esc(tt('광고: 오늘 밤 제휴 혜택 보기', 'Ad: see tonight’s partner perks'))}">
-      <span class="pab-t"><span class="pab-k">${esc(tt('광고 · 오늘 밤 제휴 혜택 3가지', 'Ad · 3 partner perks tonight'))}</span>
-      <span class="pab-h">${esc(tt('귀가 택시 3,000원 할인 · 킥보드 잠금 해제 무료 · 파인트 1+1', '₩3,000 off a taxi home · free scooter unlock · pint 1+1'))}</span></span>
-      <span class="pab-imgs" aria-hidden="true">${ks.map((k) => `<img src="${esc(imgUrl(PARTNERS[k].img))}" alt="" width="44" height="33" loading="lazy">`).join('')}</span>
+    const slides = [
+      ['taxi', tt('귀가 택시 3,000원 할인', '₩3,000 off a taxi home')],
+      ['scooter', tt('킥보드 잠금 해제 무료', 'Free scooter unlock')],
+      ['franchise', tt('파인트 1+1', 'Pint 1+1')],
+    ];
+    return `<a class="pab" href="#/partners" aria-label="${esc(tt('광고: 오늘 밤 제휴 혜택 — 귀가 택시 3,000원 할인, 킥보드 잠금 해제 무료, 파인트 1+1', 'Ad: tonight’s partner perks — ₩3,000 off a taxi, free scooter unlock, pint 1+1'))}">
+      ${slides.map(([k, head]) => { const P = PARTNERS[k]; return `<span class="pab-s" aria-hidden="true" style="--pab-bg:${esc(P.theme.bg)};--pab-ink:${esc(P.theme.ink)}"><span class="pab-t"><span class="pab-k">${esc(tt(`오늘 밤 제휴 혜택 · ${P.brand}`, `Tonight · ${P.brand}`))}</span><span class="pab-h">${esc(head)}</span></span><img src="${esc(imgUrl(P.img))}" alt="" width="56" height="42" loading="lazy"></span>`; }).join('')}
+      <span class="pab-ad" aria-hidden="true">AD</span><span class="pab-dots" aria-hidden="true"><i></i><i></i><i></i></span>
     </a>`;
   } catch (_) { return ''; }
 }
