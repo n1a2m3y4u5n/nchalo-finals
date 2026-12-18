@@ -55,6 +55,31 @@ class Install(unittest.TestCase):
         finally:
             eng.set_fetcher()
 
+    def test_kakao_before_odsay(self):
+        """#565: 카카오가 길을 내면 ODsay 는 부르지 않고, 카카오가 못 내면 ODsay 로 넘어간다."""
+        import os
+        from unittest import mock
+
+        from engine import transit_route as eng
+        from server import kakao_transit, transit_route
+        calls = []
+        kakao = {"paths": [{"source": "kakao"}]}
+        odsay = {"paths": [{"source": "odsay"}]}
+        try:
+            for kakao_res, want in ((kakao, ["kakao"]), (None, ["kakao", "odsay"])):
+                calls.clear()
+                fake_k = lambda *a, r=kakao_res: (calls.append("kakao"), r)[1]
+                fake_o = lambda *a: (calls.append("odsay"), odsay)[1]
+                with mock.patch.dict(os.environ, {"ODSAY_API_KEY": "k+1", "KAKAO_REST_API_KEY": "kk", "KAKAO_TRANSIT": "1"}), \
+                        mock.patch.object(kakao_transit, "make_search", lambda *a, **k: fake_k), \
+                        mock.patch.object(transit_route, "search", fake_o):
+                    live_hooks.install(self.app(None))
+                    got = eng._fetch((37.51, 127.07), (37.56, 126.83), None)
+                self.assertEqual(calls, want)
+                self.assertEqual(got["paths"][0]["source"], want[-1])
+        finally:
+            eng.set_fetcher()
+
 
 if __name__ == "__main__":
     unittest.main()
