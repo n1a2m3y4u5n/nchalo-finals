@@ -58,6 +58,7 @@ THEMES = [
     {"id": "deep", "name": "골목 깊이", "lam": 1.0, "nu": 1.7, "quiet": 0.0},
 ]
 LAMBDA, MU, NU, TAU = 0.9, 0.6, 0.9, 0.5
+DETOUR_W = 0.6   # 되짚는 거리 1km 마다 깎는 점수(가게 하나 효용 0.5~1 과 견줌)
 SEARCH_KM = 3.5
 # 자치구 범위(district_scope): "same_gu"(행사 패키지 기본) = 행사장(앵커)과 같은 자치구의 골목만 고른다.
 # 같은 구에서 아직 안 쓴 후보 골목이 SCOPE_MIN_FREE_ALLEYS 곳보다 적으면(정원 소진) 이웃 구 골목을 뒤에 붙이되
@@ -727,6 +728,20 @@ def _last_train(ctx: _Ctx, p, after):
             "walk_min": geo.walk_minutes(p, s), "lat": s["lat"], "lng": s["lng"]}
 
 
+def _detour_km(route: list[dict]) -> float:
+    """출발 다음 정거장들을 더 짧게 도는 순서와의 거리 차(km). 정거장 4곳 이하만 센다(순열 24개 이하)."""
+    pts = [(n["lat"], n["lng"]) for n in route if n.get("lat") is not None and n.get("lng") is not None]
+    if len(pts) < 3 or len(pts) > 5:
+        return 0.0
+    from itertools import permutations
+
+    def d(seq):
+        return sum(geo.dist_km(seq[i], seq[i + 1]) for i in range(len(seq) - 1))
+    cur = d(pts)
+    best = min(d([pts[0], *perm]) for perm in permutations(pts[1:]))
+    return max(0.0, cur - best)
+
+
 def _evaluate(ctx: _Ctx, route: list[dict], theme: dict, used: dict, depart0):
     q = ctx.q
     times, legs = _schedule(ctx, route, depart0)
@@ -767,6 +782,7 @@ def _evaluate(ctx: _Ctx, route: list[dict], theme: dict, used: dict, depart0):
                 and ctx.ledger.remaining_seats(n["alley_code"], arr, dep) < ctx.need:
             return None                   # 그 시간대 골목 좌석이 모자람
     v -= TAU * tastefit.tau_factor(q) * sum(lg["minutes"] for lg in legs) / 60.0
+    v -= DETOUR_W * _detour_km(route)   # 같은 가게를 더 짧게 도는 순서가 있으면 되짚는 거리만큼 깎는다(지그재그 방지, 12-19)
     if ctx.guard and not ctx.relax_last_train and len(route) > 1:
         # 막차 가드레일: 동승이 확정되기 전에는 마지막 가게를 leave_by(귀가 방향 막차 − 30분 − 도보) 전에 나선다
         lr = ctx.last_ride(route[-1])

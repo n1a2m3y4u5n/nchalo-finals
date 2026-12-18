@@ -32,6 +32,9 @@ def _bins(arr, dep, t_ref):
     b = int(math.floor((geo.minutes_between(t_ref, dep) - 1e-6) / BIN_MIN))
     return range(a, max(a, b) + 1)
 
+# 가장 짧은 순서보다 더 걷는 1분마다 붙는 비용(혼잡 비용과 같은 단위). 지그재그 순서를 피하게 한다.
+DETOUR_W = 0.25
+
 
 def simulate_option(nodes: dict, prefix: list[str], perm: tuple, end_key: str, t0, offset: int,
                     end_time, travel, start_point) -> dict:
@@ -77,6 +80,15 @@ def assign(nodes: dict, order_keys: list[str], prefix: list[str], groups: list[d
         free = [k for k in order_keys if k not in prefix]
         # 마지막은 그룹의 마지막 골목(그 골목 안 어느 가게든), 앞은 자유 순열
         perms = [p for p in permutations(free) if p and p[-1] in ends] or [tuple(free)]
+        # 걷는 시간(출발 → 앞 구간 → 순서): 분산 때문에 왔던 길을 되짚는 지그재그 순서가 고르지 않게(12-19)
+        def _walk(perm, _pre=list(prefix)):
+            seq, cur, tot = _pre + list(perm), start_point, 0.0
+            for k in seq:
+                tot += float(travel(cur, k) or 0)
+                cur = k
+            return tot
+        walk_of = {p: _walk(p) for p in perms}
+        walk_min = min(walk_of.values()) if walk_of else 0.0
         used_perms: dict[tuple, int] = {}
         g_parties = [p for p in parties.values() if p and p[0] in set(g["members"])]
         g_parties.sort(key=lambda p: (-len(p), p[0]))
@@ -98,6 +110,7 @@ def assign(nodes: dict, order_keys: list[str], prefix: list[str], groups: list[d
                     x = exit_load.get(eb, 0)
                     cost += 0.7 * ((x + n) ** 2 - x ** 2) / exit_cap
                     cost += 0.6 * used_perms.get(perm, 0) + 0.01 * off + 0.02 * opt["over_wait"]
+                    cost += DETOUR_W * (walk_of.get(perm, walk_min) - walk_min)   # 되짚는 걸음 1분마다
                     if opt["late"] > 0:
                         lc = cost + 1000.0 + opt["late"] * 10
                         if fallback is None or lc < fallback[0]:

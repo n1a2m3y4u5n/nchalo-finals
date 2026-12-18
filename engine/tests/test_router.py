@@ -117,7 +117,8 @@ class TestPlanPackages(unittest.TestCase):
             self.assertGreater(plan["n_buyers"], 10)
             self.assertLessEqual(plan["peak_after"], plan["peak_before"])
             self.assertTrue(set(d["slot"].replace("→", "")) <= set("ABCDEFGH"))
-            self.assertIn(d["start_offset_min"], (0, 10, 20, 30, 40))
+            # 귀가 파동(exit_pkg)이 지연을 옮기면 옮기기 전 값이 분산 후보 안에 있다
+            self.assertIn(d.get("offset_before_wave", d["start_offset_min"]), (0, 10, 20, 30, 40))
 
 
 class TestDistrictScope(unittest.TestCase):
