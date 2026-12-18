@@ -239,7 +239,15 @@
   /* 지금 뜨는 동선 3개는 늘 다 보이게(#762): 목록 안 스크롤 없이, 모자란 높이는 광고 띠가 양보한다 */
   .scr-bp .panel-home > .trend { flex: none; margin-top: 20px; }
   .scr-bp .panel-home > .trend .trend-list { gap: 8px; }
-  .scr-bp .panel-home > .trend .trd { min-height: 92px; padding-top: 10px; padding-bottom: 10px; }
+  .scr-bp .panel-home > .trend .trd { min-height: 0; padding-top: 10px; padding-bottom: 10px; }
+  /* 뜨는 동선 카드를 두 줄로 납작하게: [이름 · 인기 90 ▲9] / [가격 · 그래프] — 광고 띠까지 한 화면에 들어오게(스크롤 유격 없음) */
+  .scr-bp .panel-home > .trend .trd { grid-template-areas: "rank name hype" "rank sub spark"; column-gap: 12px; row-gap: 2px; }
+  .scr-bp .panel-home > .trend .trd-rank { line-height: 26px; }
+  .scr-bp .panel-home > .trend .trd-hype { margin-top: 0; justify-self: end; }
+  .scr-bp .panel-home > .trend .trd-score { font-size: 20px; line-height: 26px; }
+  .scr-bp .panel-home > .trend .trd-spark { width: 96px; height: 32px; align-self: end; }
+  /* 화면이 낮으면 광고 띠를 한 줄 높이로 줄여 잘리지 않게 한다 */
+  @media (max-height: 820px) { .scr-bp .panel-home > .pab .pab-s { padding: 10px 16px; } .scr-bp .panel-home > .pab .pab-h { font-size: 18px; } .scr-bp .panel-home > .pab .pab-s img { width: 64px; height: 48px; } }
   .scr-bp .panel-home > .pab { flex: 1 1 auto; min-height: 64px; margin: 12px 0 0; }
   .scr-bp .panel-home > .pab .pab-s { padding: 20px 24px; }
   .scr-bp .panel-home > .pab .pab-h { font-size: 22px; }
