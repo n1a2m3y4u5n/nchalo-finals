@@ -15,6 +15,7 @@ import { loadExits } from '../venue-exits.js';
 import { evTitle, isNoShow, DEFAULT_FORM } from '../conditions.js';
 import { stagger } from '../motion.js';
 import { pickerHTML, sideHTML, wirePicker } from '../place-picker.js';
+import { josaEul, josaRo, placeLabel, homeLabel, fitBig } from '../place-label.js';
 import { tasteAsked, savedTaste, surveyHTML, readSurvey, settleSurvey, formatMoneyInput, reactionText, conflict, submitTaste, skipTaste, formPatch, rememberRows, icon, NOTE_MAX } from '../taste.js';
 
 const HOME_KEY = 'nchalo.home.v1';
@@ -56,7 +57,6 @@ const QUICK = [['magok', '강서구', 'Gangseo-gu'], ['hongdae', '마포구', 'M
 const SHORT = { hongdae: ['홍대', 'Hongdae'] };
 const presetShort = (p) => (SHORT[p.id] ? SHORT[p.id][getLang() === 'en' ? 1 : 0] : (getLang() === 'en' ? p.en : p.ko).replace(/\s*\(.*\)$/, '').replace(/역$/, '').replace(/ Stn\.$/, ''));
 const guOf = (id) => { const q = QUICK.find(([x]) => x === id); return q ? (getLang() === 'en' ? q[2] : q[1]) : ''; };
-const josaEul = (w) => { const c = String(w).trim().slice(-1).charCodeAt(0); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? '을' : '를'; };
 
 let stationsP = null;
 /** 서울 지하철역 374곳(data/stations_seoul.json을 줄인 web/assets/stations.json): 이름, 노선, 좌표, 막차. */
@@ -269,7 +269,7 @@ export function runOnboarding(need, { single = false } = {}) {
     let gone = false;
     let pcMap = null;
     let pcPin = null;
-    let doneTimer = null;
+    let homeQuery = ''; // 집 검색칸에 쓴 글(다시 고르기에서 되살린다)
     const dlg = document.createElement('dialog');
     dlg.className = 'onb';
     dlg.setAttribute('aria-labelledby', 'onb-h');
@@ -283,7 +283,6 @@ export function runOnboarding(need, { single = false } = {}) {
     function finish(result) {
       if (gone) return;
       gone = true;
-      clearTimeout(doneTimer);
       window.removeEventListener('hashchange', onHash);
       closeSheet();
       if (pcMap) { pcMap.remove(); pcMap = null; }
@@ -494,7 +493,7 @@ export function runOnboarding(need, { single = false } = {}) {
     }
 
     // -------------------------------------------------------------- ② 집 고르기
-    function showHome() {
+    function showHome(prefill = '') {
       const n = steps.indexOf('home') + 1;
       const back = single || steps.indexOf('home') > 0;
       stepDir('home');
@@ -530,7 +529,15 @@ export function runOnboarding(need, { single = false } = {}) {
       // 동네·역을 먼저, 그 뒤 전국 장소·주소(카카오, #375). 장소를 고르면 그 좌표 그대로 집으로 둔다(문 앞까지 귀가).
       pk = wirePicker(dlg.querySelector('.onb-page-pick'), { tt, esc, isGone: () => gone, local: (s) => localRows(s), quick: popular, quickTop: top,
         copy: { title: (name) => tt(`${name}${josaEul(name)} 집으로 정할까요?`, `Set ${name} as home?`), cta: tt('여기를 집으로', 'Set as home') },
-        onConfirm: (r) => setHome(r.home || { id: 'custom', lat: r.place.lat, lng: r.place.lng, name: r.place.name, src: 'search' }, r.sub ? `${r.title} · ${r.sub}` : r.title) });
+        onConfirm: async (r) => {
+          homeQuery = (dlg.querySelector('[data-pp="q"]') || {}).value || '';
+          const h = r.home || { id: 'custom', lat: r.place.lat, lng: r.place.lng, name: r.place.name, src: 'search' };
+          // 큰 칸에 쓸 짧은 이름(가까운 역 → 주소의 시·구). 긴 장소 이름은 작은 줄에만 둔다.
+          if (!h.label) h.label = await placeLabel({ name: h.name, addr: r.addr, lat: h.lat, lng: h.lng }, nearestStation);
+          if (gone) return;
+          setHome(h, r.home && r.sub ? `${r.title} · ${r.sub}` : r.title);
+        } });
+      if (prefill) { const qi = dlg.querySelector('[data-pp="q"]'); if (qi) { qi.value = prefill; qi.dispatchEvent(new Event('input', { bubbles: true })); } }
       focusTitle();
     }
     function setHome(h, where) {
@@ -545,6 +552,7 @@ export function runOnboarding(need, { single = false } = {}) {
     async function showDone(where) {
       const n = steps.indexOf('home') + 1 || total;
       const name = chosenHome.name || tt('지금 위치', 'Your location');
+      const label = homeLabel(chosenHome) || name; // 큰 글씨·제목용 짧은 이름. 전체 이름은 아래 한 줄에
       stepDir('done');
       dlg.dataset.step = 'done';
       await loaded;
@@ -561,7 +569,8 @@ export function runOnboarding(need, { single = false } = {}) {
           ${headHTML({ n, total, back: false })}
           <div class="onb-done">
             <img class="onb-malang" src="assets/mascot/malang-home.svg" alt="" width="64" height="64">
-            <h1 id="onb-h" class="onb-h" tabindex="-1">${esc(tt(`${name}${josaEul(name)} 집으로 정했어요`, `${name} is home`))}</h1>
+            <h1 id="onb-h" class="onb-h" tabindex="-1">${esc(tt(`집을 ${label}${josaRo(label)} 정했어요`, `${label} is home`))}</h1>
+            <p class="onb-where">${ICO('pin')}<span title="${esc(where || name)}">${esc(where || name)}</span></p>
             <p class="onb-lead">${esc(tt('이제 공연 끝나고 막차까지 남은 시간을 알려 드릴게요', 'We will show how long you have until the last train'))}</p>
             <div class="scr-bp onb-pass">
               <div class="bp"><div class="bp-face">
@@ -571,7 +580,7 @@ export function runOnboarding(need, { single = false } = {}) {
                   <div class="bp-route">
                     <div class="bp-end bp-from"><b class="bp-big">${esc(from)}</b><span class="bp-sub"><span>${esc(daily ? tt('공연 없이', 'No show') : ev ? venueOf(ev) : '')}</span></span></div>
                     <div class="bp-mid"><span class="bp-line" aria-hidden="true"><i></i><img src="assets/mark-ticket-sm.svg" alt="" width="28" height="20"><i></i></span><span class="bp-dur num">${startMin == null ? '' : esc(spanText(Math.ceil((startMin + span) / 10) * 10 - startMin))}</span></div>
-                    <div class="bp-end bp-to"><b class="bp-big">${esc(chosenHome.name || tt('집', 'Home'))}</b><span class="bp-sub">${esc(tt('집', 'Home'))}</span></div>
+                    <div class="bp-end bp-to"><b class="bp-big">${esc(chosenHome.name ? label : tt('집', 'Home'))}</b><span class="bp-sub"><span>${esc(chosenHome.name && label !== chosenHome.name ? chosenHome.name : tt('집', 'Home'))}</span></span></div>
                   </div>
                 </div>
                 <div class="bp-stub"><dl class="bp-info">
@@ -581,23 +590,28 @@ export function runOnboarding(need, { single = false } = {}) {
                 </dl></div>
               </div></div>
             </div>
-            <p class="onb-where">${ICO('pin')}<span>${esc(where || name)}</span><button type="button" class="onb-link" data-role="change">${esc(tt('바꾸기', 'Change'))}</button></p>
           </div>
           <div class="onb-foot">
-            <p class="onb-note" data-role="note">${esc(steps.includes('taste') ? tt('잠시 뒤 취향을 물어볼게요', 'Next, a few quick questions') : tt('잠시 뒤 홈으로 넘어가요', 'Taking you home in a moment'))}</p>
-            <button type="button" class="onb-btn1" data-role="go">${esc(steps.includes('taste') ? tt('다음', 'Next') : tt('바로 홈 보기', 'Go to home now'))}</button>
+            <button type="button" class="onb-btn1" data-role="go">${esc(tt('확인', 'Confirm'))}</button>
+            <button type="button" class="onb-btn2" data-role="change">${esc(tt('다시 고르기', 'Choose again'))}</button>
           </div>
         </div>
       </div>`;
+      const bigs = () => dlg.querySelectorAll('.onb-pass .bp-big');
+      const fit = () => { if (!gone && dlg.dataset.step === 'done') fitBig(bigs()); };
       // 핵심 지역 밖 공연이면 큰 글씨를 공연장 대신 가까운 역 이름으로(#401). 공연장은 아래 작은 줄에 있다.
       if (!daily && ev && from === venueOf(ev) && typeof ev.lat === 'number') {
         nearestStation(ev, 1500).then((st) => {
           const big = st && st.name && dlg.querySelector('.onb-pass .bp-from .bp-big');
-          if (big) big.textContent = st.name;
+          if (big) { big.textContent = st.name; fit(); }
         }).catch(() => {});
       }
-      dlg.querySelector('[data-role="go"]').addEventListener('click', () => { clearTimeout(doneTimer); afterHome(); });
-      dlg.querySelector('[data-role="change"]').addEventListener('click', () => { clearTimeout(doneTimer); showHome(); });
+      // 자동으로 넘기지 않는다: 확인을 눌러야 다음 단계, 다시 고르기는 방금 찾던 글을 채운 채 집 찾기로 돌아간다
+      dlg.querySelector('[data-role="go"]').addEventListener('click', () => afterHome());
+      dlg.querySelector('[data-role="change"]').addEventListener('click', () => showHome(homeQuery));
+      fit();
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+      if (window.ResizeObserver) new ResizeObserver(fit).observe(dlg.querySelector('.onb-pass'));
       focusTitle();
       // 막차: 공연장에서 가까운 역의 오늘 막차(값이 있을 때만)
       if (ev) eventDetail(ev).then((d) => {
@@ -607,13 +621,6 @@ export function runOnboarding(need, { single = false } = {}) {
         box.querySelector('dd').textContent = d.last.time;
         box.hidden = false;
       }).catch(() => {});
-      // 잠시 뒤 홈으로. 화면을 만지는 중(바꾸기에 초점·마우스)에는 기다린다
-      const page = dlg.querySelector('.onb-page-done');
-      let hold = false;
-      page.addEventListener('pointerenter', () => { hold = true; }, { once: false });
-      page.addEventListener('pointerleave', () => { hold = false; });
-      const tick = () => { if (gone || dlg.dataset.step !== 'done') return; if (hold && dlg.querySelector('[data-role="change"]') === document.activeElement) { doneTimer = setTimeout(tick, 800); return; } afterHome(); };
-      doneTimer = setTimeout(tick, 1500);
     }
 
     // -------------------------------------------------------------- ④ 취향 설문 (259:18, 충돌 259:333, PC 262:1571)

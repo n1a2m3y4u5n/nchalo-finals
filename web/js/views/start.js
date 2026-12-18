@@ -14,6 +14,7 @@ import { ICON, openSheet, closeSheet } from '../ui.js';
 import { venueNowForEvent, fillWhenReady } from '../venue-now.js';
 import { DEFAULT_FORM, FALLBACK_EVENT, NO_SHOW, evTitle, isNoShow, dailyStartText, openConditions } from '../conditions.js';
 import { savedHome, saveHome, onboardNeeds, runOnboarding, nearestStation } from './onboard.js';
+import { homeLabel, placeLabel } from '../place-label.js';
 import { loadExits, drawExits } from '../venue-exits.js';
 import { myBookings } from '../booking.js';
 import { stagger } from '../motion.js';
@@ -158,6 +159,7 @@ export async function render(root) {
   let areas = [];
   let gone = false;
   let home = savedHome();
+  let labeling = false;
   let lastTrain = null; // { label, value }
 
   root.innerHTML = `
@@ -274,8 +276,14 @@ export async function render(root) {
     // 도착: 집
     const toBtn = $('[data-role="home"]');
     if (home) {
-      set('to', home.name || tt('집', 'Home'));
-      bigSize($('[data-role="to"]'), home.name || tt('집', 'Home'));
+      if (home.name && home.label == null && !labeling) { // 예전에 저장한 긴 이름 집: 짧은 이름을 한 번 만들어 둔다
+        labeling = true;
+        const h0 = home;
+        placeLabel({ name: h0.name, lat: h0.lat, lng: h0.lng }, nearestStation).then((l) => { labeling = false; if (gone || home !== h0) return; h0.label = l || h0.name; saveHome(h0); drawTicket(); }).catch(() => { labeling = false; });
+      }
+      const toBig = homeLabel(home) || tt('집', 'Home'); // 긴 장소 이름은 짧은 이름(역·시구)으로, 전체 이름은 aria-label에
+      set('to', toBig);
+      bigSize($('[data-role="to"]'), toBig);
       set('to-sub', home.name ? tt('집', 'Home') : tt('현재 위치 기준', 'From your location'));
       toBtn.classList.remove('is-unset');
     } else {

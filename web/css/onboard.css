@@ -135,18 +135,37 @@ dialog.onb[data-dir="back"] > .onb-page > .onb-col { animation-name: onb-step-ba
 .onb-malang { display: block; width: 64px; height: 64px; animation: onb-pop 360ms var(--nc-ease-out); }
 @keyframes onb-pop { from { transform: scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
 .onb-done .onb-h { margin-top: 24px; }
-.onb-pass { width: 100%; max-width: 390px; margin-top: 32px; text-align: left; --bp-stub-h: 84px; }
+/* .scr-bp는 홈 화면용 틀(PC에서 두 열 격자)이라, 탑승권 하나만 빌려 쓰는 여기서는 틀을 풀어 둔다 */
+.onb-pass.scr-bp { display: block; grid-template-columns: none; min-height: 0; padding: 0; background: none; width: 100%; max-width: 420px; margin: 24px auto 0; text-align: left; --bp-stub-h: 84px; }
 .onb-pass .bp-top { gap: 16px; padding: 20px; }
-.onb-pass .bp-end { margin: 0; padding: 0; cursor: default; max-width: 42%; }
+/* 출발 · 선 · 도착 세 칸. 양쪽은 같은 폭(1fr)에 한 줄로만 쓰고 넘치면 ...로 줄인다 */
+.onb-pass .bp-route { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; column-gap: 8px; }
+.onb-pass .bp-end { min-width: 0; max-width: none; margin: 0; padding: 0; cursor: default; }
 .onb-pass .bp-end:hover { background: none; }
+.onb-pass .bp-big { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; word-break: normal; line-height: 1.25; }
+.onb-pass .bp-sub, .onb-pass .bp-to .bp-sub { display: block; min-width: 0; max-width: 100%; white-space: nowrap; }
+.onb-pass .bp-sub > span, .onb-pass .bp-to .bp-sub > span:first-child { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+.onb-pass .bp-mid { min-width: 0; padding-top: 10px; }
+.onb-pass .bp-line { width: auto; min-width: 44px; }
+.onb-pass .bp-dur { white-space: nowrap; }
 .onb-pass .bp-stub { padding: 18px 20px; }
 .onb-pass .bp-stub::before { left: 24px; right: 24px; }
 .onb-pass .bp-info { padding-top: 0; border-top: 0; }
 .onb-pass .bp-info > div[hidden] { display: none; }
-.onb-where { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; font-size: 16px; font-weight: 500; color: #4e5968; }
+/* 전체 이름: 제목 아래 한 줄 */
+.onb-where { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; max-width: 420px; margin: 8px 0 0; font-size: 16px; line-height: 1.4; font-weight: 500; color: #4e5968; }
 .onb-where img { flex: none; display: block; }
-.onb-link { min-height: 44px; padding: 0 4px; border: 0; background: none; font: inherit; font-size: 16px; font-weight: 700; color: #1f5bff; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; border-radius: 6px; }
-.onb-note { margin: 0 0 18px; text-align: center; font-size: 15px; line-height: 1.4; color: #8b95a1; }
+.onb-where span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 확인 · 다시 고르기: 카드를 가리지 않게 흐름 안에 두고, 남는 높이가 있으면 아래로 붙는다 */
+.onb-page-done .onb-foot { position: static; display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 420px; margin: auto auto 0; padding: 24px 0 calc(24px + env(safe-area-inset-bottom)); background: none; }
+.onb-page-done .onb-done .onb-lead { max-width: 420px; }
+.onb-page-done .onb-done { margin-top: 32px; }
+@media (min-width: 1024px) { .onb-page-done .onb-foot { margin-top: 8px; } }
+@media (max-height: 820px) { .onb-page-done .onb-done { margin-top: 20px; } .onb-page-done .onb-foot { padding-top: 20px; } }
+@media (max-width: 400px) {
+  .onb-pass .bp-top { padding: 18px 16px; }
+  .onb-pass .bp-route { column-gap: 6px; }
+}
 
 /* ①-a 공연 자세히: 아래 시트(휴대폰) */
 dialog.onb-sheet {
