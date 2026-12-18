@@ -82,6 +82,14 @@ def josa(word: str, pair: str = "이가") -> str:
     return word + (pair[0] if has else pair[1])
 
 
+COUNT_RE = re.compile(r"(?<![\d,.:A-Za-z])(\d{4,})(?=\s?(?:만\s?원|원|명|개|건|곳|대|석))")
+
+
+def commas(text: str) -> str:
+    """세는 단위 앞 네 자리 이상 숫자에 천 단위 쉼표: '2334명' → '2,334명'. 시각(20:30)·연도·코드는 그대로."""
+    return COUNT_RE.sub(lambda m: f"{int(m.group(1)):,}", text or "")
+
+
 def won_man(v: float) -> str:
     return f"약 {round(v / 10000):,}만원"
 
@@ -669,7 +677,7 @@ def answer(ctx: Ctx, ai: Any, body: AskBody, demo: bool) -> dict:
     if not screens:  # 쓴 도구의 화면
         screens = [BY_NAME[c["name"]].screen for c in ctx.calls if BY_NAME[c["name"]].screen][-1:]
     links = [link(s) for s in dict.fromkeys(screens) if s in SCREENS]
-    res = {"answer_ko": out["answer_ko"], "links": links,
+    res = {"answer_ko": commas(out["answer_ko"]), "links": links,
            "sources": [{"name": n, "as_of": a} for n, a in ctx.sources.items()],
            "declined": bool(out.get("declined")), "mode": mode, "demo": demo,
            "tools": [c["name"] for c in ctx.calls]}

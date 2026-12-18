@@ -163,3 +163,21 @@ def test_rate_limit(monkeypatch):
     c = demo(a)
     codes = [c.post(ASK, json={"question": "막차 언제야?"}).status_code for _ in range(3)]
     assert codes[:2] == [200, 200] and codes[2] == 429
+
+
+# ---------------------------------------------------------------- 쉼표
+def test_commas_on_counts_only():
+    from server.console_ai import commas
+    assert commas("1·2구역 2334명이 20:30에 나가요.") == "1·2구역 2,334명이 20:30에 나가요."
+    assert commas("예상 지출 2667000원, 2667 만원, 1330 명") == "예상 지출 2,667,000원, 2,667 만원, 1,330 명"
+    assert commas("2026년 POI1090곳 2,334명 123명 00:46") == "2026년 POI1090곳 2,334명 123명 00:46"
+    assert commas("3500개 1200건 1500곳 2000대 4000석") == "3,500개 1,200건 1,500곳 2,000대 4,000석"
+
+
+def test_llm_answer_gets_commas(app):
+    fake_ai(app, [
+        msg([tool_use("t1", "exit_plan", {})], stop="tool_use"),
+        final({"answer_ko": "남쪽 출입구에 1·2구역 2334명이 20:30에 나가요.", "table_from": "exit_plan", "screens": ["exit"]}),
+    ])
+    d = demo(app).post(ASK, json={"question": "인력 어디 둘까?"}).json()
+    assert d["mode"] == "ai" and "2,334명" in d["answer_ko"] and "20:30" in d["answer_ko"]
