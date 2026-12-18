@@ -259,6 +259,11 @@ def ensure_temp_area(lat: float, lng: float, name: str | None = None, key: str |
     row = {"id": aid, "name": name, "center": [clat, clng], "bbox": [clat - h, clat + h, clng - h, clng + h],
            "temp": True}
     data.register_temp_area(row, alleys, rows)
+    try:                                       # 이 지역에서 걸을 길(OSM 보행망)을 백그라운드로 한 번 받아 둔다(#404)
+        from . import localwalk
+        localwalk.request_build(aid)
+    except Exception:  # noqa: BLE001 - 보행망 예약 실패가 동선 계획을 막지 않는다
+        pass
     t = data.temp_area(aid)
     if t is not None:
         t["pois_src"] = pois

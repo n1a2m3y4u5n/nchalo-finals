@@ -12,3 +12,4 @@ data/raw/
 # 로컬 DB
 data/*.db
 data/*.db-*
+data/walknet_cache/

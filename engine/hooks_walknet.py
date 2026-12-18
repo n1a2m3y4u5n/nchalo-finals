@@ -22,7 +22,7 @@ import math
 import threading
 from collections import OrderedDict
 
-from . import data, extroute, geo, walknet
+from . import data, extroute, geo, localwalk, walknet
 
 _lock = threading.Lock()
 _ORIG: dict = {}
@@ -317,10 +317,22 @@ def route(req: dict) -> dict:
             raise
         known = False
     reason = "알 수 없는 지역"
-    for cand in ([area] if known else []) + [x["id"] for x in data.areas() if x["id"] != area]:
+    local = []
+    if area.startswith("g_"):                    # 임시 지역: 받아 둔 로컬 보행망(없으면 _net 이 백그라운드 빌드를 예약한다)
+        local = [area]
+    elif area == "auto":                         # 두 점이 모두 들어가는 로컬 보행망이 있으면 그것, 없으면 중간 지점 둘레로 예약
+        got = localwalk.find_ready(la, lb)
+        if got:
+            local = [got]
+        elif localwalk.bbox_of(localwalk.temp_id((la[0] + lb[0]) / 2, (la[1] + lb[1]) / 2)):
+            localwalk.request_build(localwalk.temp_id((la[0] + lb[0]) / 2, (la[1] + lb[1]) / 2))
+    cores = ([area] if known else []) + [x["id"] for x in data.areas() if x["id"] != area]
+    for cand in dict.fromkeys(local + cores if area.startswith("g_") else cores + local):
         try:
             r = walknet.shortest_path(cand, la, lb, mode)
             r["fallback"] = False
+            if cand.startswith("g_"):
+                r["source"] = "osm-local"
             return _with_transit(cand, la, lb, mode, r)
         except (walknet.WalknetUnavailable, ValueError) as e:     # 그래프 없음 · 그래프에서 너무 먼 점 · 길 없음
             if cand == area:
