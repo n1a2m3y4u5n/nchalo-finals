@@ -5,7 +5,8 @@
   활성화 전이면 401·403 → 1시간 쉰다. 무료 쿼터를 다 쓰면 400·code -10 → 자정(KST)까지 쉰다.
 - 응답(카카오 개발자 문서의 필드 이름): status(OK·NO_RESULTS·…), routes[].properties{type, totalDistance m, totalTime 초,
   transfers, fare{value}}, routes[].steps[]{properties{type BUS|SUBWAY|WALKING, distance m, time 초, stops[{name}],
-  vehicles[{type, name}]}, path{points [[x, y], …]}}. 실제 응답은 운영 키 활성화 전이라 확인하지 못했다.
+  vehicles[{type, name}]}, path{points [[x, y], …]}}. 2026-12-18 실제 응답으로 확인(#495):
+  routes 는 버스·지하철이 섞인 순서, steps 에 출발지→첫 정류장·마지막 정류장→도착 도보가 없고 방면도 없다.
   이름이 다르면 None → 다음 길찾기(서울시 → 자체 지하철)로 간다.
 - 결과는 server/transit_route.parse 와 같은 모양 {"paths": [...]} 에 source "kakao".
 - 출발 시각은 넣을 수 없다(API 에 값이 없음). 막차는 엔진이 지금처럼 따로 본다.
@@ -80,6 +81,15 @@ def _thin(pts: list) -> list:
     return [pts[round(i * step)] for i in range(MAX_POINTS)]
 
 
+WALK_KMH = 4.8
+DETOUR = 1.3
+TYPE_RANK = {"SUBWAY": 0, "BUS_AND_SUBWAY": 1, "BUS": 2}
+
+
+def _uniq(xs: list) -> list:
+    return list(dict.fromkeys(x for x in xs if x))
+
+
 def _section(st: dict) -> dict | None:
     pr = (st or {}).get("properties") or {}
     kind = {"SUBWAY": "subway", "BUS": "bus", "WALKING": "walk"}.get(str(pr.get("type") or "").upper())
@@ -97,31 +107,78 @@ def _section(st: dict) -> dict | None:
     names = [str(v.get("name")) for v in veh if v.get("name")]
     if kind == "subway" and veh and all("급행" in str(v.get("type") or "") for v in veh):
         names = [n if "급행" in n else f"{n}(급행)" for n in names]   # 9호선 일반 → 급행 갈아타기가 '9호선 → 9호선'으로 보이지 않게(#494)
+    names = _uniq(names)                         # 같은 노선 열차가 여럿이면 한 번만(#495)
     out.update({"lines": names, "start": stops[0] if stops else None,
                 "end": stops[-1] if stops else None, "stations": max(0, len(stops) - 1), "subway_code": None,
                 "path": _thin(pts)})
+    if kind == "subway":
+        from engine.subway_router import direction
+        d = direction(names[0] if names else "", stops)
+        if d:
+            out["direction"] = d                  # 응답에 방면이 없어 노선 순서로 정한다(#495)
     if kind == "bus" and veh and str(veh[0].get("type") or "") in BUS_TYPE:
         out["bus_type"] = BUS_TYPE[str(veh[0]["type"])]
     return out
 
 
-def parse(j: dict) -> dict | None:
+def _km(a, b) -> float:
+    import math
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 2 * 6371.0 * math.asin(min(1.0, math.sqrt(h)))
+
+
+def _walk(a, b, cap: float | None) -> dict:
+    km = _km(a, b) * DETOUR
+    m = km / WALK_KMH * 60
+    if cap is not None:
+        m = min(m, max(0.0, cap))
+    return {"mode": "walk", "minutes": round(m, 1), "distance_m": round(km * 1000)}
+
+
+def _ends(secs: list[dict], total: float, origin, dest) -> list[dict]:
+    """카카오 steps 에는 출발지→첫 정류장, 마지막 정류장→도착 도보가 없다(totalTime 에만 들어 있다, #495).
+    직선 × 1.3 ÷ 4.8km/h 로 앞뒤 도보를 붙이고, 둘을 합쳐 totalTime − 탄 시간을 넘지 않게 줄인다."""
+    rides = [s for s in secs if s["mode"] != "walk"]
+    first, last = (rides[0].get("path") or [None])[0], (rides[-1].get("path") or [None])[-1]
+    if origin is None or dest is None or first is None or last is None:
+        return secs
+    gap = total - sum(float(s["minutes"]) for s in secs)
+    o, d = (float(origin[0]), float(origin[1])), (float(dest[0]), float(dest[1]))
+    wa, wb = _walk(o, first, None), _walk(last, d, None)
+    both = wa["minutes"] + wb["minutes"]
+    if both > gap > 0:
+        wa["minutes"], wb["minutes"] = round(wa["minutes"] * gap / both, 1), round(wb["minutes"] * gap / both, 1)
+    out = list(secs)
+    if secs[0]["mode"] != "walk" and _km(o, first) > 0.03:
+        out.insert(0, wa)
+    if secs[-1]["mode"] != "walk" and _km(last, d) > 0.03:
+        out.append(wb)
+    return out
+
+
+def parse(j: dict, origin=None, dest=None) -> dict | None:
+    """routes 는 버스·지하철이 섞인 순서로 온다. 지하철만 → 버스+지하철 → 버스만, 그 안에서 빠른 순으로 MAX_PATHS 개(#495)."""
     if not isinstance(j, dict) or str(j.get("status") or "").upper() != "OK":
         return None
     out = []
-    for r in (j.get("routes") or [])[:MAX_PATHS]:
+    for r in j.get("routes") or []:
         pr = (r or {}).get("properties") or {}
         total = _num(pr.get("totalTime"))
         secs = [s for s in (_section(st) for st in (r or {}).get("steps") or [] if isinstance(st, dict)) if s]
         rides = [s for s in secs if s["mode"] != "walk"]
         if total is None or not rides:
             continue
-        out.append({"source": "kakao", "total_min": round(total / 60, 1),
+        rank = TYPE_RANK.get(str(pr.get("type") or "").upper(),
+                             0 if all(s["mode"] == "subway" for s in rides) else 2 if all(s["mode"] == "bus" for s in rides) else 1)
+        out.append((rank, total, {"source": "kakao", "total_min": round(total / 60, 1),
                     "fare_won": int(_num((pr.get("fare") or {}).get("value")) or 0),
                     "bus_transfers": sum(1 for s in rides if s["mode"] == "bus"),
                     "subway_transfers": sum(1 for s in rides if s["mode"] == "subway"),
-                    "first": rides[0]["start"], "last": rides[-1]["end"], "sections": secs})
-    return {"paths": out} if out else None
+                    "first": rides[0]["start"], "last": rides[-1]["end"],
+                    "sections": _ends(secs, total / 60, origin, dest)}))
+    out.sort(key=lambda x: (x[0], x[1]))
+    return {"paths": [p for _, _, p in out[:MAX_PATHS]]} if out else None
 
 
 def _http_get(params: dict) -> dict:
@@ -164,7 +221,7 @@ def make_search(get_json: Callable[[dict], dict] = _http_get, limit: int | None 
         params = {"start_x": f"{float(origin[1]):.6f}", "start_y": f"{float(origin[0]):.6f}",
                   "end_x": f"{float(dest[1]):.6f}", "end_y": f"{float(dest[0]):.6f}"}
         try:
-            val = parse(get_json(params))
+            val = parse(get_json(params), origin, dest)
         except Denied:
             with _lock:
                 _state.update(until=now + DENIED_S, reason="denied")

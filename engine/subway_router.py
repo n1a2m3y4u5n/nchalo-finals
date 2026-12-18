@@ -11,7 +11,8 @@ engine/transit_route.apply → home_plan.route.sections · farhome.chain_binding
 - 노선 순서: 자료의 station_ids 는 노선마다 번호 체계가 달라(코레일 1xxx 는 순서가 아니고 1호선 이름에 경의중앙
   역이 섞여 있다) 순서로 쓸 수 없다. 그래서 LINES 에 공개 노선도의 역 순서를 이름으로 적었다(지선은 별도 구간).
   좌표를 못 찾는 역은 구간에서 빠지고 앞뒤 역이 바로 이어진다.
-- 시간: 역 사이 = 정차 0.5분 + 직선거리 km × 1.25분(역 사이 약 48km/h, 정차 포함 표정 약 33km/h), 최소 1.5분.
+- 시간: 역 사이 = 정차 1.3분 + 직선거리 km × 0.8분, 최소 1.5분. 카카오 대중교통 응답의 일반열차 구간 62개(2026-12-18)에
+  맞췄다(평균 오차 2.9분 → 1.5분, 전에는 10~20% 짧게 냈다).
   환승 = 같은 이름 역의 다른 노선(이수=총신대입구 포함)으로 TRANSFER_WALK_MIN 걷기 + TRANSFER_WAIT_MIN 대기
   (고를 때만 TRANSFER_PENALTY_MIN 을 더해 환승 많은 경로를 덜 고른다).
   처음·끝 도보 = 출발지에서 가까운 역 ORIGIN_K 곳·집에서 가까운 역 DEST_K 곳까지 직선 × 1.3, 4.8km/h(geo.walk_minutes).
@@ -34,10 +35,13 @@ HOME_MAX_KM = 3.0          # 집에서 가장 가까운 역이 이보다 멀면 
 TRANSFER_WALK_MIN = 3.0
 TRANSFER_WAIT_MIN = 2.0
 TRANSFER_PENALTY_MIN = 2.5   # 길찾기에서만 더하는 환승 기피 가중치(소요 시간에는 넣지 않는다)
-HOP_DWELL_MIN = 0.5
-HOP_MIN_PER_KM = 1.25
+HOP_DWELL_MIN = 1.3         # 카카오 대중교통 일반열차 62구간에 맞춘 값(#495): 분 = 1.31 × 정거장 + 0.78 × 직선 km
+HOP_MIN_PER_KM = 0.8
 HOP_FLOOR_MIN = 1.5
 MAX_PATHS = 3
+ALT_MAX_RATIO = 1.3        # 대안은 가장 빠른 길의 1.3배 + 10분 안, 처음·마지막 도보가 15분(또는 가장 빠른 길 + 5분) 안, 환승은 1번 더까지
+ALT_SLACK_MIN = 10
+ALT_END_WALK_MIN = 15
 BASE_FARE = 1550
 
 # 노선 표시 이름(ODsay lane.name 꼴) → 구간 목록(역 이름 순서)
@@ -57,9 +61,10 @@ LINES: dict[str, list[list[str]]] = {
          "성수", "건대입구", "구의", "강변", "잠실나루", "잠실", "잠실새내", "종합운동장", "삼성", "선릉", "역삼", "강남",
          "교대", "서초", "방배", "사당", "낙성대", "서울대입구", "봉천", "신림", "신대방", "구로디지털단지", "대림", "신도림",
          "문래", "영등포구청", "당산", "합정", "홍대입구", "신촌", "이대", "아현", "충정로", "시청"],
-        ["성수", "용답", "신답", "용두", "신설동"],
-        ["신도림", "도림천", "양천구청", "신정네거리", "까치산"],
     ],
+    # 2호선 지선은 본선과 따로 다니는 열차라(성수·신도림에서 갈아탄다, #495) 다른 노선으로 둔다. 이름의 "2호선"으로 색은 같다.
+    "수도권 2호선(성수지선)": [["성수", "용답", "신답", "용두", "신설동"]],
+    "수도권 2호선(신정지선)": [["신도림", "도림천", "양천구청", "신정네거리", "까치산"]],
     "수도권 3호선": [
         ["대화", "주엽", "정발산", "마두", "백석", "대곡", "화정", "원당", "원흥", "삼송", "지축", "구파발", "연신내", "불광",
          "녹번", "홍제", "무악재", "독립문", "경복궁", "안국", "종로3가", "을지로3가", "충무로", "동대입구", "약수", "금호",
@@ -86,10 +91,10 @@ LINES: dict[str, list[list[str]]] = {
     ],
     "수도권 7호선": [
         ["장암", "도봉산", "수락산", "마들", "노원", "중계", "하계", "공릉", "태릉입구", "먹골", "중화", "상봉", "면목",
-         "사가정", "용마산", "중곡", "군자", "어린이대공원", "건대입구", "뚝섬유원지", "청담", "강남구청", "학동", "논현",
+         "사가정", "용마산", "중곡", "군자", "어린이대공원", "건대입구", "자양", "청담", "강남구청", "학동", "논현",
          "반포", "고속터미널", "내방", "이수", "남성", "숭실대입구", "상도", "장승배기", "신대방삼거리", "보라매", "신풍",
          "대림", "남구로", "가산디지털단지", "철산", "광명사거리", "천왕", "온수", "까치울", "부천종합운동장", "춘의",
-         "신중동", "부천시청", "상동", "삼산체육관", "굴포천", "부평구청"],
+         "신중동", "부천시청", "상동", "삼산체육관", "굴포천", "부평구청", "산곡", "석남"],
     ],
     "수도권 8호선": [
         ["별내", "다산", "동구릉", "구리", "장자호수공원", "암사역사공원", "암사", "천호", "강동구청", "몽촌토성", "잠실",
@@ -106,7 +111,7 @@ LINES: dict[str, list[list[str]]] = {
         ["야당", "탄현", "일산", "풍산", "백마", "곡산", "대곡", "능곡", "행신", "강매", "화전", "수색", "디지털미디어시티",
          "가좌", "홍대입구", "서강대", "공덕", "효창공원앞", "용산", "이촌", "서빙고", "한남", "옥수", "응봉", "왕십리",
          "청량리", "회기", "중랑", "상봉", "망우", "양원", "구리", "도농"],
-        ["가좌", "신촌", "서울"],
+        ["가좌", "서울"],          # 경의선 신촌역은 2호선 신촌역과 다른 역(환승 아님)이라 뺀다
     ],
     "공항철도": [["서울", "공덕", "홍대입구", "디지털미디어시티", "마곡나루", "김포공항"]],
     "수인분당선": [
@@ -128,16 +133,29 @@ LINES: dict[str, list[list[str]]] = {
     "김포골드라인": [["김포공항", "고촌"]],
 }
 SUBWAY_CODE = {f"수도권 {n}호선": n for n in range(1, 10)}
+SUBWAY_CODE.update({"수도권 2호선(성수지선)": 2, "수도권 2호선(신정지선)": 2})
 SUBWAY_CODE.update({"공항철도": 101, "경의중앙선": 104, "경춘선": 108, "신분당선": 109, "우이신설선": 113,
                     "서해선": 114, "김포골드라인": 115, "수인분당선": 116, "신림선": 117})
-ALIASES = [("이수", "총신대입구")]     # 같은 역, 노선마다 다른 이름 → 환승으로 잇는다
+ALIASES = [("이수", "총신대입구")]
+RENAMED = {"자양": "뚝섬유원지"}      # 새 역 이름 → 자료(stations_seoul)에 남은 옛 이름(2025 7호선 뚝섬유원지 → 자양)
+# 방면(#495): 구간 [뒤 끝 방면, 앞 끝 방면]. 없으면 그 구간 양 끝 역. 고리(2호선 본선·6호선 응암)는 다음 역 이름.
+# 자료가 수도권 일부까지만 있어 끝 역이 실제 종착과 다른 구간은 실제 종착(열차 행선지)으로 적는다.
+TERMINALS: dict[tuple[str, int], tuple[str, str]] = {
+    ("수도권 1호선", 0): ("소요산", "인천·신창"), ("수도권 1호선", 1): ("소요산", "인천"),
+    ("수도권 1호선", 2): ("소요산", "신창"), ("수도권 1호선", 3): ("금천구청", "광명"),
+    ("수도권 4호선", 0): ("진접", "오이도"), ("수도권 5호선", 0): ("방화", "하남검단산"), ("수도권 5호선", 1): ("방화", "마천"),
+    ("수도권 7호선", 0): ("장암", "석남"), ("경의중앙선", 0): ("문산", "용문"), ("경의중앙선", 1): ("문산", "서울"),
+    ("공항철도", 0): ("서울", "인천공항2터미널"), ("수인분당선", 0): ("청량리", "인천"), ("서해선", 0): ("일산", "원시"),
+    ("경춘선", 0): ("청량리", "춘천"), ("김포골드라인", 0): ("김포공항", "양촌"),
+}     # 같은 역, 노선마다 다른 이름 → 환승으로 잇는다
 # 자료(stations_seoul·transit)에 없는 수도권 바깥 역의 대략 좌표
 EXTRA_COORDS = {
     "송내": (37.4876, 126.7535), "부개": (37.4888, 126.7406), "부평": (37.4895, 126.7245), "백운": (37.4835, 126.7076),
     "동암": (37.4711, 126.7026), "간석": (37.4649, 126.6934), "주안": (37.4649, 126.6802), "도화": (37.4661, 126.6684),
     "제물포": (37.4667, 126.6567), "도원": (37.4688, 126.6428), "동인천": (37.4753, 126.6328),
     "인천": (37.4762, 126.6168), "상동": (37.5057, 126.7531), "삼산체육관": (37.5065, 126.7420),
-    "굴포천": (37.5068, 126.7317), "부평구청": (37.5081, 126.7206), "대화": (37.6762, 126.7474),
+    "굴포천": (37.5068, 126.7317), "부평구청": (37.5081, 126.7206),
+    "산곡": (37.5084, 126.7030), "석남": (37.5064, 126.6763), "대화": (37.6762, 126.7474),
     # 수원·분당 방면(1호선 안양~병점, 수인분당선 이매~수원, 신분당선 판교~광교, #433)
     "안양": (37.4016, 126.9227), "명학": (37.3846, 126.9355), "금정": (37.3722, 126.9435), "군포": (37.3536, 126.9487),
     "당정": (37.3446, 126.9482), "의왕": (37.3207, 126.9482), "성균관대": (37.3003, 126.9708),
@@ -167,11 +185,60 @@ def _coords() -> dict[str, tuple[float, float]]:
             out[k] = (float(s["lat"]), float(s["lng"]))
     for k, v in EXTRA_COORDS.items():
         out.setdefault(k, v)
+    for new, old in RENAMED.items():
+        if old in out:
+            out.setdefault(new, out[old])
     return out
 
 
 def hop_minutes(km: float) -> float:
     return max(HOP_FLOOR_MIN, HOP_DWELL_MIN + km * HOP_MIN_PER_KM)
+
+
+def _norm_line(name) -> str:
+    n = re.sub(r"\(.*?\)|^(수도권|서울)|급행|일반|직행|\s+", "", str(name or ""))
+    return re.sub(r"선$", "", n)
+
+
+def lines_of(name) -> list[str]:
+    """'9호선(급행)'·'우이신설'·'수도권 1호선' 같은 노선 이름 → LINES 의 키들(2호선은 본선·지선). 모르면 []."""
+    n = _norm_line(name)
+    return [k for k in LINES if _norm_line(k) == n] if n else []
+
+
+def direction(line, stations: list) -> str | None:
+    """이 노선을 stations(탄 역 → 내린 역, 중간 역은 있어도 없어도 된다) 순서로 탈 때의 방면(열차 행선지). 모르면 None.
+
+    마지막 두 역이 놓인 구간과 방향으로 정한다(1호선 구일→창동처럼 구간을 넘어가도 내리는 쪽 기준). 급행처럼 중간 역이 빠져도
+    같은 구간 안의 순서로 본다."""
+    names = [_key(x) for x in stations or [] if _key(x)]
+    lns = lines_of(line)
+    if not lns or len(names) < 2:
+        return None
+    a, b = names[-2], names[-1]
+    for ln in lns:
+        for i, seg in enumerate(LINES[ln]):
+            for j in range(len(seg) - 1):
+                for x, y, fwd in ((seg[j], seg[j + 1], True), (seg[j + 1], seg[j], False)):
+                    if (x, y) == (a, b):
+                        if seg[0] == seg[-1]:
+                            return _next_on_loop(seg, names, fwd)
+                        return TERMINALS.get((ln, i), (seg[0], seg[-1]))[1 if fwd else 0]
+    for ln in lns:                                      # 급행: 이웃하지 않은 두 역
+        for i, seg in enumerate(LINES[ln]):
+            if a in seg and b in seg and seg[0] != seg[-1]:
+                fwd = seg.index(b) > seg.index(a)
+                return TERMINALS.get((ln, i), (seg[0], seg[-1]))[1 if fwd else 0]
+    return None
+
+
+def _next_on_loop(seg: list, names: list, fwd: bool) -> str:
+    """고리 노선은 행선지 대신 탄 역 다음 역을 방면으로 쓴다(2호선 역 안내판과 같은 꼴)."""
+    ring = seg[:-1]
+    if names[0] in ring:
+        k = ring.index(names[0])
+        return ring[(k + (1 if fwd else -1)) % len(ring)]
+    return names[1]
 
 
 def graph() -> dict:
@@ -223,12 +290,15 @@ def _near(p, k: int, max_km: float) -> list[tuple[str, float]]:
     return [(n, d) for d, n in ds[:k] if d <= max_km]
 
 
-def _dijkstra(starts: Iterable[tuple[tuple, float]]) -> tuple[dict, dict]:
+def _dijkstra(starts: Iterable[tuple[tuple, float]], ban: frozenset = frozenset()) -> tuple[dict, dict]:
+    """ban: 쓰지 않을 노선(대안 경로를 찾을 때 가장 빠른 길의 노선을 하나씩 뺀다)."""
     g = graph()
     dist: dict = {}
     prev: dict = {}
     pq = []
     for node, c in starts:
+        if node[1] in ban:
+            continue
         if c < dist.get(node, math.inf):
             dist[node] = c
             prev[node] = None
@@ -242,6 +312,8 @@ def _dijkstra(starts: Iterable[tuple[tuple, float]]) -> tuple[dict, dict]:
             if l2 != u[1]:
                 nbrs.append(((u[0], l2), None, 0.0))
         for v, m, _ in nbrs:
+            if v[1] in ban:
+                continue
             w = (TRANSFER_WALK_MIN + TRANSFER_WAIT_MIN + TRANSFER_PENALTY_MIN) if m is None else m
             if c + w < dist.get(v, math.inf):
                 dist[v] = c + w
@@ -284,7 +356,7 @@ def _build(nodes: list[tuple], origin, home, co) -> dict:
         ride_km += km
         secs.append({"mode": "subway", "minutes": round(mins, 1), "distance_m": round(km * 1000),
                      "lines": [line], "start": r[0][0], "end": r[-1][0], "stations": len(r) - 1,
-                     "subway_code": SUBWAY_CODE.get(line), "direction": r[1][0],
+                     "subway_code": SUBWAY_CODE.get(line), "direction": direction(line, [n for n, _ in r]),
                      "path": [[co[n][0], co[n][1]] for n, _ in r]})
     if not rides:
         return {}
@@ -312,27 +384,49 @@ def route(origin, home, depart=None) -> dict | None:
     if geo.dist_km(o, h) < 1.0:
         return None                                    # 걸어갈 거리: 지하철 경로를 지어내지 않는다
     starts = [((n, ln), geo.walk_minutes(o, co[n])) for n, _ in src for ln in g["lines"][n]]
-    dist, prev = _dijkstra(starts)
-    cands = []
-    for n, _ in dst:
-        best = min(((dist[(n, ln)], (n, ln)) for ln in g["lines"][n] if (n, ln) in dist), default=None)
-        if best is None:
-            continue
-        cands.append((best[0] + geo.walk_minutes(co[n], h), best[1]))
     out, seen = [], set()
-    for _, end in sorted(cands):
-        nodes, u = [], end
-        while u is not None:
-            nodes.append(u)
-            u = prev[u]
-        nodes.reverse()
-        p = _build(nodes, o, h, co)
-        if not p:
-            continue
-        sig = tuple((s.get("lines") or [None])[0] for s in p["sections"] if s["mode"] == "subway") + (p["last"],)
-        if sig in seen:
-            continue
-        seen.add(sig)
-        out.append(p)
-    out.sort(key=lambda p: p["total_min"])
-    return {"paths": out[:MAX_PATHS], "source": "local"} if out else None
+
+    def collect(ban: frozenset) -> list[dict]:
+        dist, prev = _dijkstra(starts, ban)
+        cands = []
+        for n, _ in dst:
+            best = min(((dist[(n, ln)], (n, ln)) for ln in g["lines"][n] if (n, ln) in dist), default=None)
+            if best is not None:
+                cands.append((best[0] + geo.walk_minutes(co[n], h), best[1]))
+        got = []
+        for _, end in sorted(cands):
+            nodes, u = [], end
+            while u is not None:
+                nodes.append(u)
+                u = prev[u]
+            nodes.reverse()
+            p = _build(nodes, o, h, co)
+            if not p:
+                continue
+            sig = tuple((s.get("lines") or [None])[0] for s in p["sections"] if s["mode"] == "subway") + (p["last"],)
+            if sig in seen:
+                continue
+            seen.add(sig)
+            got.append(p)
+        return got
+
+    out = collect(frozenset())
+    if not out:
+        return None
+    best = min(out, key=lambda p: p["total_min"])
+    used = []                                           # 대안(#495): 가장 빠른 길의 노선을 하나씩 빼고 다시 찾는다
+    for s in best["sections"]:
+        if s["mode"] == "subway" and s["lines"][0] not in used:
+            used.append(s["lines"][0])
+    for ln in used:
+        out += collect(frozenset([ln]))
+    def ok(p) -> bool:
+        if p is best:
+            return True
+        walks = [float(p["sections"][i]["minutes"]) for i in (0, -1)]
+        lim = [max(ALT_END_WALK_MIN, float(best["sections"][i]["minutes"]) + 5) for i in (0, -1)]
+        return (p["total_min"] <= best["total_min"] * ALT_MAX_RATIO + ALT_SLACK_MIN and walks[0] <= lim[0]
+                and walks[1] <= lim[1] and p["subway_transfers"] <= best["subway_transfers"] + 1)
+    keep = [p for p in out if ok(p)]
+    keep.sort(key=lambda p: (p["total_min"], sum(float(x["minutes"]) for x in p["sections"] if x["mode"] == "walk")))
+    return {"paths": keep[:MAX_PATHS], "source": "local"}

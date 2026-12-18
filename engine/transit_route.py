@@ -142,6 +142,8 @@ def route_sections(p: dict) -> list[dict]:
             sec.update({"line": line_name(s), "lines": list(s.get("lines") or []), "start": s.get("start"),
                         "end": s.get("end"), "stations": int(s.get("stations") or 0),
                         "path": [[round(float(a), 5), round(float(b), 5)] for a, b in (s.get("path") or [])]})
+            if s.get("direction"):
+                sec["direction"] = s["direction"]       # 방면(#495): 자체 라우터·카카오는 노선 순서로, ODsay 는 응답 값
             if m == "bus":
                 sec["bus_no"] = str((s.get("lines") or [""])[0] or "") or None   # #406: 버스 번호(첫 노선)
             if s.get("bus_type") is not None:
@@ -252,6 +254,12 @@ def _route_home(pkg: dict, q: dict, lg: dict, a: dict, b: dict, res: dict) -> No
         if p.get("source") == "local" and cur and geo.parse_iso(cur) <= geo.parse_iso(new):
             new = cur                                  # 자체 경로(도보 직선 추정)는 동선이 잡은 마감을 늦추지 않는다
         hp.update({"station": lg["station"], "last_train": lg["last_train"], "walk_min": walk, "leave_by": new})
+    first = next((s for s in secs if s.get("mode") == "subway"), None)
+    if first is not None and hp.get("station") and hp.get("station") == lg.get("station"):
+        if first.get("direction"):                     # 방면은 고른 경로의 첫 지하철(#495). 근사 역의 값이 남으면 반대 방향이 보인다
+            hp["direction"] = first["direction"]
+        else:
+            hp.pop("direction", None)
     bind = meta.get("binding")
     if bind:                                           # 환승역 막차까지 본 마감: 더 이르면 leave_by 를 당긴다(#318)
         hp["binding"] = bind
