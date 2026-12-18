@@ -252,7 +252,7 @@ export async function mount(el, ctx = {}) {
 
   root.innerHTML = `
     ${kpi(1, L(`${st} 역 앞 최대 줄`, `Peak queue at ${st}`), num(q.nchalo.peak), L('명', ''), L(`${Math.round(q.reduction_pct * 100)}% 줄어요`, `${Math.round(q.reduction_pct * 100)}% lower`))}
-    <section class="dz-card dz-ev" data-n="1" aria-labelledby="dz-q-h"><h3 id="dz-q-h">${esc(L('시간에 따른 역 앞 줄', 'Station queue over time'))}</h3><div class="dz-plot" data-role="q"></div></section>
+    <section class="dz-card dz-ev" data-n="1" aria-labelledby="dz-q-h"><h3 id="dz-q-h">${esc(L('시간에 따른 역 앞 줄', 'Station queue over time'))}</h3><p class="small muted" style="margin:2px 0 8px">${esc(L('역 처리용량은 보수적 가정(열차 빈자리를 넉넉히 보지 않음)이고, 줄 길이는 시뮬레이션 값이에요.', 'Station capacity is a conservative assumption (spare train room not counted); queue lengths are simulated.'))}</p><div class="dz-plot" data-role="q"></div></section>
     ${kpi(2, L(`${st} 90% 귀가`, `90% home at ${st}`), one(t90n), L('분', ' min'), isNum(t90b) && isNum(t90n) ? L(`${one(t90b - t90n)}분 빨라요`, `${one(t90b - t90n)} min sooner`) : '')}
     <section class="dz-card dz-ev" data-n="2" aria-labelledby="dz-c-h"><h3 id="dz-c-h">${esc(L('귀가까지 걸린 시간', 'Time to get home'))}</h3><div class="dz-plot" data-role="c"></div></section>
     ${kpi(3, a0.l, a0.v, L('분', ' min'), a0.d, 'alt')}

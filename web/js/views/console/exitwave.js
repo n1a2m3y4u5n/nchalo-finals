@@ -136,7 +136,7 @@ export async function mount(el, ctx) {
     if (!s) { box.innerHTML = emptyHTML(L('역 정보가 없어요.', 'No station data.')); $('[data-role="st-sub"]').textContent = ''; return; }
     const lines = s.capacity_per_line_per_min ? Object.entries(s.capacity_per_line_per_min) : [];
     const lineName = (l) => L(`${l}호선`, `Line ${l}`);
-    $('[data-role="st-sub"]').textContent = L(`${s.name}역 · 15분에 ${num(s.capacity_per_15min)}명 · 행사장에서 도보 ${num(s.walk_min_from_venue, 1)}분`, `${s.name} · ${num(s.capacity_per_15min)} per 15 min · ${num(s.walk_min_from_venue, 1)} min walk from the venue`);
+    $('[data-role="st-sub"]').textContent = L(`${s.name}역 · 15분에 ${num(s.capacity_per_15min)}명(보수적 가정) · 행사장에서 도보 ${num(s.walk_min_from_venue, 1)}분`, `${s.name} · ${num(s.capacity_per_15min)} per 15 min (conservative assumption) · ${num(s.walk_min_from_venue, 1)} min walk from the venue`);
     box.innerHTML = `
       <p class="cx-name">${esc(L(`${s.name}역`, s.name))} <span class="muted small">${esc((s.lines || []).map(lineName).join(' · '))}</span></p>
       <div class="cx-metrics">
