@@ -209,7 +209,6 @@ function menuBody() {
       <li><button type="button" class="row row-taste" data-role="taste"><span class="row-ico">${ICON.chat}</span><span class="row-text"><span class="row-title">${esc(en ? 'Change my taste' : '내 취향 바꾸기')}</span></span>${tasteSummary() ? `<span class="row-val">${esc(tasteSummary())}</span>` : ''}${ICON.chevR}</button></li>
       <li><button type="button" class="row" data-role="tour"><span class="row-ico">${ICON.info}</span><span class="row-text"><span class="row-title">사용법 다시 보기</span></span>${ICON.chevR}</button></li>
       <li><a class="row" href="#/partners" data-go><span class="row-ico">${ICON.ticket}</span><span class="row-text"><span class="row-title">${esc(en ? 'Partners & perks' : '제휴·혜택')}</span></span>${ICON.chevR}</a></li>
-      <li><a class="row" href="#/shop" data-go><span class="row-ico">${ICON.store}</span><span class="row-text"><span class="row-title">${esc(en ? 'Shop check-in' : '거점 체크인')}</span></span>${ICON.chevR}</a></li>
       <li><a class="row" href="#/sources" data-go><span class="row-ico">${ICON.db}</span><span class="row-text"><span class="row-title">${esc(t('nav.sources'))}</span></span>${ICON.chevR}</a></li>
     </ul>
     ${getAuth() ? `<ul class="rows rows-flush"><li><button type="button" class="row" data-logout><span class="row-ico">${ICON.logout}</span><span class="row-text"><span class="row-title">${esc(tt('로그아웃', 'Log out'))}</span></span>${ICON.chevR}</button></li></ul>` : ''}`;
@@ -225,7 +224,6 @@ function renderSide() {
   host.innerHTML = sideRow('', ICON.chat, en ? 'Change my taste' : '내 취향 바꾸기', 'data-side="taste"')
     + sideRow('', ICON.info, '사용법 다시 보기', 'data-side="tour"')
     + sideRow('#/partners', ICON.ticket, en ? 'Partners & perks' : '제휴·혜택')
-    + sideRow('#/shop', ICON.store, en ? 'Shop check-in' : '거점 체크인')
     + sideRow('#/sources', ICON.db, t('nav.sources'))
     + (getAuth() ? sideRow('', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l4-4-4-4M14 12H4"/></svg>', tt('로그아웃', 'Log out'), 'data-side="logout"') : '');
   host.querySelectorAll('.side-row').forEach((a) => {

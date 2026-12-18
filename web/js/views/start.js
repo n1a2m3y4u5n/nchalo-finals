@@ -243,7 +243,6 @@ export async function render(root) {
       ${partnerHomeBannerHTML()}
       <ul class="home-card more-list">
         <li><a class="line-row" href="#/how">${ICON.coin}<span class="lr-t">${esc(tt('어떻게 더 싸지나요', 'Why it costs less'))}</span>${ICON.chevR}</a></li>
-        <li><a class="line-row" href="#/shop">${ICON.store}<span class="lr-t">${esc(tt('거점 체크인 (가게 직원용)', 'Shop check-in (staff)'))}</span>${ICON.chevR}</a></li>
         <li><a class="line-row" href="#/sources">${ICON.db}<span class="lr-t">${esc(tt('N차로가 쓰는 데이터', 'The data behind N-charo'))}</span>${ICON.chevR}</a></li>
       </ul>
       ${MOCK ? `<p class="caption home-foot">${esc(tt('목 데이터 모드예요. 화면의 값은 web/mock 예시 파일에서 나와요.', 'Mock data mode: values come from web/mock sample files.'))}</p>` : ''}
