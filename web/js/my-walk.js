@@ -404,23 +404,27 @@ export function mountWalk(el, b) {
   });
 
   // 반 시트 ↔ 전체 시트: 손잡이·"올려서 남은 일정 보기"를 누르거나 시트를 위아래로 밀면 바뀐다.
-  const setFull = (on) => { el.classList.toggle('is-full', on); el.querySelector('.mv-grab').setAttribute('aria-expanded', String(on)); if (!on) el.querySelector('.wk-sheet').scrollTop = 0; };
-  el.querySelectorAll('[data-sheet-toggle]').forEach((x) => x.addEventListener('click', () => setFull(!el.classList.contains('is-full'))));
+  // 폰: 반 시트에서 아래로 밀면 더 내려간 시트(is-peek, 머리만)로 → 지도가 넓게 보인다(12-19). 다시 올리면 반 시트
+  const setPeek = (on) => { el.classList.toggle('is-peek', on); if (on) el.classList.remove('is-full'); };
+  const setFull = (on) => { if (on) el.classList.remove('is-peek'); el.classList.toggle('is-full', on); el.querySelector('.mv-grab').setAttribute('aria-expanded', String(on)); if (!on) el.querySelector('.wk-sheet').scrollTop = 0; };
+  el.querySelectorAll('[data-sheet-toggle]').forEach((x) => x.addEventListener('click', () => { if (el.classList.contains('is-peek')) setPeek(false); else setFull(!el.classList.contains('is-full')); }));
   const sheet = el.querySelector('.wk-sheet');
   let y0 = null;
   sheet.addEventListener('touchstart', (e) => { y0 = sheet.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
   sheet.addEventListener('touchend', (e) => {
     if (y0 == null) return;
     const dy = e.changedTouches[0].clientY - y0;
-    if (dy < -40 && !el.classList.contains('is-full')) setFull(true);
+    if (dy < -40 && el.classList.contains('is-peek')) setPeek(false);
+    else if (dy < -40 && !el.classList.contains('is-full')) setFull(true);
     else if (dy > 60 && el.classList.contains('is-full')) setFull(false);
+    else if (dy > 50 && !el.classList.contains('is-full')) setPeek(true);
     y0 = null;
   }, { passive: true });
 
   body.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t) return;
-    if (t.hasAttribute('data-sheet-toggle')) setFull(!el.classList.contains('is-full'));
+    if (t.hasAttribute('data-sheet-toggle')) { if (el.classList.contains('is-peek')) setPeek(false); else setFull(!el.classList.contains('is-full')); }
     else if (t.hasAttribute('data-qr-open')) openQrSheet(b);
     else if (t.hasAttribute('data-move-back')) undoMove(b.booking_id);
     else if (t.hasAttribute('data-move-arrive')) {
