@@ -90,7 +90,7 @@ export function bookingFromPackage(pkg, { party = 0, homeName = '', eventId = nu
   return {
     booking_id: 'pre', status: 'pending_payment', party_size: party, code: '', event_id: eventId, checkins: [], departure: null, qr: null,
     package: {
-      package_id: pkg.id, area: pkg.area, mode, stops: shops, home, home_plan: pkg.home_plan || (pkg.ride_home && pkg.ride_home.home_plan) || null,
+      package_id: pkg.id, area: pkg.area, mode, stops: shops, home, home_plan: pkg.home_plan || (pkg.ride_home && pkg.ride_home.home_plan) || null, home_choice: pkg.home_choice || null,
       ride_home: pkg.ride_home || null, after_last_train: pkg.after_last_train,
       leave_at: anchor ? (anchor.depart || anchor.arrive) : null,
       origin: anchor ? { name: anchor.name, lat: anchor.lat, lng: anchor.lng } : null,

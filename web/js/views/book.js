@@ -15,6 +15,7 @@ import { qrSvg } from '../qr.js';
 import { agesOf, bindParty, hasMinor, partyLabel, partyRowsHTML, totalOf, MAX_PARTY } from '../party.js';
 import { ticketHTML, lastTrainBlock, dayText } from '../my-ticket.js';
 import { labelForName } from '../place-label.js';
+import { withHomePick } from '../course-b.js';
 import { bookingFromPackage, ordinal, startNameOf, departOf, homeArriveOf, tripSpan, shortPlace } from '../trip.js';
 
 const NICK_KEY = 'nchalo.nickname';
@@ -114,10 +115,11 @@ function feeLines(price) {
   const sumL = rows.reduce((a, r) => a + (Number(r.list) || 0), 0);
   if (!per || sumP !== Number(price.package_total) || sumL !== Number(price.list_total)) return null;
   const clean = (nm) => String(nm || '').replace(/\s*\(.*\)\s*$/, '').trim();
-  const shops = []; const ride = { list: 0, pay: 0, n: 0 }; const extra = [];
+  const shops = []; const ride = { list: 0, pay: 0, n: 0 }; const extra = []; const apart = [];
   for (const r of rows) {
     const list = Number(r.list) || 0; const pay = Number(r.package) || 0;
     const name = String(r.name || '');
+    if (r.separate_won > 0) { apart.push({ name: tt('택시', 'Taxi'), list: 0, pay: 0, apart: `${r.approx ? tt('약 ', 'about ') : ''}${won(r.separate_won)} · ${tt('따로 내요', 'paid separately')}` }); continue; }
     if (list === 0 && pay === 0) continue;
     if (/귀가|따릉이|택시|지하철|버스|교통|ride home|bike|subway|taxi/i.test(name) && list >= 0 && !/물품보관함/.test(name)) { ride.list += list; ride.pay += pay; ride.n += 1; continue; }
     if (list > 0 && !/물품보관함|locker/i.test(name)) { shops.push({ name: clean(name.split(' · ')[0]), list, pay }); continue; }
@@ -128,6 +130,7 @@ function feeLines(price) {
   const groups = [];
   if (shops.length) groups.push({ title: tt('가게별', 'By shop'), lines: shops });
   if (ride.n) groups.push({ lines: [{ name: tt('교통비', 'Transport'), list: ride.list, pay: ride.pay }] });
+  if (apart.length) groups.push({ lines: apart });
   if (extra.length) groups.push({ lines: extra });
   return groups;
 }
@@ -137,6 +140,7 @@ function feeHTML(pr, n, price, open) {
   const count = groups.reduce((a, g) => a + g.lines.length, 0);
   const fold = count > 6;
   const line = (l) => {
+    if (l.apart) return `<li class="bx-fee-row is-apart"><span class="bx-fee-nm">${esc(l.name)}</span><span class="bx-fee-v">${esc(l.apart)}</span></li>`;
     const free = l.pay === 0;
     const deal = l.list > 0 && l.list > l.pay && l.pay > 0;
     const val = l.pay < 0 ? `−${won(-l.pay)}` : free ? tt('무료', 'Free') : won(l.pay);
@@ -157,6 +161,8 @@ function feeHTML(pr, n, price, open) {
 async function renderBook(root, pkgId, bookingId) {
   let resumed = null;
   let src = findPackage(pkgId);
+  const homePick = src ? ((getState().homePick || {})[src.id]) : undefined; // 코스 시트에서 고른 귀가 선택지
+  if (src) src = withHomePick(src, homePick);
   let serverNow = Date.now();
   if (bookingId) {
     root.innerHTML = '<div class="bx"><div data-role="e"></div></div>';
@@ -206,7 +212,7 @@ async function renderBook(root, pkgId, bookingId) {
         <div data-role="fail"></div>
         <section class="bx-sec" aria-labelledby="bx-h-party">
           <h2 id="bx-h-party">${esc(tt('인원', 'People'))}</h2>
-          <div data-role="party">${partyRowsHTML(ages, 'bx-party-l')}</div>
+          <div data-role="party"${((resumed ? resumed.package : src) || {}).home_choice && ((resumed ? resumed.package : src) || {}).home_choice.mode === 'taxi' ? ' class="is-taxi-home"' : ''}>${partyRowsHTML(ages, 'bx-party-l')}</div>
           <div class="bx-nick">
             <label for="bk-nick">${esc(tt('예약자 닉네임', 'Booked under'))}</label>
             <input id="bk-nick" class="input" maxlength="12" required autocomplete="nickname" value="${esc(resumed ? resumed.nickname : savedNick())}" aria-describedby="bk-nick-h">
@@ -298,7 +304,7 @@ async function renderBook(root, pkgId, bookingId) {
     btn.classList.add('is-busy');
     try {
       const n = totalOf(ages);
-      const body = { plan_id: src.plan_id || null, package_id: src.id || pkgId, party_size: n, nickname: nick, ...(hasMinor(ages) ? { party_ages: { ...ages } } : {}), ...homeForBooking() };
+      const body = { plan_id: src.plan_id || null, package_id: src.id || pkgId, party_size: n, nickname: nick, ...(hasMinor(ages) ? { party_ages: { ...ages } } : {}), ...homeForBooking(), ...(homePick != null ? { home_option: homePick } : {}) };
       const paid = await wave(async () => {
         let bk = sameAsResumed(nick) ? resumed : null;
         if (!bk) {

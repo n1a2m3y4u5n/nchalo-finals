@@ -317,10 +317,42 @@ export function payListHTML(p, pr, eachOf, choice) {
 }
 
 /** 지도에 쓸 고른 귀가 구간: 선(노선 색)과 첫 승차역 이름표. sectionMarks 가 읽는 모양(start/line)으로 바꿔 준다. */
+/**
+ * 고른 귀가 선택지를 반영한 패키지 사본(서버 booking.apply_home_option 과 같은 규칙). 예약 화면 영수증과 예약 요청에 쓴다.
+ * 택시: 귀가 대중교통 줄을 빼고 합계를 줄이며 0원 줄 { separate_won }(따로 내요)을 남긴다. 지하철·버스는 default 만 옮긴다.
+ */
+export function withHomePick(p, index) {
+  const hp = p && (p.home_plan || (p.ride_home && p.ride_home.home_plan));
+  const opts = hp && Array.isArray(hp.home_options) ? hp.home_options : null;
+  if (index == null || !opts || !(index >= 0 && index < opts.length) || !opts[index]) return p;
+  const o = opts[index];
+  const secs = (o.sections || []).filter(Boolean);
+  const taxi = o.kind === 'taxi' || (secs.length > 0 && secs.every((x) => x.mode === 'taxi'));
+  const out = {
+    ...p, home_plan: { ...hp, home_options: opts.map((x, i) => (x ? { ...x, default: i === index } : x)) },
+    home_choice: { index, kind: o.kind, mode: taxi ? 'taxi' : 'transit' },
+    stops: (p.stops || []).map((s) => (s && s.kind === 'home' && o.arrive_at ? { ...s, arrive: o.arrive_at } : s)),
+  };
+  if (!taxi || !p.price || !Array.isArray(p.price.breakdown)) return out;
+  const home = (r) => /^(귀가|Subway home|Bus home)/.test(String(r.name || ''));
+  const gone = p.price.breakdown.filter(home);
+  const keep = p.price.breakdown.filter((r) => !home(r));
+  const dl = gone.reduce((a, r) => a + (Number(r.list) || 0), 0);
+  const dp = gone.reduce((a, r) => a + (Number(r.package) || 0), 0);
+  if (isNum(o.fare_won) && o.fare_won > 0) keep.push({ name: tt('귀가 택시 (따로 내요)', 'Taxi home (paid separately)'), list: 0, package: 0, separate_won: Math.round(o.fare_won), approx: o.source !== 'kakao_navi' });
+  const pr = { ...p.price, breakdown: keep };
+  if (isNum(pr.list_total)) pr.list_total -= dl;
+  if (isNum(pr.package_total)) pr.package_total -= dp;
+  if (isNum(pr.saving)) pr.saving -= dl - dp;
+  return { ...out, price: pr };
+}
+
 export function homeMapOf(p, choice) {
   const o = homeOptions(p)[pickedIndex(p, choice)];
   if (!o) return null;
-  const secs = (o.sections || []).map((s) => ({ ...s, start: s.from_name, end: s.to_name }));
+  const okPath = (x) => Array.isArray(x) && x.length >= 2 && x.every((q) => Array.isArray(q) && isNum(q[0]) && isNum(q[1]));
+  // 택시 구간에 길이 없으면 선택지의 차 길(home_options[i].path)을 쓴다
+  const secs = (o.sections || []).map((s) => ({ ...s, start: s.from_name, end: s.to_name, ...(s.mode === 'taxi' && !okPath(s.path) && okPath(o.path) ? { path: o.path } : {}) }));
   const first = secs.find((s) => RIDE.has(s.mode));
   const at = first && ((Array.isArray(first.path) && first.path[0]) || first.start_point);
   const label = first && at ? {
