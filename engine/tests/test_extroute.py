@@ -62,7 +62,7 @@ class FootRoute(Base):
         self.assertEqual(len(r["line"]), 3)
         self.assertAlmostEqual(r["distance_km"], 0.7)
         url, timeout = self.calls[0]
-        self.assertEqual(timeout, 3.0)
+        self.assertEqual(timeout, extroute.TIMEOUT_S)
         self.assertIn("/routed-foot/route/v1/foot/127.027600,37.497900;127.036000,37.500500", url)
         self.assertIn("overview=full", url)
         self.assertIn("geometries=geojson", url)
@@ -83,7 +83,7 @@ class FootRoute(Base):
         with mock.patch.object(extroute, "_http_get", boom):
             self.assertIsNone(extroute.foot_route(A, B))
             self.assertIsNone(extroute.foot_route(A, B))
-        self.assertEqual(len(self.calls), 3)       # 두 서버에 한 번씩 + 마지막 서버 재시도 한 번, 두 번째 호출은 캐시
+        self.assertEqual(len(self.calls), 2)       # 두 서버에 한 번씩(재시도는 클라이언트가 한다), 두 번째 호출은 캐시
 
     def test_no_route_answer_is_none(self):
         with mock.patch.object(extroute, "_http_get", lambda u, t: {"code": "NoRoute", "routes": []}):
@@ -96,8 +96,8 @@ class FootRoute(Base):
         with mock.patch.object(extroute, "_http_get", boom):
             for i in range(6):
                 extroute.foot_route((37.4979 + i * 0.001, 127.0276), (37.5005, 127.0360))
-        # 두 서버 모두 연속 3번 실패하면 쉰다
-        self.assertEqual(len(self.calls), extroute.BREAK_AFTER * 2)
+        # OSRM 은 연속 3번, Valhalla 는 연속 2번 실패하면 쉰다
+        self.assertEqual(len(self.calls), extroute.BREAK_AFTER + extroute.BREAK_AFTER_BY['valhalla'])
 
     def test_server_that_just_failed_is_asked_last(self):
         poly = extroute_encode([[37.4979, 127.0276], [37.5005, 127.0360]])
@@ -151,6 +151,95 @@ class FootRoute(Base):
         with mock.patch.dict(os.environ, {"NCHALO_EXTROUTE_DISABLE": "1"}):
             self.assertIsNone(extroute.foot_route(A, B))
         self.assertEqual(self.calls, [])
+
+
+CAR_A = (37.5665, 126.9780)
+CAR_B = (37.5133, 127.1001)      # 약 8km
+
+
+class CarRoute(Base):
+    def test_car_uses_car_router_and_returns_road_time(self):
+        calls = []
+
+        def fake(url, timeout):
+            calls.append((url, timeout))
+            return {"code": "Ok", "routes": [{"distance": 9100.0, "duration": 1260.0,
+                                              "geometry": {"type": "LineString", "coordinates": [[CAR_A[1], CAR_A[0]], [127.0, 37.55], [CAR_B[1], CAR_B[0]]]}}]}
+        with mock.patch.object(extroute, "_http_get", fake):
+            r = extroute.car_route(CAR_A, CAR_B)
+            again = extroute.car_route(CAR_A, CAR_B)
+        self.assertIn("/routed-car/route/v1/driving/126.978000,37.566500;127.100100,37.513300", calls[0][0])
+        self.assertEqual(len(calls), 1)                      # 두 번째는 캐시
+        self.assertEqual(r["source"], "osm-car")
+        self.assertEqual(r["minutes"], 21.0)
+        self.assertAlmostEqual(r["distance_km"], 9.1)
+        self.assertEqual(r["line"][0], [round(CAR_A[0], 5), round(CAR_A[1], 5)])
+        self.assertEqual(again["line"], r["line"])
+
+    def test_car_and_foot_caches_are_separate(self):
+        extroute.foot_route(A, B)
+        n = len(self.calls)
+        extroute.car_route(A, B)
+        self.assertEqual(len(self.calls), n + 1)
+        self.assertIn("routed-car", self.calls[-1][0])
+
+    def test_car_allows_long_trips_but_not_beyond_limit(self):
+        self.assertIsNone(extroute.foot_route(CAR_A, CAR_B))        # 도보는 6km 까지
+        self.assertIsNotNone(extroute.car_route(CAR_A, CAR_B))
+        self.assertIsNone(extroute.car_route(CAR_A, (37.0, 127.0)))  # 60km 넘음
+
+    def test_car_valhalla_uses_auto_costing_when_osrm_down(self):
+        poly = extroute_encode([list(CAR_A), [37.54, 127.0], list(CAR_B)])
+        urls = []
+
+        def fake(url, timeout):
+            urls.append(url)
+            if "valhalla" not in url:
+                raise TimeoutError("down")
+            return {"trip": {"summary": {"length": 9.0, "time": 900.0}, "legs": [{"shape": poly}]}}
+        with mock.patch.object(extroute, "_http_get", fake):
+            r = extroute.car_route(CAR_A, CAR_B)
+        self.assertEqual(r["source"], "osm-valhalla-car")
+        self.assertEqual(r["minutes"], 15.0)
+        self.assertIn("%22costing%22%3A%22auto%22", urls[1])
+
+    def test_car_hook_modes_car_and_taxi_and_straight_fallback(self):
+        for mode in ("car", "taxi"):
+            r = hooks_walknet.route({"area": "auto", "a": CAR_A, "b": CAR_B, "mode": mode})
+            self.assertEqual(r["mode"], "car")
+            self.assertFalse(r["fallback"])
+            self.assertEqual(r["source"], "osm-car")
+        extroute.clear_cache()
+        with mock.patch.object(extroute, "_http_get", side_effect=OSError("down")):
+            r = hooks_walknet.route({"area": "auto", "a": CAR_A, "b": CAR_B, "mode": "taxi"})
+        self.assertTrue(r["fallback"] and r["approximate"])
+        self.assertEqual(len(r["line"]), 2)
+        self.assertGreater(r["minutes"], 0)
+
+
+class Latency(Base):
+    def test_dead_valhalla_only_costs_two_calls_then_is_skipped(self):
+        """OSRM 이 가끔 실패하고 Valhalla 는 늘 죽어 있어도, 두 번 실패하면 Valhalla 를 건너뛴다(지연 방지)."""
+        calls = []
+
+        def fake(url, timeout):
+            calls.append((("valhalla" if "valhalla" in url else "osrm"), timeout))
+            raise TimeoutError("down")
+        with mock.patch.object(extroute, "_http_get", fake):
+            for i in range(3):
+                extroute.foot_route((37.4979 + i * 0.001, 127.0276), B)
+        self.assertEqual([c for c in calls if c[0] == "valhalla"].__len__(), 2)
+        self.assertTrue(all(t == extroute.VALHALLA_TIMEOUT_S for n, t in calls if n == "valhalla"))
+        self.assertTrue(all(t == extroute.TIMEOUT_S for n, t in calls if n == "osrm"))
+        self.assertLess(extroute.VALHALLA_TIMEOUT_S, extroute.TIMEOUT_S)
+
+    def test_failure_is_cached_only_briefly_so_client_retries_can_recover(self):
+        with mock.patch.object(extroute, "_http_get", side_effect=OSError("down")):
+            self.assertIsNone(extroute.foot_route(A, B))
+        self.assertLessEqual(extroute.FAIL_TTL_S, 15)
+        key = next(iter(extroute._cache))
+        extroute._cache[key] = (0.0, None)                  # 실패 기록이 지났다고 치고
+        self.assertIsNotNone(extroute.foot_route(A, B))     # 다시 물으면 받는다
 
 
 class RouteHook(Base):

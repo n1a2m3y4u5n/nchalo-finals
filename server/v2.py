@@ -115,7 +115,7 @@ class RouteRequest(BaseModel):
     b: LatLngLike | None = None
     from_: LatLngLike | None = Field(None, alias="from")
     to: LatLngLike | None = None
-    mode: Literal["walk", "run", "night_safe"] = "walk"
+    mode: Literal["walk", "run", "night_safe", "car", "taxi"] = "walk"
 
     @model_validator(mode="after")
     def _ends(self):

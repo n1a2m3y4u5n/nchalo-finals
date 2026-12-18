@@ -310,8 +310,8 @@ export async function render(root) {
   const buzzReady = (async () => {
     await eventsReadyGate;
     const ev = currentEvent();
-    const area = (ev && ev.area) || form.area;
-    return area ? api.optional('GET', `/api/external/buzz?area=${encodeURIComponent(area)}&limit=100`).catch(() => null) : null;
+    const area = (ev && ev.area) || form.area; // 3개 핵심 지역 밖(auto)은 골목 야간 지수가 없어 묻지 않는다(422 방지, #404)
+    return area && ['jamsil', 'mapo', 'yeouido'].includes(area) ? api.optional('GET', `/api/external/buzz?area=${encodeURIComponent(area)}&limit=100`).catch(() => null) : null;
   });
   let eventsReadyGate = null;
   const eventsReady = (async () => {
@@ -411,7 +411,7 @@ export async function render(root) {
     const my = ++routeSeq;
     const opts = { top: 28, under: 64, side: 28, maxZoom: 17 };
     try {
-      const rs = await loadSampleRoutes(ev, { home, onChange: (r) => { if (my === routeSeq && ctl) ctl.sync(r); } });
+      const rs = await loadSampleRoutes(ev, { home, alive: () => my === routeSeq, onChange: (r) => { if (my === routeSeq && ctl) ctl.sync(r); } });
       if (my !== routeSeq) return;
       if (rs.done) await Promise.race([rs.done, new Promise((ok) => setTimeout(ok, 1500))]);
       if (my !== routeSeq) return;

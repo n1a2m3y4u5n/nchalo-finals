@@ -289,8 +289,21 @@ def _with_transit(area: str, la, lb, mode: str, r: dict) -> dict:
     return r
 
 
+def _car_route(area: str, la, lb) -> dict:
+    ext = extroute.car_route(la, lb)
+    base = {"area": area, "mode": "car", "lit_ratio": None, "straight_km": round(geo.dist_km(la, lb), 3)}
+    if ext:
+        return {**base, "line": ext["line"], "distance_km": ext["distance_km"], "minutes": ext["minutes"],
+                "approximate": False, "fallback": False, "geometry": "osm", "source": ext["source"],
+                "attribution": ext["attribution"]}
+    km = geo.dist_km(la, lb) * 1.3
+    return {**base, "line": [[la[0], la[1]], [lb[0], lb[1]]], "distance_km": round(km, 3),
+            "minutes": round(km / extroute.CAR_KMH * 60.0, 1), "approximate": True, "fallback": True,
+            "note": "도로 경로를 받지 못해 직선거리 × 1.3 으로 근사했습니다"}
+
+
 def route(req: dict) -> dict:
-    """POST /api/route 본문 {"area","a"|"from":{lat,lng},"b"|"to":{lat,lng},"mode":"walk|run|night_safe"}.
+    """POST /api/route 본문 {"area","a"|"from":{lat,lng},"b"|"to":{lat,lng},"mode":"walk|run|night_safe|car"}(car=택시 도로 경로, taxi 도 받는다).
 
     그래프가 있으면 walknet.shortest_path + "fallback": False, 없으면 직선 × 1.3 근사 + "fallback": True.
     잘못된 입력은 ValueError(서버에서 400으로).
@@ -306,8 +319,12 @@ def route(req: dict) -> dict:
     except (KeyError, TypeError, ValueError, IndexError):
         raise ValueError("좌표 형식은 {\"lat\":..,\"lng\":..} 또는 [lat, lng] 입니다") from None
     mode = req.get("mode") or "walk"
+    if mode == "taxi":
+        mode = "car"
+    if mode == "car":                      # 택시·자동차 구간: 보행 그래프와 무관하게 도로 라우터(#404)
+        return _car_route(area, la, lb)
     if mode not in walknet.PUBLIC_MODES:
-        raise ValueError(f"mode 는 {', '.join(walknet.PUBLIC_MODES)} 중 하나")
+        raise ValueError(f"mode 는 {', '.join(walknet.PUBLIC_MODES + ('car',))} 중 하나")
     # 임시 지역(g_…)·"auto"·모르는 지역은 오류 대신 두 점이 속한 핵심 지역 그래프로(없으면 외부 라우터로) 길을 찾는다(#377)
     try:
         data.area(area)

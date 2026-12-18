@@ -176,6 +176,13 @@ class RouteTests(V2Base):
             self.assertEqual(r.json()["echo"]["area"], area)
         self.assertError(self.c.post("/api/route", json={"area": "g_abc", "a": [37.5, 127.0], "b": [37.5, 127.0]}), 422, "지역")
 
+    def test_route_accepts_car_and_taxi_mode(self):
+        """택시 구간 도로 경로(#404): mode car·taxi 는 auto 지역으로 받는다."""
+        for mode in ("car", "taxi"):
+            r = self.c.post("/api/route", json={"area": "auto", "a": [37.5665, 126.978], "b": [37.5133, 127.1001], "mode": mode})
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertEqual(r.json()["echo"]["mode"], mode)
+
     def test_route_errors(self):
         self.assertError(self.c.post("/api/route", json={"a": {"lat": 37.5, "lng": 127.0}}), 422, "도착")
         self.assertError(self.c.post("/api/route", json={"a": [37.5, 127.0], "b": [37.5, 127.0],
