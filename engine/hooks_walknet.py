@@ -58,12 +58,42 @@ def warm(areas: list[str] | None = None) -> dict:
 
 
 # =========================================================================== 도보 구간
+PICK_PAD_DEG = 0.004   # 지역 핵심 범위(bbox) 밖 약 400m 까지는 그 지역 그래프로 본다
+
+
+def pick_area(area: str, la, lb) -> str:
+    """두 점을 함께 담는 보행 그래프 지역(12-19).
+
+    지역 그래프는 핵심 범위 둘레만 담는다(마포 그래프는 한강 남쪽 당산·양평동이 없다). 코스 지역 그래프로만 길을 찾으면
+    여의도 → 선유도역처럼 다른 지역에 걸친 구간이 강을 두 번 건너는 터무니없는 길이 된다(마포대교로 북쪽 → 양화대교로 남쪽).
+    요청 지역이 두 점을 다 담으면 그대로, 아니면 두 점을 다 담는 다른 핵심 지역, 없으면 요청 지역 그대로.
+    """
+    def inside(x: str) -> bool:
+        try:
+            b = walknet._net(x).meta.get("bbox")
+        except (walknet.WalknetUnavailable, ValueError, KeyError):
+            return False
+        if not b or len(b) != 4:
+            return False
+        return all(b[0] - PICK_PAD_DEG <= p[0] <= b[1] + PICK_PAD_DEG and b[2] - PICK_PAD_DEG <= p[1] <= b[3] + PICK_PAD_DEG
+                   for p in (la, lb))
+    if not area or str(area).startswith("g_") or area == "auto":
+        return area
+    if inside(area):
+        return area
+    for x in data.areas():
+        if x["id"] != area and inside(x["id"]):
+            return x["id"]
+    return area
+
+
 def walk_leg(area: str, a, b, mode: str = "walk") -> dict | None:
     """router 도보 구간 형식 {"mode":"walk","minutes","distance_km","line",...}. 그래프가 없거나 실패하면 None.
 
     출발점별 Dijkstra 트리를 캐시해(walknet.route_many) 라우터가 같은 출발점에서 여러 후보를 평가할 때 빠르다.
     """
     la, lb = geo.latlng(a), geo.latlng(b)
+    area = pick_area(area, la, lb)
     try:
         net = walknet._net(area)
     except (walknet.WalknetUnavailable, ValueError, KeyError):
@@ -230,17 +260,27 @@ def route(req: dict) -> dict:
             local = [got]
         elif localwalk.bbox_of(localwalk.temp_id((la[0] + lb[0]) / 2, (la[1] + lb[1]) / 2)):
             localwalk.request_build(localwalk.temp_id((la[0] + lb[0]) / 2, (la[1] + lb[1]) / 2))
-    cores = ([area] if known else []) + [x["id"] for x in data.areas() if x["id"] != area]
+    first = pick_area(area, la, lb) if known else area   # 두 점을 함께 담는 지역 그래프부터(강 두 번 건너기 방지)
+    cores = ([first] if known else []) + [x["id"] for x in data.areas() if x["id"] != first]
+    best = None
     for cand in dict.fromkeys(local + cores if area.startswith("g_") else cores + local):
         try:
             r = walknet.shortest_path(cand, la, lb, mode)
             r["fallback"] = False
             if cand.startswith("g_"):
                 r["source"] = "osm-local"
+            # 터무니없는 우회(직선의 3배 넘고 1km 넘게 더 걷기)면 다른 그래프도 보고 가장 짧은 길을 쓴다(12-19)
+            st = geo.dist_km(la, lb)
+            if float(r["distance_km"]) > max(3.0 * st, st + 1.0):
+                if best is None or float(r["distance_km"]) < float(best[1]["distance_km"]):
+                    best = (cand, r)
+                continue
             return _with_transit(cand, la, lb, mode, r)
         except (walknet.WalknetUnavailable, ValueError) as e:     # 그래프 없음 · 그래프에서 너무 먼 점 · 길 없음
-            if cand == area:
+            if cand in (area, first):
                 reason = str(e)
+    if best is not None:
+        return _with_transit(best[0], la, lb, mode, best[1])
     # 보행 그래프가 없는 곳: 외부 도보 라우터, 그것도 안 되면 직선 × 1.3 근사
     ext = extroute.foot_route(la, lb)
     if ext:
