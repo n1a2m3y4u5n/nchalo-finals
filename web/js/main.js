@@ -133,10 +133,6 @@ function menuBody() {
       <li><a class="row" href="#/sources" data-go><span class="row-ico">${ICON.db}</span><span class="row-text"><span class="row-title">${esc(t('nav.sources'))}</span><span class="row-sub">${esc(t('menu.sourcesSub'))}</span></span>${ICON.chevR}</a></li>
       <li><a class="row" href="${esc(mockHref(!MOCK))}"><span class="row-ico">${ICON.refresh}</span><span class="row-text"><span class="row-title">${esc(MOCK ? t('common.useReal') : t('common.useMock'))}</span><span class="row-sub">${esc(MOCK ? t('menu.realSub') : t('menu.mockSub'))}</span></span>${ICON.chevR}</a></li>
     </ul>
-    <fieldset class="menu-field">
-      <legend>${esc(t('menu.lang'))}</legend>
-      <div class="seg">${radio('m-lang', 'ko', '한국어', !en, 'ko')}${radio('m-lang', 'en', 'English', en, 'en')}</div>
-    </fieldset>
     <p class="caption">${esc(t('common.mapCredit'))}</p>`;
 }
 function wireMenu(dlg) {
