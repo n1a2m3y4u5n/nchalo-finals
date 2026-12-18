@@ -670,6 +670,8 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
     install_live_hooks(app, st)  # 엔진 자차·택시 길찾기·주차장, 실시간 지하철 (#230)
     register_ai_routes(app, deps)
     register_v2_routes(app, deps)  # SPEC-v2 §3: linger·frontier·externality·exit-waves·bench·route
+    from .hidden_hot import register_hidden_hot_routes
+    register_hidden_hot_routes(app)  # 콘솔 개요: 숨은 핫플로 가는 손님·지출 비중(추정, #651)
     register_dissolve_routes(app, st)  # /api/dissolve-sim: 콘솔 해산 시뮬레이션 숫자(#283)
     register_history_routes(app)  # /api/history·forecast-score·collection → nchalo-collector.internal
     booking_store = register_booking_routes(app, deps)  # 본선: 예약·QR·체크인·주최사·시연 (contracts/api.md)

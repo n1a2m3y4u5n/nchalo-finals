@@ -15,6 +15,7 @@ export const getLinger = () => capi.get('/api/linger');
 export const getVenue = (code, year) => capi.get(`/api/linger/${encodeURIComponent(code)}${year ? `?year=${encodeURIComponent(year)}` : ''}`);
 export const getFrontier = (area) => capi.get(`/api/frontier?area=${encodeURIComponent(area)}`);
 export const getAlleys = (area) => capi.get(`/api/alleys?area=${encodeURIComponent(area)}`);
+export const getHiddenShare = (area) => capi.get(`/api/console/hidden-share?area=${encodeURIComponent(area)}`);   // 숨은 핫플 비중(추정, #651)
 export const getBuzz = (area) => capi.get(`/api/external/buzz?area=${encodeURIComponent(area)}&limit=30`);
 export const getEvents = (area) => capi.get(`/api/events?area=${encodeURIComponent(area)}`);
 export const getSim = (area, eventId, n = 500, extra = {}) => capi.post('/api/simulate', { area, event_id: eventId, n_users: n, ...extra });

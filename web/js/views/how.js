@@ -67,6 +67,16 @@ const CALLOUTS = [
     'The end comes together', '2–4 people heading the same way (same gender) meet at the last alley and share a taxi. If no group forms, the night ends in time for the last train.'],
 ];
 
+// 숨은 핫플이 뭐예요?(#651): 찾는 재미로 말한다. 낙인 말(비활성·죽은 상권 등)은 쓰지 않는다.
+const HIDDEN = [
+  ['밤에 문 연, 아직 덜 알려진 가게', '서울시 상권 자료의 밤 9시~자정 유동인구·매출이 이 동네 가운데보다 조용하면서, 밤 장사 매출이 꾸준하고 문 닫는 가게가 적은 상권의 가게예요. 평점은 지어내지 않고 이 자료로만 골라요.',
+    'Open late, not yet well known', 'Shops in areas where Seoul’s 9pm–midnight footfall and sales are below the local middle, but night sales are steady and few shops close. We never make up ratings.'],
+  ['코스마다 핫플과 같이 넣어요', '이름난 핫플 한 곳과 숨은 핫플 한 곳을 한 코스에 섞어요. 영업시간, 막차, 예산, 고른 취향은 그대로 지켜요.',
+    'Paired with a hot spot', 'Each course mixes one well-known hot spot with one hidden gem, keeping opening hours, the last train, your budget and your picks.'],
+  ['들르면 핫플도 싸져요', '숨은 핫플은 20~30% 할인이에요. 숨은 핫플을 들르는 코스라면 핫플도 10% 싸져요. 할인은 가게와 제휴·정책 지원이 나눠 내요.',
+    'Stop by, and the hot spot gets cheaper too', 'Hidden gems are 20–30% off, and with one in the course the hot spot is 10% off too. Shops and partner/policy funds share the cost.'],
+];
+
 export async function render(root) {
   const en = getLang() === 'en';
   const p = en ? SAMPLE_PRICE_EN : SAMPLE_PRICE;
@@ -105,6 +115,13 @@ export async function render(root) {
             ${CALLOUTS.map(([hk, pk, he, pe], i) => `<li><span class="co-n" aria-hidden="true">${i + 1}</span><div><h3>${esc(en ? he : hk)}</h3><p>${esc(en ? pe : pk)}</p></div></li>`).join('')}
           </ol>
         </div>
+      </section>
+
+      <section class="card" aria-labelledby="hidden-h">
+        <div class="card-head"><h2 id="hidden-h">${esc(tt('숨은 핫플이 뭐예요?', 'What is a hidden gem?'))}</h2></div>
+        <ol class="how-co">
+          ${HIDDEN.map(([hk, pk, he, pe], i) => `<li><span class="co-n" aria-hidden="true">${i + 1}</span><div><h3>${esc(en ? he : hk)}</h3><p>${esc(en ? pe : pk)}</p></div></li>`).join('')}
+        </ol>
       </section>
 
       <section class="card" aria-labelledby="facts-h">

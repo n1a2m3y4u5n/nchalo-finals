@@ -4,7 +4,7 @@
 import { esc, num, pct, won, wonShort, isNum, L, venueName, kpi, kpis, goalBar, src, viaChip, srcs, skel, skelKpis, viewHead, fold, folds, table, twin, ensureLib, errorHTML, emptyHTML } from './shared.js';
 import { lineChart, destroyAll } from '../../charts.js';
 import {
-  AREA_DEFAULTS, settle, getLinger, getSim, getBench, getExternality, getExitWaves, getBuzz, getFrontier, getTrash, getEvents, getAdoption,
+  AREA_DEFAULTS, settle, getHiddenShare, getLinger, getSim, getBench, getExternality, getExitWaves, getBuzz, getFrontier, getTrash, getEvents, getAdoption,
   lingerParts, eliHeadline, simParts, benchParts, extParts, exitParts, buzzParts, frontierParts,
 } from './data.js';
 
@@ -46,6 +46,7 @@ export async function mount(el, ctx) {
     front: getFrontier(ctx.area),
     trash: getTrash(ctx.area),
     adopt: getAdoption(ctx.area, ev.id),
+    hidden: getHiddenShare(ctx.area),
   });
   if (!el.isConnected) return () => {};
   Object.values(R).forEach((env) => ctx.note(env));
@@ -58,6 +59,7 @@ export async function mount(el, ctx) {
   const areaVenue = head.find((h) => h.venue_code === def.venue) || jam;
   const buzz = buzzParts(R.buzz.data);
   const nextHot = buzz.alleys.filter((a) => a.next_hot);
+  const hs = R.hidden.data || {};   // 숨은 핫플로 가는 손님·지출(엔진 추천 표본, 추정)
   const fr = frontierParts(R.front.data);
   const headroom = fr.alleys.reduce((s, a) => s + (isNum(a.headroom_sales_won) && a.headroom_sales_won > 0 ? a.headroom_sales_won : 0), 0);
   // ---- 질서
@@ -183,6 +185,7 @@ export async function mount(el, ctx) {
   const cols = [
     { t: L('더 오래 머무르는 밤', 'Nights people stay longer'), g: L('9시~자정 체류·소비를 골목으로', 'Move 9pm–midnight spending into alleys'), rows: [
       jam && isNum(jam.eli) ? row(L('체류 전환 지수 (잠실)', 'Linger rate (Jamsil)'), pct(jam.eli), L(`목표 6% · 95% ${pct(jam.ci && jam.ci[0])}~${pct(jam.ci && jam.ci[1])}`, `Goal 6% · 95% ${pct(jam.ci && jam.ci[0])}–${pct(jam.ci && jam.ci[1])}`), src('real', ['OA-12921']), 'linger') : null,
+      isNum(hs.guest_share) ? row(L('숨은 핫플로 가는 손님 · 지출 (추정)', 'Guests · spend at hidden gems (estimate)'), `${pct(hs.guest_share, 0)} · ${pct(hs.spend_share, 0)}`, L(`엔진 추천 ${num((hs.scenario || {}).samples)}개 표본 · 핫플과 섞인 코스 ${pct(hs.mix_rate, 0)} · 실제 예약 아님`, `${num((hs.scenario || {}).samples)} engine picks · mixed with a hot spot ${pct(hs.mix_rate, 0)} · not bookings`), src('model', hs.sources || ['OA-15568', 'OA-15572'], L('모델 추정', 'Model estimate')) + chip(R.hidden), 'frontier') : null,
       buzz.alleys.length ? row(L('다음에 뜰 골목', 'Alleys about to take off'), `${num(nextHot.length)}${L('곳', '')}`, L(`${buzz.quarter ? `${buzz.quarter.slice(0, 4)}년 ${buzz.quarter.slice(4)}분기 ` : ''}야간 매출 비중 상승`, `Night-sales share rising${buzz.quarter ? ` (${buzz.quarter.slice(0, 4)} Q${buzz.quarter.slice(4)})` : ''}`), src('real', ['OA-15572']) + chip(R.buzz), 'frontier') : null,
       headroom > 0 ? row(L('프론티어까지 야간 매출 여력', 'Night-sales headroom to the frontier'), esc(wonShort(headroom)), L(`${ctx.areaName} ${num(fr.alleys.filter((a) => a.gap > 0).length)}곳 합, 분기`, `${num(fr.alleys.filter((a) => a.gap > 0).length)} areas in ${ctx.areaName}, per quarter`), src('model', ['frontier-qgbm-v1']) + chip(R.front), 'frontier') : null,
     ] },
