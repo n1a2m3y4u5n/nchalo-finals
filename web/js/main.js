@@ -6,6 +6,7 @@ import './version-check.js';
 import { t, tt, getLang, setLang, onLang, applyI18n } from './i18n.js';
 import { MOCK, mockHref, api } from './api.js';
 import { errorBlock, ensureLibs, loadStyle, openSheet, ICON } from './ui.js';
+import { useMapMode } from './map-mode.js';
 import { esc } from './format.js';
 import { tasteSummary } from './taste.js';
 import { getAuth, needsLogin, logout } from './auth.js';
@@ -130,6 +131,8 @@ async function route({ keepFocus = false } = {}) {
       r.libs ? ensureLibs(r.libs) : null,
       ...(r.css || []).map((href) => loadStyle(href)),
     ]);
+    if (my !== token) return;
+    if (r.libs && r.libs.includes('leaflet')) await useMapMode(); // 카카오(기본) 또는 Leaflet: window.L 을 고른다
     if (my !== token) return;
     if (r.step) { stepNow = () => r.step(); markStep(stepNow()); }
     const c = await mod.render(view, { params: r.params });
