@@ -7,7 +7,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Annotated, Any, Literal, TypedDict
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 KST = dt.timezone(dt.timedelta(hours=9))
 
@@ -52,6 +52,28 @@ class ParseRequest(BaseModel):
     defaults: dict[str, Any] | None = None
 
 
+class PartyAges(BaseModel):
+    """일행 연령 구성(#379). 성인=만 19세 이상, 청소년=만 13~18세, 어린이=만 12세 이하. party_size 는 이 합계다.
+
+    어린이는 보호자(성인 또는 청소년) 없이 밤 일정을 짤 수 없다. 청소년만의 일행은 허용한다."""
+    adult: int = Field(0, ge=0, le=12)
+    teen: int = Field(0, ge=0, le=12)
+    child: int = Field(0, ge=0, le=12)
+
+    @model_validator(mode="after")
+    def _shape(self):
+        total = self.adult + self.teen + self.child
+        if not 1 <= total <= 12:
+            raise ValueError("인원 합계는 1~12명이어야 합니다")
+        if self.child and not (self.adult or self.teen):
+            raise ValueError("어린이는 보호자(성인 또는 청소년)와 함께여야 합니다")
+        return self
+
+    @property
+    def total(self) -> int:
+        return self.adult + self.teen + self.child
+
+
 class PlanRequest(BaseModel):
     """router.plan_packages 의 req (SPEC §4)."""
 
@@ -62,6 +84,7 @@ class PlanRequest(BaseModel):
     start: IsoTime | None = None
     duration_min: int = Field(180, ge=30, le=720)
     party_size: int = Field(2, ge=1, le=12)
+    party_ages: PartyAges | None = Field(None, description="연령 구성 {adult, teen, child}. 있으면 합계가 party_size 가 된다(#379)")
     budget_per_person: int = Field(50000, ge=0, le=2_000_000)
     prefs: list[ShortText] = Field(default_factory=list, max_length=20)
     home: LatLng | None = None
@@ -77,6 +100,12 @@ class PlanRequest(BaseModel):
     home_mode: Literal["transit", "car", "taxi"] = Field("transit", description="귀가 수단. car·taxi면 막차 가드 없음")
     drink: bool = Field(True, description="자차일 때 술을 마시면 대리운전, false면 주점 제외")
     car_from: LatLng | None = Field(None, description="차가 있는 곳. 없으면 출발점")
+
+    @model_validator(mode="after")
+    def _party_total(self):
+        if self.party_ages is not None:
+            self.party_size = self.party_ages.total
+        return self
 
 
 class SimulateRequest(BaseModel):
@@ -158,6 +187,8 @@ class ConciergeRequest(BaseModel):
     # area="auto"(핵심 3개 지역 밖 공연, #309)일 때 공연장 좌표. 없으면 event_id 로 찾은 공연의 좌표를 쓴다
     center: LatLng | None = None
     arrive_by: str | None = Field(None, max_length=40, description="귀가 도착 희망 시각(HH:MM 또는 ISO 8601)")
+    # 앱이 이미 아는 일행 연령 구성(#379). 있으면 인원을 다시 묻지 않고, 청소년·어린이 규칙을 컨텍스트로 모델에 알린다
+    party_ages: PartyAges | None = None
     # 확인 15: AI가 25초 안에 답하지 못했을 때 화면이 같은 말을 규칙으로만 다시 계산하게 한다(Claude 를 부르지 않는다)
     rule_only: bool = False
 

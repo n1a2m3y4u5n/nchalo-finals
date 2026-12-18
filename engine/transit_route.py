@@ -25,7 +25,7 @@ import re
 from datetime import timedelta
 from typing import Callable
 
-from . import carplan, data, farhome, geo, homeplan, subway_router
+from . import carplan, data, farhome, geo, homeplan, party, subway_router
 
 CALL_BUDGET = 1
 ROUTE_MIN_KM = 1.5
@@ -268,7 +268,11 @@ def _fare(pkg: dict, won: int) -> None:
                                                                                             "Subway home"))), None)
     if item is None or won <= 0:
         return
-    carplan._reprice(pkg, dict(item, list=won, package=won))
+    each, detail = party.transit_each(pkg.get("meta") or {}, won)   # 청소년·어린이 요금(#379)
+    if detail:
+        pkg["meta"]["transit_fare"] = detail
+    carplan._reprice(pkg, dict(item, list=each, package=each,
+                               name=party.transit_name(item.get("name", ""), detail, (pkg.get("meta") or {}).get("lang"))))
     ex = list(pkg.get("explain") or [])
     if ex and str(ex[-1]).startswith(("단품 합계", "Separately")):
         tmp = {"explain": [ex[-1]], "price": pkg["price"]}

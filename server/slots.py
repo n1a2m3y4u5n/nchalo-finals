@@ -220,7 +220,7 @@ def weather_alert(w: Any) -> dict | None:
 
 def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, event_id: str | None = None,
                mode: str | None = None, weather: dict | None = None, home: dict | None = None,
-               home_name: str | None = None) -> SlotState:
+               home_name: str | None = None, party_ages: dict | None = None) -> SlotState:
     """대화 전체(사용자 말)를 읽어 슬롯 상태를 만든다. 엔진이 없으면 ApiError 를 그대로 올린다.
     home·home_name: 앱(홈 탑승권)이 이미 아는 귀가지(#275). 있으면 home 슬롯은 묻지 않는다(말로 바꾸면 그 말을 따른다)."""
     users: list[tuple[str, bool]] = []  # (사용자 말, 바로 앞에 AI 질문이 있었나)
@@ -242,6 +242,12 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
     elif event_id or mode == "event":
         filled["show"] = "event"
         fields.update({"mode": "event", "event_id": event_id})
+
+    if party_ages and sum(int(party_ages.get(k) or 0) for k in ("adult", "teen", "child")) >= 1:
+        # 앱이 이미 아는 일행 연령 구성(#379): 인원을 다시 묻지 않는다(말로 바꾸면 그 말을 따른다)
+        ages = {k: int(party_ages.get(k) or 0) for k in ("adult", "teen", "child")}
+        fields["party_size"], fields["party_ages"] = sum(ages.values()), ages
+        filled["party"] = sum(ages.values())
 
     if home or home_name:
         if home:
@@ -395,6 +401,8 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
         fields.setdefault("mode", "foreign" if foreign else "daily")
     if foreign and fields.get("mode") == "daily":
         fields["mode"] = "foreign"
+    if fields.get("party_ages") and sum(fields["party_ages"].values()) != fields.get("party_size"):
+        fields.pop("party_ages")           # 대화에서 인원을 바꿔 말했으면 연령 구성은 더 이상 맞지 않는다
     req = {k: v for k, v in fields.items() if v is not None or k == "event_id"}
     if req.get("mode") == "event":
         req.pop("start", None)  # 행사 모드는 행사 종료 시각에서 시작한다
