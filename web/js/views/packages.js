@@ -6,7 +6,7 @@ import { api, MOCK } from '../api.js';
 import { getState, setState, nearestHome } from '../state.js';
 import { esc, won, hm, dateLabel, matchChance } from '../format.js';
 import { drawPackage } from '../map.js';
-import { stageMap, frame } from '../stage.js';
+import { stageMap, chip, frame } from '../stage.js';
 import { perPerson, routeOf, refineLegs, drawRoutes, venuePin, pointsOf } from '../routes-map.js';
 import { routeTags } from '../route-tags.js';
 import { wave } from '../wave.js';
