@@ -918,6 +918,9 @@ path.leg-subway.ln-8 { stroke: #E6186C; }
 path.leg-subway.ln-9 { stroke: #BDB092; }
 path.leg-approx { stroke-dasharray: none; stroke-width: 3px; stroke-opacity: 0.55; } /* 직선 근사: 얇고 옅은 실선 */
 path.leg-halo.h-approx { stroke-width: 5px; stroke-opacity: 0.55; }
+/* 버스는 근사선(도로를 따라 그린 선)이어도 굵고 진하게(12-19 사장님): 다른 구간보다 굵게 */
+path.leg-bus, path.leg-bus.leg-approx { stroke-width: 8px; stroke-opacity: 1; }
+path.leg-halo.h-bus, path.leg-halo.h-bus.h-approx { stroke-width: 12px; stroke-opacity: 1; }
 .stop-marker { display: grid; place-items: center; }
 .stop-marker span {
   display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: var(--nc-fs-cap); font-weight: 700;
