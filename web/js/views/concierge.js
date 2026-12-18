@@ -24,6 +24,7 @@ import { mdLines } from '../md.js';
 import { agesOf, hasMinor } from '../party.js';
 import { savedHome } from './onboard.js';
 import { itinHTML, itinText, openPlace, openRoute, shareText, drawItinMaps } from './concierge-itin.js';
+import { calcReplyScrollTop, scrollBehavior, slicePackages, moreCoursesLabel, reviewToggleLabel, compactReplyLines, foldCardSummary } from '../concierge-compact.js';
 
 // 말랑이(마스코트) 40px 원형 아바타. 모자가 원 위로 살짝 나온다. 장식이라 alt를 비운다. 답을 만드는 동안에는 생각 중 얼굴로 바꾼다.
 const MALANG_AVA = '<span class="ac-ava" aria-hidden="true"><img src="assets/mascot/malang-base.svg" alt="" width="48" height="48"></span>';
@@ -81,18 +82,37 @@ const nowMin = () => { const d = new Date(); const h = d.getHours(); return (h <
 const label = (o) => (typeof o === 'string' ? o : (o && (o.label || o.text || o.title || o.value)) || '');
 const sendText = (o) => (typeof o === 'string' ? o : (o && (o.text || o.value || o.label || o.title)) || '');
 
-function pkgCard(p, msgIndex) {
-  return `<li><a class="ac-pkg" href="#/package/${encodeURIComponent(p.id)}" data-open="${esc(p.id)}" data-msg="${msgIndex}">
+function pkgCard(p, msgIndex, cardKey = `${msgIndex}-${p.id || 0}`, revOpen = false) {
+  const price = p && p.price ? p.price : {};
+  return `<li class="ac-pkg-card"><a class="ac-pkg" href="#/package/${encodeURIComponent(p.id)}" data-open="${esc(p.id)}" data-msg="${msgIndex}">
       <span class="ac-pkg-top"><span class="ac-pkg-t">${esc(noVirtual(shortTitle(p)))}</span>${img('chev-gray', 18)}</span>
-      <span class="ac-pkg-price">${priceHTML({ list: p.price.list_total, pay: p.price.package_total, per: tt('1인', 'each'), big: true, save: true })}</span>
+      <span class="ac-pkg-price">${priceHTML({ list: price.list_total, pay: price.package_total, per: tt('1인', 'each'), big: false, off: false })}</span>
       <span class="ac-pkg-sub">${esc(noVirtual([spanText(p), rideSummary(p.ride_home)].filter(Boolean).join(' · ')))}</span>
-    </a>${reviewLinks(p.stops)}</li>`;
+    </a>${reviewLinks(p.stops, cardKey, revOpen)}</li>`;
 }
 
-/** 정류장 중 review_url(카카오 place_url)이 있는 곳: "가게 이름 · 카카오맵 리뷰 보기" 링크 줄(패키지 링크 밖에 둔다). */
-function reviewLinks(stops) {
+/** 정류장 중 review_url(카카오 place_url)이 있는 곳: 카드 안 "가게 리뷰 보기" 한 줄로 접고 누르면 펼친다. */
+function reviewLinks(stops, cardKey = '0', open = false) {
   const rows = (Array.isArray(stops) ? stops : []).filter((s) => s && isHttp(s.review_url)).slice(0, 4);
-  return rows.length ? `<ul class="ac-revs">${rows.map((s) => `<li><span>${esc(noVirtual(s.name || ''))}</span><a class="ac-link" href="${esc(s.review_url)}" target="_blank" rel="noopener noreferrer">${esc(tt('카카오맵 리뷰 보기', 'Kakao Map reviews'))}</a></li>`).join('')}</ul>` : '';
+  if (!rows.length) return '';
+  const en = getLang() === 'en';
+  return `<div class="ac-pkg-rev">
+    <button type="button" class="ac-rev-btn" data-rev="${esc(cardKey)}" data-rev-count="${rows.length}" aria-expanded="${open ? 'true' : 'false'}" aria-controls="rev-${esc(cardKey)}">
+      <span>${esc(reviewToggleLabel(rows.length, open, en))}</span>${ICON.chevD}
+    </button>
+    <ul class="ac-revs" id="rev-${esc(cardKey)}"${open ? '' : ' hidden'}>${rows.map((s) => `<li><span>${esc(noVirtual(s.name || ''))}</span><a class="ac-link" href="${esc(s.review_url)}" target="_blank" rel="noopener noreferrer">${esc(tt('카카오맵 리뷰 보기', 'Kakao Map reviews'))}</a></li>`).join('')}</ul>
+  </div>`;
+}
+
+function foldWrap(key, summary, bodyHTML, open = false, ariaLabel = summary) {
+  if (!summary || !bodyHTML) return '';
+  return `<section class="ac-fold" aria-label="${esc(noVirtual(ariaLabel))}">
+    <div class="ac-fold-head">
+      <span class="ac-fold-t">${esc(noVirtual(summary))}</span>
+      <button type="button" class="ac-fold-btn" data-fold="${esc(key)}" aria-expanded="${open ? 'true' : 'false'}" aria-controls="fold-${esc(key)}">${esc(open ? tt('접기', 'Hide') : tt('보기', 'Show'))}</button>
+    </div>
+    <div class="ac-fold-body" id="fold-${esc(key)}"${open ? '' : ' hidden'}>${bodyHTML}</div>
+  </section>`;
 }
 
 // ------------------------------------------------------------------ cards
@@ -142,33 +162,30 @@ function weatherCard(c) {
   const w = weatherText(c);
   return w ? `<section class="ac-card ac-tonight" aria-label="${esc(tt('날씨', 'Weather'))}">${rowHTML('rain', tt('날씨', 'Weather'), w)}</section>` : '';
 }
-function placesCard(c, key) {
+function placesCard(c, key, open = false) {
   const items = (Array.isArray(c.items) ? c.items : []).filter((x) => x && typeof x === 'object').slice(0, 5);
   if (!items.length) return '';
   const hasMap = items.some((x) => typeof x.lat === 'number' && typeof x.lng === 'number');
-  return `<section class="ac-card ac-places" aria-label="${esc(tt('찾은 곳', 'Places found'))}">
+  const body = `<div class="ac-places-in">
     ${hasMap ? `<div class="ac-minimap" data-minimap="${esc(key)}" aria-hidden="true"></div>` : ''}
     <ol class="ac-pl-list">${items.map((x, i) => {
-      const sub = [x.summary || x.note || x.desc, x.walk_min ? tt(`도보 ${fmtDur(x.walk_min)}`, `${fmtDur(x.walk_min)} walk`) : null, x.hours, x.category]
+      const sub = [x.walk_min ? tt(`도보 ${fmtDur(x.walk_min)}`, `${fmtDur(x.walk_min)} walk`) : null, x.hours, x.category, x.summary || x.note || x.desc]
         .filter((s) => typeof s === 'string' ? s.trim() : s).map(noVirtual).join(' · ');
       const review = isHttp(x.review_url) ? x.review_url : null;
       return `<li class="ac-pl"><span class="ac-pl-n num">${i + 1}</span><span class="ac-pl-b">
-        <span class="ac-pl-t">${esc(noVirtual(x.name || tt('이름 없는 곳', 'Unnamed place')))}</span>
-        ${sub ? `<span class="ac-pl-s">${esc(sub)}</span>` : ''}
+        <span class="ac-pl-line"><span class="ac-pl-t">${esc(noVirtual(x.name || tt('이름 없는 곳', 'Unnamed place')))}</span>${sub ? `<span class="ac-pl-s">${esc(sub)}</span>` : ''}</span>
         ${review ? `<a class="ac-link" href="${esc(review)}" target="_blank" rel="noopener noreferrer">${esc(tt('카카오맵 리뷰 보기', 'Kakao Map reviews'))}</a>` : ''}
       </span></li>`;
     }).join('')}</ol>
-  </section>`;
+  </div>`;
+  return foldWrap(`pl-${key}`, foldCardSummary(c, getLang() === 'en'), body, open, tt('찾은 곳', 'Places found'));
 }
-function sourcesCard(c, key) {
+function sourcesCard(c, key, open = false) {
   const items = (Array.isArray(c.items) ? c.items : []).filter((x) => x && isHttp(x.url));
   if (!items.length) return '';
   const names = items.map((x) => { try { return x.title || new URL(x.url).hostname; } catch (_) { return x.title || x.url; } });
-  return `<div class="ac-src">
-    <p class="ac-src-line"><span class="ac-src-t">${esc(tt(`출처 ${items.length}곳: `, `${items.length} sources: `))}${esc(names.join(' · '))}</span>
-      <button type="button" class="ac-src-more" data-src="${esc(key)}" aria-expanded="false" aria-controls="src-${esc(key)}">${esc(tt('보기', 'Show'))}</button></p>
-    <ul class="ac-src-list" id="src-${esc(key)}" hidden>${items.map((x, i) => `<li><a class="ac-link" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(names[i])}</a></li>`).join('')}</ul>
-  </div>`;
+  const body = `<ul class="ac-src-list">${items.map((x, i) => `<li><a class="ac-link" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(names[i])}</a></li>`).join('')}</ul>`;
+  return foldWrap(`src-${key}`, foldCardSummary(c, getLang() === 'en'), body, open, tt('출처', 'Sources'));
 }
 function lastTrainCard(c) {
   const time = hhmm(c.time);
@@ -187,27 +204,35 @@ function lastTrainCard(c) {
       ${left || dir ? `<span class="ac-train-s">${left ? `<b>${esc(left)}</b>` : ''}${left && dir ? ' · ' : ''}${dir ? esc(dir) : ''}</span>` : ''}</span>
   </section>`;
 }
-function planCard(c) {
+function planCard(c, key, open = false) {
   const stops = (Array.isArray(c.stops) ? c.stops : []).filter((s) => s && s.name);
   if (!stops.length && !c.title) return '';
-  return `<section class="ac-card ac-places" aria-label="${esc(tt('동선', 'Plan'))}">
-    ${c.title ? `<p class="ac-plan-h">${esc(noVirtual(c.title))}</p>` : ''}
-    <ol class="ac-pl-list">${stops.map((s, i) => `<li class="ac-pl"><span class="ac-pl-n num">${i + 1}</span><span class="ac-pl-b">
-      <span class="ac-pl-t">${esc(noVirtual(s.name))}</span>${s.time ? `<span class="ac-pl-s">${esc(hhmm(s.time) || s.time)}</span>` : ''}
-      ${isHttp(s.review_url) ? `<a class="ac-link" href="${esc(s.review_url)}" target="_blank" rel="noopener noreferrer">${esc(tt('카카오맵 리뷰 보기', 'Kakao Map reviews'))}</a>` : ''}</span></li>`).join('')}</ol>
-  </section>`;
+  const body = `<ol class="ac-pl-list">${stops.map((s, i) => `<li class="ac-pl"><span class="ac-pl-n num">${i + 1}</span><span class="ac-pl-b">
+    <span class="ac-pl-line"><span class="ac-pl-t">${esc(noVirtual(s.name))}</span>${s.time ? `<span class="ac-pl-s">${esc(hhmm(s.time) || s.time)}</span>` : ''}</span>
+    ${isHttp(s.review_url) ? `<a class="ac-link" href="${esc(s.review_url)}" target="_blank" rel="noopener noreferrer">${esc(tt('카카오맵 리뷰 보기', 'Kakao Map reviews'))}</a>` : ''}</span></li>`).join('')}</ol>`;
+  return foldWrap(`plan-${key}`, foldCardSummary(c, getLang() === 'en'), body, open, tt('동선', 'Plan'));
 }
 /** 카드 하나 → HTML. 모르는 type 이나 모양이 깨진 카드는 빈 문자열(그리지 않음). */
-function cardHTML(c, key, hasPkgs) {
+function cardHTML(c, key, hasPkgs, openFolds = {}) {
   if (!c || typeof c !== 'object') return '';
+  const en = getLang() === 'en';
   try {
     switch (c.type) {
-      case 'tonight': return tonightCard(c);
-      case 'weather': return weatherCard(c);
-      case 'places': return placesCard(c, key);
-      case 'sources': return sourcesCard(c, key);
-      case 'last_train': return lastTrainCard(c);
-      case 'plan': return hasPkgs ? '' : planCard(c); // 패키지 목록이 같이 오면 그쪽이 더 자세하다
+      case 'tonight': {
+        const html = tonightCard(c);
+        return hasPkgs && html ? foldWrap(`tn-${key}`, foldCardSummary(c, en), html, !!openFolds[`tn-${key}`], tt('오늘 밤 상황', 'Tonight at a glance')) : html;
+      }
+      case 'weather': {
+        const html = weatherCard(c);
+        return hasPkgs && html ? foldWrap(`w-${key}`, foldCardSummary(c, en), html, !!openFolds[`w-${key}`], tt('날씨', 'Weather')) : html;
+      }
+      case 'places': return placesCard(c, key, !!openFolds[`pl-${key}`]);
+      case 'sources': return sourcesCard(c, key, !!openFolds[`src-${key}`]);
+      case 'last_train': {
+        const html = lastTrainCard(c);
+        return hasPkgs && html ? foldWrap(`lt-${key}`, foldCardSummary(c, en), html, !!openFolds[`lt-${key}`], tt('막차', 'Last train')) : html;
+      }
+      case 'plan': return hasPkgs ? '' : planCard(c, key, !!openFolds[`plan-${key}`]); // 패키지 목록이 같이 오면 그쪽이 더 자세하다
       default: return '';
     }
   } catch (e) { console.warn('card skipped', c.type, e); return ''; }
@@ -364,14 +389,37 @@ export async function render(root) {
     </section></li>`;
   }
 
-  /** 마지막 추천 답 위에 공연장 주변 지하철 카드(#403). 그 답의 계획 요청(event_id·center)으로 찾는다. */
+  /** 마지막 추천 답 위에 공연장 주변 지하철 카드(#403): 부가 정보라 한 줄 요약으로 접어 두고 누르면 펼친다. */
   function fillVenueNow() {
     const el = log.querySelector('[data-vn]');
     const m = el && chat[Number(el.dataset.vn)];
     const req = m && m.meta && m.meta.request;
     if (!req) return;
     const i = el.dataset.vn;
-    fillWhenReady(() => log.querySelector(`[data-vn="${i}"]`), venueNowForRequest(req));
+    fillWhenReady(() => null, venueNowForRequest(req).then((h) => {
+      const target = log.querySelector(`[data-vn="${i}"]`);
+      if (!target || !h) return '';
+      const tmp = document.createElement('div');
+      tmp.innerHTML = h;
+      const head = tmp.querySelector('.vn-h');
+      const summary = (head && head.textContent.trim()) || tt('공연장 오늘 밤 상황', 'Tonight around the venue');
+      const open = !!(m.meta && m.meta.openFolds && m.meta.openFolds[`vn-${i}`]);
+      target.innerHTML = foldWrap(`vn-${i}`, summary, h, open, summary);
+      return '';
+    }));
+  }
+  function pkgsBlock(items, msgIndex, { expanded = false, initial = 2, labelText = '', openRevs = {} } = {}) {
+    const { visible, hiddenCount, total } = slicePackages(items, { expanded, initial });
+    if (!visible.length) return '';
+    const listHTML = `<ol class="ac-pkgs${visible.length >= 2 ? ' is-multi' : ''}" aria-label="${esc(labelText)}">${visible.map((p, idx) => {
+      const k = `${msgIndex}-${idx}`;
+      return pkgCard(p, msgIndex, k, !!openRevs[k]);
+    }).join('')}</ol>`;
+    const showBtn = hiddenCount > 0 || (expanded && total > initial);
+    const btnHTML = showBtn
+      ? `<button type="button" class="ac-more-btn" data-pkgs-more="${msgIndex}" aria-expanded="${expanded ? 'true' : 'false'}">${esc(moreCoursesLabel(hiddenCount, expanded, en))}</button>`
+      : '';
+    return `${listHTML}${btnHTML}`;
   }
   function aiHTML(m, i, isLast) {
     const meta = m.meta || {};
@@ -415,20 +463,23 @@ export async function render(root) {
         .filter((x) => T(x) && T(x) !== q && T(x) !== qMain && !q.includes(T(x)));
     }
     if (sugg.length) lines = lines.filter((x) => T(x) !== suggTitle);
-    if (pkgs.length) { const kept = lines.filter((x) => !(/^(?:\d[).]|[-•])\s/.test(T(x)) && /(원|KRW|₩)/.test(x))); if (kept.length) lines = kept; }
-    const cards = (Array.isArray(meta.cards) ? meta.cards : []).map((c, k) => cardHTML(c, `${i}-${k}`, pkgs.length > 0)).filter(Boolean);
+    if (pkgs.length) lines = compactReplyLines(lines, pkgs);
+    const openFolds = meta.openFolds || {};
+    const openRevs = meta.openRevs || {};
+    const cards = (Array.isArray(meta.cards) ? meta.cards : []).map((c, k) => cardHTML(c, `${i}-${k}`, pkgs.length > 0, openFolds)).filter(Boolean);
     const quick = isLast ? quickReplies(ask, en) : [];
     const trace = meta.local ? '' : traceHTML(meta, { key: String(i), open: !!meta.traceOpen }); // AI가 한 일 줄(확인 15): 답 바로 위, 대화 폭 전체
-    // 첫 코스는 답 아래 자세한 일정(확인 13 A안, #394)으로, 나머지 코스는 그 아래 카드로
-    const others = pkgs.slice(1, 3);
-    const itin = pkgs.length ? itinHTML(pkgs[0], i, { party: partyAt(i), sources: (meta.tool_calls || []).filter((c) => c && c.ok !== false).length, more: others.length ? `<p class="ci-alt">${esc(tt(`다른 코스도 ${others.length}개 있어요`, `${others.length} more plans`))}</p>
-      <ol class="ac-pkgs" aria-label="${esc(tt('다른 코스', 'Other plans'))}">${others.map((p) => pkgCard(p, i)).join('')}</ol>` : '' }) : '';
-    return `${trace ? `<li class="ac-turn ac-trace">${trace}</li>` : ''}<li class="ac-turn ac-ai">${MALANG_AVA}<div class="ac-body">
+    // 첫 코스는 답 아래 자세한 일정(확인 13 A안, #394)으로, 나머지 코스는 처음 1개(전체 2코스)만 보이고 나머지는 "코스 N개 더 보기"로 펼친다
+    const others = pkgs.slice(1);
+    const othersHTML = others.length ? `<p class="ci-alt">${esc(tt(`다른 코스도 ${others.length}개 있어요`, `${others.length} more plans`))}</p>
+      ${pkgsBlock(others, i, { expanded: !!meta.pkgsExpanded, initial: 1, labelText: tt('다른 코스', 'Other plans'), openRevs })}` : '';
+    const itin = pkgs.length ? itinHTML(pkgs[0], i, { party: partyAt(i), sources: (meta.tool_calls || []).filter((c) => c && c.ok !== false).length, more: othersHTML }) : '';
+    return `${trace ? `<li class="ac-turn ac-trace">${trace}</li>` : ''}<li class="ac-turn ac-ai" data-ai-turn="${i}">${MALANG_AVA}<div class="ac-body">
       <p class="sr-only">${esc(tt('AI 답변', 'AI reply'))}</p>
       ${mdLines(lines, { map: noVirtual })}
       ${cards.join('')}
       ${pkgs.length && isLast ? `<div class="ac-vn" data-vn="${i}"></div>` : ''}
-      ${pkgs.length && !itin ? `<ol class="ac-pkgs" aria-label="${esc(tt('추천 패키지', 'Suggested packages'))}">${pkgs.slice(0, 3).map((p) => pkgCard(p, i)).join('')}</ol>` : ''}
+      ${pkgs.length && !itin ? pkgsBlock(pkgs, i, { expanded: !!meta.pkgsExpanded, initial: 2, labelText: tt('추천 패키지', 'Suggested packages'), openRevs }) : ''}
       ${sugg.length ? `<p class="ac-say">${esc(suggTitle)}</p>
         <ul class="ac-sugg" aria-label="${esc(tt('먼저 제안하는 코스', 'Suggested plans'))}">${sugg.slice(0, 3).map((s, k) => {
           const rec = (s && typeof s === 'object' && s.recommended) || (k === 0 && !sugg.some((x) => x && typeof x === 'object' && x.recommended));
@@ -452,6 +503,7 @@ export async function render(root) {
     if (!mapsOk && log.querySelector('[data-minimap], [data-itin-map]')) { mapsLib.then(() => { if (!gone) drawMaps(); }); return; }
     while (maps.length) { try { maps.pop().remove(); } catch (_) { /* gone */ } }
     log.querySelectorAll('[data-minimap]').forEach((el) => {
+      if (el.closest('[hidden]')) return;
       const [i, k] = el.dataset.minimap.split('-').map(Number);
       const c = chat[i] && chat[i].meta && chat[i].meta.cards && chat[i].meta.cards[k];
       if (!c || !window.L) { el.remove(); return; }
@@ -492,9 +544,27 @@ export async function render(root) {
   }
 
   function scrollEnd() {
-    const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    const behavior = scrollBehavior(matchMedia('(prefers-reduced-motion: reduce)').matches);
     requestAnimationFrame(() => {
       window.scrollTo({ top: document.documentElement.scrollHeight, behavior });
+    });
+  }
+
+  function scrollToReply(msgIndex) {
+    const behavior = scrollBehavior(matchMedia('(prefers-reduced-motion: reduce)').matches);
+    requestAnimationFrame(() => {
+      const el = log.querySelector(`[data-ai-turn="${msgIndex}"]`) || log.querySelector('.ac-ai:last-of-type');
+      const head = root.querySelector('.ac-head');
+      const headHeight = head ? Math.max(0, head.getBoundingClientRect().bottom) : 0;
+      const replyTop = el ? el.getBoundingClientRect().top + window.scrollY : null;
+      const top = calcReplyScrollTop({
+        replyTop,
+        scrollHeight: document.documentElement.scrollHeight,
+        viewportHeight: window.innerHeight,
+        headHeight,
+        gap: 12,
+      });
+      window.scrollTo({ top, behavior });
     });
   }
 
@@ -606,7 +676,7 @@ export async function render(root) {
       busy = false;
       await Promise.race([eventsReady, new Promise((ok) => setTimeout(ok, 1500))]);
       draw();
-      scrollEnd();
+      scrollToReply(chat.length - 1);
       const card = log.querySelector('.ac-confirm');
       if (card && msg.meta.form) enter(card);
       live(`${tt('AI 답변', 'AI reply')}: ${String(msg.content || '').split('\n')[0].slice(0, 200)}${msg.meta.form ? tt(' 확인할 조건이 아래에 있어요.', ' Details to confirm are below.') : ''}`);
@@ -733,6 +803,55 @@ export async function render(root) {
     if (say) { send(say.dataset.say); return; }
     if (e.target.closest('[data-role="type"]')) { input.focus(); return; }
     if (e.target.closest('[data-role="reset"]')) { chat = []; persist(); draw(); start(); return; }
+    const moreBtn = e.target.closest('[data-pkgs-more]');
+    if (moreBtn) {
+      const idx = Number(moreBtn.dataset.pkgsMore);
+      const m = chat[idx];
+      if (m && m.meta) {
+        m.meta.pkgsExpanded = !m.meta.pkgsExpanded;
+        persist();
+        draw();
+      }
+      return;
+    }
+    const revBtn = e.target.closest('[data-rev]');
+    if (revBtn) {
+      const key = revBtn.dataset.rev;
+      const list = root.querySelector(`#rev-${CSS.escape(key)}`);
+      if (list) {
+        const open = list.hidden;
+        list.hidden = !open;
+        revBtn.setAttribute('aria-expanded', String(open));
+        const span = revBtn.querySelector('span');
+        if (span) span.textContent = reviewToggleLabel(Number(revBtn.dataset.revCount) || 0, open, en);
+        const idx = Number(String(key).split('-')[0]);
+        const m = chat[idx];
+        if (m && m.meta) {
+          m.meta.openRevs = { ...(m.meta.openRevs || {}), [key]: open };
+          persist();
+        }
+      }
+      return;
+    }
+    const foldBtn = e.target.closest('[data-fold]');
+    if (foldBtn) {
+      const key = foldBtn.dataset.fold;
+      const body = root.querySelector(`#fold-${CSS.escape(key)}`);
+      if (body) {
+        const open = body.hidden;
+        body.hidden = !open;
+        foldBtn.setAttribute('aria-expanded', String(open));
+        foldBtn.textContent = open ? tt('접기', 'Hide') : tt('보기', 'Show');
+        const idxMatch = String(key).match(/-(\d+)/);
+        const m = idxMatch ? chat[Number(idxMatch[1])] : null;
+        if (m && m.meta) {
+          m.meta.openFolds = { ...(m.meta.openFolds || {}), [key]: open };
+          persist();
+        }
+        if (open && body.querySelector('[data-minimap]')) drawMaps();
+      }
+      return;
+    }
     const src = e.target.closest('[data-src]');
     if (src) {
       const list = root.querySelector(`#src-${CSS.escape(src.dataset.src)}`);
@@ -776,7 +895,11 @@ export async function render(root) {
   input.addEventListener('input', autoSize);
 
   draw();
-  if (chat.length) scrollEnd();
+  if (chat.length) {
+    const li = lastAI();
+    if (li === chat.length - 1) scrollToReply(li);
+    else scrollEnd();
+  }
   // 첫 말이 공연 이름을 쓰는데 목록이 아직 안 왔으면 잠깐(0.35초) 기다렸다 한 번에 그린다: 일반 말을 그렸다가 바꾸면 글이 튄다.
   // 그 사이에도 위 막대·입력칸은 이미 떠 있고, 말 자리는 비워 둔 채 높이만 잡힌다(.ac-log flex:1)
   const f0 = getState().form || {};
