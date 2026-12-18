@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" role="img" aria-label="택시">
+  <ellipse cx="80" cy="104" rx="62" ry="7" fill="#000" opacity=".12"/>
+  <rect x="60" y="14" width="40" height="14" rx="4" fill="#191919"/>
+  <text x="80" y="25" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#FEE500">TAXI</text>
+  <path d="M38 52 L52 30 Q55 26 60 26 L100 26 Q105 26 108 30 L122 52 Z" fill="#FEE500" stroke="#191919" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M56 50 L64 34 L78 34 L78 50 Z M82 50 L82 34 L96 34 L104 50 Z" fill="#cfe8ff" stroke="#191919" stroke-width="2.5" stroke-linejoin="round"/>
+  <rect x="18" y="50" width="124" height="34" rx="12" fill="#FEE500" stroke="#191919" stroke-width="3"/>
+  <rect x="18" y="62" width="124" height="6" fill="#191919"/>
+  <circle cx="30" cy="58" r="5" fill="#fff" stroke="#191919" stroke-width="2"/>
+  <circle cx="130" cy="58" r="5" fill="#fff" stroke="#191919" stroke-width="2"/>
+  <circle cx="48" cy="86" r="13" fill="#191919"/><circle cx="48" cy="86" r="5" fill="#bbb"/>
+  <circle cx="112" cy="86" r="13" fill="#191919"/><circle cx="112" cy="86" r="5" fill="#bbb"/>
+</svg>

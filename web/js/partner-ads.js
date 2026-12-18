@@ -1,5 +1,5 @@
 // 제휴·광고 자리(#578): 귀가 택시, 역까지 먼 걸음, 결제 완료 순간에 제휴 광고 카드 한 장.
-// 지금 카드의 브랜드·혜택은 시연 예시다(계약 전). 그래서 모든 카드에 '광고'와 '시연 예시'를 붙이고 로고 그림은 쓰지 않는다.
+// 지금 카드의 브랜드·혜택은 시연 예시다(계약 전). 그래서 모든 카드에 '광고'와 '시연 예시'를 붙이고, 로고 대신 직접 그린 그림(web/assets/partners, #592)과 브랜드 색만 쓴다.
 // 실제 제휴가 생기면 PARTNERS 의 offer·cta 만 바꾸면 된다. 화면은 slot 이름으로만 부른다: partnerSlotHTML('home-taxi', pkg) 등.
 import { tt } from './i18n.js';
 import { esc } from './format.js';
@@ -7,15 +7,17 @@ import { esc } from './format.js';
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const STYLE_ID = 'pa-css';
 const CSS = `
-.pa{position:relative;margin:12px 0 0;padding:14px 16px;border:1px solid var(--nc-border,#e5e8eb);border-radius:14px;background:var(--nc-surface,#fff);display:grid;gap:6px}
-.pa-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.pa-brand{font-size:15px;font-weight:700;color:var(--nc-text,#191f28)}
-.pa-ad{font-size:15px;font-weight:500;color:var(--nc-text-sub,#6b7684);white-space:nowrap}
-.pa-offer{margin:0;font-size:16px;line-height:1.45;font-weight:600;color:var(--nc-text,#191f28);word-break:keep-all}
-.pa-offer b{color:var(--nc-primary,#3182f6)}
-.pa-sub{margin:0;font-size:15px;line-height:1.45;color:var(--nc-text-sub,#6b7684);word-break:keep-all}
-.pa-cta{justify-self:start;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;margin-top:2px;border-radius:10px;background:var(--nc-primary-weak,#e8f3ff);color:var(--nc-primary,#3182f6);font-weight:700;font-size:15px;text-decoration:none}
-.pa-note{margin:0;font-size:15px;color:var(--nc-text-sub,#8b95a1)}
+.pa{position:relative;margin:14px 0 0;padding:16px 16px 14px;border-radius:16px;background:var(--pa-bg,#f2f4f6);display:grid;grid-template-columns:minmax(0,1fr) 104px;grid-template-areas:"top img" "offer img" "sub img" "cta cta" "note note";column-gap:8px;row-gap:4px;overflow:hidden;box-shadow:0 1px 0 rgba(0,0,0,.04)}
+.pa-top{grid-area:top;display:flex;align-items:center;gap:8px}
+.pa-brand{font-size:15px;font-weight:800;color:var(--pa-ink,#191f28)}
+.pa-ad{font-size:15px;font-weight:600;color:var(--pa-ink,#191f28);opacity:.55;white-space:nowrap}
+.pa-offer{grid-area:offer;margin:2px 0 0;font-size:19px;line-height:1.35;font-weight:800;color:#191f28;word-break:keep-all;letter-spacing:-.01em}
+.pa-offer b{color:var(--pa-accent,#3182f6)}
+.pa-sub{grid-area:sub;margin:0;font-size:15px;line-height:1.45;color:#4e5968;word-break:keep-all}
+.pa-img{grid-area:img;align-self:center;justify-self:end;width:104px;height:78px;object-fit:contain}
+.pa-cta{grid-area:cta;display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:10px;border-radius:12px;background:var(--pa-btn,#191f28);color:var(--pa-btn-ink,#fff);font-weight:800;font-size:16px;text-decoration:none}
+.pa-note{grid-area:note;margin:8px 0 0;font-size:15px;color:#6b7684}
+@media (prefers-reduced-motion:no-preference){.pa-img{animation:pa-in .5s ease-out both}@keyframes pa-in{from{transform:translateX(10px);opacity:0}to{transform:none;opacity:1}}}
 `;
 function ensureStyle() {
   if (typeof document === 'undefined' || !document.head || document.getElementById(STYLE_ID)) return;
@@ -31,32 +33,43 @@ export const KAKAO_T_URL = 'https://t.kakao.com/launch?type=taxi';
 /** 시연 예시 제휴처. kind = 화면 자리, fund = 할인 재원 분류(price.js CAT_LABEL 과 같은 말). */
 export const PARTNERS = {
   taxi: {
-    brand: '카카오 T 택시', fund: '제휴·정책 지원',
+    brand: '카카오 T 택시', fund: '제휴·정책 지원', img: 'taxi.svg',
+    theme: { bg: '#FFF7B8', ink: '#3c3200', accent: '#D9480F', btn: '#FEE500', btnInk: '#191919' },
     offer: (c) => tt(`N차로 손님 귀가 택시 <b>${c.coupon.toLocaleString('ko-KR')}원</b> 할인`, `<b>₩${c.coupon.toLocaleString('en-US')}</b> off your taxi home`),
     sub: (c) => (num(c.fare) ? tt(`예상 ${c.fare.toLocaleString('ko-KR')}원 → ${Math.max(0, c.fare - c.coupon).toLocaleString('ko-KR')}원`, `Est. ₩${c.fare.toLocaleString('en-US')} → ₩${Math.max(0, c.fare - c.coupon).toLocaleString('en-US')}`) : ''),
     cta: () => ({ href: KAKAO_T_URL, label: tt('카카오 T로 택시 부르기', 'Call a taxi on Kakao T') }),
     coupon: 3000,
   },
   scooter: {
-    brand: '지쿠 GCOO', fund: '분산 보상',
+    brand: '지쿠 GCOO', fund: '분산 보상', img: 'scooter.svg',
+    theme: { bg: '#DDF7EC', ink: '#0b5d43', accent: '#0f9f72', btn: '#14C38E', btnInk: '#fff' },
     offer: (c) => tt(`역까지 걸어서 ${c.walk}분 대신 킥보드로 <b>잠금 해제 무료</b>`, `Skip the ${c.walk}-min walk: <b>free unlock</b>`),
     sub: () => tt('붐비는 역 대신 옆 역으로 가면 할인이 더 커져요', 'Bigger discount if you head to a quieter station'),
     cta: () => ({ href: 'https://gcoo.io', label: tt('지쿠 앱 열기', 'Open GCOO') }),
   },
   franchise: {
-    brand: '배스킨라빈스', fund: 'ESG 스폰서',
+    brand: '배스킨라빈스', fund: 'ESG 스폰서', img: 'icecream.svg',
+    theme: { bg: '#FFE3EF', ink: '#8a1c4f', accent: '#FF4F9A', btn: '#FF4F9A', btnInk: '#fff' },
     offer: () => tt('공연 끝나고 마지막 한 곳, 파인트 <b>1+1</b>', 'One last stop: <b>buy one pint, get one</b>'),
     sub: (c) => (c.near ? tt(`${c.near} 근처 매장 · 체크인 QR 보여 주면 적용`, `Near ${c.near} · show your check-in QR`) : tt('가까운 매장에서 체크인 QR 보여 주면 적용', 'Show your check-in QR at a nearby store')),
     cta: null,
   },
 };
 
+/** 그림 주소: 빌드 접두사(/b/<hash>/)를 따라가도록 이 모듈 위치 기준. */
+function imgUrl(name) {
+  try { return new URL(`../assets/partners/${name}`, import.meta.url).href; } catch (_) { return `assets/partners/${name}`; }
+}
+
 function card(p, ctx) {
   ensureStyle();
   const cta = p.cta ? p.cta(ctx) : null;
   const sub = p.sub ? p.sub(ctx) : '';
-  return `<aside class="pa" aria-label="${esc(tt(`광고: ${p.brand}`, `Ad: ${p.brand}`))}">
+  const th = p.theme || {};
+  const vars = `--pa-bg:${th.bg || '#f2f4f6'};--pa-ink:${th.ink || '#191f28'};--pa-accent:${th.accent || '#3182f6'};--pa-btn:${th.btn || '#191f28'};--pa-btn-ink:${th.btnInk || '#fff'}`;
+  return `<aside class="pa" style="${esc(vars)}" aria-label="${esc(tt(`광고: ${p.brand}`, `Ad: ${p.brand}`))}">
     <div class="pa-top"><span class="pa-brand">${esc(p.brand)}</span><span class="pa-ad">${esc(tt('광고', 'Ad'))}</span></div>
+    ${p.img ? `<img class="pa-img" src="${esc(imgUrl(p.img))}" alt="" width="104" height="78" loading="lazy" decoding="async">` : ''}
     <p class="pa-offer">${p.offer(ctx)}</p>
     ${sub ? `<p class="pa-sub">${esc(sub)}</p>` : ''}
     ${cta ? `<a class="pa-cta" href="${esc(cta.href)}" target="_blank" rel="noopener noreferrer sponsored">${esc(cta.label)}</a>` : ''}

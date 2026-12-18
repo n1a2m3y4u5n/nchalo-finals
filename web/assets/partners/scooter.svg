@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" role="img" aria-label="킥보드">
+  <ellipse cx="80" cy="106" rx="62" ry="6" fill="#000" opacity=".12"/>
+  <path d="M112 18 L126 92" stroke="#1f2a37" stroke-width="7" stroke-linecap="round"/>
+  <path d="M100 18 L122 16" stroke="#1f2a37" stroke-width="7" stroke-linecap="round"/>
+  <rect x="34" y="80" width="88" height="12" rx="6" fill="#14C38E" stroke="#1f2a37" stroke-width="3"/>
+  <path d="M40 86 L34 92" stroke="#1f2a37" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="34" cy="94" r="12" fill="#1f2a37"/><circle cx="34" cy="94" r="4.5" fill="#cbd5e1"/>
+  <circle cx="126" cy="94" r="12" fill="#1f2a37"/><circle cx="126" cy="94" r="4.5" fill="#cbd5e1"/>
+  <circle cx="118" cy="44" r="5" fill="#14C38E"/>
+  <path d="M8 60 h20 M2 72 h22 M12 48 h14" stroke="#14C38E" stroke-width="4" stroke-linecap="round" opacity=".7"/>
+</svg>
