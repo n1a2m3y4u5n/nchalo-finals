@@ -86,8 +86,17 @@ class TestShortestPath(unittest.TestCase):
     def test_symmetry_and_same_point(self):
         back = walknet.shortest_path("jamsil", SAMJEON, STADIUM, "walk")
         self.assertAlmostEqual(back["distance_km"], self.walk["distance_km"], delta=0.01)
-        same = walknet.shortest_path("jamsil", LAKE, LAKE, "walk")
-        self.assertLess(same["distance_km"], 0.5)
+        for same in (walknet.shortest_path("jamsil", LAKE, LAKE), walknet.route_many("jamsil", LAKE, [LAKE])[0]):
+            self.assertEqual(same["distance_km"], 0)
+            self.assertEqual(same["minutes"], 0)
+            self.assertEqual(geo.line_length_km(same["line"]), 0)
+
+    def test_snap_on_an_edge_in_dense_network(self):
+        # 긴 간선 중간의 점. 주변 골목 끝점 표본 10개가 이 간선의 가장 가까운 표본보다 가깝다.
+        p = (37.559418, 126.924837)
+        snapped = walknet.snap("mapo", p)
+        self.assertEqual(snapped["dist_m"], 0)
+        self.assertEqual(geo.latlng(snapped), p)
 
     def test_errors(self):
         with self.assertRaises(ValueError):
@@ -115,6 +124,14 @@ class TestShortestPath(unittest.TestCase):
 class TestHooks(unittest.TestCase):
     def tearDown(self):
         hooks_walknet.uninstall()
+
+    def test_leg_cache_uses_actual_endpoints_and_enabled_graph(self):
+        nearby = (LAKE["lat"] + 0.000004, LAKE["lng"])
+        hooks_walknet.walk_leg("jamsil", LAKE, SAMJEON)
+        leg = hooks_walknet.walk_leg("jamsil", nearby, SAMJEON)
+        self.assertEqual(leg["line"][0], list(nearby))
+        with mock.patch.dict(os.environ, {"NCHALO_WALKNET_DISABLE": "1"}):
+            self.assertIsNone(hooks_walknet.walk_leg("jamsil", LAKE, SAMJEON))
 
     def test_leg_between_routes_walk_legs(self):
         a, b = {"lat": 37.5133, "lng": 127.1000}, {"lat": 37.5080, "lng": 127.1060}

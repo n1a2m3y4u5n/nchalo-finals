@@ -1,7 +1,8 @@
 """/api/plan area=auto(서울 어디서나, #226): 실제 엔진 + 가짜 카카오 응답."""
 import unittest
+from unittest import mock
 
-from engine import anywhere, data
+from engine import anywhere, data, farhome, subway_router
 from engine.tests.test_anywhere import STATIONS, fake_http
 from server.tests.helpers import Env
 
@@ -17,6 +18,9 @@ class TestPlanAnywhere(unittest.TestCase):
         self._saved = (anywhere._http_get, anywhere._api_key, data.seoul_stations)
         anywhere._http_get = fake_http()
         anywhere._api_key = lambda: "test-key"
+        # 역 목록을 바꿀 때는 그 목록으로 생성한 캐시도 같은 테스트 안에서만 쓴다.
+        self.enterContext(mock.patch.object(subway_router, "_G", {}))
+        self.enterContext(mock.patch.object(farhome, "_ST", {}))
         data.seoul_stations = lambda: list(STATIONS)
 
     def tearDown(self):
@@ -65,6 +69,23 @@ class TestPlanAnywhere(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual(r.json()["request"]["area"], "jamsil")
         self.assertEqual(r.json()["packages"][0]["analysis_scope"], "core")
+
+    def test_core_keeps_selected_start_and_duration_after_ride_assignment(self):
+        from engine import geo
+        data.seoul_stations = self._saved[2]    # 합정역과 마곡은 저장소의 전체 노선으로 확인한다.
+        origin = {"name": "합정역", "lat": 37.549575, "lng": 126.913992}
+        start = "2026-12-18T22:00:00+09:00"
+        for minutes in (30, 45, 90):
+            r = self._plan(center=origin, start=start, duration_min=minutes,
+                           home={"name": "마곡", "lat": 37.56, "lng": 126.825})
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertTrue(r.json()["packages"])
+            for package in r.json()["packages"]:
+                visits = [s for s in package["stops"] if s["kind"] != "home"]
+                self.assertLess(geo.dist_km(visits[0], origin), 0.001)
+                self.assertTrue(any(s["kind"] == "alley" for s in visits))
+                end = geo.parse_iso(visits[-1]["depart"])
+                self.assertLessEqual(geo.minutes_between(geo.parse_iso(start), end), minutes)
 
     def test_clear_reasons(self):
         r = self._plan()

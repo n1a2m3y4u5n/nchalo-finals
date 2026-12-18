@@ -64,7 +64,11 @@ def walk_leg(area: str, a, b, mode: str = "walk") -> dict | None:
     출발점별 Dijkstra 트리를 캐시해(walknet.route_many) 라우터가 같은 출발점에서 여러 후보를 평가할 때 빠르다.
     """
     la, lb = geo.latlng(a), geo.latlng(b)
-    key = (area, mode, round(la[0], 5), round(la[1], 5), round(lb[0], 5), round(lb[1], 5))
+    try:
+        net = walknet._net(area)
+    except (walknet.WalknetUnavailable, ValueError, KeyError):
+        return None
+    key = (net.cache_token, mode, la, lb)
     with _lock:
         hit = _leg_cache.get(key)
         if hit is not None:

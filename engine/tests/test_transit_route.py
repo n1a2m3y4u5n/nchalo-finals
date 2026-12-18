@@ -96,6 +96,7 @@ class OdsayHome(unittest.TestCase):
         self.assertFalse(r["approx"])
         self.assertIn("bus", [s["mode"] for s in r["sections"]])
         self.assertNotIn("subway", [s["mode"] for s in r["sections"]])
+        self.assertEqual(r["board_station"], "A")
 
     def test_error_falls_back(self):
         def boom(o, d, dep):
@@ -113,6 +114,35 @@ class OdsayHome(unittest.TestCase):
 
 
 class Pick(unittest.TestCase):
+    def test_bus_stop_named_after_station_has_no_subway_cutoff(self):
+        res = bang_i_magok()
+        res["paths"][0]["sections"][1].update(start="잠실역", lines=["N13"])
+        t = router.geo.parse_iso("2026-12-19T01:15:00+09:00")
+        p, meta = transit_route.pick_home_path(res, "jamsil", t, None)
+        self.assertEqual(p["sections"][1]["mode"], "bus")
+        self.assertIsNone(meta["station"])
+        self.assertIsNone(meta["last_train"])
+
+    def test_missed_transfer_after_midnight_is_excluded_but_tight_one_is_kept(self):
+        co = transit_route.subway_router.graph()["coords"]
+        path = transit_route.subway_router.route(co["종합운동장"], co["목동"])["paths"][0]
+        res = {"paths": [path, bang_i_magok()["paths"][0]]}
+        for departure, expected in [("2026-12-18T23:45:00+09:00", "subway"), ("2026-12-19T00:26:00+09:00", "bus")]:
+            with self.subTest(departure=departure):
+                t = router.geo.parse_iso(departure)
+                p, meta = transit_route.pick_home_path(res, "jamsil", t, co["목동"])
+                self.assertEqual(p["sections"][1]["mode"], expected)
+                if expected == "subway":
+                    self.assertFalse(meta["binding"]["feasible"])
+
+    def test_estimated_transfer_cutoff_is_only_a_warning(self):
+        co = transit_route.subway_router.graph()["coords"]
+        path = transit_route.subway_router.route(co["종합운동장"], co["정자"])["paths"][0]
+        t = router.geo.parse_iso("2026-12-19T00:05:00+09:00")
+        _, meta = transit_route.pick_home_path({"paths": [path]}, "jamsil", t, co["정자"])
+        self.assertTrue(meta["binding"]["estimated"])
+        self.assertFalse(meta["binding"]["feasible"])
+
     def test_bus_only_paths_used_last_and_names(self):
         self.assertEqual(transit_route.transfer_text([{"mode": "bus", "lines": ["3216"]}]), "3216번 한 번에")
         res = {"paths": [bang_i_magok()["paths"][0]]}

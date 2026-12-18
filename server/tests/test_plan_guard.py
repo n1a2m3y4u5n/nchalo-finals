@@ -53,3 +53,37 @@ def test_home_by_recomputes_shorter_then_explains():
 
 def test_not_a_list_passes_through():
     assert plan_guard.guard(None, {}) is None
+
+
+def test_deadline_is_exact_and_reports_the_best_recalculated_arrival():
+    req = {"home_by": "2026-12-19T23:00:00+09:00", "duration_min": 90}
+    at_limit = pkg([OK], home=req["home_by"])
+    late = pkg([OK], home="2026-12-19T23:00:59+09:00")
+    closer = pkg([OK], home="2026-12-19T23:00:01+09:00")
+    assert plan_guard.guard([late, at_limit], req) == [at_limit]
+    durations = []
+
+    def again(r):
+        durations.append(r["duration_min"])
+        return [closer]
+
+    with pytest.raises(ApiError) as exc:
+        plan_guard.guard([late], req, recompute=again)
+    assert durations == [79]
+    assert exc.value.extra["earliest"] == "2026-12-19T23:00:01+09:00"
+
+
+def test_recheck_at_minimum_duration_before_declaring_a_route_unreachable():
+    req = {"home_by": "2026-12-19T23:20:00+09:00", "duration_min": 90}
+    late = pkg([OK], home="2026-12-20T00:13:00+09:00")
+    good = pkg([OK], home="2026-12-19T23:16:00+09:00")
+    seen = []
+
+    def check(r):
+        seen.append(r["duration_min"])
+        return [good]
+
+    assert plan_guard.guard([late], req, recompute=check) == [good]
+    with pytest.raises(ApiError):
+        plan_guard.guard([late], dict(req, duration_min=30), recompute=check)
+    assert seen == [30]

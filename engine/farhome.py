@@ -122,6 +122,8 @@ def _start_point(q: dict):
         p = data.place(ev.get("venue_code")) or ({"lat": ev["lat"], "lng": ev["lng"]} if ev.get("lat") else None)
         if p is not None:
             return p
+    if q.get("start_point"):
+        return q["start_point"]
     try:
         return data.area_center(q["area"])
     except Exception:  # noqa: BLE001 - 지역을 모르면 None
@@ -325,6 +327,7 @@ def chain_binding(sections: list[dict], t_dep) -> dict | None:
             "last_train": geo.hhmm(b["last_train"]), "last_train_iso": geo.iso(b["last_train"]),
             "board_at": geo.iso(b["board_at"]), "leave_by": geo.iso(leave), "estimated": b["estimated"],
             "any_estimated": any(c["estimated"] for c in chain), "feasible": leave >= t_dep.replace(second=0, microsecond=0),
+            "missed_train": any(not c["estimated"] and c["board_at"] > c["last_train"] for c in chain),
             "buffer_min": BUFFER_MIN, "transfer_buffer_min": TRANSFER_BUFFER_MIN, "transfer_wait_min": TRANSFER_WAIT_MIN,
             "chain": [{"station": c["station"], "line": c["line"], "board_at": geo.iso(c["board_at"]),
                        "last_train": geo.hhmm(c["last_train"]), "estimated": c["estimated"]} for c in chain]}

@@ -137,6 +137,13 @@ SUBWAY_CODE.update({"수도권 2호선(성수지선)": 2, "수도권 2호선(신
 SUBWAY_CODE.update({"공항철도": 101, "경의중앙선": 104, "경춘선": 108, "신분당선": 109, "우이신설선": 113,
                     "서해선": 114, "김포골드라인": 115, "수인분당선": 116, "신림선": 117})
 ALIASES = [("이수", "총신대입구")]
+# 각 분기역에서 서로 직통 운행하지 않는 두 지선의 첫 역. 공통 구간과 각 지선 사이는 직통이다.
+BRANCHES = {
+    ("구로", "수도권 1호선"): {"구일", "가산디지털단지"},
+    ("금천구청", "수도권 1호선"): {"석수", "광명"},
+    ("강동", "수도권 5호선"): {"길동", "둔촌동"},
+    ("가좌", "경의중앙선"): {"홍대입구", "서울"},
+}
 RENAMED = {"자양": "뚝섬유원지"}      # 새 역 이름 → 자료(stations_seoul)에 남은 옛 이름(2025 7호선 뚝섬유원지 → 자양)
 # 방면(#495): 구간 [뒤 끝 방면, 앞 끝 방면]. 없으면 그 구간 양 끝 역. 고리(2호선 본선·6호선 응암)는 다음 역 이름.
 # 자료가 수도권 일부까지만 있어 끝 역이 실제 종착과 다른 구간은 실제 종착(열차 행선지)으로 적는다.
@@ -264,7 +271,8 @@ def graph() -> dict:
                 km = geo.dist_km(co[a], co[b])
                 m = hop_minutes(km)
                 adj.setdefault((a, line), []).append(((b, line), m, km))
-                adj.setdefault((b, line), []).append(((a, line), m, km))
+                if not (line == "수도권 6호선" and seg[0] == seg[-1]):  # 응암순환은 역촌→불광→…→구산 단방향
+                    adj.setdefault((b, line), []).append(((a, line), m, km))
             for n in seq:
                 at.setdefault(n, set()).add(line)
     for a, b in ALIASES:
@@ -290,35 +298,48 @@ def _near(p, k: int, max_km: float) -> list[tuple[str, float]]:
     return [(n, d) for d, n in ds[:k] if d <= max_km]
 
 
+def _branch_transfer(node: tuple, incoming: str, outgoing: str) -> bool:
+    arms = BRANCHES.get(node, ())
+    return incoming in arms and outgoing in arms and incoming != outgoing
+
+
 def _dijkstra(starts: Iterable[tuple[tuple, float]], ban: frozenset = frozenset()) -> tuple[dict, dict]:
     """ban: 쓰지 않을 노선(대안 경로를 찾을 때 가장 빠른 길의 노선을 하나씩 뺀다)."""
     g = graph()
     dist: dict = {}
     prev: dict = {}
     pq = []
+    transfer = TRANSFER_WALK_MIN + TRANSFER_WAIT_MIN + TRANSFER_PENALTY_MIN
     for node, c in starts:
         if node[1] in ban:
             continue
-        if c < dist.get(node, math.inf):
-            dist[node] = c
-            prev[node] = None
-            heapq.heappush(pq, (c, node))
+        state = (node, "")
+        if c < dist.get(state, math.inf):
+            dist[state] = c
+            prev[state] = None
+            heapq.heappush(pq, (c, state))
     while pq:
-        c, u = heapq.heappop(pq)
-        if c > dist.get(u, math.inf):
+        c, state = heapq.heappop(pq)
+        if c > dist.get(state, math.inf):
             continue
+        u, incoming = state
         nbrs = list(g["adj"].get(u, []))
         for l2 in g["lines"].get(u[0], ()):          # 같은 역 다른 노선으로 환승
             if l2 != u[1]:
                 nbrs.append(((u[0], l2), None, 0.0))
         for v, m, _ in nbrs:
-            if v[1] in ban:
+            if v[1] in ban or v[0] == incoming:
                 continue
-            w = (TRANSFER_WALK_MIN + TRANSFER_WAIT_MIN + TRANSFER_PENALTY_MIN) if m is None else m
-            if c + w < dist.get(v, math.inf):
-                dist[v] = c + w
-                prev[v] = u
-                heapq.heappush(pq, (c + w, v))
+            # 분기역 진입 방향별로 비용이 다르다. 이웃 역에서도 직전 역을 기억해 한 정거장 왕복으로 환승을 피하지 못하게 한다.
+            via = u[0] if m is not None and (u in BRANCHES or v in BRANCHES) else ""
+            nxt = (v, via)
+            w = transfer if m is None else m
+            if incoming and _branch_transfer(u, incoming, v[0]):
+                w += transfer
+            if c + w < dist.get(nxt, math.inf):
+                dist[nxt] = c + w
+                prev[nxt] = state
+                heapq.heappush(pq, (c + w, nxt))
     return dist, prev
 
 
@@ -342,6 +363,8 @@ def _build(nodes: list[tuple], origin, home, co) -> dict:
     rides: list[list[tuple]] = [[nodes[0]]]
     for u, v in zip(nodes, nodes[1:]):
         if v[1] == u[1] and v[0] != u[0]:
+            if len(rides[-1]) >= 2 and _branch_transfer(u, rides[-1][-2][0], v[0]):
+                rides.append([u])
             rides[-1].append(v)
         else:
             rides.append([v])                          # 환승(같은 역 또는 이수↔총신대입구)
@@ -392,14 +415,14 @@ def route(origin, home, depart=None) -> dict | None:
         dist, prev = _dijkstra(starts, ban)
         cands = []
         for n, _ in dst:
-            best = min(((dist[(n, ln)], (n, ln)) for ln in g["lines"][n] if (n, ln) in dist), default=None)
+            best = min(((c, state) for state, c in dist.items() if state[0][0] == n), default=None)
             if best is not None:
                 cands.append((best[0] + geo.walk_minutes(co[n], h), best[1]))
         got = []
         for _, end in sorted(cands):
             nodes, u = [], end
             while u is not None:
-                nodes.append(u)
+                nodes.append(u[0])
                 u = prev[u]
             nodes.reverse()
             p = _build(nodes, o, h, co)

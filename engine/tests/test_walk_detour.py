@@ -73,6 +73,22 @@ def gap_osm(primary_between: bool) -> Osm:
 
 
 class BridgeGaps(Base):
+    def test_bridge_uses_final_endpoints(self):
+        # (200,100)에서 바로 북쪽 투영점 대신 2 m 동쪽의 기존 끝점에 잇는다.
+        o = Osm()
+        o.way([(0, 0), (200, 0)], "residential")
+        o.way([(200, 0), (200, 100)], "service")
+        o.way([(202, 102), (0, 102)], "residential")
+        o.way([(0, 102), (0, 0)], "footway")
+        graph = localwalk.graph_from_osm(AREA, localwalk.bbox_of(AREA), o.els)
+        bridged, count = walknet.bridge_gaps(graph)
+        self.assertEqual(count, 1)
+        self.assertEqual(bridged["edges"]["len"][-1], 2.8)  # 대각선 실거리
+        self.assertEqual(walknet.bridge_gaps(graph, max_m=2.5)[1], 0)
+        o.way([(200, 0), (201, 0), (201, 130)], "primary")  # 대각선만 큰길을 가로지른다
+        graph = localwalk.graph_from_osm(AREA, localwalk.bbox_of(AREA), o.els)
+        self.assertEqual(walknet.bridge_gaps(graph)[1], 0)
+
     def test_short_gap_is_bridged(self):
         self.write(gap_osm(False))
         r = walknet.shortest_path(AREA, ll(200, 90), ll(300, 100), "walk")
@@ -100,6 +116,18 @@ def lit_detour_osm(height: float) -> Osm:
 
 
 class DetourCap(Base):
+    def test_shortest_does_not_skip_cheaper_parallel_edge(self):
+        # 좌표를 반올림한 뒤의 직선거리 7.12 m가 기록된 두 길이 7.1 m와 7.0 m보다 길다.
+        o = Osm()
+        o.way([(0, 0.05), (0.45, 3.57), (0, 7.09)], "footway")
+        o.way([(0, 0.05), (0, 7.09)], "residential")
+        self.write(o)
+        a, b = ll(0, 0), ll(0, 7.12)
+        single = walknet.shortest_path(AREA, a, b, walknet.SHORTEST)
+        batch = walknet.route_many(AREA, a, [b], walknet.SHORTEST)[0]
+        self.assertEqual(single["cost"], 7.0)
+        self.assertEqual(single["cost"], batch["cost"])
+
     def test_lit_detour_over_cap_falls_back_to_shortest(self):
         self.write(lit_detour_osm(300))                               # 밝은 길 1,000 m vs 어두운 길 400 m
         r = walknet.shortest_path(AREA, ll(0, 0), ll(400, 0), "night_safe")

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import math
 from typing import Any, Callable
 
 from .errors import ApiError
@@ -28,7 +29,7 @@ def _t(s: Any) -> dt.datetime | None:
 
 
 def _hm(t: dt.datetime) -> str:
-    return f"{t.hour:02d}:{t.minute:02d}"
+    return t.strftime("%H:%M:%S" if t.second else "%H:%M")
 
 
 def has_visit(p: dict) -> bool:
@@ -53,11 +54,9 @@ def home_arrive(p: dict) -> dt.datetime | None:
     return None
 
 
-def _late_min(p: dict, home_by: dt.datetime) -> int | None:
-    a = home_arrive(p)
-    if a is None:
-        return None
-    return int((a - home_by).total_seconds() // 60)
+def _on_time(p: dict, home_by: dt.datetime) -> bool:
+    arrival = home_arrive(p)
+    return arrival is None or arrival <= home_by
 
 
 def guard(packages: Any, req: dict, recompute: Callable[[dict], Any] | None = None) -> Any:
@@ -74,21 +73,22 @@ def guard(packages: Any, req: dict, recompute: Callable[[dict], Any] | None = No
     home_by = _t(req.get("home_by"))
     if home_by is None:
         return kept
-    ok = [p for p in kept if (_late_min(p, home_by) or 0) <= 0]
+    ok = [p for p in kept if _on_time(p, home_by)]
     if ok:
         return ok
-    lates = [m for m in (_late_min(p, home_by) for p in kept) if m is not None]
-    if not lates:
-        return kept   # 집 도착을 모르면(집 정거장 없음) 거를 수 없다
-    over = min(lates)
+    best = min(home_arrive(p) for p in kept)  # 여기까지 온 후보는 모두 도착 시각을 알고 마감을 넘겼다.
+    over = math.ceil((best - home_by).total_seconds() / 60)
     dur = int(req.get("duration_min") or 0)
-    if recompute is not None and dur - over - SLACK_MIN >= MIN_DURATION:
-        again = recompute({**req, "duration_min": dur - over - SLACK_MIN})
+    if recompute is not None and dur > MIN_DURATION:
+        # 여유분을 뺀 값이 30분 미만이어도 최소 코스는 한 번 검사한다. 방문지가 바뀌면 이동도 짧아질 수 있다.
+        shorter = max(MIN_DURATION, dur - over - SLACK_MIN)
+        again = recompute({**req, "duration_min": shorter})
         if isinstance(again, list):
-            ok = [p for p in again if isinstance(p, dict) and has_visit(p) and (_late_min(p, home_by) or 0) <= 0]
+            visits = [p for p in again if isinstance(p, dict) and has_visit(p)]
+            ok = [p for p in visits if _on_time(p, home_by)]
             if ok:
                 return ok
-    best = home_by + dt.timedelta(minutes=over)
+            best = min(best, min((home_arrive(p) for p in visits), default=best))
     raise ApiError(422, f"{_hm(home_by)}까지 집에 닿는 코스를 찾지 못했어요. 가장 빠른 안도 {_hm(best)}에 도착해요. "
                         f"시작 시각을 당기거나 귀가 시각을 늦춰 주세요.",
                    {"code": "home_by_unreachable", "home_by": req.get("home_by"), "earliest": best.isoformat()})
