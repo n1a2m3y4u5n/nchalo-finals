@@ -133,7 +133,7 @@ def parse_item(it: dict, origin, dest) -> dict | None:
             "first": rides[0]["start"], "last": rides[-1]["end"], "sections": secs}
 
 
-def parse(j: dict, origin, dest, max_paths: int = 3) -> dict | None:
+def parse(j: dict, origin, dest, max_paths: int = 5) -> dict | None:
     out = [p for p in (parse_item(it, origin, dest) for it in _rows(j)[:max_paths]) if p]
     return {"paths": out} if out else None
 

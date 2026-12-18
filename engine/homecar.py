@@ -62,7 +62,7 @@ def _kakao_call(a, b) -> dict | None:
     toll = got.get("toll_won")
     return {"minutes": round(float(got["duration_s"]) / 60.0), "distance_km": round(km, 1),
             "toll_won": int(toll) if toll is not None else None, "toll_approx": False, "fuel_won": _fuel(km),
-            "source": "kakao", "approx": False}
+            "source": "kakao", "approx": False, **({"taxi_won": int(got["taxi_won"])} if got.get("taxi_won") else {})}
 
 
 def apply(pkg: dict, q: dict) -> dict:
