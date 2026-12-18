@@ -509,3 +509,15 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 .hm-steps > summary::after { content: '▾'; margin-left: auto; color: var(--nc-text-muted); }
 .hm-steps[open] > summary::after { content: '▴'; }
 .hm-steps .tr-legs { margin-top: 4px; }
+/* 진행 방향 쉐브론, 순서 번호, 출발·도착 이름표 */
+.rarrow { background: none; border: 0; pointer-events: none; }
+.rarrow svg { display: block; filter: none; }
+.rpin-n { position: absolute; top: -9px; right: -9px; z-index: 2; box-sizing: border-box; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 3px; border: 2px solid #fff; border-radius: 10px; font-size: 15px; font-weight: 800; font-style: normal; line-height: 1; color: #fff; }
+.rpin { position: relative; }
+.rcap { overflow: visible; }
+.rcap.is-dot .rpin-n { display: none; }
+.rend-wrap { background: none; border: 0; pointer-events: none; }
+.rend-dot { display: block; width: 12px; height: 12px; margin: -6px 0 0 -6px; box-sizing: border-box; border: 2.5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 0.5px rgba(25, 31, 40, 0.3); }
+.rlbl { position: absolute; left: 0; top: 0; z-index: 3; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 15px; background: #111827; color: #fff; font-size: 15px; font-weight: 700; line-height: 30px; white-space: nowrap; box-shadow: 0 2px 8px rgba(25, 31, 40, 0.25); }
+.rlbl .rlbl-i { display: grid; place-items: center; width: 22px; height: 22px; margin-left: -6px; border-radius: 50%; background: #fff; color: var(--c, #111827); }
+.rlbl .rlbl-i svg { width: 15px; height: 15px; stroke-width: 2.2; }

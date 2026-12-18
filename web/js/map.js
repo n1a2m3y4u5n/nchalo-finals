@@ -11,6 +11,7 @@ import { addBasemap } from './basemap.js';
 import { homeRoute, drawHome } from './move-transit.js';
 import { mark, addMarks } from './mode-marks.js';
 import { lineColor } from './line-color.js';
+import { routeArrows } from './route-arrows.js';
 
 export const leafletReady = () => typeof window.L !== 'undefined';
 
@@ -140,6 +141,7 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
   const upgrades = [];
   let realGiven = 0;
   let straightLeft = 0;
+  const arrowSrc = []; // 방향 화살표를 올릴 본선들
   // 귀가 지하철·버스 경로가 구간(sections)으로 있으면 노선마다 색·표지로 따로 그린다(move-transit.js drawHome). 그 구간의 한 덩어리 선은 건너뛴다.
   const shops = stops.filter((s) => s.kind !== 'home' && typeof s.lat === 'number');
   const homeStop = stops.find((s) => s.kind === 'home' && typeof s.lat === 'number');
@@ -162,6 +164,7 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
         const ln = L.polyline(seg, { className: `leg leg-${part.mode}${part.approx && leg.mode !== 'taxi_share' ? ' leg-approx' : ''}`, weight: 5, opacity: 1 });
         L.polyline(seg, { className: `leg-halo h-${part.mode}${part.approx && leg.mode !== 'taxi_share' ? ' h-approx' : ''}`, weight: 9, opacity: 1, interactive: false }).addTo(group);
         ln.bindTooltip(`${tip}${part.approx ? tt(' · 직선 근사', ' · straight-line estimate') : ''}`, { sticky: true }).addTo(group);
+        arrowSrc.push(ln);
         const pe = ln.getElement && ln.getElement();
         if (pe) pe.setAttribute('tabindex', '-1');
       });
@@ -176,6 +179,7 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
     const line = L.polyline(given, { className: cls, weight: leg.mode === 'taxi_share' ? 4 : 5, opacity: 1 })
       .bindTooltip(`${legLabel(leg.mode)} · ${mins(leg.minutes)} · ${km(leg.distance_km)}${straight ? tt(' · 직선 근사', ' · straight-line estimate') : ''}`, { sticky: true })
       .addTo(group);
+    arrowSrc.push(line);
     // the timetable lists every leg; keep the lines out of the Tab order (hover still shows the tooltip)
     const el = line.getElement && line.getElement();
     if (el) el.setAttribute('tabindex', '-1');
@@ -189,6 +193,7 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
         if (el) el.classList.remove('leg-approx');
         const he = halo.getElement && halo.getElement();
         if (he) he.classList.remove('h-approx');
+        ar.update();
         line.setTooltipContent(`${legLabel(leg.mode)} · ${mins(r.minutes ?? leg.minutes)} · ${km(r.distance_km ?? leg.distance_km)}${typeof r.lit_ratio === 'number' ? tt(` · 밝은 길 ${Math.round(r.lit_ratio * 100)}%`, ` · ${Math.round(r.lit_ratio * 100)}% lit`) : ''}`);
         return 1;
       };
@@ -224,6 +229,8 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
       .bindPopup(`<h4>${esc(label)}</h4><p class="num">${hm(s.arrive)}${s.kind !== 'home' ? ` – ${hm(s.depart)}` : ''}</p>${s.item ? `<p>${esc(s.item.name)} · <b>${esc(won(s.item.package))}</b></p>` : ''}`)
       .addTo(group);
   });
+  const ar = routeArrows(map, () => arrowSrc.map((p) => ({ pts: p.getLatLngs() })), { gap: 110, avoid: () => stops.filter((s) => typeof s.lat === 'number').map((s) => [s.lat, s.lng]) });
+  group.on('remove', () => ar.remove());
   // "Local" view = the night out itself: every stop except a far-away home, and the legs between them.
   const first = stops[0] ? [stops[0].lat, stops[0].lng] : null;
   const isFarHome = (s) => s && s.kind === 'home' && first && distKm(first, [s.lat, s.lng]) > 4;
