@@ -77,9 +77,9 @@ const PRODUCTS = [
   },
   {
     id: 'policy', title: () => tt('지자체·공연장 · 분산 보상', 'City & venues · dispersal reward'),
-    get: () => tt('붐비는 역 대신 옆 역으로, 조금 늦게 출발하는 손님에게 보상을 줘 퇴장 인파를 나눠요. 효과는 정책 콘솔에서 봐요.', 'Reward guests who use a quieter station or leave a little later, spreading the crowd; track it in the policy console.'),
+    get: () => tt('붐비는 역 대신 옆 역으로, 조금 늦게 출발하는 손님에게 보상을 줘 퇴장 인파를 나눠요.', 'Reward guests who use a quieter station or leave a little later, spreading the crowd.'),
     pay: () => tt('보상 예산(정책 지원)을 정하면 N차로가 손님에게 나눠 줘요.', 'Set a reward budget; N차로 hands it out to guests.'),
-    where: () => tt('집까지 가는 방법 · 정책 콘솔', 'Ways home · policy console'),
+    where: () => tt('집까지 가는 방법', 'Ways home'),
     preview: 'scooter',
   },
 ];
