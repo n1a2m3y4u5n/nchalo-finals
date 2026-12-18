@@ -117,8 +117,11 @@ export function homeModesHTML(pkg, { open = true } = {}) {
     `${lm.from || 'Stop'} to your door: ${lm.mode === 'taxi' ? 'taxi' : 'walk'} ${dur(lm.minutes)}`) : '';
   const carSrc = hp.car && hp.car.source === 'kakao' ? tt('자차 시간과 통행료는 카카오모빌리티 길찾기 기준이고, 기름값은 거리로 어림했어요.', 'Driving time and tolls come from Kakao Mobility directions; fuel is estimated from distance.') : hp.car ? tt('자차 시간과 비용은 거리로 어림한 값이에요. 기름값은 휘발유 기준이에요.', 'Driving time and cost are estimated from distance, with fuel priced as gasoline.') : '';
   const steps = curMode === 'transit' ? stepsHTML(pkg, hp, open) : '';   // 길 순서는 대중교통을 골랐을 때만
-  const row = (m) => {
-    const i = indexFor(opts, m.key, cur);
+  const row = (m0) => {
+    const i = indexFor(opts, m0.key, cur);
+    // 택시 줄의 분·요금은 고를 선택지(카카오 내비 길)와 같게: 동선·집 도착·영수증과 숫자가 어긋나지 않게
+    const ox = m0.key === 'taxi' && i >= 0 ? opts[i] : null;
+    const m = ox && num(ox.total_min) ? { ...m0, time: `${ox.source === 'kakao_navi' ? '' : tt('약 ', '~')}${dur(ox.total_min)}`, ...(num(ox.fare_won) ? { cost: won(ox.fare_won) } : {}) } : m0;
     const on = m.key === curMode;
     const body = `<span class="hm-radio" aria-hidden="true"></span><span class="hm-c"><span class="hm-top"><span class="hm-l">${esc(m.label)}</span><b class="hm-t num">${esc(m.time)}</b></span>${[m.cost, m.note].filter(Boolean).length ? `<span class="hm-d">${esc([m.cost, m.note].filter(Boolean).join(' · '))}</span>` : ''}</span>`;
     if (i < 0) return `<li class="hm-r is-${m.key} is-off"><div class="hm-b" aria-disabled="true">${body}</div></li>`;
