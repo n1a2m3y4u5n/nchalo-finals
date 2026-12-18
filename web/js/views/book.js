@@ -140,7 +140,7 @@ function feeHTML(pr, n, price, open) {
     const free = l.pay === 0;
     const deal = l.list > 0 && l.list > l.pay && l.pay > 0;
     const val = l.pay < 0 ? `−${won(-l.pay)}` : free ? tt('무료', 'Free') : won(l.pay);
-    return `<li class="bx-fee-row${l.pay < 0 ? ' is-save' : ''}"><span class="bx-fee-nm">${esc(l.name)}</span><span class="bx-fee-v">${deal ? priceHTML({ list: l.list, pay: l.pay, off: false }) : `<b class="num">${esc(val)}</b>`}</span></li>`;
+    return `<li class="bx-fee-row${l.pay < 0 ? ' is-save' : ''}"><span class="bx-fee-nm">${esc(l.name)}${l.fee && l.pay > 0 ? `<span class="bx-fee-sub">${esc(tt('N차로 이용료', 'N-charo fee'))}</span>` : ''}</span><span class="bx-fee-v">${deal ? priceHTML({ list: l.list, pay: l.pay, off: false }) : `<b class="num">${esc(val)}</b>`}</span></li>`;
   };
   const body = groups.map((g) => `<div class="bx-fee-grp">${g.title ? `<h3>${esc(g.title)}</h3>` : ''}<ul>${g.lines.map(line).join('')}</ul></div>`).join('');
   return `<div class="bx-fee-hd"><h2 id="bx-h-fee">${esc(tt('요금', 'Price'))}<span class="bx-fee-unit">${esc(tt(' · 1인 기준', ' · per person'))}</span></h2>${fold ? `<button type="button" class="bx-fee-tg" aria-expanded="${open}" aria-controls="bx-fee-body">${esc(open ? tt('접기', 'Hide') : tt('자세히', 'Details'))}</button>` : ''}</div>
@@ -150,7 +150,7 @@ function feeHTML(pr, n, price, open) {
       <p class="bx-fee-all num">${esc(tt(`총 ${people(n)} · 합계 ${won(pr.per * n)}`, `${people(n)} total · ${won(pr.per * n)}`))}</p>
       ${pr.saving > 0 ? `<p class="bx-fee-save">${esc(tt(`정가보다 ${won(pr.saving)} 아껴요`, `${won(pr.saving)} less than list price`))}</p>` : ''}
     </div>
-    <p class="bx-note">${esc(tt('결제 수수료는 없고, 첫 가게에 체크인하기 전까지 전액 환불돼요.', 'No payment fee. Full refund until your first check-in.'))}</p>`;
+    <p class="bx-note">${esc(tt('첫 가게에 체크인하기 전까지 전액 환불돼요.', 'Full refund until your first check-in.'))}</p>`;
 }
 
 // ------------------------------------------------------------------ 한 장

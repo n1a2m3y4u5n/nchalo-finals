@@ -79,7 +79,8 @@
 .bx-fee-grp h3 { margin: 0; font-size: var(--nc-fs-s); font-weight: 700; line-height: 1.45; }
 .bx-fee-grp ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .bx-fee-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; font-size: var(--nc-fs-s); line-height: 1.45; }
-.bx-fee-nm { min-width: 0; overflow-wrap: anywhere; }
+.bx-fee-nm { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.bx-fee-sub { font-size: var(--nc-fs-cap); line-height: 1.5; color: var(--nc-text-muted); }
 .bx-fee-v { display: flex; flex: none; align-items: baseline; gap: 8px; }
 .bx-fee-was { font-size: var(--nc-fs-cap); font-weight: 400; color: var(--nc-text-muted); }
 .bx-fee-v b { font-weight: 700; }
