@@ -14,7 +14,7 @@ import { shortTitle } from './packages.js';
 import { loadExits } from '../venue-exits.js';
 import { evTitle, isNoShow, DEFAULT_FORM } from '../conditions.js';
 import { stagger } from '../motion.js';
-import { wirePlaceSearch } from '../geo-search.js';
+import { pickerHTML, sideHTML, wirePicker } from '../place-picker.js';
 import { tasteAsked, savedTaste, surveyHTML, readSurvey, reactionText, conflict, submitTaste, skipTaste, formPatch, rememberRows, icon } from '../taste.js';
 
 const HOME_KEY = 'nchalo.home.v1';
@@ -447,34 +447,37 @@ export function runOnboarding(need, { single = false } = {}) {
       const n = steps.indexOf('start') + 1;
       stepDir('start');
       dlg.dataset.step = 'start';
-      const ph = tt('동, 역, 장소, 주소로 찾기', 'Search by area, station, place or address');
-      dlg.innerHTML = `<div class="onb-page onb-page-home">
+      const ph = tt('역, 동네, 장소, 주소로 찾기', 'Search by station, area, place or address');
+      const seoul = (gu) => tt(`서울 ${gu}`, gu);
+      const popular = [
+        ['홍대입구역', 'Hongik Univ. Stn.', 37.5572, 126.9245, seoul('마포구')], ['강남역', 'Gangnam Stn.', 37.4979, 127.0276, seoul('강남구')],
+        ['성수역', 'Seongsu Stn.', 37.5446, 127.0559, seoul('성동구')], ['서면역', 'Seomyeon Stn.', 35.1579, 129.0598, tt('부산 부산진구', 'Busan')],
+      ].map(([ko, en, lat, lng, sub]) => ({ title: tt(ko, en), sub, place: { lat, lng, name: tt(ko, en) } }));
+      let pk = null;
+      const pick = (pl) => { patchForm({ startPlace: pl }); afterStart(); };
+      const top = [
+        { icon: 'nav', accent: true, title: tt('지금 위치에서 시작', 'Start from my location'), run: async () => {
+          pk.msg(tt('지금 위치를 찾고 있어요', 'Finding your location'));
+          const p = await askPosition();
+          if (gone) return;
+          if (!p) { pk.msg(tt('위치를 받지 못했어요. 위에서 찾아 주세요.', 'Could not get your location. Search above.')); return; }
+          pick({ lat: p.lat, lng: p.lng, name: tt('지금 위치', 'My location') });
+        } },
+        { icon: 'home', title: tt('잠실에서 시작', 'Start in Jamsil'), sub: tt('처음 정해 둔 곳', 'Default'), run: () => pick(null) },
+      ];
+      dlg.innerHTML = `<div class="onb-page onb-page-pick">
         <div class="onb-col">
           ${headHTML({ n, total, back: true })}
           <h1 id="onb-h" class="onb-h" tabindex="-1">${esc(tt('어디서 시작할까요?', 'Where do you start?'))}</h1>
           <p class="onb-lead">${esc(tt('전국 어디서나 그 동네 가게로 동선을 짜 드려요', 'We plan with local places anywhere in Korea'))}</p>
-          <button type="button" class="onb-btn1 onb-geo" data-role="geo">${ICO('locate', 22)}<span>${esc(tt('지금 위치에서 시작', 'Start from my location'))}</span></button>
-          <p class="onb-msg" data-role="geo-msg" role="status"></p>
-          <div class="onb-search"><label class="onb-search-in">${ICO('search', 22)}<input type="search" data-role="start-q" placeholder="${esc(ph)}" aria-label="${esc(ph)}" aria-controls="onb-results" autocomplete="off" enterkeyhint="search"></label></div>
-          <div class="onb-results-wrap" data-role="results" hidden><ul class="onb-hoods onb-results" id="onb-results"></ul><p class="onb-empty" data-role="res-empty" role="status"></p></div>
-          <div class="onb-foot onb-foot-quiet"><button type="button" class="onb-quiet" data-role="later">${esc(tt('잠실에서 시작할게요', 'Start in Jamsil'))}</button></div>
+          ${pickerHTML({ tt, esc, placeholder: ph, quickTop: top, quickTitle: tt('많이 시작하는 곳', 'Popular starts'), quick: popular })}
         </div>
+        ${sideHTML({ tt, esc, n, total })}
       </div>`;
-      const pick = (pl) => { patchForm({ startPlace: pl }); afterStart(); };
-      dlg.querySelector('[data-role="back"]')?.addEventListener('click', () => showEvent());
-      dlg.querySelector('[data-role="later"]').addEventListener('click', () => pick(null));
-      dlg.querySelector('[data-role="geo"]').addEventListener('click', async (e) => {
-        const b = e.currentTarget;
-        const msg = dlg.querySelector('[data-role="geo-msg"]');
-        b.classList.add('is-busy'); b.disabled = true; msg.textContent = tt('지금 위치를 찾고 있어요', 'Finding your location');
-        const p = await askPosition();
-        if (gone) return;
-        b.classList.remove('is-busy'); b.disabled = false;
-        if (!p) { msg.textContent = tt('위치를 받지 못했어요. 아래에서 찾아 주세요.', 'Could not get your location. Search below.'); return; }
-        pick({ lat: p.lat, lng: p.lng, name: tt('지금 위치', 'My location') });
-      });
-      wirePlaceSearch({ input: dlg.querySelector('[data-role="start-q"]'), results: dlg.querySelector('[data-role="results"]'), quick: null,
-        local: (s) => localRows(s), onPick: (r) => pick(r.place), pin: ICO('pin'), isGone: () => gone, tt, esc });
+      dlg.querySelector('.onb-col [data-role="back"]')?.addEventListener('click', () => showEvent());
+      pk = wirePicker(dlg.querySelector('.onb-page-pick'), { tt, esc, isGone: () => gone, local: (s) => localRows(s), quick: popular, quickTop: top,
+        copy: { title: (name) => tt(`${name}에서 시작해요`, `Start at ${name}`), cta: tt('여기서 시작', 'Start here') },
+        onConfirm: (r) => pick(r.place) });
       focusTitle();
     }
     /** 동네 프리셋 + 서울 역(먼저 보여 줄 줄). */
@@ -482,9 +485,9 @@ export function runOnboarding(need, { single = false } = {}) {
       const rows = await stations();
       const en = getLang() === 'en';
       const presets = HOMES.filter((h) => h.id !== 'custom' && (h.ko.includes(s) || h.en.toLowerCase().includes(s.toLowerCase()) || (h.kw || []).some((k) => k.includes(s))))
-        .map((h) => ({ key: `p:${h.id}`, title: presetShort(h), sub: guOf(h.id) || (en ? h.en : h.ko).replace(/^[^(]*\(?|\)$/g, ''), place: { lat: h.lat, lng: h.lng, name: presetShort(h) }, home: { id: h.id, lat: h.lat, lng: h.lng, name: presetShort(h), src: 'pick' } }));
+        .map((h) => ({ key: `p:${h.id}`, title: presetShort(h), sub: guOf(h.id) ? tt(`서울 ${guOf(h.id)}`, guOf(h.id)) : (en ? h.en : h.ko).replace(/^[^(]*\(?|\)$/g, ''), place: { lat: h.lat, lng: h.lng, name: presetShort(h) }, home: { id: h.id, lat: h.lat, lng: h.lng, name: presetShort(h), src: 'pick' } }));
       const sts = rows.filter((r) => r.name.includes(s)).sort((a, b) => (a.name.startsWith(s) ? 0 : 1) - (b.name.startsWith(s) ? 0 : 1) || a.name.length - b.name.length).slice(0, 6)
-        .map((r) => ({ key: `s:${r.name}`, title: tt(`${r.name}역`, r.name), sub: lineText(r.lines), place: { lat: r.lat, lng: r.lng, name: r.name } }));
+        .map((r) => ({ key: `s:${r.name}`, title: tt(`${r.name}역`, r.name), sub: tt('서울', 'Seoul'), lines: lineText(r.lines), place: { lat: r.lat, lng: r.lng, name: r.name } }));
       return [...presets, ...sts].slice(0, 6);
     }
 
@@ -494,54 +497,38 @@ export function runOnboarding(need, { single = false } = {}) {
       const back = single || steps.indexOf('home') > 0;
       stepDir('home');
       dlg.dataset.step = 'home';
-      dlg.innerHTML = `<div class="onb-page onb-page-home">
-        <div class="onb-col">
-          ${headHTML({ n, total, back })}
-          <h1 id="onb-h" class="onb-h" tabindex="-1">${esc(tt('끝나고 어디로 돌아가세요?', 'Where are you heading after?'))}</h1>
-          <p class="onb-lead">${esc(tt('집 동네를 알면 막차와 택시비를 바로 계산해요', 'With your home area we can work out the last train and taxi fare'))}</p>
-          <button type="button" class="onb-btn1 onb-geo" data-role="geo">${ICO('locate', 22)}<span>${esc(tt('지금 위치를 집으로', 'Use my location as home'))}</span></button>
-          <p class="onb-msg" data-role="geo-msg" role="status"></p>
-          <div class="onb-search"><label class="onb-search-in">${ICO('search', 22)}<input type="search" data-role="home-q" placeholder="${esc(tt('동, 역, 장소, 주소로 찾기', 'Search by area, station, place or address'))}" aria-label="${esc(tt('동, 역, 장소, 주소로 찾기', 'Search by area, station, place or address'))}" aria-controls="onb-results" autocomplete="off" enterkeyhint="search"></label></div>
-          <div class="onb-results-wrap" data-role="results" hidden><ul class="onb-hoods onb-results" id="onb-results"></ul><p class="onb-empty" data-role="res-empty" role="status"></p></div>
-          <section data-role="quick">
-            <h2 class="onb-sec">${esc(tt('많이 고르는 동네', 'Popular areas'))}</h2>
-            <ul class="onb-hoods">${QUICK.map(([id]) => {
-              const h = HOMES.find((x) => x.id === id);
-              return h ? `<li><button type="button" class="onb-hood" data-home="${id}"><b>${esc(presetShort(h))}</b><span>${esc(guOf(id))}</span>${ICO('chev')}</button></li>` : '';
-            }).join('')}</ul>
-          </section>
-          <div class="onb-foot onb-foot-quiet"><button type="button" class="onb-quiet" data-role="later">${esc(tt('나중에 정할게요', 'Decide later'))}</button></div>
-        </div>
-      </div>`;
-      const q = dlg.querySelector('[data-role="home-q"]');
-      const res = dlg.querySelector('[data-role="results"]');
-      const quick = dlg.querySelector('[data-role="quick"]');
-      const backBtn = dlg.querySelector('[data-role="back"]');
-      if (backBtn) backBtn.addEventListener('click', () => { if (single) finish({ done: false }); else if (steps.includes('start')) showStart(); else showEvent(); });
-      dlg.querySelector('[data-role="later"]').addEventListener('click', () => { patchForm({ homeLater: true }); afterHome(); });
-      dlg.querySelector('[data-role="geo"]').addEventListener('click', async (e) => {
-        const b = e.currentTarget;
-        const msg = dlg.querySelector('[data-role="geo-msg"]');
-        b.classList.add('is-busy'); b.disabled = true; msg.textContent = tt('지금 위치를 찾고 있어요', 'Finding your location');
+      const ph = tt('역, 동네, 장소, 주소로 찾기', 'Search by station, area, place or address');
+      const popular = QUICK.map(([id]) => HOMES.find((x) => x.id === id)).filter(Boolean).map((h) => ({ title: presetShort(h), sub: tt(`서울 ${guOf(h.id)}`, guOf(h.id)), place: { lat: h.lat, lng: h.lng, name: presetShort(h) }, home: { id: h.id, lat: h.lat, lng: h.lng, name: presetShort(h), src: 'pick' } }));
+      let pk = null;
+      const top = [{ icon: 'nav', accent: true, title: tt('지금 위치를 집으로', 'Use my location as home'), run: async () => {
+        pk.msg(tt('지금 위치를 찾고 있어요', 'Finding your location'));
         const p = await askPosition();
         if (gone) return;
-        b.classList.remove('is-busy'); b.disabled = false;
-        if (!p) { msg.textContent = tt('위치를 받지 못했어요. 아래에서 동네를 골라 주세요.', 'Could not get your location. Pick an area below.'); return; }
-        msg.textContent = '';
+        if (!p) { pk.msg(tt('위치를 받지 못했어요. 위에서 찾아 주세요.', 'Could not get your location. Search above.')); return; }
+        pk.msg('');
         const preset = nearestHome(p);
         const st = await nearestStation(p, 3000);
         const name = preset ? presetShort(preset) : st ? st.name : null;
         setHome({ id: preset ? preset.id : 'custom', lat: p.lat, lng: p.lng, name, src: 'geo' },
           st ? tt(`지금 위치 · ${st.name}역 근처`, `Your location · near ${st.name}`) : tt('지금 위치', 'Your location'));
-      });
+      } }];
+      dlg.innerHTML = `<div class="onb-page onb-page-pick">
+        <div class="onb-col">
+          ${headHTML({ n, total, back })}
+          <h1 id="onb-h" class="onb-h" tabindex="-1">${esc(tt('끝나고 어디로 돌아가세요?', 'Where are you heading after?'))}</h1>
+          <p class="onb-lead">${esc(tt('집 동네를 알면 막차와 택시비를 바로 계산해요', 'With your home area we can work out the last train and taxi fare'))}</p>
+          ${pickerHTML({ tt, esc, placeholder: ph, quickTop: top, quickTitle: tt('많이 고르는 동네', 'Popular areas'), quick: popular })}
+          <div class="onb-foot onb-foot-quiet"><button type="button" class="onb-quiet" data-role="later">${esc(tt('나중에 정할게요', 'Decide later'))}</button></div>
+        </div>
+        ${sideHTML({ tt, esc, n, total })}
+      </div>`;
+      const backBtn = dlg.querySelector('.onb-col [data-role="back"]');
+      if (backBtn) backBtn.addEventListener('click', () => { if (single) finish({ done: false }); else if (steps.includes('start')) showStart(); else showEvent(); });
+      dlg.querySelector('[data-role="later"]').addEventListener('click', () => { patchForm({ homeLater: true }); afterHome(); });
       // 동네·역을 먼저, 그 뒤 전국 장소·주소(카카오, #375). 장소를 고르면 그 좌표 그대로 집으로 둔다(문 앞까지 귀가).
-      wirePlaceSearch({ input: q, results: res, quick, local: (s) => localRows(s), pin: ICO('pin'), isGone: () => gone, tt, esc,
-        onPick: (r) => setHome(r.home || { id: 'custom', lat: r.place.lat, lng: r.place.lng, name: r.place.name, src: 'search' }, r.sub ? `${r.title} · ${r.sub}` : r.title) });
-      dlg.querySelector('[data-role="quick"]').addEventListener('click', (e) => {
-        const b = e.target.closest('[data-home]');
-        const h = b && HOMES.find((x) => x.id === b.dataset.home);
-        if (h) setHome({ id: h.id, lat: h.lat, lng: h.lng, name: presetShort(h), src: 'pick' }, [guOf(h.id), presetShort(h)].filter(Boolean).join(' '));
-      });
+      pk = wirePicker(dlg.querySelector('.onb-page-pick'), { tt, esc, isGone: () => gone, local: (s) => localRows(s), quick: popular, quickTop: top,
+        copy: { title: (name) => tt(`${name}${josaEul(name)} 집으로 정할까요?`, `Set ${name} as home?`), cta: tt('여기를 집으로', 'Set as home') },
+        onConfirm: (r) => setHome(r.home || { id: 'custom', lat: r.place.lat, lng: r.place.lng, name: r.place.name, src: 'search' }, r.sub ? `${r.title} · ${r.sub}` : r.title) });
       focusTitle();
     }
     function setHome(h, where) {
