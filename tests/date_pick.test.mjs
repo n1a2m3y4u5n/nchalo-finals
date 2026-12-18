@@ -40,17 +40,17 @@ test('저장된 날짜가 지났거나 범위 밖이면 오늘', () => {
 
 test('목록은 고른 날짜에 끝나는 공연만, 끝 시각 순', () => {
   const all = [ev('c', '2026-12-19T22:00:00+09:00'), ev('a', '2026-12-18T21:20:00+09:00'), ev('b', '2026-12-19T20:30:00+09:00'), ev('late', '2026-12-20T00:30:00+09:00')];
-  assert.deepEqual(D.eventsOn(all, '2026-12-19').map((e) => e.id), ['b', 'c']);
-  assert.deepEqual(D.eventsOn(all, '2026-12-18').map((e) => e.id), ['a']);
-  assert.deepEqual(D.eventsOn(all, '2026-12-20').map((e) => e.id), ['late']);   // 자정 넘긴 공연은 끝나는 날
-  assert.deepEqual(D.eventsOn(all, '2026-12-25'), []);
+  assert.deepEqual(D.eventsOn(all, '2026-12-19', NOW).map((e) => e.id), ['b', 'c']);
+  assert.deepEqual(D.eventsOn(all, '2026-12-18', NOW).map((e) => e.id), ['a']);
+  assert.deepEqual(D.eventsOn(all, '2026-12-20', NOW).map((e) => e.id), ['late']);   // 자정 넘긴 공연은 끝나는 날
+  assert.deepEqual(D.eventsOn(all, '2026-12-25', NOW), []);
 });
 
 test('찾기도 고른 날짜 안에서만', () => {
   const all = [ev('락 콘서트', '2026-12-19T22:00:00+09:00'), ev('재즈', '2026-12-19T21:00:00+09:00'), ev('락 페스티벌', '2026-12-20T22:00:00+09:00')];
-  assert.deepEqual(D.searchOn(all, '2026-12-19', '락').map((e) => e.id), ['락 콘서트']);
-  assert.deepEqual(D.searchOn(all, '2026-12-19', '').map((e) => e.id), ['재즈', '락 콘서트']);
-  assert.equal(D.searchOn(all, '2026-12-19', '올림픽홀').length, 2);
+  assert.deepEqual(D.searchOn(all, '2026-12-19', '락', undefined, NOW).map((e) => e.id), ['락 콘서트']);
+  assert.deepEqual(D.searchOn(all, '2026-12-19', '', undefined, NOW).map((e) => e.id), ['재즈', '락 콘서트']);
+  assert.equal(D.searchOn(all, '2026-12-19', '올림픽홀', undefined, NOW).length, 2);
   assert.equal(D.countByDay(all).get('2026-12-19'), 2);
 });
 
