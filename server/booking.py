@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import datetime as dt
+import copy
 import hashlib
 import hmac
 import json
@@ -185,6 +186,8 @@ class BookingBody(BaseModel):
     # 탑승권 도착지(집, 확인 10). 없으면 plan 요청의 home/home_name, 그것도 없으면 집 없이 예약한다.
     home: dict | None = None          # {lat, lng, name?}
     home_name: str | None = Field(None, max_length=40)
+    # 코스 시트에서 고른 귀가 선택지 번호(home_plan.home_options 의 순번). 없으면 계획의 기본(default) 선택지.
+    home_option: int | None = Field(None, ge=0, le=9)
 
 
 class PayBody(BaseModel):
@@ -466,7 +469,10 @@ def shop_capacity_for(stop: dict) -> tuple[int | None, str]:
 
 def request_fingerprint(body: "BookingBody") -> str:
     """멱등 키가 같을 때 요청 내용이 같은지 비교하는 지문."""
-    raw = json.dumps([body.plan_id, body.package_id, body.party_size, body.nickname.strip()], ensure_ascii=False)
+    parts = [body.plan_id, body.package_id, body.party_size, body.nickname.strip()]
+    if body.home_option is not None:   # 예전 지문과 같게: 고른 귀가가 있을 때만 붙인다
+        parts.append(body.home_option)
+    raw = json.dumps(parts, ensure_ascii=False)
     return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
 
@@ -697,6 +703,57 @@ def home_of(pkg: dict, req: dict | None = None, given: dict | None = None, given
     return out
 
 
+_HOME_ROW = re.compile(r"^(귀가|Subway home|Bus home)")
+
+
+def _is_taxi(o: dict) -> bool:
+    secs = [x for x in (o.get("sections") or []) if isinstance(x, dict)]
+    return o.get("kind") == "taxi" or (bool(secs) and all(x.get("mode") == "taxi" for x in secs))
+
+
+def apply_home_option(pkg: dict, index: int | None) -> dict:
+    """고른 귀가 선택지를 패키지에 반영한 사본. 선택지가 없거나 번호가 틀리면 그대로.
+    - 고른 선택지만 default:true, 예약 스냅숏에 home_choice{index, kind, mode}를 남긴다(내 예약·이동 중이 그 길을 그린다).
+    - 택시: 앱이 택시비를 받지 않는다. 결제에서 귀가 대중교통 줄(귀가 지하철 등)을 빼고 합계를 줄이며,
+      0원 줄 {name, separate_won, approx}로 '택시 약 N원 · 따로 내요'를 남긴다. 지하철·버스는 가격을 바꾸지 않는다."""
+    hp = pkg.get("home_plan") or (pkg.get("ride_home") or {}).get("home_plan")
+    opts = hp.get("home_options") if isinstance(hp, dict) else None
+    if index is None or not isinstance(opts, list) or not (0 <= index < len(opts)) or not isinstance(opts[index], dict):
+        return pkg
+    out = copy.deepcopy(pkg)
+    hp2 = out.get("home_plan") or (out.get("ride_home") or {}).get("home_plan")
+    for i, o in enumerate(hp2["home_options"]):
+        if isinstance(o, dict):
+            o["default"] = i == index
+    o = hp2["home_options"][index]
+    taxi = _is_taxi(o)
+    out["home_choice"] = {"index": index, "kind": o.get("kind"), "mode": "taxi" if taxi else "transit"}
+    if o.get("arrive_at"):   # 집 도착 시각은 고른 길의 도착(탑승권·내 예약이 집 정거장 시각을 쓴다)
+        for st in out.get("stops") or []:
+            if isinstance(st, dict) and st.get("kind") == "home":
+                st["arrive"] = o["arrive_at"]
+    if taxi and isinstance(out.get("price"), dict):
+        pr = out["price"]
+        rows = [r for r in (pr.get("breakdown") or []) if isinstance(r, dict)]
+        gone = [r for r in rows if _HOME_ROW.match(str(r.get("name") or ""))]
+        keep = [r for r in rows if r not in gone]
+        dl = sum(int(r.get("list") or 0) for r in gone)
+        dp = sum(int(r.get("package") or 0) for r in gone)
+        fare = o.get("fare_won")
+        en = (out.get("meta") or {}).get("lang") == "en"
+        if isinstance(fare, (int, float)) and fare > 0:
+            keep.append({"name": "Taxi home (paid separately)" if en else "귀가 택시 (따로 내요)", "list": 0, "package": 0,
+                         "separate_won": int(round(fare)), "approx": o.get("source") != "kakao_navi", "funded_by": ""})
+        pr["breakdown"] = keep
+        if "list_total" in pr:
+            pr["list_total"] = int(pr.get("list_total") or 0) - dl
+        if "package_total" in pr:
+            pr["package_total"] = int(pr.get("package_total") or 0) - dp
+        if "saving" in pr:
+            pr["saving"] = int(pr.get("saving") or 0) - (dl - dp)
+    return out
+
+
 def snapshot_package(store: Store, event_id: str, pkg: dict, party: int, req: dict | None = None,
                      home: dict | None = None, home_name: str | None = None) -> tuple[dict, dict]:
     """예약에 남길 패키지 요약과 가격. 가격은 서버가 plan 결과로 다시 계산한다(1인 가격 × 인원)."""
@@ -718,6 +775,8 @@ def snapshot_package(store: Store, event_id: str, pkg: dict, party: int, req: di
     snap = {"package_id": pkg.get("id"), "title": (pkg.get("title") if en else pkg.get("title_ko") or pkg.get("title")), "area": pkg.get("area"),
             "stops": stops, "ride_home": pkg.get("ride_home"), "home_plan": pkg.get("home_plan"),
             "after_last_train": pkg.get("after_last_train"), **origin_of(pkg)}
+    if pkg.get("home_choice"):
+        snap["home_choice"] = pkg["home_choice"]
     home = home_of(pkg, req, home, home_name)
     if home:
         snap["home"] = home
@@ -805,6 +864,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         pkg = next((x for x in json.loads(p["packages_json"]) if x.get("id") == body.package_id), None)
         if not pkg:
             raise err(404, "not_found", "그 패키지를 찾을 수 없습니다.")
+        pkg = apply_home_option(pkg, body.home_option)
         req = json.loads(p["request_json"])
         event_id = req.get("event_id") or f"free-{req.get('area')}-{(req.get('start') or '')[:10]}"
         key = request.headers.get("Idempotency-Key")
