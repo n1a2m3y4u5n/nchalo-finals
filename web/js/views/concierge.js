@@ -19,6 +19,7 @@ import { wave } from '../wave.js';
 import { traceHTML, onTraceClick } from '../ai-trace.js';
 import { streamConcierge, createLive, liveHTML } from '../ai-live.js';
 import { DEFAULT_FORM, conditionRows, eventArea, evTitle, formFromRequest, homeName, isConfirmPhrase, isNoShow, openConditions, requestFromForm, showIntent } from '../conditions.js';
+import { mdLines } from '../md.js';
 import { agesOf, hasMinor } from '../party.js';
 import { savedHome } from './onboard.js';
 import { itinHTML, itinText, openPlace, openRoute, shareText, drawItinMaps } from './concierge-itin.js';
@@ -349,11 +350,13 @@ export async function render(root) {
     const sugg = isLast && Array.isArray(meta.suggestions) ? meta.suggestions : [];
     const suggTitle = meta.suggestionsTitle || tt('오늘 같은 밤엔 이렇게 많이 가요.', 'On nights like this, people usually go for');
     const q = ask && ask.question ? String(ask.question).trim() : '';
-    let lines = String(m.content || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    // 들여쓰기는 목록 중첩에 쓰이니 남기고, 비교는 trim 한 값으로 한다
+    const T = (x) => x.trim();
+    let lines = String(m.content || '').split('\n').filter((x) => T(x)).map((x) => x.replace(/\s+$/, ''));
     // 질문과 제안 제목은 카드 아래 제자리에 한 번만
-    if (q) lines = lines.map((x) => (x.length > q.length && x.endsWith(q) ? x.slice(0, -q.length).trim() : x)).filter((x) => x && x !== q && !q.includes(x));
-    if (sugg.length) lines = lines.filter((x) => x !== suggTitle);
-    if (pkgs.length) { const kept = lines.filter((x) => !(/^(?:\d[).]|[-•])\s/.test(x) && /(원|KRW|₩)/.test(x))); if (kept.length) lines = kept; }
+    if (q) lines = lines.map((x) => (T(x).length > q.length && T(x).endsWith(q) ? x.slice(0, -q.length).replace(/\s+$/, '') : x)).filter((x) => T(x) && T(x) !== q && !q.includes(T(x)));
+    if (sugg.length) lines = lines.filter((x) => T(x) !== suggTitle);
+    if (pkgs.length) { const kept = lines.filter((x) => !(/^(?:\d[).]|[-•])\s/.test(T(x)) && /(원|KRW|₩)/.test(x))); if (kept.length) lines = kept; }
     const cards = (Array.isArray(meta.cards) ? meta.cards : []).map((c, k) => cardHTML(c, `${i}-${k}`, pkgs.length > 0)).filter(Boolean);
     const quick = isLast ? quickReplies(ask, en) : [];
     const trace = meta.local ? '' : traceHTML(meta, { key: String(i), open: !!meta.traceOpen }); // AI가 한 일 줄(확인 15): 답 바로 위, 대화 폭 전체
@@ -363,7 +366,7 @@ export async function render(root) {
       <ol class="ac-pkgs" aria-label="${esc(tt('다른 코스', 'Other plans'))}">${others.map((p) => pkgCard(p, i)).join('')}</ol>` : '' }) : '';
     return `${trace ? `<li class="ac-turn ac-trace">${trace}</li>` : ''}<li class="ac-turn ac-ai">${MALANG_AVA}<div class="ac-body">
       <p class="sr-only">${esc(tt('AI 답변', 'AI reply'))}</p>
-      ${lines.map((x) => `<p class="ac-say">${esc(noVirtual(x))}</p>`).join('')}
+      ${mdLines(lines, { map: noVirtual })}
       ${cards.join('')}
       ${pkgs.length && isLast ? `<div class="ac-vn" data-vn="${i}"></div>` : ''}
       ${pkgs.length && !itin ? `<ol class="ac-pkgs" aria-label="${esc(tt('추천 패키지', 'Suggested packages'))}">${pkgs.slice(0, 3).map((p) => pkgCard(p, i)).join('')}</ol>` : ''}
