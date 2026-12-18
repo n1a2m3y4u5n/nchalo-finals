@@ -4,11 +4,14 @@
 import { t, tt, getLang, setLang } from '../i18n.js';
 import { api, MOCK } from '../api.js';
 import { getState, setState, nearestHome } from '../state.js';
-import { esc, won, hm, dateLabel, matchChance, fmtDur, priceHTML } from '../format.js';
+import { esc, won, hm, dateLabel, matchChance } from '../format.js';
 import { drawPackage } from '../map.js';
 import { stageMap, chip, frame } from '../stage.js';
-import { perPerson, routeOf, refineLegs, drawRoutes, venuePin, pointsOf } from '../routes-map.js';
+import { routeOf, refineLegs, drawRoutes, venuePin, pointsOf, stopKind } from '../routes-map.js';
 import { routeTags, placeLabels } from '../route-tags.js';
+import { routeLineHTML, switcherHTML, timelineHTML, homeChooserHTML, priceSummaryHTML, payListHTML, homeMapOf, pickedIndex } from '../course-b.js';
+import { sectionMarks, addMarks } from '../mode-marks.js';
+import { lineColor } from '../line-color.js';
 import { placeSheetHTML, bindPlaceSheet, stopName } from '../place-sheet.js';
 import { wave } from '../wave.js';
 import { prefLineHTML, origToggleHTML, noneHTML, bindPref, reorderTo, rectsOf, flipFrom } from '../pref.js';
@@ -167,85 +170,9 @@ export function drawOnMap(map, layer, p) {
   void L;
 }
 
-/** 귀가 막차: 막차 뒤에 끝나는 동선이면 null. */
-function lastTrainOf(p) {
-  const hp = p.home_plan || (p.ride_home && p.ride_home.home_plan) || null;
-  return hp && hp.last_train && !p.after_last_train && hp.mode !== 'taxi_solo' && hp.mode !== 'night_bus' ? hp : null;
-}
-
 /** 시각 문자열 -> 밀리초(없으면 NaN). */
 const msOf = (x) => (x ? new Date(x).getTime() : NaN);
-const KM = (km) => (km < 1 ? `${Math.round(km * 1000)}m` : `${km.toFixed(1)}km`);
 const shopsOf = (p) => (p.stops || []).filter((s) => s.kind !== 'home');
-/** 집에 닿는 시각(없으면 마지막 가게를 떠나는 시각). */
-function homeAt(p) {
-  const stops = p.stops || [];
-  const last = stops[stops.length - 1];
-  return last ? (last.kind === 'home' ? last.arrive : (last.depart || last.arrive)) : null;
-}
-/** 지도 꼬리표에 쓰는 한 줄: "귀가 00:26"(집에 안 닿으면 "00:26 끝"). */
-function homeTag(p) {
-  const last = (p.stops || [])[(p.stops || []).length - 1];
-  if (!last) return '';
-  return last.kind === 'home' ? tt(`귀가 ${hm(last.arrive)}`, `Home ${hm(last.arrive)}`) : tt(`${hm(last.depart || last.arrive)} 끝`, `Ends ${hm(last.depart || last.arrive)}`);
-}
-/** 걷는 거리(km): 가게 사이 걷기 구간만 더한다. 따릉이·택시는 세지 않는다. */
-function walkKm(p) {
-  const shop = new Set(shopsOf(p).map((s) => s.order));
-  return (p.legs || []).filter((l) => l.mode === 'walk' && shop.has(l.from) && shop.has(l.to)).reduce((n, l) => n + (Number(l.distance_km) || 0), 0);
-}
-/** 막차 여유(분): 마지막 가게를 떠나 역까지 걸어가 닿는 때부터 막차까지. 막차가 없는 귀가(택시)는 분이 없다. */
-function marginOf(p) {
-  const hp = lastTrainOf(p);
-  const last = shopsOf(p).slice(-1)[0];
-  if (hp && last) {
-    const dep = msOf(last.depart || last.arrive);
-    let lt = msOf(hp.detail && hp.detail.last_train_iso);
-    const m = /^(\d{1,2}):(\d{2})$/.exec(hp.last_train || '');
-    if (Number.isNaN(lt) && m && !Number.isNaN(dep)) {
-      const kst = new Date(dep + 9 * 3600e3);
-      lt = Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate(), Number(m[1]), Number(m[2])) - 9 * 3600e3;
-      if (lt < dep - 3600e3) lt += 86400e3;
-    }
-    if (!Number.isNaN(lt) && !Number.isNaN(dep)) {
-      const min = Math.round((lt - dep) / 60000 - (Number(hp.walk_min) || 0));
-      return { min, text: min >= 0 ? fmtDur(min) : tt('막차 뒤', 'After'), bad: min < 15 };
-    }
-  }
-  if (p.after_last_train) return { min: null, text: tt('막차 뒤', 'After'), bad: true };
-  return { min: null, text: tt('택시', 'Taxi'), bad: false };
-}
-/** 왜 이 코스인지 한 줄: 세 코스를 견줘 이 코스가 앞서는 것만 말한다. 막차 여유가 얇으면 그것도 말한다. */
-function whyLine(p, all, party) {
-  const idx = all.indexOf(p);
-  const rows = all.map((q) => ({ walk: walkKm(q), per: perPerson(q, party), home: msOf(homeAt(q)), mg: marginOf(q).min }));
-  const me = rows[idx];
-  const best = (key, dir) => {
-    const vs = rows.map((r) => r[key]).filter((v) => typeof v === 'number' && !Number.isNaN(v));
-    if (vs.length < 2 || typeof me[key] !== 'number' || Number.isNaN(me[key])) return false;
-    const top = dir < 0 ? Math.min(...vs) : Math.max(...vs);
-    return me[key] === top && vs.some((v) => v !== top);
-  };
-  const good = [];
-  if (best('walk', -1)) good.push([tt('걷기가 가장 적고', 'Least walking,'), tt('걷기가 가장 적어요', 'Least walking')]);
-  if (best('per', -1)) good.push([tt('가장 저렴하고', 'cheapest,'), tt('가장 저렴해요', 'cheapest')]);
-  if (best('home', -1)) good.push([tt('가장 일찍 귀가하고', 'earliest home,'), tt('가장 일찍 귀가해요', 'earliest home')]);
-  if (best('mg', 1)) good.push([tt('막차 여유가 가장 넉넉하고', 'most time before the last train,'), tt('막차 여유가 가장 넉넉해요', 'most time before the last train')]);
-  const later = shopsOf(p).slice(1);
-  if (later.length && later.every((s) => s.congestion && s.congestion.level === '여유')) good.push([tt('가게가 모두 한산하고', 'quiet venues,'), tt('가게가 모두 한산해요', 'quiet venues')]);
-  const use = good.slice(0, 2);
-  const thin = me.mg != null && me.mg <= 5 ? tt(`막차 여유가 ${fmtDur(me.mg)}뿐이에요`, `only ${fmtDur(me.mg)} before the last train`) : '';
-  if (use.length) {
-    const head = use.map((g, i) => (i < use.length - 1 || thin ? g[0] : g[1])).join(' ');
-    return thin ? `${head} ${tt('다만', 'but')} ${thin}` : head;
-  }
-  return thin || tt(`${later.length}곳을 들러 ${hm(homeAt(p))}에 귀가해요`, `${later.length} stops, home ${hm(homeAt(p))}`);
-}
-
-const MODE_WORD = { walk: ['걷기', 'Walk'], bike: ['따릉이', 'Bike'], taxi_share: ['동승 택시', 'Shared taxi'], taxi: ['택시', 'Taxi'], bus: ['버스', 'Bus'], subway: ['지하철', 'Subway'] };
-const KIND_WORD = { restaurant: ['식당', 'Restaurant'], food: ['식당', 'Restaurant'], bar: ['술집', 'Bar'], pub: ['술집', 'Pub'], izakaya: ['이자카야', 'Izakaya'], cafe: ['카페', 'Cafe'], dessert: ['디저트', 'Dessert'], bakery: ['빵집', 'Bakery'] };
-const kindWord = (s) => { const k = KIND_WORD[s.poi_kind]; return k ? tt(k[0], k[1]) : ''; };
-
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
 /** 서버가 일행 합계로 준 값(per_person === false)이면 한 사람 몫으로 나눈다. */
 const eachOf = (p, n, party) => (isNum(n) ? (p.price && p.price.per_person === false ? Math.round(n / Math.max(1, party)) : n) : null);
@@ -262,142 +189,6 @@ function priceOf(p, party) {
   const good = list != null && save != null && save > 0 && list > pay;
   return { pay, list: good ? list : null, save: good ? save : null, rate: good ? Math.round((save / list) * 100) : null };
 }
-const breakdownOf = (p) => (p.price && Array.isArray(p.price.breakdown) ? p.price.breakdown : []);
-/** 귀가 지하철 요금(1인). */
-function fareOf(p, party) {
-  const row = breakdownOf(p).find((b) => /^귀가/.test(String(b.name || '')) && isNum(b.package) && b.package > 0);
-  return row ? eachOf(p, row.package, party) : null;
-}
-/** 코스 전체의 "왜 싸요" 한 줄: 가게 할인(덜 붐비는 시간이면 그것도), 분산 보상. 이유가 될 것이 없으면 ''. */
-function priceWhy(p, party) {
-  const pr = priceOf(p, party);
-  if (!pr || pr.save == null) return '';
-  const shops = shopsOf(p).slice(1).filter((s) => s.item && isNum(s.item.list) && s.item.list > s.item.package);
-  const quiet = shops.some((s) => s.congestion && s.congestion.level === '여유');
-  const reward = breakdownOf(p).some((b) => /분산/.test(String(b.name || '')) && isNum(b.package) && b.package < 0);
-  const A = shops.length ? tt(`${quiet ? '덜 붐비는 시간·골목이라 ' : ''}가게가 깎아 주고`, `${quiet ? 'quiet hours, ' : ''}shops take money off`) : '';
-  const B = reward ? tt('붐비는 역을 피해 가서 분산 보상을 받아요', 'you avoid the crowded station and get a dispersal reward') : '';
-  if (A && B) return `${A}, ${B}`;
-  if (A) return A.replace('깎아 주고', '깎아 줘요');
-  return B;
-}
-/** 자세히의 가격 합계: 서비스 이용료·분산 보상 줄(있을 때) → 따로 살 때 합계 → 아끼는 돈 → 1인 결제. 수수료는 숨기지 않는다. */
-function priceSumHTML(p, party) {
-  const pr = priceOf(p, party);
-  if (!pr) return '';
-  const fees = breakdownOf(p).filter((b) => isNum(b.package) && b.package !== 0 && (!isNum(b.list) || b.list === 0) && !/^귀가/.test(String(b.name || '')));
-  const feeRows = fees.map((b) => {
-    const v = eachOf(p, b.package, party);
-    const dispersal = /분산/.test(String(b.name || ''));
-    const name = dispersal ? tt(`분산 보상${v < 0 ? ' · 붐비는 역을 피해 가서' : ''}`, 'Dispersal reward') : String(b.name || '').replace(/\s*\(.*\)\s*$/, '');
-    return `<div class="sm-r"><dt>${esc(name)}</dt><dd class="num${v < 0 ? ' is-save' : ''}">${esc(v < 0 ? `−${won(-v)}` : `+${won(v)}`)}</dd></div>`;
-  }).join('');
-  return `<dl class="ps-sum">
-    ${feeRows}
-    ${pr.list != null ? `<div class="sm-r${feeRows ? ' sep' : ''}"><dt>${esc(tt('따로 살 때 합계', 'Buying separately'))}</dt><dd class="num sm-list">${esc(won(pr.list))}</dd></div>
-    <div class="sm-r sm-save"><dt>${esc(tt('아끼는 돈', 'You save'))}</dt><dd class="num">${esc(won(pr.save))}</dd></div>` : ''}
-    <div class="sm-r sm-pay${feeRows || pr.list != null ? ' sep' : ''}"><dt>${esc(tt('1인 결제', 'You pay'))}</dt><dd class="num">${esc(won(pr.pay))}</dd></div>
-  </dl>`;
-}
-
-/**
- * 순서 목록(확인 16 A 2차): "시각 · 표시 · 이름 · 값(오른쪽)" 한 줄씩, 사이에는 머묾과 이동만 짧게.
- * 가게 줄은 data-place 로 구분하고 이름·종류·값을 따로 둔다(다음 라운드에서 가게 상세·할인 강조를 얹기 쉽게).
- */
-function stepsHTML(p, party) {
-  const shops = shopsOf(p);
-  const rows = [];
-  const mv = (cls, text) => `<li class="st st-mv ${cls}"><span class="st-t"></span><span class="st-ln" aria-hidden="true"></span><span class="st-tx">${esc(text)}</span></li>`;
-  const move = (a, b) => {
-    const l = (p.legs || []).find((x) => x.from === a.order && x.to === b.order);
-    const mode = (l && l.mode) || 'walk';
-    const w = MODE_WORD[mode] || [legLabel(mode), legLabel(mode)];
-    const mins = Math.max(1, Math.round(l && typeof l.minutes === 'number' ? l.minutes : (msOf(b.arrive) - msOf(a.depart || a.arrive)) / 60000));
-    const km = l && typeof l.distance_km === 'number' ? ` · ${KM(l.distance_km)}` : '';
-    return mv(mode === 'walk' || mode === 'bike' ? 'on-foot' : 'ride', `${tt(w[0], w[1])} ${fmtDur(mins)}${km}`);
-  };
-  shops.forEach((s, i) => {
-    if (i > 0) rows.push(move(shops[i - 1], s));
-    const first = i === 0;
-    const price = !first && s.item && typeof s.item.package === 'number' ? s.item : null;
-    rows.push(`<li class="st st-stop" data-place="${esc(String(s.ref || s.order))}"><b class="st-t num">${esc(hm(first ? (s.depart || s.arrive) : s.arrive))}</b>
-      <span class="st-mk"><img src="assets/icons/${first ? 'step-start' : 'step-stop'}.svg" alt="" width="${first ? 22 : 24}" height="${first ? 22 : 24}"></span>
-      <span class="st-nm"><b class="st-name">${esc(s.name_ko && getLang() !== 'en' ? s.name_ko : s.name)}</b><span class="st-kind">${esc(first ? tt('출발', 'Start') : kindWord(s))}</span></span>
-      ${price ? `<span class="st-val st-pr">${priceHTML({ list: price.list, pay: price.package, off: false })}</span>` : ''}</li>`);
-    const stay = Math.round(Number(s.dwell_min) || (msOf(s.depart) - msOf(s.arrive)) / 60000);
-    if (!first && stay > 0) rows.push(mv('stay', tt(`${fmtDur(stay)} 머물러요`, `Stay ${fmtDur(stay)}`)));
-  });
-  const hp = lastTrainOf(p);
-  const last = shops[shops.length - 1];
-  const mg = marginOf(p);
-  const fare = fareOf(p, party);
-  const fareHTML = fare != null ? `<span class="st-val num"><b class="st-pay">${esc(won(fare))}</b></span>` : '';
-  if (hp && last) {
-    const walk = Math.round(Number(hp.walk_min) || 0);
-    const at = msOf(last.depart || last.arrive) + (Number(hp.walk_min) || 0) * 60000;
-    if (walk >= 1) rows.push(mv('on-foot', tt(`걷기 ${fmtDur(walk)}`, `Walk ${fmtDur(walk)}`)));
-    rows.push(`<li class="st st-stop st-stn"><b class="st-t num">${esc(hm(new Date(at).toISOString()))}</b>
-      <span class="st-mk"><span class="st-stn-mk" aria-hidden="true">${esc(tt('역', 'M'))}</span></span>
-      <span class="st-nm"><b class="st-name">${esc(tt(`${hp.station}역`, `${hp.station} Stn`))}</b>${hp.direction ? `<span class="st-kind">${esc(tt(`${hp.direction} 방면`, `to ${hp.direction}`))}</span>` : ''}<span class="st-lastt${mg.bad ? ' bad' : ''}">${esc(tt(`막차 ${hp.last_train}`, `Last ${hp.last_train}`))}</span></span>${fareHTML}</li>`);
-  } else {
-    const hl = homeLine(p);
-    if (hl) rows.push(mv(`ride${hl.warn ? ' warn' : ''}`, hl.text));
-    const home = (p.stops || []).find((s) => s.kind === 'home');
-    rows.push(`<li class="st st-stop"><b class="st-t num">${esc(hm(home ? home.arrive : homeAt(p)))}</b>
-      <span class="st-mk"><span class="st-home" aria-hidden="true">${ICON.home}</span></span>
-      <span class="st-nm"><b class="st-name">${esc(tt('집', 'Home'))}</b></span>${fareHTML}</li>`);
-  }
-  return `<ol class="ps-steps" aria-label="${esc(tt('코스 순서', 'Route order'))}">${rows.join('')}</ol>`;
-}
-
-/** 코스 비교 탭(확인 16 A 3차, 324:138): 코스마다 귀가·1인 결제·정가(취소선)·아끼는 돈(파랑)·막차 여유(15분 아래는 빨강)를 세로로. 펼치면 "1안 00:26" 한 줄로 줄어든다. */
-function tabsHTML(shown, sel, party) {
-  const prices = shown.map((p) => priceOf(p, party));
-  const hasList = prices.some((x) => x && x.list != null);
-  const rows = [
-    ['h', tt('귀가', 'Home')],
-    ['p', tt('1인 결제', 'You pay')],
-    ...(hasList ? [['l', tt('정가', 'List price')], ['s', tt('아끼는 돈', 'You save')]] : []),
-    ['m', tt('막차 여유', 'Margin')],
-  ];
-  const cols = shown.map((p, i) => {
-    const mg = marginOf(p);
-    const pr = prices[i];
-    const home = hm(homeAt(p));
-    const cell = {
-      h: `<span class="t-h num">${esc(home)}</span>`,
-      p: `<span class="t-p num">${esc(pr ? won(pr.pay) : '-')}</span>`,
-      l: `<span class="t-l num">${pr && pr.list != null ? esc(won(pr.list)) : '-'}</span>`,
-      s: `<span class="t-s num">${pr && pr.save != null ? esc(won(pr.save)) : '-'}</span>`,
-      m: `<span class="t-m num${mg.bad ? ' bad' : ''}">${esc(mg.text)}</span>`,
-    };
-    return `<button type="button" role="tab" id="pk-tab-${i}" class="ps-tab${i === sel ? ' on' : ''}" data-pick="${i}" aria-selected="${i === sel}" aria-controls="pk-panel" tabindex="${i === sel ? 0 : -1}"
-      aria-label="${esc(tt(`${i + 1}안, 귀가 ${home}, 1인 결제 ${pr ? won(pr.pay) : '-'}${pr && pr.save != null ? `, ${won(pr.save)} 아껴요` : ''}, 막차 여유 ${mg.text}`, `Route ${i + 1}, home ${home}, ${pr ? won(pr.pay) : '-'}${pr && pr.save != null ? `, save ${won(pr.save)}` : ''}, last-train margin ${mg.text}`))}">
-      <b class="t-n">${esc(tt(`${i + 1}안`, `#${i + 1}`))}</b>${rows.map(([k]) => cell[k]).join('')}</button>`;
-  }).join('');
-  return `<div class="ps-tabs" role="tablist" aria-label="${esc(tt('코스 비교', 'Compare routes'))}"><div class="ps-axis" aria-hidden="true">${rows.map(([, l]) => `<span>${esc(l)}</span>`).join('')}</div>${cols}</div>`;
-}
-
-/** 고른 코스의 핵심 값 한 줄(다 펼쳤을 때): 귀가 · 막차 여유. */
-function keyValsHTML(p) {
-  const mg = marginOf(p);
-  return `<p class="ps-keys num"><span>${esc(tt('귀가', 'Home'))} <b class="at">${esc(hm(homeAt(p)))}</b></span><span>${esc(tt('막차 여유', 'Margin'))} <b${mg.bad ? ' class="bad"' : ''}>${esc(mg.text)}</b></span></p>`;
-}
-
-/** 고른 코스의 할인 한 줄(priceHTML): "1인 23% 31,650원 42,000원 10,350원 할인". 정가보다 싸지 않으면 ''. */
-function saveLineHTML(p, party) {
-  const pr = priceOf(p, party);
-  if (!pr || pr.save == null) return '';
-  return `<p class="ps-save">${priceHTML({ list: pr.list, pay: pr.pay, per: tt('1인', 'each') })}</p>`;
-}
-
-/** "왜" 줄: 코스가 정가보다 싼 이유가 있으면 그것, 없으면 세 코스를 견준 한 줄. */
-function whyHTML(p, all, party) {
-  const price = priceWhy(p, party);
-  if (price) return `<p class="ps-why"><b>${esc(tt('왜 싸', 'Why cheaper'))}</b>${esc(tt('요', ':'))} <span>${esc(price)}</span></p>`;
-  return `<p class="ps-why"><b>${esc(tt('왜', 'Why'))}</b> <span>${esc(whyLine(p, all, party))}</span></p>`;
-}
-
 /** 청소년·어린이가 함께일 때 결과가 어떻게 달라졌는지 한 줄(#379). 엔진 규칙과 같다: 술 중심 가게 제외, 어린이는 22:30 귀가 목표(가정). */
 function ageNoteHTML(ages) {
   if (!hasMinor(ages)) return '';
@@ -425,12 +216,6 @@ function openParty(ages, onApply) {
 
 /** 지도에 겹쳐 그린 세 코스: 고른 코스만 파랑, 나머지는 회색(확인 16 A 2차). */
 const MUTE = { on: '#1f5bff', off: '#b0b8c1' };
-/** 코스 제목: 가게 이름을 → 로 이은 한 줄(괄호 안 지점 이름은 뺀다). */
-function courseName(p) {
-  const names = shopsOf(p).slice(1).map((s) => String((s.name_ko && getLang() !== 'en' ? s.name_ko : s.name) || '').replace(/\s*\(.*\)\s*$/, '').trim()).filter(Boolean);
-  return names.join(' → ') || shortTitle(p);
-}
-
 export async function render(root) {
   const st = getState();
   let sel = Math.max(0, Number(st.pick) || 0);
@@ -463,15 +248,45 @@ export async function render(root) {
   const pad = () => (wide() ? { top: 72, under: 72, side: 72, maxZoom: 17 } : open ? { top: 40, under: 36, side: 40, maxZoom: 17 } : { top: 64, under: 72, side: 48, maxZoom: 17 });
 
   let mapRoutes = [];
+  const choices = { ...(st.homePick || {}) }; // 코스 id → 고른 귀가 선택지 번호(이 세션의 계획 상태)
+  let homeLayer = null;
+  let homeMarks = null;
   const relayout = () => { if (labels) labels.layout(); if (tags) tags.layout(); };
-  /** 고른 코스의 가게마다 "이름 >" 라벨(확인 16 A 3차). 누르면 가게 시트. */
+  /** 고른 코스의 이름표(확인 25 B · 348:1925): 출발 · 공연장, 가게 "이름 · 종류"(누르면 가게 시트), 첫 승차역 "혜화역 · 막차 00:49". */
   function mountLabels(shown) {
     if (labels) labels.remove();
     const cur = shown[sel];
-    labels = placeLabels(map, shopsOf(cur).slice(1).map((s) => ({ order: s.order, name: stopName(s), lat: s.lat, lng: s.lng })), { onPick: (order) => openPlaceSheet(order), pins: mapRoutes.flatMap((r) => r.pins) });
+    const s0 = (cur.stops || [])[0];
+    const hm0 = homeMapOf(cur, choices[cur.id]);
+    const items = [
+      ...shopsOf(cur).slice(1).map((s) => ({ order: s.order, name: stopName(s), kind: stopKind(s), lat: s.lat, lng: s.lng })),
+      ...(s0 && typeof s0.lat === 'number' ? [{ order: 'start', pre: tt('출발', 'Start'), name: stopName(s0), lat: s0.lat, lng: s0.lng, fixed: true }] : []),
+      ...(hm0 && hm0.label && hm0.label.name ? [{ order: 'stn', name: hm0.label.name, kind: hm0.label.sub, lat: hm0.label.ll[0], lng: hm0.label.ll[1], fixed: true }] : []),
+    ];
+    labels = placeLabels(map, items, { onPick: (order) => openPlaceSheet(order), pins: (mapRoutes[sel] || { pins: [] }).pins });
     labels.setActive(placeAt);
   }
-  /** 세 코스를 한 지도에: 선·핀은 routes-map.js, 코스마다 "번호 + 귀가 시각" 꼬리표는 route-tags.js. */
+  /** 고른 코스의 귀가 구간(고른 선택지): 노선 색 선과 갈아타는 자리 표지(mode-marks.js). 틀 맞춤에는 넣지 않는다(집이 멀면 지도가 너무 넓어진다). */
+  function drawHomeLeg(cur) {
+    if (homeLayer) { homeLayer.remove(); homeLayer = null; }
+    if (homeMarks) { homeMarks.stop(); homeMarks = null; }
+    const L = window.L;
+    const hmap = map && cur ? homeMapOf(cur, choices[cur.id]) : null;
+    if (!hmap) return;
+    homeLayer = L.layerGroup().addTo(map);
+    hmap.sections.forEach((sec) => {
+      const path = Array.isArray(sec.path) && sec.path.length >= 2 ? sec.path : null;
+      if (!path) return;
+      const walk = sec.mode === 'walk';
+      // 점선 없음(사장님 규칙 12-18): 걷기는 파랑 실선 5px, 지하철·버스는 노선 색 6px, 택시는 #111827. 모두 흰 테두리 위에.
+      const color = walk ? '#1F5BFF' : sec.mode === 'taxi' ? '#111827' : lineColor(sec);
+      const weight = walk ? 5 : 6;
+      L.polyline(path, { interactive: false, color: '#fff', weight: weight + 4, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(homeLayer);
+      L.polyline(path, { interactive: false, color, weight, opacity: 1, lineCap: 'round', lineJoin: 'round' }).addTo(homeLayer);
+    });
+    homeMarks = addMarks(L, map, homeLayer, sectionMarks(hmap.sections, { home: false }), { avoid: shopsOf(cur).map((s) => [s.lat, s.lng]) });
+  }
+  /** 세 코스를 한 지도에: 고른 코스는 파랑 굵게, 나머지는 회색 가늘게(번호 꼬리표만). */
   function drawMap(packages) {
     const shown = (packages || []).slice(0, 3);
     if (!map || !shown[sel]) return;
@@ -484,14 +299,30 @@ export async function render(root) {
     if (o) pins = venuePin(map, [o.lat, o.lng]);
     map.invalidateSize();
     frame(map, [...(o ? [[o.lat, o.lng]] : []), ...pointsOf(routes)], pad()); // 그리기 전에 틀을 맞춰 두면 선이 그려지는 중 확대가 없다
+    drawHomeLeg(shown[sel]);
     ctl = drawRoutes(map, routes, { selected: sel, bubbles: false, mute: MUTE });
     mapRoutes = routes;
     mountLabels(shown);
-    tags = routeTags(map, routes, shown.map(homeTag), { selected: sel, onPick: (i) => pickIndex(i), avoid: () => (labels ? labels.rects() : []) });
+    tags = routeTags(map, routes, shown.map(() => ''), { selected: sel, onPick: (i) => pickIndex(i), avoid: () => (labels ? labels.rects() : []) });
     refit = () => { map.invalidateSize(); frame(map, [...(o ? [[o.lat, o.lng]] : []), ...ctl.points()], pad()); relayout(); };
     refit();
     const my = ++mapSeq;
     Promise.all(routes.map((r) => refineLegs(r, () => { if (my === mapSeq) { ctl.sync(r); relayout(); } }, { alive: () => my === mapSeq }))).then(() => { if (my === mapSeq) { routes.forEach((r) => ctl.sync(r)); refit(); } });
+  }
+  /** 귀가 선택지를 바꾼다: 타임라인·위 한 줄·코스 고르기 시각·지도 귀가 구간을 다시 그린다. */
+  function pickHome(i) {
+    const shown = (getState().packages || []).slice(0, 3);
+    const cur = shown[sel];
+    if (!cur || i === pickedIndex(cur, choices[cur.id])) return;
+    choices[cur.id] = i;
+    setState({ homePick: { ...choices } });
+    const y = window.scrollY;
+    draw(getState().packages);
+    drawHomeLeg(cur);
+    mountLabels(shown);
+    relayout();
+    window.scrollTo(0, y);
+    body.querySelector(`[data-home="${i}"]`)?.focus({ preventScroll: true });
   }
 
   /** 코스를 바꾼다: 목록·탭을 다시 그리고 지도는 다시 그리지 않고 색과 꼬리표만 바꾼다. */
@@ -503,11 +334,12 @@ export async function render(root) {
     const y = window.scrollY;
     draw(getState().packages);
     if (ctl) ctl.select(sel);
+    drawHomeLeg(getState().packages[sel]);
     mountLabels(getState().packages.slice(0, 3));
     if (tags) tags.select(sel);
     relayout();
     window.scrollTo(0, y);
-    if (focus) body.querySelector('.ps-tab.on')?.focus({ preventScroll: true });
+    if (focus) body.querySelector('.cb-sw-b.on')?.focus({ preventScroll: true });
   }
   function setOpen(v) {
     open = !!v;
@@ -561,24 +393,29 @@ export async function render(root) {
     const cur = shown[sel];
     const placeStop = placeAt != null ? shopsOf(cur).slice(1).find((x) => x.order === placeAt) : null;
     if (!placeStop) placeAt = null;
+    const pr = priceOf(cur, party);
     scr.classList.toggle('is-open', open);
     scr.classList.toggle('has-place', !!placeStop);
     body.innerHTML = `
       <button type="button" class="ps-grab-btn" data-role="grab" aria-expanded="${open}" aria-controls="pk-detail" aria-label="${esc(open ? tt('접기', 'Collapse') : tt('자세히 보기', 'Show details'))}"><span class="ps-grab"></span></button>
-      <h1 class="ps-h sr-only" tabindex="-1" data-role="h1">${esc(tt('오늘 밤 동선 고르기', 'Pick tonight’s route'))}</h1>
+      <h1 class="ps-h cb-title" tabindex="-1" data-role="h1">${esc(tt('오늘 밤 코스', 'Tonight’s route'))}</h1>
       ${placeStop ? placeSheetHTML(cur, placeStop, sel, party) : ''}
-      ${shown.length > 1 ? tabsHTML(shown, sel, party) : ''}
-      <div id="pk-panel" class="ps-panel" role="${shown.length > 1 ? 'tabpanel' : 'group'}" aria-labelledby="pk-tab-${sel}">
-        <div class="ps-head2">
-          <h2 class="ps-title"><span class="pre">${esc(tt(`${sel + 1}안 · `, `#${sel + 1} · `))}</span>${esc(courseName(cur))}</h2>
-          ${keyValsHTML(cur)}
-          ${saveLineHTML(cur, party)}
-          ${whyHTML(cur, shown, party)}
-          ${soldOutHTML(cur, { short: true })}
+      <div class="cb-top">
+        ${routeLineHTML(cur, choices[cur.id])}
+        ${switcherHTML(shown, sel, choices)}
+      </div>
+      <div id="pk-panel" class="ps-panel cb" role="${shown.length > 1 ? 'tabpanel' : 'group'}" aria-labelledby="pk-tab-${sel}">
+        ${soldOutHTML(cur, { short: true })}
+        <div class="cb-half">
+          ${timelineHTML(cur, choices[cur.id], { compact: true })}
+          ${priceSummaryHTML(pr)}
         </div>
-        <div class="ps-detail" id="pk-detail">
-          ${stepsHTML(cur, party)}
-          ${priceSumHTML(cur, party)}
+        <div class="ps-detail cb-detail" id="pk-detail">
+          ${homeChooserHTML(cur, choices[cur.id])}
+          <section class="cb-sec" aria-labelledby="cb-tl-h"><h2 class="cb-h" id="cb-tl-h">${esc(tt('일정', 'Schedule'))}</h2>${timelineHTML(cur, choices[cur.id])}</section>
+          <div class="cb-rule"></div>
+          ${priceSummaryHTML(pr)}
+          <div class="cb-paysec">${payListHTML(cur, pr, (n) => eachOf(cur, n, party))}</div>
           <div class="ps-extra">
             ${needsGender(packages) ? genderAskHTML('pk-g', { card: true }) : ''}
             ${prefLineHTML(packages)}
@@ -605,6 +442,17 @@ export async function render(root) {
         pickIndex((sel + d + shown.length) % shown.length, { focus: true });
       });
     });
+    const opts = body.querySelectorAll('[data-home]');
+    opts.forEach((btn) => {
+      btn.addEventListener('click', () => pickHome(Number(btn.dataset.home)));
+      btn.addEventListener('keydown', (e) => {
+        const d = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+        if (!d) return;
+        e.preventDefault();
+        pickHome((Number(btn.dataset.home) + d + opts.length) % opts.length);
+      });
+    });
+    body.querySelectorAll('.cb-r[data-place]').forEach((li) => li.addEventListener('click', () => openPlaceSheet(Number(li.dataset.place))));
     body.querySelector('[data-role="grab"]').addEventListener('click', () => setOpen(!open));
     bindPlaceSheet(body, placeStop, { onClose: closePlaceSheet, onNext: nextPlace });
     body.querySelector('[data-role="more"]').addEventListener('click', () => setOpen(true));

@@ -122,6 +122,15 @@ function kindOf(stop, pin) {
   if (!w || w.length > 6) w = KIND_SHORT[pin.kind] || '';
   return w;
 }
+/** 가게 한 곳의 종류 한 단어("파스타", "디저트"). 지도 이름표·코스 시트가 같은 말을 쓴다. */
+export function stopKind(stop) {
+  if (!stop) return '';
+  const name = String(stop.name_ko || stop.name || '').replace(/\s+/g, '');
+  const tidy = (v) => { let w = String(v || '').split('>').pop().trim(); if (w.length > 6) w = w.split(/[,/·]/)[0].trim(); return w; };
+  const ok = (w) => w && w.length <= 6 && !/기타/.test(w) && !name.includes(w.replace(/\s+/g, ''));
+  const rp = stop.real_place || {};
+  return [tidy(rp.category), tidy(stop.biz)].find(ok) || KIND_SHORT[stop.poi_kind || stop.kind] || '';
+}
 /** 주소·지번을 이름으로 쓴 가게("산1-1", "송파동 12-3")는 이름 대신 종류만 보인다. */
 function looksAddress(name, addr) {
   const t = String(name || '').trim();
@@ -272,10 +281,11 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
         it.approx.setStyle({ color: c });
         it.pins.forEach((p) => { const el = p.getElement(); const dot = el && el.querySelector('.rpin'); if (dot) dot.style.background = c; });
       }
-      it.line.setStyle({ weight: on ? 7 : 4.5, opacity: dim ? 0.8 : 1 });
-      it.halo.setStyle({ weight: on ? 11 : 8, opacity: dim ? 0.8 : 0.95 });
+      // mute(코스 후보 시트, 확인 25 B): 고르지 않은 코스는 가는 회색 선
+      it.line.setStyle({ weight: on ? 7 : mute ? 3 : 4.5, opacity: dim ? 0.8 : 1 });
+      it.halo.setStyle({ weight: on ? 11 : mute ? 6 : 8, opacity: dim ? 0.8 : 0.95 });
       it.approx.setStyle({ weight: on ? 3.5 : APPROX_W, opacity: dim ? 0.4 : APPROX_O });
-      it.pins.forEach((p, k) => { p.setZIndexOffset((on ? 700 : 100) + k); const el = p.getElement(); if (el) el.style.opacity = dim ? '0.85' : ''; });
+      it.pins.forEach((p, k) => { p.setZIndexOffset((on ? 700 : 100) + k); const el = p.getElement(); if (el) { el.style.opacity = dim ? '0.85' : ''; el.style.display = mute && !on ? 'none' : ''; } }); // mute: 고르지 않은 코스는 선만(확인 25 B)
       if (it.bubble) it.bubble.setZIndexOffset(on ? 900 : 800);
     });
     if (sel >= 0 && items[sel]) { items[sel].halo.bringToFront(); items[sel].line.bringToFront(); items[sel].approx.bringToFront(); }

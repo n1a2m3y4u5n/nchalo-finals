@@ -1,0 +1,131 @@
+/* 코스 후보 시트 확인 25 B (Figma 348:1295 반쯤 연 시트 · 348:1436 자세히 · 348:1690 PC · 348:2045 귀가 길).
+   위: 출발 → 도착 한 줄과 1안/2안/3안 고르기. 아래: 고른 코스 하나를 크게(끊기지 않는 세로 타임라인, 구간마다 탈것 색). */
+.cb-title { margin: 0; padding: 0 var(--pk-x); font-size: 22px; line-height: 32px; font-weight: 700; letter-spacing: -0.02em; color: #111827; }
+.cb-top { display: grid; gap: 12px; padding: 4px var(--pk-x) 16px; }
+.cb-route { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: #374151; overflow-wrap: anywhere; }
+.cb-route b { font-weight: 600; color: #111827; }
+.cb-arw { margin: 0 8px; color: #6b7280; }
+
+/* 1안/2안/3안: 회색 판 위에 고른 칸만 흰 바탕 + 파란 테두리 */
+.cb-sw { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #f3f4f6; }
+.cb-sw-b {
+  flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; justify-content: center; gap: 6px; min-height: 48px; padding: 10px 6px; box-sizing: border-box;
+  border: 1.5px solid transparent; border-radius: 9px; background: none; color: #111827; font: inherit; cursor: pointer; appearance: none; white-space: nowrap;
+}
+.cb-sw-n { font-size: 15px; line-height: 23px; font-weight: 400; color: #374151; }
+.cb-sw-b b { font-size: 17px; line-height: 26px; font-weight: 600; }
+.cb-sw-b.on { border-color: var(--nc-accent); background: #fff; color: var(--nc-accent); }
+.cb-sw-b.on .cb-sw-n { font-weight: 600; color: var(--nc-accent); }
+.cb-sw-b:hover:not(.on) { background: #e9ebef; }
+.cb-sw-b:focus-visible { outline: 3px solid var(--nc-focus); outline-offset: 1px; }
+
+.cb { padding: 0 var(--pk-x); }
+.cb .soldout { margin: 0 0 12px; }
+.cb-half { display: grid; gap: 16px; padding-bottom: 16px; }
+.cb-detail { border-top: 0 !important; }
+.cb-sec { display: grid; gap: 12px; padding: 0 0 20px; }
+.cb-h { margin: 0; font-size: 18px; line-height: 27px; font-weight: 600; color: #111827; }
+.cb-rule { height: 1px; margin: 0 0 16px; background: #e5e7eb; }
+
+/* 타임라인: 시각 48 · 선 24 · 내용 · 오른쪽 값. 줄 사이 틈이 없어 선이 이어진다 */
+.cb-tl { margin: 0; padding: 0; list-style: none; }
+.cb-r { display: flex; align-items: stretch; gap: 12px; }
+.cb-t { flex: none; width: 48px; padding: 6px 0; font-size: 16px; line-height: 24px; font-weight: 500; color: #111827; }
+.cb-rail { flex: none; display: flex; flex-direction: column; align-items: center; width: 24px; }
+.cb-rail > i { flex: 1 1 0; min-height: 4px; display: block; border-radius: 0; }
+.cb-rail > i.cb-none { visibility: hidden; }
+.cb-b { flex: 1 1 0; min-width: 0; padding: 6px 0; }
+.cb-v { flex: none; padding: 6px 0; font-size: 16px; line-height: 24px; color: #374151; white-space: nowrap; }
+.cb-tl.is-compact .cb-t, .cb-tl.is-compact .cb-b { padding: 7px 0; }
+.cb-r.is-stop .cb-rail > i:first-child { flex-grow: 0; flex-basis: 11px; }  /* 표시를 첫 줄 글자 가운데에 */
+.cb-tl.is-compact .cb-r.is-stop .cb-rail > i:first-child { flex-basis: 12px; }
+.cb-r.is-move .cb-t { padding: 0; }
+.cb-r[data-place] { cursor: pointer; }
+.cb-r[data-place]:hover .cb-nm b { text-decoration: underline; text-underline-offset: 3px; }
+
+/* 표시: 출발(흰 원 + 진한 테두리) · 가게(점) · 역(노선 색 테두리 원) · 집(진한 네모) */
+.cb-mk { flex: none; display: block; box-sizing: border-box; }
+.cb-mk.mk-start { width: 16px; height: 16px; border: 3px solid #111827; border-radius: 50%; background: #fff; }
+.cb-mk.mk-shop { width: 12px; height: 12px; margin: 2px 0; border-radius: 50%; background: #111827; }
+.cb-mk.mk-stn, .cb-mk.mk-xfer, .cb-mk.mk-off { width: 16px; height: 16px; border: 3px solid var(--c, #111827); border-radius: 50%; background: #fff; }
+.cb-mk.mk-home { width: 15px; height: 15px; border-radius: 4px; background: #111827; }
+
+.cb-nm { margin: 0; font-size: 16px; line-height: 24px; color: #374151; overflow-wrap: anywhere; }
+.cb-nm b { font-weight: 600; color: #111827; }
+.cb-pr { margin: 2px 0 0; }
+.cb-mv { margin: 0; padding: 6px 0; font-size: 15px; line-height: 23px; color: #6b7280; }
+.cb-r.is-move .cb-b { padding: 0; }
+.cb-r.is-ride .cb-b { padding: 10px 0; }
+.cb-ln { margin: 0; font-size: 16px; line-height: 24px; color: #111827; }
+.cb-ln b { font-weight: 600; margin-right: 4px; }
+.cb-sub { margin: 2px 0 0; font-size: 15px; line-height: 23px; color: #374151; }
+
+/* 가게 가격 한 줄(확인 25 C): "6,500원 → 5,200원 20% 할인" */
+.pv-arrow { font-size: 15px; line-height: 23px; column-gap: 6px; }
+.pv-arrow .pv-was { color: #6b7280; }
+.pv-arrow .pv-to { color: #6b7280; }
+.pv-arrow .pv-pay { font-weight: 600; color: #111827; }
+.pv-arrow .pv-rate { font-weight: 600; color: var(--nc-accent); }
+
+/* 집에 가는 방법: 고른 줄만 파란 테두리 */
+.cb-opts { display: grid; gap: 4px; }
+.cb-opt {
+  display: grid; gap: 2px; width: 100%; padding: 12px 16px; box-sizing: border-box; border: 1.5px solid transparent; border-radius: 14px; background: none;
+  color: #111827; font: inherit; text-align: left; cursor: pointer; appearance: none;
+}
+.cb-opt.on { border-color: var(--nc-accent); }
+.cb-opt:hover:not(.on) { background: #f6f7f9; }
+.cb-opt:focus-visible { outline: 3px solid var(--nc-focus); outline-offset: 1px; }
+.cb-opt-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cb-seq { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
+.cb-seq-i { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.cb-seq-i i { display: block; width: 4px; height: 16px; border-radius: 2px; }
+.cb-seq-i b { font-size: 16px; line-height: 24px; font-weight: 600; }
+.cb-seq-a { font-size: 15px; color: #6b7280; }
+.cb-opt-at { flex: none; font-size: 16px; line-height: 24px; color: #374151; white-space: nowrap; }
+.cb-opt-at b { font-size: 22px; line-height: 33px; font-weight: 600; color: #111827; }
+.cb-opt-l2 { font-size: 16px; line-height: 24px; color: #111827; }
+.cb-opt-l3 { font-size: 16px; line-height: 24px; color: #374151; }
+
+/* 가격 요약과 결제 내역 */
+.cb-sum { display: grid; padding: 0 0 16px; }
+.cb-half .cb-sum { padding: 0; }
+.cb-sum-pay { margin: 0; font-size: 20px; line-height: 30px; color: #374151; }
+.cb-sum-pay b { font-weight: 600; color: #111827; }
+.cb-sum-save { margin: 0; font-size: 16px; line-height: 24px; color: #374151; }
+.cb-pay { display: grid; gap: 8px; margin: 0; }
+.cb-pay-r { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 16px; line-height: 24px; }
+.cb-pay-r dt { margin: 0; color: #374151; }
+.cb-pay-r dd { margin: 0; color: #111827; white-space: nowrap; }
+.cb-pay-r dd.is-save { color: var(--nc-accent); }
+.cb-pay-tot { padding-top: 8px; border-top: 1px solid #e5e7eb; font-size: 17px; line-height: 26px; font-weight: 600; }
+.cb-pay-tot dt, .cb-pay-tot dd { color: #111827; }
+.scr-pk2 .ps-extra { margin: 0 calc(-1 * var(--pk-x)); }
+
+/* 지도: 다른 코스 꼬리표는 회색 번호 원만, 고른 코스 꼬리표는 숨긴다 */
+.scr-pk2 .rtag { gap: 0; width: 26px; height: 26px; padding: 0; justify-content: center; border: 2px solid #8e96a3; border-radius: 13px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); font-size: 15px; line-height: 20px; }
+.scr-pk2 .rtag b { color: #374151; }
+.scr-pk2 .rtag span, .scr-pk2 .rtag i { display: none; }
+.scr-pk2 .rtag.on { display: none; }
+.scr-pk2 .rtag.below { transform: translate(-50%, -50%); }
+.scr-pk2 .rtag, .scr-pk2 .rtag.l, .scr-pk2 .rtag.r { transform: translate(-50%, -50%); }
+
+/* 지도 이름표: 흰 바탕 "이름 · 종류"(이름만 굵게). 못 놓는 이름표는 숨긴다 */
+.scr-pk2 .plab { padding: 4px 10px; font-size: 15px; line-height: 23px; font-weight: 400; color: #374151; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16); }
+.scr-pk2 .plab b { font-weight: 600; color: #111827; }
+.scr-pk2 .plab.on, .scr-pk2 .plab.on b { color: #fff; }
+.scr-pk2 .plab.is-fixed { cursor: default; pointer-events: none; }
+.scr-pk2 .plab.is-hide { display: none; }
+
+@media (max-width: 1023px) {
+  .scr-pk2 .cb-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .scr-pk2.is-open .cb-half { display: none; }
+  .scr-pk2.has-place .cb-top { display: none; }
+  .scr-pk2.is-open > .stage { height: 250px; }
+}
+@media (min-width: 1024px) {
+  .cb-half { display: none; }
+  .cb-title { padding-top: 28px; padding-bottom: 12px; }
+  .cb-paysec { display: none; }
+}
+.scr-pk2 .plab { max-width: 260px; }
