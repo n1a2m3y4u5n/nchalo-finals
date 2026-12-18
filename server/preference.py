@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import secrets
 import logging
 import os
 from dataclasses import dataclass
@@ -41,7 +42,13 @@ CREATE INDEX IF NOT EXISTS ix_pref_exp_party ON pref_exposures(party_key);
 CREATE TABLE IF NOT EXISTS pref_choices(request_id TEXT PRIMARY KEY, party_key TEXT, chosen INTEGER, source TEXT, at TEXT);
 CREATE TABLE IF NOT EXISTS pref_reviews(booking_id TEXT, stop_index INTEGER, party_key TEXT, item_id TEXT, liked INTEGER,
   at TEXT, PRIMARY KEY(booking_id, stop_index));
+CREATE TABLE IF NOT EXISTS pref_surveys(party_key TEXT PRIMARY KEY, survey_json TEXT NOT NULL, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS pref_undo(request_id TEXT PRIMARY KEY, party_key TEXT, user_before TEXT, user_after TEXT, at TEXT);
 """
+
+# 취향 설문(확인 14 · 2차)이 보낼 수 있는 말. engine/router.py PREF_KINDS 와 ml/preference.py PREF_PRIOR 의 어휘와 같다.
+TASTE_WORDS = ("술", "디저트", "카페", "맛집", "노포", "야경", "산책", "조용")
+BUDGETS = (20000, 30000, 50000)
 
 KIND_KO = {"restaurant": "식당", "bar": "술집", "cafe": "카페", "dessert": "디저트", "spot": "명소"}
 FEATURE_KO = {**KIND_KO, "price": "비싼 가격대", "quiet": "조용한 분위기", "hidden": "숨은 골목", "market": "시장·골목상권"}
@@ -124,6 +131,14 @@ class ReviewBody(BaseModel):
     liked: bool
 
 
+class TasteBody(BaseModel):
+    """취향 설문. prefs 는 TASTE_WORDS 안의 말만 쓴다. 예산·걷기는 엔진 조건이라 모델이 아니라 설명 화면에만 쓴다."""
+    prefs: list[str] = Field(default_factory=list, max_length=8)
+    budget_per_person: int | None = Field(None, ge=0, le=2_000_000)
+    indoor: bool | None = None
+    walk: Literal["little", "lots"] | None = None
+
+
 class PartyBody(BaseModel):
     party: str = Field(min_length=1, max_length=20)
 
@@ -188,6 +203,30 @@ class PreferenceService:
         self.put_user(party, res["user"])
         return res["user"]
 
+    def get_survey(self, party: str | None) -> dict | None:
+        if not party:
+            return None
+        r = self.store.one("SELECT survey_json FROM pref_surveys WHERE party_key=?", (party,))
+        return json.loads(r["survey_json"]) if r else None
+
+    def seed(self, party: str, survey: dict) -> dict | None:
+        """설문으로 일행 취향을 심는다(op=reseed: 배운 만큼은 두고 사전평균만 바꾼다). 실패하면 None."""
+        with self.store.lock:
+            res = self.call({"op": "reseed", "user": self.get_user(party), "prefs": list(survey.get("prefs") or [])})
+            if "error" in res or not isinstance(res.get("user"), dict):
+                log.warning("reseed 실패: %s", res.get("error"))
+                return None
+            self.put_user(party, res["user"])
+            self.store.x("INSERT OR REPLACE INTO pref_surveys(party_key, survey_json, updated_at) VALUES(?,?,?)",
+                         (party, json.dumps(survey, ensure_ascii=False), iso(now())))
+            return res["user"]
+
+    @staticmethod
+    def learned(user: Any) -> bool:
+        """설문·조건 취향·선택·후기 중 하나라도 있어 순서를 바꿀 근거가 있는지."""
+        u = user if isinstance(user, dict) else {}
+        return bool(u.get("prefs") or u.get("n_choices") or u.get("n_reviews"))
+
     # ------------------------------------------------ 순위
     def rank_packages(self, party: str | None, req: dict, packages: Any, k: int) -> Ranked:
         """엔진 후보를 취향 순으로 다시 놓는다. 후보를 더하거나 빼지 않는다."""
@@ -225,7 +264,12 @@ class PreferenceService:
         shown = [packages[i] for i in full]
         explore = res.get("explore") if isinstance(res.get("explore"), dict) else None
         slot = explore.get("slot") if explore else None
-        info = {"model_version": version, "applied": True, "explore_slot": slot, "order_changed": full != list(range(len(packages)))}
+        pid = [str(p["id"]) if p.get("id") is not None else ids[i] for i, p in enumerate(packages)]
+        info = {"model_version": version, "applied": True, "explore_slot": slot, "order_changed": full != list(range(len(packages))),
+                # 엔진 원래 순서(baseline_ids)와 보이는 순서(shown_ids): 화면이 "원래 순서로 보기"와 재정렬 움직임에 쓴다
+                "baseline_ids": pid, "shown_ids": [pid[i] for i in full],
+                "learned": self.learned(user), "survey": self.get_survey(party) is not None,
+                "prefs": list(user.get("prefs") or []), "n_choices": user.get("n_choices", 0), "n_reviews": user.get("n_reviews", 0)}
         record = {"event_id": event_id, "party_key": party, "policy_version": version, "feasible_ids": ids,
                   "shown_order": [ids[i] for i in full], "explore": explore, "scores": res.get("scores"),
                   "candidates": [{"id": ids[i], "title": packages[i].get("title_ko") or packages[i].get("title"),
@@ -264,9 +308,25 @@ class PreferenceService:
                 log.warning("choice 실패(%s): %s", request_id, res.get("error"))
                 return False
             self.put_user(party, res["user"])
+            self.store.x("INSERT OR REPLACE INTO pref_undo(request_id, party_key, user_before, user_after, at) VALUES(?,?,?,?,?)",
+                         (request_id, party, json.dumps(user, ensure_ascii=False), json.dumps(res["user"], ensure_ascii=False), iso(now())))
             self.store.x("INSERT INTO pref_choices(request_id, party_key, chosen, source, at) VALUES(?,?,?,?,?)",
                          (request_id, party, chosen, source, iso(now())))
             return True
+
+    def undo_choice(self, party: str, request_id: str) -> str | None:
+        """방금 반영한 코스 선택을 되돌린다("취소"). 그 뒤 다른 학습이 있었으면 되돌리지 않는다. 되돌렸으면 None, 아니면 이유."""
+        with self.store.lock:
+            r = self.store.one("SELECT * FROM pref_undo WHERE request_id=? AND party_key=?", (request_id, party))
+            if not r:
+                return "not_found"
+            cur = self.get_user(party)
+            if cur is None or json.dumps(cur, ensure_ascii=False) != r["user_after"]:
+                return "changed_since"
+            self.put_user(party, json.loads(r["user_before"]))
+            self.store.x("DELETE FROM pref_undo WHERE request_id=?", (request_id,))
+            self.store.x("UPDATE pref_choices SET source='undone' WHERE request_id=?", (request_id,))  # 같은 요청은 다시 반영하지 않는다
+            return None
 
     def apply_review(self, party: str, event_id: str, item: dict, liked: bool) -> bool:
         if not self.available:
@@ -326,7 +386,7 @@ class PreferenceService:
             label = party_label(demo, "en")
         out["party"] = {"label": label, "virtual": party.startswith("s_demo_pref_"),
                         "n_choices": (user or {}).get("n_choices", 0), "n_reviews": (user or {}).get("n_reviews", 0),
-                        "prefs": (user or {}).get("prefs", [])}
+                        "prefs": (user or {}).get("prefs", []), "survey": self.get_survey(party)}
         out["top_features"] = self.top_features(user, lang=lang)
         row = (self.store.one("SELECT * FROM pref_exposures WHERE request_id=? AND party_key=?", (plan_id, party)) if plan_id
                else self.store.one("SELECT * FROM pref_exposures WHERE party_key=? ORDER BY rowid DESC LIMIT 1", (party,)))
@@ -419,6 +479,46 @@ def register_preference_routes(app: FastAPI, deps: Any, store: Store, service: P
     def explain(request: Request, plan_id: str | None = None, lang: Literal["ko", "en"] = "ko"):
         """현재 일행이 배운 취향과, 가장 최근(또는 plan_id) 목록의 엔진 순서 → 취향 반영 순서."""
         return ok(svc.explain(session_id(store, request), plan_id, lang))
+
+    @app.post("/api/preference/prefs")
+    def seed_prefs(body: TasteBody, request: Request):
+        """취향 설문 저장. 세션 쿠키가 없으면 여기서 만든다(첫 추천부터 이 취향으로 순서를 정한다)."""
+        bad = [p for p in body.prefs if p not in TASTE_WORDS]
+        if bad:
+            raise err(422, "bad_request", f"모르는 취향 말: {', '.join(bad)}")
+        if body.budget_per_person is not None and body.budget_per_person not in BUDGETS:
+            raise err(422, "bad_request", "1인 예산은 2만·3만·5만 원 중 하나입니다.")
+        sid, new = session_id(store, request), False
+        if not sid:
+            sid, new = "s_" + secrets.token_urlsafe(18), True
+            store.x("INSERT INTO sessions(id, nickname, created_at, last_seen) VALUES(?,?,?,?)", (sid, None, iso(now()), iso(now())))
+        survey = {"prefs": list(dict.fromkeys(body.prefs)), "budget_per_person": body.budget_per_person,
+                  "indoor": body.indoor, "walk": body.walk}
+        user = svc.seed(sid, survey) if svc.available else None
+        out = {"session_id": sid, "seeded": user is not None, "survey": survey,
+               "reason": None if user is not None else ("model_unavailable" if not svc.available else "model_error"),
+               "top_features": svc.top_features(user)}
+        resp = ok(out)
+        if new:
+            set_cookie(resp, SID_COOKIE, sid, request)
+        return resp
+
+    @app.get("/api/preference/prefs")
+    def get_prefs(request: Request):
+        """이 일행의 설문과 배운 횟수(메뉴 "내 취향 바꾸기" 줄, 설문 다시 하기의 처음 값)."""
+        sid = session_id(store, request)
+        user = svc.get_user(sid) if sid else None
+        return ok({"survey": svc.get_survey(sid), "learned": svc.learned(user),
+                   "n_choices": (user or {}).get("n_choices", 0), "n_reviews": (user or {}).get("n_reviews", 0)})
+
+    @app.post("/api/preference/choice/{plan_id}/undo")
+    def undo_choice(plan_id: str, request: Request):
+        """예약 뒤 토스트의 "취소": 그 예약으로 배운 코스 선택을 되돌린다."""
+        sid = require_session(store, request)
+        why = svc.undo_choice(sid, plan_id)
+        if why == "not_found":
+            raise err(404, "not_found", "되돌릴 선택 기록이 없습니다.")
+        return ok({"undone": why is None, "reason": why})
 
     @app.post("/api/plans/{plan_id}/none")
     def none_of_these(plan_id: str, request: Request):
