@@ -1,6 +1,7 @@
 // 공용 탑승권 컴포넌트: 예약 완료 화면(book.js)과 내 예약 목록(my.js)이 같은 함수로 같은 모양을 그린다.
 // 값은 trip.js·my-ticket.js 한 곳에서 온다. 없는 칸은 그리지 않는다.
 import { tt } from './i18n.js';
+import { withTier } from './tier-word.js';
 import { esc, hm, dateLabel, people } from './format.js';
 import { labelForName } from './place-label.js';
 import { ordinal, startNameOf, startRowOf, departOf, homeArriveOf, homeSummaryOf, tripSpan, shortPlace } from './trip.js';
@@ -40,7 +41,7 @@ function orderRows(b, failIndex = -1) {
   (p.stops || []).forEach((s, i) => {
     const c = done.get(s.index);
     const now = s.index === nowIdx;
-    const sub = [ordinal(i), now ? tt('지금 여기', 'You are here') : null, c ? tt(`${hm(c.at)} 체크인`, `in ${hm(c.at)}`) : s.category].filter(Boolean).join(' · ');
+    const sub = [ordinal(i), now ? tt('지금 여기', 'You are here') : null, c ? tt(`${hm(c.at)} 체크인`, `in ${hm(c.at)}`) : withTier(s, s.category)].filter(Boolean).join(' · ');
     const bad = i === failIndex;
     rows.push({ t: okT(s.eta) ? hm(s.eta) : '', name: s.name, sub: bad ? tt(`${sub} · 마감`, `${sub} · full`) : sub, cls: bad ? 'bad' : now ? 'now' : c ? 'done' : '' });
   });

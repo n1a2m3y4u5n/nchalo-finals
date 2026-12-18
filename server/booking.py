@@ -940,6 +940,7 @@ def snapshot_package(store: Store, event_id: str, pkg: dict, party: int, req: di
         item = s.get("item") or {}
         stops.append({"index": i, "shop_id": shop["id"], "name": (s.get("name") or shop["name"]) if en else real_stop_name(s),
                       "category": _kind_en(s) if en else stop_category(s), "alley_name": s.get("alley_name"),
+                      "tier": s.get("tier"),   # 핫플·숨은 핫플(#651), 내 예약 종류 줄에 글자로
                       "item": item.get("name"), "eta": s.get("arrive"), "lat": s.get("lat"), "lng": s.get("lng"),
                       "discount_won": max(0, int(item.get("list", 0)) - int(item.get("package", 0))) * party})
     p = pkg.get("price") or {}
