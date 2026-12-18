@@ -59,7 +59,10 @@ export function formFromRequest(req, base) {
   if (req.party_ages) setAges(form, agesOf(req));   // 성인·청소년·어린이(#379). party_size 는 합계
   else if (req.party_size) setAges(form, { adult: Math.max(1, Math.min(8, req.party_size)), teen: 0, child: 0 });
   if (req.budget_per_person) form.budget_per_person = req.budget_per_person;
-  const h = nearestHome(req.home);
+  // 내가 말한 귀가지 이름은 가까운 대표 지점 이름(공덕→홍대입구)으로 바꾸지 않는다(#649): 대표 지점 이름과 안 맞으면 내 좌표 그대로 쓴다
+  const hn = (req.home && req.home.name) || req.home_name || '';
+  const near = nearestHome(req.home);
+  const h = near && (!hn || near.kw.some((k) => hn.includes(k)) || near.ko.includes(hn) || hn.includes(near.ko.replace(/\s*\(.*\)$/, ''))) ? near : null;
   form.customHome = null;
   if (h) form.home = h.id;
   else if (req.home && typeof req.home.lat === 'number') {
