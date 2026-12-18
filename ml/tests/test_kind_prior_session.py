@@ -1,6 +1,20 @@
 """업종 인기 사전과 세션 재정렬(#353)."""
 from ml import kind_prior
+import pytest
+
+from ml import preference
 from ml.preference import pop_weight, new_user, prefer, rank, session_sims
+
+
+@pytest.fixture
+def weights_on(monkeypatch):
+    """기본은 꺼 둠(12-18 결정). 켰을 때의 동작은 여기서 켜고 시험한다."""
+    monkeypatch.setattr(preference, "POP_WEIGHT", 0.3)
+    monkeypatch.setattr(preference, "SESSION_WEIGHT", 0.08)
+
+
+def test_weights_default_off():
+    assert preference.POP_WEIGHT == 0.0 and preference.SESSION_WEIGHT == 0.0 and pop_weight(new_user()) == 0.0
 
 
 def _rows():
@@ -31,7 +45,7 @@ def _course(cid, row, kind="bar"):
                                  {"id": cid + "2", "poi_kind": "restaurant", "list_price": 20000, "alley_code": row[0]}]}
 
 
-def test_popularity_prior_orders_new_users_and_fades_with_history():
+def test_popularity_prior_orders_new_users_and_fades_with_history(weights_on):
     low, high = _rows()
     courses = [_course("L", low), _course("H", high)]
     r = rank(new_user(), courses, explore=None, diversity=0.0)
@@ -54,7 +68,7 @@ def _plain(cid, kinds):
     return {"id": cid, "items": [{"id": f"{cid}{i}", "poi_kind": k, "list_price": 20000} for i, k in enumerate(kinds)]}
 
 
-def test_session_views_pull_similar_courses_up():
+def test_session_views_pull_similar_courses_up(weights_on):
     bar, cafe = _plain("BAR", ["bar", "bar"]), _plain("CAFE", ["cafe", "dessert"])
     base = rank(new_user(), [bar, cafe], explore=None, diversity=0.0)
     seen_cafe = [_plain("seen", ["cafe", "dessert"])]
