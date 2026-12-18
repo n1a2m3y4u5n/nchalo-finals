@@ -95,6 +95,13 @@ export function stagger(nodes) {
   });
 }
 
+/** 지도 핀 팝(확인 12): 0.6→1, 200ms, pop 곡선. Leaflet 핀은 바깥 요소의 transform이 위치라서 안쪽 첫 자식을 키운다. */
+export function popIn(el, { delay = 0 } = {}) {
+  const t = el && (el.firstElementChild || el);
+  if (!t || reduced() || !t.animate) return;
+  t.animate([{ opacity: 0, transform: 'scale(0.6)' }, { opacity: 1, transform: 'scale(1)' }], { duration: dur('--nc-dur-2', 200), delay, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)', fill: 'backwards' });
+}
+
 /** 한 요소를 8px 올라오며 나타나게. */
 export function enter(el) {
   if (!el || reduced() || !el.animate) return;

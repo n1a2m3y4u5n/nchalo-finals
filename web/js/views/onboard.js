@@ -12,6 +12,7 @@ import { loadSampleRoutes } from '../routes-map.js';
 import { shortTitle } from './packages.js';
 import { loadExits } from '../venue-exits.js';
 import { evTitle, isNoShow, DEFAULT_FORM } from '../conditions.js';
+import { stagger } from '../motion.js';
 
 const HOME_KEY = 'nchalo.home.v1';
 const ICO = (n, w = 20, h = w) => `<img src="assets/icons/onb-${n}.svg" alt="" width="${w}" height="${h}">`;
@@ -293,9 +294,17 @@ export function runOnboarding(need, { single = false } = {}) {
       api.get('/api/areas').then((a) => { areas = Array.isArray(a) ? a : []; }).catch(() => { areas = []; }),
     ]);
 
+    // 단계 전환(확인 12): 다음은 오른쪽 24px에서, 이전은 왼쪽에서 320ms emphasized로 들어온다(onboard.css .onb-page)
+    const ORDER = ['event', 'home', 'done'];
+    function stepDir(next) {
+      const cur = ORDER.indexOf(dlg.dataset.step);
+      dlg.dataset.dir = cur > ORDER.indexOf(next) ? 'back' : 'fwd';
+    }
     // -------------------------------------------------------------- ① 공연 고르기
+    let listIn = false;
     function showEvent() {
       const n = steps.indexOf('event') + 1;
+      stepDir('event');
       dlg.dataset.step = 'event';
       dlg.innerHTML = `<div class="onb-page onb-page-event">
         <div class="onb-col">
@@ -330,6 +339,7 @@ export function runOnboarding(need, { single = false } = {}) {
             <span class="onb-ev-txt"><b>${esc(evTitle(e))}</b><span>${esc(evSub(e))}</span></span>
             ${end || day ? `<span class="onb-ev-end"><b class="num">${esc(end || day)}</b><span>${esc(end ? (day ? tt(`${day} 끝`, `ends ${day}`) : tt('오늘 끝', 'ends tonight')) : tt('공연일', 'date'))}</span></span>` : ''}</button></li>`;
         }).join('');
+        if (!listIn) { listIn = true; stagger(list.children); } // 확인 12: 처음 그릴 때만 12px, 40ms 간격(찾기로 다시 그릴 때는 그대로)
         const empty = dlg.querySelector('[data-role="ev-empty"]');
         empty.hidden = rows.length > 0;
         empty.textContent = rows.length ? '' : (s ? tt('찾는 공연이 없어요. 이름을 줄여서 찾아보세요.', 'No match. Try a shorter name.') : tt('오늘 밤 공연을 불러오지 못했어요. 공연 없이 시작할 수 있어요.', 'Could not load tonight\'s shows. You can start without one.'));
@@ -425,6 +435,7 @@ export function runOnboarding(need, { single = false } = {}) {
     function showHome() {
       const n = steps.indexOf('home') + 1;
       const back = single || steps.indexOf('home') > 0;
+      stepDir('home');
       dlg.dataset.step = 'home';
       dlg.innerHTML = `<div class="onb-page onb-page-home">
         <div class="onb-col">
@@ -510,6 +521,7 @@ export function runOnboarding(need, { single = false } = {}) {
     async function showDone(where) {
       const n = total;
       const name = chosenHome.name || tt('지금 위치', 'Your location');
+      stepDir('done');
       dlg.dataset.step = 'done';
       await loaded;
       if (gone) return;

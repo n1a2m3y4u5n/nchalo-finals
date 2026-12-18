@@ -5,6 +5,7 @@ import { api, MOCK, hasEndpoint } from '../api.js';
 import { getState, setState } from '../state.js';
 import { esc, won, wonHTML, pct, num, nowKstIso, mins } from '../format.js';
 import { tag, errorBlock, skeleton, emptyBlock, ICON, openSheet, closeSheet } from '../ui.js';
+import { wave } from '../wave.js';
 import { createMap, amenityIcon, stopIcon, fit, spreadOffsets } from '../map.js';
 
 const STARTS = [
@@ -169,7 +170,7 @@ export async function render(root) {
       gender: st.gender || null, lang: getLang(), start_point: { lat: s.lat, lng: s.lng },
     };
     try {
-      const res = await api.post('/api/plan', req);
+      const res = await wave(() => api.post('/api/plan', req), 'plan');
       setState({ request: res.request || req, packages: res.packages || [], text: tt(`${s.ko} ${opts.distance}km 플로깅 러닝`, `${s.en} ${opts.distance} km plogging run`) });
       location.hash = '#/packages';
     } catch (err) {
@@ -236,7 +237,7 @@ export async function render(root) {
       out.innerHTML = `<div class="verify-result">${skeleton('list', 2)}</div>`;
       try {
         const useAi = await hasEndpoint('/api/plogging/verify-ai', false);
-        const r = await api.upload(useAi ? '/api/plogging/verify-ai' : '/api/plogging/verify', fd);
+        const r = await wave(() => api.upload(useAi ? '/api/plogging/verify-ai' : '/api/plogging/verify', fd), 'photo');
         const fill = typeof r.fill_ratio === 'number' ? Math.max(0, Math.min(1, r.fill_ratio)) : null;
         const aiNote = useAi ? (r.fallback ? tt('AI 키가 없어 규칙 판별만 했어요.', 'No AI key: rule check only.') : tt('AI 사진 판별과 규칙 검증을 모두 통과해야 인정돼요.', 'Both the AI photo check and the rules must pass.')) : '';
         out.innerHTML = `<div class="verify-result ${r.accepted ? 'ok' : 'hold'}">

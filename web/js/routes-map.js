@@ -6,7 +6,7 @@ import { api } from './api.js';
 import { esc, won } from './format.js';
 import { getLang } from './i18n.js';
 import { HOMES } from './state.js';
-import { drawPath, fadeIn, reduced, dur } from './motion.js';
+import { drawPath, fadeIn, popIn, reduced, dur } from './motion.js';
 
 const FALLBACK = ['#1f5bff', '#e5484d', '#f76b15', '#d6409f', '#12a594', '#30a46c', '#1b2a4a', '#e09b00'];
 /** 동선 색 n번(1부터). 토큰 --nc-route-n, 없으면 기본값. */
@@ -232,7 +232,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
       it.anims = [h, l];
       if (it.approx._path) fadeIn(it.approx._path, { delay }); // 점선은 길이로 그을 수 없어 옅게 나타낸다
       const ms = l.ms || dur('--nc-dur-draw', 900);
-      it.pins.forEach((p, k) => { const el = p.getElement(); if (el && !el.classList.contains('is-dup')) fadeIn(el, { delay: delay + (ms * (k + 1)) / (it.pins.length + 1) }); });
+      it.pins.forEach((p, k) => { const el = p.getElement(); if (el && !el.classList.contains('is-dup')) popIn(el, { delay: delay + (ms * (k + 1)) / (it.pins.length + 1) + k * 80 }); }); // 확인 12: 선이 닿을 때 핀 팝, 80ms 간격
       const be = it.bubble && it.bubble.getElement();
       if (be) fadeIn(be, { delay: delay + ms * 0.5 });
     });

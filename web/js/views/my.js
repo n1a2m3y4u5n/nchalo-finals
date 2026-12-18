@@ -12,7 +12,7 @@ import { moveView } from '../my-move.js';
 import { aiPillHTML, mountAi } from '../my-move-ai.js';
 import { reviewsHTML, bindReviews, reviewsAvailable } from '../pref.js';
 import { ordinal, leftText, ticketHTML, leadHTML, metaCardsHTML, legCardHTML } from '../my-ticket.js';
-import { tickScan, tick as tickText } from '../motion.js';
+import { tickScan, tick as tickText, stagger } from '../motion.js';
 import { runOnboarding } from './onboard.js';
 
 const POLL_MS = 15000;
@@ -149,6 +149,7 @@ export async function render(root, { params }) {
   let walk = null;
   const seen = new Map(); // 15초 갱신에서 바뀐 값만 슬라이드하려고 지난 글자를 기억한다
   let seenId = null; // 지금 티켓을 보여 주는 예약(다른 예약이나 화면 전환이면 새로 등장시킨다)
+  let listShown = false; // 다른 예약 목록은 처음 한 번만 차례로 올라온다(15초 갱신 때는 그대로)
 
   const hero = $('[data-role="hero"]');
 
@@ -184,6 +185,7 @@ export async function render(root, { params }) {
     const past = main.status === 'cancelled' ? [] : rest.filter((b) => b.status === 'cancelled').slice(0, 1); // 지난 예약은 가장 최근 하나만 탑승권으로
     const other = rest.filter((b) => b.status !== 'cancelled');
     list.innerHTML = (other.length ? `<h2 class="sec-h">${esc(tt('다른 예약', 'Other bookings'))}</h2>${other.map(cardHTML).join('')}` : '') + past.map((b) => pastHTML(b, false)).join('');
+    if (!listShown && list.children.length) { listShown = true; stagger(list.querySelectorAll('.card, .tk-wrap')); } // 처음 한 번만 차례로
     root.querySelectorAll('[data-qr]').forEach((el) => {
       qrSvg(el.dataset.qr, tt('체크인 QR', 'Check-in QR')).then((svg) => { if (el.isConnected) el.innerHTML = svg; })
         .catch(() => { el.innerHTML = `<p class="caption">${esc(tt('QR을 그리지 못했어요. 예약 번호로 체크인해 주세요.', 'Could not draw the QR. Use the booking number to check in.'))}</p>`; });

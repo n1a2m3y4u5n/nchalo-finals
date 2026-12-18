@@ -14,6 +14,7 @@ import { errorBlock, ICON, rideSummary, spanText } from '../ui.js';
 import { shortTitle } from './packages.js';
 import { createMap, fit } from '../map.js';
 import { stages, enter } from '../motion.js';
+import { wave } from '../wave.js';
 import { DEFAULT_FORM, conditionRows, eventArea, evTitle, formFromRequest, homeName, isConfirmPhrase, isNoShow, openConditions, requestFromForm, showIntent } from '../conditions.js';
 import { savedHome } from './onboard.js';
 
@@ -470,12 +471,13 @@ export async function render(root) {
     pending.className = 'ac-turn ac-ai ac-pending';
     pending.innerHTML = `${MALANG_AVA.replace('malang-base', 'malang-thinking')}<div class="ac-body"><p class="ac-say ac-wait"><span class="sr-only">${esc(t('chat.sending'))}</span><span aria-hidden="true">${esc(hidden ? tt('오늘 밤을 살펴보는 중이에요', 'Looking at tonight') : tt('답을 만드는 중이에요', 'Writing your answer'))}</span><span class="ac-wait-s" data-role="stage" aria-hidden="true"></span></p></div>`;
     log.appendChild(pending);
-    const stopStages = stages(pending.querySelector('[data-role="stage"]'), [tt('조건 읽는 중', 'Reading your conditions'), tt('날씨·막차 보는 중', 'Checking weather and trains'), tt('동선 계산 중', 'Calculating routes')]);
+    const stopStages = stages(pending.querySelector('[data-role="stage"]'), [tt('말씀하신 조건을 읽고 있어요', 'Reading what you asked'), tt('오늘 밤 동선을 맞춰 보고 있어요', 'Fitting tonight together')], { every: 2400 }); // 요청마다 늘 하는 일만 말한다(날씨·막차처럼 안 볼 수도 있는 것은 말하지 않음)
     scrollEnd();
     const sendBtn = $('[data-role="send"]');
     sendBtn.disabled = true;
     live(t('chat.sending'));
     try {
+      const msg = await wave(async () => {
       let res = null;
       try { res = await askAI(); } catch (_) { res = null; }
       let msg;
@@ -495,6 +497,8 @@ export async function render(root) {
             content: tt('AI 답이 늦어 말씀을 바로 읽었어요. 아래 조건이 맞으면 확정해 주세요.', 'The AI was slow, so I read your message directly. Confirm below if it looks right.'),
             meta: { packages: null, tool_calls: [], model: null, fallback: true, request: parsed || {}, form: resolveForm(parsed || {}), cards: [] } };
       }
+      return msg;
+      }, 'concierge');
       pending.remove();
       chat.push(msg);
       persist();
@@ -533,7 +537,7 @@ export async function render(root) {
     const statusEl = log.querySelector(`[data-cf-status="${i}"]`);
     const btns = log.querySelectorAll(`[data-confirm="${i}"], [data-edit="${i}"]`);
     btns.forEach((b) => { b.disabled = true; });
-    const stop = stages(statusEl, [tt('동선 계산 중', 'Calculating routes'), tt('가격 맞추는 중', 'Fitting prices')]);
+    const stop = stages(statusEl, [tt('고른 조건으로 동선을 짜고 있어요', 'Planning with your choices')]);
     try {
       let packages;
       let request;
@@ -543,7 +547,7 @@ export async function render(root) {
       } else {
         await eventsReady;
         const req = requestFromForm(meta.form, events, meta.request || {});
-        const res = await api.post('/api/plan', req);
+        const res = await wave(() => api.post('/api/plan', req), 'plan');
         packages = (res && res.packages) || [];
         request = (res && res.request) || req;
       }

@@ -8,6 +8,7 @@ import { esc, won, dateLabel, people, hm } from '../format.js';
 import { emptyBlock, errorBlock, ICON, spanText, homePlan } from '../ui.js';
 import { createBooking, newIdempotencyKey, payBooking, myBookings, isLocal, localNoteHTML } from '../booking.js';
 import { shortTitle } from './packages.js';
+import { wave } from '../wave.js';
 import { leafletReady } from '../map.js';
 import { routeOf } from '../routes-map.js';
 
@@ -237,12 +238,13 @@ async function renderForm(root, pkgId) {
     btn.classList.add('is-busy');
     try {
       const body = { plan_id: pkg.plan_id || null, package_id: pkg.id, party_size: party, nickname: nick, ...homeForBooking() };
-      let b;
-      try { b = await createBooking(body, idemKey); } catch (err) {
-        if (err.code !== 'idempotency_conflict') throw err;
-        idemKey = store.set(KEY_SLOT, newIdempotencyKey()); // 인원·닉네임을 바꿔 내용이 달라졌으면 새 예약으로 한 번 더
-        b = await createBooking(body, idemKey);
-      }
+      const b = await wave(async () => {
+        try { return await createBooking(body, idemKey); } catch (err) {
+          if (err.code !== 'idempotency_conflict') throw err;
+          idemKey = store.set(KEY_SLOT, newIdempotencyKey()); // 인원·닉네임을 바꿔 내용이 달라졌으면 새 예약으로 한 번 더
+          return createBooking(body, idemKey);
+        }
+      }, 'book');
       try { localStorage.setItem(NICK_KEY, nick); } catch (_) { /* 무시 */ }
       store.set(PARTY_SLOT, String(party));
       location.replace(`#/book/${encodeURIComponent(pkgId)}/pay/${encodeURIComponent(b.booking_id)}`);
@@ -335,7 +337,7 @@ async function renderPay(root, pkgId, bookingId) {
     btn.disabled = true;
     btn.classList.add('is-busy');
     try {
-      await payBooking(b.booking_id);
+      await wave(() => payBooking(b.booking_id), 'pay');
       const pkg = findPackage(pkgId);
       if (pkg) { store.del(slotOf(pkg)); store.del(`${slotOf(pkg)}_party`); }
       location.replace('#/my'); // 뒤로 가기로 결제 화면에 돌아오지 않게

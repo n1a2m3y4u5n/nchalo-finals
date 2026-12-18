@@ -21,10 +21,12 @@ body.my-ticket { background: var(--tk-bg, #f2f4f6); }
   position: relative; display: flex; flex-direction: column; overflow: hidden; border-radius: 18px; background: #fff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.08); color: var(--tk-ink);
 }
-/* 등장(my.js가 처음 나타날 때만 .tk-in을 붙인다): 윗부분이 12px 올라오고 떼는 칸이 80ms 뒤에 따라온다. */
-.tk-in .tk-main { animation: tk-rise var(--nc-dur-3) var(--nc-ease-out) backwards; }
-.tk-in .tk-stub { animation: tk-rise var(--nc-dur-3) var(--nc-ease-out) 80ms backwards; }
-@keyframes tk-rise { from { opacity: 0; transform: translateY(12px); } }
+/* 등장(확인 12, my.js가 처음 나타날 때만 .tk-in을 붙인다): 탑승권이 아래 24px에서 320ms emphasized로 올라오고,
+   떼는 칸은 400ms 뒤 6° 기울고 10px 내려간 자리에서 pop으로 착지한다(QR이 읽히도록 끝 모습은 반듯하게). */
+.tk-in .tk-main { animation: tk-rise var(--nc-dur-3) var(--nc-ease-emph) backwards; }
+.tk-in .tk-stub { animation: tk-land var(--nc-dur-3) var(--nc-ease-pop) 400ms backwards; transform-origin: 0 100%; }
+@keyframes tk-rise { from { opacity: 0; transform: translateY(24px); } }
+@keyframes tk-land { from { opacity: 0; transform: translate(6px, 10px) rotate(6deg); } }
 .tk-main { display: flex; flex-direction: column; gap: 14px; padding: 20px; min-width: 0; }
 .tk-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .tk-logo { display: inline-flex; align-items: center; gap: 8px; }

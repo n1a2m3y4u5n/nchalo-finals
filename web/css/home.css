@@ -32,7 +32,8 @@ body[data-route="start"].staged .canvas, body[data-route="packages"].staged .can
 .slab-show .ss-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slab-show b { flex: none; color: var(--nc-glow); font-weight: 700; }
 .slab-show:focus-visible, .slab-foot:focus-visible, .slab-link:focus-visible { outline: 3px solid var(--nc-glow); outline-offset: 2px; }
-.slab .sk { display: inline-block; width: 160px; height: 16px; border-radius: var(--nc-radius-sm); background: linear-gradient(90deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.12)) 0 0 / 200% 100%; }
+.slab .sk { display: inline-block; width: 160px; height: 16px; border-radius: var(--nc-radius-sm); background: rgba(255, 255, 255, 0.16); }
+.slab .sk::after { display: none; }
 .slab-h { margin: 0; font-size: var(--nc-fs-title); line-height: 36px; font-weight: 700; letter-spacing: -0.02em; color: #fff; }
 .slab-h label { cursor: text; }
 .slab .ask { display: grid; gap: 16px; }

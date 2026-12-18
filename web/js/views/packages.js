@@ -9,6 +9,7 @@ import { drawPackage } from '../map.js';
 import { stageMap, chip, frame } from '../stage.js';
 import { routeColor, inkOn, perPerson, routeOf, refineLegs, drawRoutes, venuePin, pointsOf } from '../routes-map.js';
 import { stagger } from '../motion.js';
+import { wave } from '../wave.js';
 import { prefLineHTML, noneHTML, bindPref } from '../pref.js';
 import { emptyBlock, errorBlock, ICON, modeLabel, toast, pickLang, homePlan, soldOutHTML, kindLabel, openSheet, closeSheet, legLabel } from '../ui.js';
 
@@ -128,7 +129,7 @@ export async function replanWithGender(gender) {
   const st = getState();
   const req = { ...(st.request || {}), gender };
   delete req.parsed;
-  const res = await api.post('/api/plan', req);
+  const res = await wave(() => api.post('/api/plan', req), 'plan');
   const packages = (res && res.packages) || [];
   setState({ request: res.request || req, packages, gender, form: { ...(st.form || {}), gender } });
   return packages;
@@ -412,7 +413,7 @@ export async function render(root) {
     const cur = getState();
     const req = { ...(cur.request || {}), party_size: n };
     delete req.parsed;
-    const res = await api.post('/api/plan', req);
+    const res = await wave(() => api.post('/api/plan', req), 'plan');
     const pkgs = (res && res.packages) || [];
     setState({ request: res.request || req, packages: pkgs, form: { ...(cur.form || {}), party_size: n } });
     draw(pkgs);
