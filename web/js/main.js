@@ -11,7 +11,7 @@ const ROUTES = [
   { re: /^\/?(?:start)?$/, load: () => import('./views/start.js'), nav: 'start', libs: ['leaflet'], stage: true },
   { re: /^\/how$/, load: () => import('./views/how.js'), nav: 'start', back: () => ({ href: '#/start', label: tt('홈으로', 'Back to home') }) },
   { re: /^\/packages$/, load: () => import('./views/packages.js'), nav: 'packages', libs: ['leaflet'], stage: true, back: () => ({ href: '#/start', label: tt('뒤로', 'Back'), history: true, phoneOnly: true }) },
-  { re: /^\/package\/(.+)$/, load: () => import('./views/detail.js'), nav: 'packages', libs: ['leaflet'], stage: true, back: () => ({ href: '#/packages', label: tt('패키지 목록으로', 'Back to packages') }) },
+  { re: /^\/package\/(.+)$/, load: () => import('./views/detail.js'), nav: 'packages', libs: ['leaflet'], stage: true, back: () => detailBack() },
   { re: /^\/book\/([^/]+)(?:\/pay\/([^/]+))?$/, load: () => import('./views/book.js'), nav: 'packages', libs: ['leaflet'], css: ['css/book.css'], back: (p) => ({ href: `#/package/${p[0]}`, label: tt('패키지로 돌아가기', 'Back to the package') }) },
   { re: /^\/my(?:\/(find))?$/, load: () => import('./views/my.js'), nav: 'my', libs: ['leaflet'], stage: true, back: () => ({ href: '#/start', label: tt('홈으로', 'Back to home'), phoneOnly: true }) },
   { re: /^\/shop(?:\/(scan))?$/, load: () => import('./views/shop.js'), nav: 'shop' },
@@ -45,6 +45,23 @@ function match(hash) {
   return { ...ROUTES[0], params: [] };
 }
 
+// 일정 상세의 뒤로 가기는 들어온 곳으로 돌아간다(사장님 12-18: AI 대화에서 연 상세에서 대화로 못 돌아옴).
+// 대화 → 상세면 대화로, 패키지 목록 → 상세면 목록으로, 그 밖(홈 등)은 홈으로. 상세 ↔ 예약 사이를 오가도 처음 들어온 곳을 기억한다.
+const FROM_KEY = 'nchalo.detailFrom';
+let curPath = location.hash.replace(/^#/, '') || '/';
+function rememberFrom(prev, next) {
+  if (!/^\/package\//.test(next) || /^\/(?:package|book)\//.test(prev)) return;
+  const from = /^\/(?:concierge|chat)$/.test(prev) ? 'chat' : /^\/packages$/.test(prev) ? 'packages' : 'start';
+  try { sessionStorage.setItem(FROM_KEY, from); } catch (_) { /* ignore */ }
+}
+function detailBack() {
+  let from = '';
+  try { from = sessionStorage.getItem(FROM_KEY) || ''; } catch (_) { /* ignore */ }
+  if (from === 'chat') return { href: '#/concierge', label: tt('대화로 돌아가기', 'Back to chat') };
+  if (from === 'packages') return { href: '#/packages', label: tt('패키지 목록으로', 'Back to packages') };
+  return { href: '#/start', label: tt('홈으로', 'Back to home') };
+}
+
 // 위쪽 공통 바의 뒤로 가기: 화면이 따로 뒤로 가기 단추를 두지 않고 이 한 곳만 쓴다(휴대폰·PC 모두 44px).
 const backBtn = document.querySelector('.topbar [data-role="topback"]');
 function markBack(r) {
@@ -72,6 +89,8 @@ async function route({ keepFocus = false } = {}) {
   const my = ++token;
   if (typeof cleanup === 'function') { try { cleanup(); } catch (e) { console.warn(e); } }
   cleanup = null;
+  const path = location.hash.replace(/^#/, '') || '/';
+  if (path !== curPath) { rememberFrom(curPath, path); curPath = path; }
   const r = match(location.hash);
   markNav(r.nav);
   markBack(r);
