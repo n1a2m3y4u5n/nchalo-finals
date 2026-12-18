@@ -4,7 +4,7 @@
 // 예약에는 회전 안내(turn-by-turn)가 없어 띠에는 "<가게>까지 걷는 중"을 쓴다.
 // b는 moveView()로 이 기기의 진행 상태(도착했어요·출발해요)와 고른 AI 안을 합친 예약이다.
 import { tt } from './i18n.js';
-import { esc, hm, fixJosa, won } from './format.js';
+import { esc, hm, fixJosa, won, fmtDur } from './format.js';
 import { ICON, toast } from './ui.js';
 import { api } from './api.js';
 import { stageMap, frame } from './stage.js';
@@ -127,19 +127,19 @@ function listHTML(b, m, walkInfo, hr) {
   const leg = (text, cls = '') => `<li class="mv-leg ${cls}"><span class="mv-line" aria-hidden="true"></span><span class="mv-legt">${cls.includes('ride') ? ICON.train : ICON.walk}${esc(text)}</span></li>`;
   m.segs.forEach((s) => {
     const wmin = Math.max(1, Math.round((s.b - s.a) / MIN));
-    if (s.kind === 'walk' && s.cur) rows.push(leg([tt(`걸어서 ${wmin}분`, `${wmin} min walk`), walkInfo.dist].filter(Boolean).join(' · '), 'cur'));
+    if (s.kind === 'walk' && s.cur) rows.push(leg([tt(`걸어서 ${fmtDur(wmin)}`, `${fmtDur(wmin)} walk`), walkInfo.dist].filter(Boolean).join(' · '), 'cur'));
     else if (s.kind === 'walk' && s.toStation && hr) trip();
-    else if (s.kind === 'walk') rows.push(leg(s.toStation && m.train ? tt(`걸어서 ${s.min}분 · ${m.train.station}`, `${s.min} min walk · ${m.train.station}`) : tt(`걸어서 ${s.min}분`, `${s.min} min walk`)));
+    else if (s.kind === 'walk') rows.push(leg(s.toStation && m.train ? tt(`걸어서 ${fmtDur(s.min)} · ${m.train.station}`, `${fmtDur(s.min)} walk · ${m.train.station}`) : tt(`걸어서 ${fmtDur(s.min)}`, `${fmtDur(s.min)} walk`)));
     else if (s.kind === 'stay') {
       const target = s.s.index === ph.stop.index;
       const st = spanText(s.a, s.b);
       rows.push(`<li class="mv-row stop${target ? ' target' : ''}${s.s.local ? ' added' : ''}"><span class="mv-t num">${esc(t2(s.a))}</span><span class="mv-dot${target ? ' on' : ''}" aria-hidden="true">${glyphOf(s.s)}</span><span class="mv-name">${esc(s.s.name)}</span>${st ? `<span class="mv-r num">${esc(tt(`${st} 머묾`, `${st} stay`))}</span>` : ''}</li>`);
     } else if (s.kind === 'ride' && hr) trip();
-    else if (s.kind === 'ride' && m.train && !m.train.taxi) rows.push(leg([`${m.train.line}${m.train.dir ? tt(` ${m.train.dir}행`, ` to ${m.train.dir}`) : ''}`, tt(`약 ${Math.round((s.b - s.a) / MIN)}분`, `~${Math.round((s.b - s.a) / MIN)} min`)].join(' · '), 'ride'));
+    else if (s.kind === 'ride' && m.train && !m.train.taxi) rows.push(leg([`${m.train.line}${m.train.dir ? tt(` ${m.train.dir}행`, ` to ${m.train.dir}`) : ''}`, tt(`약 ${fmtDur(Math.round((s.b - s.a) / MIN))}`, `~${fmtDur(Math.round((s.b - s.a) / MIN))}`)].join(' · '), 'ride'));
     if (s.kind === 'wait' || (s.kind === 'walk' && s.toStation && !m.segs.some((x) => x.kind === 'wait'))) {
       if (!m.train || m.train.taxi) return;
       const mg = m.train.margin;
-      rows.push(`<li class="mv-row train"><span class="mv-t num">${esc(t2(m.train.at))}</span><span class="mv-dot train" aria-hidden="true">${GLYPH.train}</span><span class="mv-name">${esc(tt(`${m.train.station} ${m.train.line} 막차`, `Last ${m.train.line} at ${m.train.station}`))}</span>${Number.isFinite(mg) ? `<span class="mv-r num warn">${esc(mg >= 0 ? tt(`${mg}분 여유`, `${mg} min spare`) : tt('놓칠 수 있어요', 'At risk'))}</span>` : ''}</li>`);
+      rows.push(`<li class="mv-row train"><span class="mv-t num">${esc(t2(m.train.at))}</span><span class="mv-dot train" aria-hidden="true">${GLYPH.train}</span><span class="mv-name">${esc(tt(`${m.train.station} ${m.train.line} 막차`, `Last ${m.train.line} at ${m.train.station}`))}</span>${Number.isFinite(mg) ? `<span class="mv-r num warn">${esc(mg >= 0 ? tt(`${fmtDur(mg)} 여유`, `${fmtDur(mg)} spare`) : tt('놓칠 수 있어요', 'At risk'))}</span>` : ''}</li>`);
     }
   });
   if (m.train && !m.train.taxi && !m.segs.some((x) => x.kind === 'wait' || x.toStation)) rows.push(`<li class="mv-row train"><span class="mv-t num">${esc(t2(m.train.at))}</span><span class="mv-dot train" aria-hidden="true">${GLYPH.train}</span><span class="mv-name">${esc(tt(`${m.train.station} 막차`, `Last train at ${m.train.station}`))}</span></li>`);
@@ -276,7 +276,7 @@ export function mountWalk(el, b) {
     if (transit && ph.kind === 'walk') {
       const stn = transit.from_station && transit.to_station ? `${stnName(transit.from_station)} → ${stnName(transit.to_station)}` : '';
       const wm = Math.round(transit.walk_min);
-      trHTML = `<p class="mv-tr" data-tick="tr2">${esc(stn ? tt(`대중교통 약 ${Math.round(transit.minutes)}분 (추정) · 도보 ${wm}분은 멀어요 · ${stn}`, `Transit ~${Math.round(transit.minutes)} min (est.) · ${stn}`) : tt(`대중교통 약 ${Math.round(transit.minutes)}분 (추정) · 도보 ${wm}분은 멀어요`, `Transit ~${Math.round(transit.minutes)} min (est.)`))}</p>`;
+      trHTML = `<p class="mv-tr" data-tick="tr2">${esc(stn ? tt(`대중교통 약 ${fmtDur(Math.round(transit.minutes))} (추정) · 도보 ${fmtDur(wm)}은 멀어요 · ${stn}`, `Transit ~${fmtDur(Math.round(transit.minutes))} (est.) · ${stn}`) : tt(`대중교통 약 ${fmtDur(Math.round(transit.minutes))} (추정) · 도보 ${fmtDur(wm)}은 멀어요`, `Transit ~${fmtDur(Math.round(transit.minutes))} (est.)`))}</p>`;
     }
     const [endL0, endR] = endsText(b, m);
     const endL = preview ? tt(`${t2(now)} 출발`, `Leave ${t2(now)}`) : endL0;
@@ -303,9 +303,9 @@ export function mountWalk(el, b) {
     const qrBtn = b.qr ? `<button type="button" class="mz-b" data-qr-open>${QR}<b>${esc(tt('체크인 QR', 'Check-in QR'))}</b></button>` : '';
     const advBtn = !preview ? `<button type="button" class="mz-b pri" data-move-advance aria-label="${esc(btn)}"><b>${esc(advLabel)}</b></button>` : '';
     const btns = `${qrBtn}${shorten ? `<button type="button" class="mz-b pri" data-ai-shorten><b>${esc(tt('줄인 일정 보기', 'See a shorter plan'))}</b></button>` : (hasM ? advBtn : '')}`;
-    if (hasM && ph.kind === 'walk' && walkCur != null && !transit && !preview) { const bt = el.querySelector('[data-role="wk-banner-text"]'); if (bt) bt.textContent = tt(`${next.name}까지 걸어서 ${Math.max(1, Math.round(walkCur))}분`, `${Math.max(1, Math.round(walkCur))} min walk to ${next.name}`); }
+    if (hasM && ph.kind === 'walk' && walkCur != null && !transit && !preview) { const bt = el.querySelector('[data-role="wk-banner-text"]'); if (bt) bt.textContent = tt(`${next.name}까지 걸어서 ${fmtDur(Math.max(1, Math.round(walkCur)))}`, `${fmtDur(Math.max(1, Math.round(walkCur)))} walk to ${next.name}`); }
     body.innerHTML = `${lead}
-      ${hasM && cut ? `<hr class="mz-hr"><p class="mz-ai">${ICON.chat}<span>${esc(tt(`AI가 ${cut.name}${eul(cut.name)} ${cut.min}분 줄이면 여유가 ${tr.margin + cut.min}분으로 늘어요`, `If AI trims ${cut.name} by ${cut.min} min, you gain ${tr.margin + cut.min} min`))}</span></p>` : ''}
+      ${hasM && cut ? `<hr class="mz-hr"><p class="mz-ai">${ICON.chat}<span>${esc(tt(`AI가 ${cut.name}${eul(cut.name)} ${fmtDur(cut.min)} 줄이면 여유가 ${fmtDur(tr.margin + cut.min)}으로 늘어요`, `If AI trims ${cut.name} by ${fmtDur(cut.min)}, you gain ${fmtDur(tr.margin + cut.min)}`))}</span></p>` : ''}
       ${hasM ? `<div class="mz-btns">${btns}</div>${shorten ? `<button type="button" class="mz-adv" data-move-advance aria-label="${esc(btn)}">${esc(advLabel)}</button>` : ''}` : (qrBtn ? `<div class="mz-btns one">${qrBtn}</div>` : '')}
       <button type="button" class="mz-fold" data-sheet-toggle aria-label="${esc(tt('남은 일정·결제·예약 번호 펼치기', 'Show the rest, payment and booking number'))}"><span>${esc(tt('남은 일정·결제·예약 번호', 'Rest of tonight, payment, booking no.'))}</span>${ICON.chevD}</button>
       ${trHTML}

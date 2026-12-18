@@ -1,7 +1,7 @@
 // 내 예약의 탑승권 (Figma 확인 10 · 217:465). 값은 모두 예약 API(Booking)에서 온다. 없는 칸은 그리지 않는다.
 // 도착지는 집(package.home)뿐이다. 집이 없으면 막차 역으로 대신하지 않고 "집 정하기" 버튼을 둔다. 막차는 한 칸에 한 번만 보인다.
 import { tt } from './i18n.js';
-import { esc, hm, dateLabel, people, fixJosa, dayKey, diffMin } from './format.js';
+import { esc, hm, dateLabel, people, fixJosa, dayKey, diffMin, fmtDur } from './format.js';
 import { ICON } from './ui.js';
 
 export const ordinal = (i) => tt(`${i + 1}차`, `Stop ${i + 1}`);
@@ -39,13 +39,13 @@ export function destOf(b) {
 export function durationText(a, z) {
   const m = diffMin(a, z);
   if (m === null || m <= 0) return '';
-  return m >= 60 ? tt(`${Math.floor(m / 60)}시간 ${m % 60}분`, `${Math.floor(m / 60)} h ${m % 60} min`) : tt(`${m}분`, `${m} min`);
+  return fmtDur(m);
 }
 
 export function leftText(iso) {
   const m = Math.round((new Date(iso).getTime() - Date.now()) / 60000);
   if (!Number.isFinite(m)) return '';
-  if (m > 0) return m >= 60 ? tt(`${Math.floor(m / 60)}시간 ${m % 60}분`, `${Math.floor(m / 60)} h ${m % 60} min`) : tt(`${m}분`, `${m} min`);
+  if (m > 0) return fmtDur(m);
   if (m > -30) return tt('지금 출발', 'Leave now');
   return '';
 }
@@ -112,7 +112,7 @@ export function lastTrainBlock(b) {
   const by = (bd && bd.leave_by) || hp.leave_by;
   const at = lastTrainAt({ ...hp, last_train: time, leave_by: by });
   const m = at && okT(by) ? diffMin(by, at) : null;
-  return { title: tt(`${station(stn)} ${ln ? `${ln} ` : ''}막차`, `Last train, ${station(stn)}${ln ? ` ${ln}` : ''}`), dir: dir ? tt(`${bare(dir)} 방면`, `towards ${bare(dir)}`) : '', margin: m != null && m > 0 ? tt(`${m}분 여유`, `${m} min spare`) : '', time };
+  return { title: tt(`${station(stn)} ${ln ? `${ln} ` : ''}막차`, `Last train, ${station(stn)}${ln ? ` ${ln}` : ''}`), dir: dir ? tt(`${bare(dir)} 방면`, `towards ${bare(dir)}`) : '', margin: m != null && m > 0 ? tt(`${fmtDur(m)} 여유`, `${fmtDur(m)} spare`) : '', time };
 }
 
 function orderRows(b) {
@@ -130,7 +130,7 @@ function orderRows(b) {
   if (h && h.name && b.status !== 'cancelled') {
     const at = h.arrive_iso || h.arrive;
     rows.push({ t: okT(at) ? hm(at) : (h.arrive || ''), name: h.name === '집' ? tt('집 도착', 'Home') : tt(`${h.name} 집 도착`, `Home, ${h.name}`),
-      sub: h.station && h.walk_min != null ? tt(`${station(h.station)}에서 걸어서 ${h.walk_min}분`, `${h.walk_min} min walk from ${station(h.station)}`) : '', cls: 'end' });
+      sub: h.station && h.walk_min != null ? tt(`${station(h.station)}에서 걸어서 ${fmtDur(h.walk_min)}`, `${fmtDur(h.walk_min)} walk from ${station(h.station)}`) : '', cls: 'end' });
   }
   return rows;
 }

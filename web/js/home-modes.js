@@ -3,14 +3,14 @@
 // car{minutes, distance_km, toll_won, fuel_won, source kakao|estimate, approx}, taxi{fare_won, minutes, to?},
 // last_mile{mode walk|taxi, from, minutes, fare_won?, note?}, intercity{terminal, kind}.
 import { tt } from './i18n.js';
-import { esc } from './format.js';
+import { esc, fmtDur } from './format.js';
 import { extMapsHTML, estimateNote } from './ext-maps.js';
 import { homeRoute, legsHTML } from './move-transit.js';
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const m0 = (v) => Math.round(v);
 const won = (v) => `${Math.round(v).toLocaleString('ko-KR')}${tt('원', ' KRW')}`;
-const dur = (m) => (m >= 60 ? tt(`${Math.floor(m / 60)}시간 ${m0(m % 60) ? `${m0(m % 60)}분` : ''}`.trim(), `${Math.floor(m / 60)} h ${m0(m % 60)} min`) : tt(`${m0(m)}분`, `${m0(m)} min`));
+const dur = (m) => fmtDur(m0(m));
 
 export const homePlanOf = (pkg) => (pkg && (pkg.home_plan || (pkg.ride_home && pkg.ride_home.home_plan))) || null;
 

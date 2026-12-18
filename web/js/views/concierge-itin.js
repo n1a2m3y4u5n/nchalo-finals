@@ -5,7 +5,7 @@
 // 서버가 준 패키지 값만 쓴다. 사진·별점·리뷰 수·영업시간은 서버에 없으니 그리지 않는다(없는 칸은 줄째 뺀다).
 import { homeModesHTML } from '../home-modes.js';
 import { tt } from '../i18n.js';
-import { esc, hm, won } from '../format.js';
+import { esc, hm, won, fmtDur } from '../format.js';
 import { ICON, homePlan, openSheet, closeSheet, toast } from '../ui.js';
 import { createMap, fit } from '../map.js';
 import { routeOf, drawRoutes, pointsOf, perPerson } from '../routes-map.js';
@@ -30,7 +30,7 @@ const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
 const isHttp = (u) => typeof u === 'string' && /^https?:\/\//i.test(u) && u.length <= 500;
 const minOf = (n) => Math.max(1, Math.round(n));
 const dist = (k) => (!isNum(k) || k <= 0 ? '' : k < 1 ? `${Math.round(k * 1000 / 10) * 10}m` : `${(Math.round(k * 10) / 10).toString()}km`);
-const span = (m) => { const h = Math.floor(m / 60); const r = m % 60; return h ? tt(`${h}시간${r ? ` ${r}분` : ''}`, `${h} h${r ? ` ${r} min` : ''}`) : tt(`${r}분`, `${r} min`); };
+const span = (m) => fmtDur(m);
 const diffMin = (a, b) => { const x = Date.parse(a); const y = Date.parse(b); return Number.isFinite(x) && Number.isFinite(y) ? Math.round((x - y) / 60000) : null; };
 const addMin = (iso, m) => { const x = Date.parse(iso); return Number.isFinite(x) && isNum(m) ? new Date(x + m * 60000).toISOString() : null; };
 const lineColor = (line) => { const d = String(line || '').match(/\d/); return (d && LINE_COLOR[d[0]]) || '#1f5bff'; };
@@ -63,7 +63,7 @@ const dwellOf = (s) => (isNum(s.dwell_min) && s.dwell_min > 0 ? minOf(s.dwell_mi
 /** 이동 한 구간 → "걷기 8분 · 550m". */
 function legText(leg) {
   if (!leg) return '';
-  const parts = [`${modeName(leg.mode)} ${tt(`${minOf(leg.minutes || 0)}분`, `${minOf(leg.minutes || 0)} min`)}`, dist(leg.distance_km)].filter(Boolean);
+  const parts = [`${modeName(leg.mode)} ${fmtDur(minOf(leg.minutes || 0))}`, dist(leg.distance_km)].filter(Boolean);
   return parts.join(' · ');
 }
 
@@ -102,7 +102,7 @@ function lastTrainLine(r) {
 
 const homeLabel = (r) => (r.home ? noVirtual(r.home.name || '') : '');
 const partyOf = (pkg, party) => (isNum(party) && party > 0 ? party : (pkg && isNum(pkg.party_size) ? pkg.party_size : 2));
-const minText = (m) => tt(`${m}분`, `${m} min`);
+const minText = (m) => fmtDur(m);
 const lineNo = (line) => String(line || '').replace(/\D/g, '') || 'M';
 
 /** 결론 한 줄(B2차: 첫 줄이 답). */
@@ -131,7 +131,7 @@ function mainStats(pkg, r, party) {
 function walkLine(leg) {
   if (!leg) return '';
   const m = minOf(leg.minutes || 0);
-  const t = leg.mode === 'walk' ? tt(`걸어서 ${m}분`, `${m} min walk`) : tt(`${modeName(leg.mode)} ${m}분`, `${modeName(leg.mode)} ${m} min`);
+  const t = leg.mode === 'walk' ? tt(`걸어서 ${fmtDur(m)}`, `${fmtDur(m)} walk`) : tt(`${modeName(leg.mode)} ${fmtDur(m)}`, `${modeName(leg.mode)} ${fmtDur(m)}`);
   return `<li class="ci-leg">${ico(MODE_IC[leg.mode] || 'walk')}<span>${esc(t)}</span></li>`;
 }
 
@@ -356,7 +356,7 @@ function routeList(pkg, r) {
     if (k === 0) out.push(stepRow({ time: hm(s.depart || s.arrive), mark: RING, name: placeName(s), right: tt('출발', 'Start') }));
     else {
       n += 1;
-      out.push(stepRow({ time: hm(s.arrive), mark: `<span class="ci-n num">${n}</span>`, name: placeName(s), right: dwellOf(s) != null ? tt(`${dwellOf(s)}분 머물기`, `${dwellOf(s)} min stay`) : '' }));
+      out.push(stepRow({ time: hm(s.arrive), mark: `<span class="ci-n num">${n}</span>`, name: placeName(s), right: dwellOf(s) != null ? tt(`${fmtDur(dwellOf(s))} 머물기`, `${fmtDur(dwellOf(s))} stay`) : '' }));
     }
     const leg = legFrom(pkg, s.order);
     if (!leg) return;
@@ -397,7 +397,7 @@ export function openRoute(pkg, { onPick, party = null } = {}) {
   parts.filter(([m]) => m !== 'walk' && m !== 'subway').forEach(([m, v]) => { const f = others.find((x) => x[0] === m); if (f) f[1] += v; else others.push([m, v]); });
   const pp = perPerson(pkg, pt);
   const sumLine = [
-    walk ? esc(tt(`걷기 ${minOf(walk)}분`, `Walk ${minOf(walk)} min`)) : '',
+    walk ? esc(tt(`걷기 ${fmtDur(minOf(walk))}`, `Walk ${fmtDur(minOf(walk))}`)) : '',
     ...others.map(([m, v]) => esc(`${modeName(m)} ${minText(minOf(v))}`)),
     ...byLine.map(([line, v]) => `<b style="color:${lineColor(line)}">${esc(`${line || modeName('subway')} ${minText(minOf(v))}`)}</b>`),
     pp != null ? esc(tt(`1인 ${won(pp)}`, `${won(pp)} each`)) : '',

@@ -21,6 +21,7 @@ from .booking import booking_doc, owned_booking, parse_t, public_base
 from .cards import modes_card, replan_card
 from .errors import ApiError
 from .clock import app_now
+from engine.textutil import fmt_dur
 
 log = logging.getLogger("nchalo.server")
 
@@ -29,6 +30,7 @@ TRIP_SYSTEM = """In-trip help (only when the context block has <trip>). The user
 - Be proactive: when the user mentions delay, traffic, being late, tiredness, rain or a closed shop, call the tools right away instead of asking what they want. If the position is missing or the position_source is not client, say once that the answer uses the last known place and ask them to share their location.
 - Tools: get_my_itinerary (remaining stops, progress, last-train plan), compare_modes (minutes per way of getting to the next stop or home: walk, bike, subway, taxi), replan_remaining (up to two alternative remaining itineraries that still catch the last train: walk_only, replace_stop_kind, add_stop_kind, mode). Prefer compare_modes for "traffic jam / running late", replan_remaining for "change a stop / one more place", get_my_itinerary for "why / when / what's next".
 - Explain with numbers from the tools: minutes, clock times, won. For "why leave at HH:MM" give the arithmetic from get_my_itinerary (last train, the 30-minute arrival buffer, transfer margin, walk to the station).
+- Durations: when you write a duration in Korean, anything of 60 minutes or more is "n시간 n분" (64 minutes is "1시간 4분", 120 minutes is "2시간"); under 60 stays "n분". Clock times stay as HH:MM.
 - Always state the last-train impact in every answer that touches timing or stops: the last train time, the margin in minutes (last_train_margin_min), and whether the plan still fits. If an option misses the last train, say so and give the taxi alternative with its minutes and fare.
 - Our own data first: use the tool results; web_search only for facts the tools do not cover.
 - Options are suggestions only. You cannot change the booking; say the user can follow an option themselves, and that replaced or added shops are not part of the booked package (no package discount or check-in there). Never claim anything was changed.
@@ -140,7 +142,7 @@ def _home_plan_view(trip: Trip) -> dict | None:
     if leave:
         out["minutes_until_leave_by"] = int((leave - trip.now).total_seconds() // 60)
     if hp.get("last_train") and leave is not None and buf is not None and walk is not None:
-        out["why_leave_by"] = (f"막차 {hp['last_train']} − 역 도착 여유 {buf}분 − 환승 여유 {trans}분 − 역까지 도보 {walk}분 = "
+        out["why_leave_by"] = (f"막차 {hp['last_train']} − 역 도착 여유 {fmt_dur(buf)} − 환승 여유 {fmt_dur(trans)} − 역까지 도보 {fmt_dur(walk)} = "
                                f"{_hm(hp.get('leave_by'))}")
     return out
 
@@ -271,15 +273,15 @@ def modes_sentence(res: dict) -> str:
     items = res.get("items") or []
     if not items:
         return "이동 수단별 시간을 계산하지 못했어요."
-    parts = [f"{MODE_KO.get(i['mode'], i['mode'])} {i['minutes']}분{_fare(i)}"
+    parts = [f"{MODE_KO.get(i['mode'], i['mode'])} {fmt_dur(i['minutes'])}{_fare(i)}"
              f"{' (근사)' if i.get('approx') else ''}" for i in items]
     best = items[0]
     s = f"{res.get('to')}까지 지금 위치에서 " + ", ".join(parts) + f". 가장 빠른 건 {MODE_KO.get(best['mode'], best['mode'])}예요."
     if best.get("last_train_margin_min") is not None:
         if best.get("last_train_ok", best["last_train_margin_min"] >= 10):
-            s += f" 그렇게 가도 막차({best.get('last_train')})까지 {best['last_train_margin_min']}분 여유가 있어요."
+            s += f" 그렇게 가도 막차({best.get('last_train')})까지 {fmt_dur(best['last_train_margin_min'])} 여유가 있어요."
         else:
-            s += f" 다만 그렇게 가도 막차({best.get('last_train')})를 놓칠 수 있어요(여유 {best['last_train_margin_min']}분)."
+            s += f" 다만 그렇게 가도 막차({best.get('last_train')})를 놓칠 수 있어요(여유 {fmt_dur(best['last_train_margin_min'])})."
     miss = [MODE_KO.get(i["mode"], i["mode"]) for i in items[1:] if i.get("last_train_ok") is False]
     if miss:
         s += f" {', '.join(miss)}(으)로 가면 막차를 놓칠 수 있어요."
@@ -323,7 +325,7 @@ def replan_sentence(res: dict) -> str:
     o = opts[0]
     s = f"{o['label']} 안이에요. 새 일정은 " + " → ".join(f"{x['name']} {x['time']}" for x in o["stops"])
     if o.get("last_train_margin_min") is not None:
-        s += f", 막차({o.get('last_train')})까지 {o['last_train_margin_min']}분 여유가 남아요"
+        s += f", 막차({o.get('last_train')})까지 {fmt_dur(o['last_train_margin_min'])} 여유가 남아요"
     return s + ". 제안일 뿐 예약은 바뀌지 않았어요."
 
 
@@ -366,7 +368,7 @@ def rule_reply(trip: Trip, deps: Any, text: str) -> dict:
         reply = (f"막차는 {hp.get('station')}역 {hp.get('last_train')}이에요. " + (f"{hp['why_leave_by']}이라서 " if hp.get("why_leave_by") else "")
                  + f"{hp.get('leave_by')}에는 가게를 나서야 해요.")
         if hp.get("minutes_until_leave_by") is not None:
-            reply += f" 지금부터 {hp['minutes_until_leave_by']}분 남았어요."
+            reply += f" 지금부터 {fmt_dur(hp['minutes_until_leave_by'])} 남았어요."
     else:
         reply = (f"지금까지 {it['progress']['done']}곳을 다녀왔고 " + (f"다음은 {nxt['name']}({nxt['time']})이에요."
                                                                if nxt else "남은 거점은 없어요. 귀가만 남았어요."))

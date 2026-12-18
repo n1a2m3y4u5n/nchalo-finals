@@ -21,6 +21,7 @@ from datetime import timedelta
 
 from . import alley_score, anywhere, capacity, congestion, data, dispersion, enlocal, evidence, farhome, geo, grouping, homeplan, pricing, textutil
 from . import party, plan_extras, weather_pref  # 실내 선호·자차·실시간 지하철(#230)
+from .textutil import fmt_dur
 
 MODES = ("event", "daily", "foreign")
 DWELL = {"restaurant": 60, "bar": 70, "cafe": 35, "dessert": 35, "spot": 25}
@@ -782,10 +783,10 @@ def _home_plan_lines(pkg: dict, hp: dict, ride: dict, lang: str) -> list[str]:
     st = hp.get("station")
     sched = hp.get("schedule") or ""
     dir_ = f"({d.get('direction')} 방면)" if d.get("direction") else ""
-    margin = f", 환승 여유 {d.get('transfer_margin_min')}분" if d.get("transfer_margin_min") else ""
+    margin = f", 환승 여유 {fmt_dur(d.get('transfer_margin_min'))}" if d.get("transfer_margin_min") else ""
     if hp["mode"] == "subway":
         out.append(f"막차 가드레일: {sched} 막차는 {st}역 {hp['last_train']}{dir_}. 동승이 확정되지 않아 {lbt}까지 "
-                   f"마지막 가게를 나서도록 동선을 끝냈어요(역에 막차 30분 전 도착{margin}, 도보 {hp['walk_min']:.0f}분)"
+                   f"마지막 가게를 나서도록 동선을 끝냈어요(역에 막차 30분 전 도착{margin}, 도보 {fmt_dur(hp['walk_min'])})"
                    if lang != "en" else
                    f"Last-train guard: last train from {textutil.romanize_word(st)} Stn. at {hp['last_train']} "
                    f"({sched}); leave the last stop by {lbt} (30 min buffer).")
@@ -883,7 +884,7 @@ def _finalize(pkg: dict, ctx: _Ctx | None = None) -> dict:
     for lg in pkg["legs"]:
         if lg.get("mode") == "bike":
             a, b = stops[lg["from"] - 1], stops[lg["to"] - 1]
-            ex.append(f"{a['name']} → {b['name']} {lg['distance_km']:.1f}km는 따릉이 {lg['minutes']:.0f}분"
+            ex.append(f"{a['name']} → {b['name']} {lg['distance_km']:.1f}km는 따릉이 {fmt_dur(lg['minutes'])}"
                       if lang != "en" else f"{a['name']} → {b['name']}: {lg['distance_km']:.1f} km by Ttareungyi bike")
             break
     if meta["mode"] == "event" and lang != "en":

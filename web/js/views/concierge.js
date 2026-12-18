@@ -10,7 +10,7 @@ import { t, tt, getLang } from '../i18n.js';
 import { api, hasEndpoint } from '../api.js';
 import { getState, setState, HOMES } from '../state.js';
 import { venueNowForRequest, fillWhenReady } from '../venue-now.js';
-import { esc, won, wonHTML } from '../format.js';
+import { esc, won, wonHTML, fmtDur } from '../format.js';
 import { errorBlock, ICON, rideSummary, spanText, toast } from '../ui.js';
 import { shortTitle } from './packages.js';
 import { createMap, fit } from '../map.js';
@@ -67,8 +67,7 @@ const hhmm = (v) => { const s = String(v || ''); const m = s.match(/(\d{1,2}):(\
 const toMin = (v) => { const s = hhmm(v); if (!s) return null; const [h, m] = s.split(':').map(Number); return (h < 5 ? h + 24 : h) * 60 + m; };
 function spanKo(min) {
   if (min == null || min < 0) return null;
-  const h = Math.floor(min / 60); const m = min % 60;
-  return tt(h ? `${h}시간${m ? ` ${m}분` : ''}` : `${m}분`, h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`);
+  return fmtDur(min);
 }
 const nowMin = () => { const d = new Date(); const h = d.getHours(); return (h < 5 ? h + 24 : h) * 60 + d.getMinutes(); };
 const label = (o) => (typeof o === 'string' ? o : (o && (o.label || o.text || o.title || o.value)) || '');
@@ -103,7 +102,7 @@ function weatherText(w) {
 function trainText(lt, endMin) {
   if (!lt || typeof lt !== 'object') return null;
   const time = hhmm(lt.time);
-  if (!time) return lt.seconds != null ? tt(`${lt.station || ''} 막차 ${Math.max(1, Math.round(lt.seconds / 60))}분 뒤`, `Last train in ${Math.max(1, Math.round(lt.seconds / 60))} min`).trim() : null;
+  if (!time) return lt.seconds != null ? tt(`${lt.station || ''} 막차 ${fmtDur(Math.max(1, Math.round(lt.seconds / 60)))} 뒤`, `Last train in ${fmtDur(Math.max(1, Math.round(lt.seconds / 60)))}`).trim() : null;
   const where = lt.direction ? tt(`${lt.direction}행`, `to ${lt.direction}`) : (lt.station || '');
   const left = endMin != null ? toMin(time) - endMin : null;
   const spare = left != null && left > 0 ? tt(`, ${spanKo(left)} 여유`, `, ${spanKo(left)} to spare`) : '';
@@ -143,7 +142,7 @@ function placesCard(c, key) {
   return `<section class="ac-card ac-places" aria-label="${esc(tt('찾은 곳', 'Places found'))}">
     ${hasMap ? `<div class="ac-minimap" data-minimap="${esc(key)}" aria-hidden="true"></div>` : ''}
     <ol class="ac-pl-list">${items.map((x, i) => {
-      const sub = [x.summary || x.note || x.desc, x.walk_min ? tt(`도보 ${x.walk_min}분`, `${x.walk_min} min walk`) : null, x.hours, x.category]
+      const sub = [x.summary || x.note || x.desc, x.walk_min ? tt(`도보 ${fmtDur(x.walk_min)}`, `${fmtDur(x.walk_min)} walk`) : null, x.hours, x.category]
         .filter((s) => typeof s === 'string' ? s.trim() : s).map(noVirtual).join(' · ');
       const review = isHttp(x.review_url) ? x.review_url : null;
       return `<li class="ac-pl"><span class="ac-pl-n num">${i + 1}</span><span class="ac-pl-b">
@@ -172,7 +171,7 @@ function lastTrainCard(c) {
   const title = [tt(`${c.station || ''} 막차 ${time || ''}`.replace(/\s+/g, ' ').trim(), `Last train ${c.station ? `at ${c.station} ` : ''}${time || ''}`.trim()), lineName].filter(Boolean).join(' · ');
   let left = null;
   if (time) { const d = toMin(time) - nowMin(); if (d > 0 && d < 12 * 60) left = tt(`${spanKo(d)} 남음`, `${spanKo(d)} left`); }
-  else if (c.seconds != null) left = tt(`${Math.max(1, Math.round(c.seconds / 60))}분 뒤 도착`, `arrives in ${Math.max(1, Math.round(c.seconds / 60))} min`);
+  else if (c.seconds != null) left = tt(`${fmtDur(Math.max(1, Math.round(c.seconds / 60)))} 뒤 도착`, `arrives in ${fmtDur(Math.max(1, Math.round(c.seconds / 60)))}`);
   const dir = c.direction ? tt(`${c.direction} 방면`, `towards ${c.direction}`) : null;
   if (!time && !left) return '';
   return `<section class="ac-card ac-train" aria-label="${esc(tt('막차', 'Last train'))}">

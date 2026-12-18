@@ -2,7 +2,7 @@
 // 가게 사이 이동 분, 귀가. 값은 모두 /api/plan 패키지의 실제 필드(stops[].arrive·name·poi_kind·item, legs[].minutes, home_plan)다.
 // 줄 모양은 코스 비교(packages.js)의 순서 목록(.st)과 같다.
 import { tt, getLang } from './i18n.js';
-import { esc, hm, won } from './format.js';
+import { esc, hm, won, fmtDur } from './format.js';
 import { perPerson } from './routes-map.js';
 import { homeLine } from './views/packages.js';
 
@@ -32,7 +32,7 @@ function marginOf(p) {
     }
     if (!Number.isNaN(lt) && !Number.isNaN(dep)) {
       const min = Math.round((lt - dep) / 60000 - (Number(hp.walk_min) || 0));
-      return { min, text: min >= 0 ? tt(`${min}분`, `${min} min`) : tt('막차 뒤', 'After'), bad: min <= 5 };
+      return { min, text: min >= 0 ? fmtDur(min) : tt('막차 뒤', 'After'), bad: min <= 5 };
     }
   }
   if (p.after_last_train) return { min: null, text: tt('막차 뒤', 'After'), bad: true };
@@ -55,7 +55,7 @@ export function trendDetailHTML(route) {
       const mode = (l && l.mode) || 'walk';
       const w = MODE_WORD[mode] || [mode, mode];
       const mins = Math.max(1, Math.round(l && typeof l.minutes === 'number' ? l.minutes : (ms(s.arrive) - ms(prev.depart || prev.arrive)) / 60000));
-      rows.push(mv(`${tt(w[0], w[1])} ${tt(`${mins}분`, `${mins} min`)}`));
+      rows.push(mv(`${tt(w[0], w[1])} ${fmtDur(mins)}`));
     }
     const first = i === 0;
     const it = s.item;
@@ -71,7 +71,7 @@ export function trendDetailHTML(route) {
   if (hp && last) {
     const walk = Math.round(Number(hp.walk_min) || 0);
     const at = ms(last.depart || last.arrive) + (Number(hp.walk_min) || 0) * 60000;
-    if (walk >= 1) rows.push(mv(tt(`걷기 ${walk}분`, `Walk ${walk} min`)));
+    if (walk >= 1) rows.push(mv(tt(`걷기 ${fmtDur(walk)}`, `Walk ${fmtDur(walk)}`)));
     rows.push(`<li class="st st-stop st-stn"><b class="st-t num">${esc(hm(new Date(at).toISOString()))}</b>
       <span class="st-mk"><span class="st-stn-mk" aria-hidden="true">${esc(tt('역', 'M'))}</span></span>
       <span class="st-nm"><b class="st-name">${esc(tt(`${hp.station}역`, `${hp.station} Stn`))}</b><span class="st-kind">${esc(hp.direction ? tt(`${hp.direction} 방면`, `to ${hp.direction}`) : '')}</span></span>

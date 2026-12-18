@@ -6,7 +6,7 @@ import { extMapsHTML, estimateNote } from '../ext-maps.js';
 import { t, tt, getLang } from '../i18n.js';
 import { api, MOCK } from '../api.js';
 import { getState, setState, findPackage } from '../state.js';
-import { esc, won, wonHTML, hm, dateLabel, mins, km, pct, people, matchChance } from '../format.js';
+import { esc, won, wonHTML, hm, dateLabel, mins, km, pct, people, matchChance, fmtDur } from '../format.js';
 import { levelFromIndex, levelLabel, tag, emptyBlock, errorBlock, skeleton, toast, ICON, MODE_ICON, legLabel, tipHTML, homePlan, homePlanHTML, spanText, soldOutHTML, seatsLeftText, closeSheet } from '../ui.js';
 import { receiptHTML, fundBarHTML, offPeak, OFFPEAK_TIP, offPeakNone, OFFPEAK_NONE, funderText } from '../price.js';
 import { stageMap, chip, frame } from '../stage.js';
@@ -49,7 +49,7 @@ function kindLine(s, step) {
   if (s.kind === 'anchor' || s.order === 1) return tt('출발', 'Start');
   const kind = getLang() === 'en' ? '' : (KIND_KO[s.poi_kind] || s.biz || '');
   const dwell = Number(s.dwell_min) || Math.round((new Date(s.depart) - new Date(s.arrive)) / 60000) || 0;
-  return [kind, dwell > 0 ? tt(`${Math.round(dwell)}분 머묾`, `${Math.round(dwell)} min stay`) : ''].filter(Boolean).join(' · ');
+  return [kind, dwell > 0 ? tt(`${fmtDur(Math.round(dwell))} 머묾`, `${fmtDur(Math.round(dwell))} stay`) : ''].filter(Boolean).join(' · ');
 }
 
 const rowHTML = (icon, label, value) => `<div class="tl-row"><dt>${icon}<span>${esc(label)}</span></dt><dd class="num">${value}</dd></div>`;
@@ -149,7 +149,7 @@ export function rideHTML(pkg) {
     return `<p>${esc(tt('이 패키지는 동승 택시 없이 귀가해요.', 'This package goes home without a shared taxi.'))}${last ? ` ${esc(legLabel(last.mode))} ${esc(mins(last.minutes))}` : ''}</p>`;
   }
   const lt = r.last_train;
-  const lastTrain = lt && lt.time ? `<p class="ride-alt">${ICON.train}<span>${esc(tt(`놓쳐도 대안이 있어요. ${lt.station}역 막차 ${lt.time}${lt.walk_min != null ? `, 모이는 곳에서 걸어서 ${Math.round(lt.walk_min)}분` : ''}`, `Fallback: last train from ${lt.station} at ${lt.time}${lt.walk_min != null ? ` (${Math.round(lt.walk_min)} min walk)` : ''}`))}</span></p>` : '';
+  const lastTrain = lt && lt.time ? `<p class="ride-alt">${ICON.train}<span>${esc(tt(`놓쳐도 대안이 있어요. ${lt.station}역 막차 ${lt.time}${lt.walk_min != null ? `, 모이는 곳에서 걸어서 ${fmtDur(Math.round(lt.walk_min))}` : ''}`, `Fallback: last train from ${lt.station} at ${lt.time}${lt.walk_min != null ? ` (${fmtDur(Math.round(lt.walk_min))} walk)` : ''}`))}</span></p>` : '';
   const hp = pkg.home_plan || r.home_plan || null;
   if (hp && hp.mode === 'subway') {
     // unmatched or not worth sharing: home by the last train; the taxi is shown only as a reference
@@ -180,7 +180,7 @@ export function rideHTML(pkg) {
       ${Array.from({ length: others }, (_, i) => `<span class="person">${String.fromCharCode(65 + i)}</span>`).join('')}
     </div>
     <p class="ride-what">${esc([shared ? tt('예상 조 (모의 구매자 기준, 확정 아님)', 'Expected group (simulated buyers, not confirmed)') : null, r.gender_rule || r.vehicle, r.direction ? tt(`${r.direction} 방향`, `heading ${r.direction}`) : null].filter(Boolean).join(' · '))}</p>
-    <p class="ride-when"><b class="num">${esc(hm(r.depart))}</b> ${esc(tt(`${r.end_alley || ''}에서 함께 출발`, `leave together from ${r.end_alley || ''}`))}${r.minutes ? ` · ${esc(tt(`약 ${Math.round(r.minutes)}분`, `about ${Math.round(r.minutes)} min`))}` : ''}</p>
+    <p class="ride-when"><b class="num">${esc(hm(r.depart))}</b> ${esc(tt(`${r.end_alley || ''}에서 함께 출발`, `leave together from ${r.end_alley || ''}`))}${r.minutes ? ` · ${esc(tt(`약 ${fmtDur(Math.round(r.minutes))}`, `about ${fmtDur(Math.round(r.minutes))}`))}` : ''}</p>
     </div>
     <dl class="ride-figs confirm">
       <div><dt>${esc(t('pkg.solo'))}</dt><dd class="num">${typeof r.fare_solo === 'number' ? `<s>${esc(won(r.fare_solo))}</s>` : '<span class="dash">—</span>'}</dd></div>

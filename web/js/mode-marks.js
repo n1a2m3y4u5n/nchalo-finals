@@ -4,7 +4,7 @@
 // 가게 핀 아래에 깔리고(z-index 낮음), 가게 위에서 출발하면 옆으로 비껴 놓는다.
 import { ICON } from './ui.js';
 import { tt } from './i18n.js';
-import { esc } from './format.js';
+import { esc, fmtDur } from './format.js';
 import { WALK_BLUE, INK, GRAY, lineColor } from './line-color.js';
 
 const TAXI = ICON.car.replace('</svg>', '<path d="M9.5 7V4.5h5V7"/></svg>');
@@ -27,7 +27,7 @@ export function sectionMarks(secs, { to = null, home = true } = {}) {
       const prev = secs[i - 1];
       const isLast = !secs.slice(i + 1).some((x) => x.mode !== 'walk');
       const a = prev && prev.path && prev.path.length ? prev.path[prev.path.length - 1] : null;
-      if (a && isLast && Number(s.distance_m) !== 0 && !(Number(s.distance_m) < 80)) out.push(mark('walk', a, { cap: tt(`도보 ${Math.max(1, Math.round(s.minutes || 0))}분`, `Walk ${Math.max(1, Math.round(s.minutes || 0))} min`) }));
+      if (a && isLast && Number(s.distance_m) !== 0 && !(Number(s.distance_m) < 80)) out.push(mark('walk', a, { cap: tt(`도보 ${fmtDur(Math.max(1, Math.round(s.minutes || 0)))}`, `Walk ${fmtDur(Math.max(1, Math.round(s.minutes || 0)))}`) }));
       return;
     }
     if (!path.length) return;

@@ -71,9 +71,23 @@ export function km(n) {
   return `${n < 10 ? n.toFixed(1) : Math.round(n)}km`;
 }
 
+/** 분 -> 길이 표기. 59 -> "59분", 64 -> "1시간 4분", 120 -> "2시간" (en: "1 h 4 min"). 시각이 아니라 길이에만 쓴다. */
+export function fmtDur(min) {
+  const t = Math.round(Number(min));
+  if (!Number.isFinite(t)) return '—';
+  const en = getLang() === 'en';
+  const sign = t < 0 ? '-' : '';
+  const a = Math.abs(t);
+  const h = Math.floor(a / 60);
+  const m = a % 60;
+  if (!h) return en ? `${sign}${m} min` : `${sign}${m}분`;
+  if (en) return `${sign}${h} h${m ? ` ${m} min` : ''}`;
+  return `${sign}${h}시간${m ? ` ${m}분` : ''}`;
+}
+
 export function mins(n) {
   if (!isNum(n)) return '—';
-  return getLang() === 'en' ? `${Math.round(n)} min` : `${Math.round(n)}분`;
+  return fmtDur(n);
 }
 
 export function people(n) {

@@ -4,7 +4,7 @@
 import { t, tt, getLang, setLang } from '../i18n.js';
 import { api, MOCK } from '../api.js';
 import { getState, setState, nearestHome } from '../state.js';
-import { esc, won, hm, dateLabel, matchChance } from '../format.js';
+import { esc, won, hm, dateLabel, matchChance, fmtDur } from '../format.js';
 import { drawPackage } from '../map.js';
 import { stageMap, chip, frame } from '../stage.js';
 import { perPerson, routeOf, refineLegs, drawRoutes, venuePin, pointsOf } from '../routes-map.js';
@@ -209,7 +209,7 @@ function marginOf(p) {
     }
     if (!Number.isNaN(lt) && !Number.isNaN(dep)) {
       const min = Math.round((lt - dep) / 60000 - (Number(hp.walk_min) || 0));
-      return { min, text: min >= 0 ? tt(`${min}분`, `${min} min`) : tt('막차 뒤', 'After'), bad: min < 15 };
+      return { min, text: min >= 0 ? fmtDur(min) : tt('막차 뒤', 'After'), bad: min < 15 };
     }
   }
   if (p.after_last_train) return { min: null, text: tt('막차 뒤', 'After'), bad: true };
@@ -234,7 +234,7 @@ function whyLine(p, all, party) {
   const later = shopsOf(p).slice(1);
   if (later.length && later.every((s) => s.congestion && s.congestion.level === '여유')) good.push([tt('가게가 모두 한산하고', 'quiet venues,'), tt('가게가 모두 한산해요', 'quiet venues')]);
   const use = good.slice(0, 2);
-  const thin = me.mg != null && me.mg <= 5 ? tt(`막차 여유가 ${me.mg}분뿐이에요`, `only ${me.mg} min before the last train`) : '';
+  const thin = me.mg != null && me.mg <= 5 ? tt(`막차 여유가 ${fmtDur(me.mg)}뿐이에요`, `only ${fmtDur(me.mg)} before the last train`) : '';
   if (use.length) {
     const head = use.map((g, i) => (i < use.length - 1 || thin ? g[0] : g[1])).join(' ');
     return thin ? `${head} ${tt('다만', 'but')} ${thin}` : head;
@@ -314,7 +314,7 @@ function stepsHTML(p, party) {
     const w = MODE_WORD[mode] || [legLabel(mode), legLabel(mode)];
     const mins = Math.max(1, Math.round(l && typeof l.minutes === 'number' ? l.minutes : (msOf(b.arrive) - msOf(a.depart || a.arrive)) / 60000));
     const km = l && typeof l.distance_km === 'number' ? ` · ${KM(l.distance_km)}` : '';
-    return mv(mode === 'walk' || mode === 'bike' ? 'on-foot' : 'ride', `${tt(w[0], w[1])} ${tt(`${mins}분`, `${mins} min`)}${km}`);
+    return mv(mode === 'walk' || mode === 'bike' ? 'on-foot' : 'ride', `${tt(w[0], w[1])} ${fmtDur(mins)}${km}`);
   };
   shops.forEach((s, i) => {
     if (i > 0) rows.push(move(shops[i - 1], s));
@@ -325,7 +325,7 @@ function stepsHTML(p, party) {
       <span class="st-nm"><b class="st-name">${esc(s.name_ko && getLang() !== 'en' ? s.name_ko : s.name)}</b><span class="st-kind">${esc(first ? tt('출발', 'Start') : kindWord(s))}</span></span>
       ${price ? `<span class="st-val num">${typeof price.list === 'number' && price.list > price.package ? `<s class="st-was">${esc(won(price.list))}</s>` : ''}<b class="st-pay">${esc(won(price.package))}</b></span>` : ''}</li>`);
     const stay = Math.round(Number(s.dwell_min) || (msOf(s.depart) - msOf(s.arrive)) / 60000);
-    if (!first && stay > 0) rows.push(mv('stay', tt(`${stay}분 머물러요`, `Stay ${stay} min`)));
+    if (!first && stay > 0) rows.push(mv('stay', tt(`${fmtDur(stay)} 머물러요`, `Stay ${fmtDur(stay)}`)));
   });
   const hp = lastTrainOf(p);
   const last = shops[shops.length - 1];
@@ -335,7 +335,7 @@ function stepsHTML(p, party) {
   if (hp && last) {
     const walk = Math.round(Number(hp.walk_min) || 0);
     const at = msOf(last.depart || last.arrive) + (Number(hp.walk_min) || 0) * 60000;
-    if (walk >= 1) rows.push(mv('on-foot', tt(`걷기 ${walk}분`, `Walk ${walk} min`)));
+    if (walk >= 1) rows.push(mv('on-foot', tt(`걷기 ${fmtDur(walk)}`, `Walk ${fmtDur(walk)}`)));
     rows.push(`<li class="st st-stop st-stn"><b class="st-t num">${esc(hm(new Date(at).toISOString()))}</b>
       <span class="st-mk"><span class="st-stn-mk" aria-hidden="true">${esc(tt('역', 'M'))}</span></span>
       <span class="st-nm"><b class="st-name">${esc(tt(`${hp.station}역`, `${hp.station} Stn`))}</b>${hp.direction ? `<span class="st-kind">${esc(tt(`${hp.direction} 방면`, `to ${hp.direction}`))}</span>` : ''}<span class="st-lastt${mg.bad ? ' bad' : ''}">${esc(tt(`막차 ${hp.last_train}`, `Last ${hp.last_train}`))}</span></span>${fareHTML}</li>`);

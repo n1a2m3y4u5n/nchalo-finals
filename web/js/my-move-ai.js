@@ -6,7 +6,7 @@
 // AI가 먼저 거는 말(확인 15, 257:2665~257:3404): 이 화면의 일정 모델(nightModel)로 1분마다 막차 여유를 다시 세고,
 // 처음 15분 아래로 내려가면 0.6초 뒤 같은 알림 시트를 스스로 연다. 예약 하나에 한 번만(localStorage). 시각과 여유만 보고, 교통은 지어내지 않는다.
 import { tt, getLang } from './i18n.js';
-import { esc, hm } from './format.js';
+import { esc, hm, fmtDur } from './format.js';
 import { ICON, toast } from './ui.js';
 import { api, hasEndpoint } from './api.js';
 import { streamConcierge, createLive, liveHTML } from './ai-live.js';
@@ -34,7 +34,7 @@ const ASKS = [
 
 export const aiPillHTML = () => `<button type="button" class="mv-ai" data-ai-open>${ICON.chat}<span>${esc(tt('AI에게 묻기', 'Ask AI'))}</span></button>`;
 
-const marginHTML = (m, strong, warn = true) => (m == null ? '-' : m < 0 ? `<span class="ai-bad">${esc(tt('놓침', 'Missed'))}</span>` : strong ? `<b class="${warn && m < 10 ? 'ai-bad' : 'ai-good'}">${esc(tt(`${m}분`, `${m} min`))}</b>` : esc(tt(`${m}분`, `${m} min`)));
+const marginHTML = (m, strong, warn = true) => (m == null ? '-' : m < 0 ? `<span class="ai-bad">${esc(tt('놓침', 'Missed'))}</span>` : strong ? `<b class="${warn && m < 10 ? 'ai-bad' : 'ai-good'}">${esc(fmtDur(m))}</b>` : esc(fmtDur(m)));
 const optIcon = (o) => (/따릉이|자전거/.test(o.label) ? ICON.bike : /택시/.test(o.label) ? ICON.car : /버스/.test(o.label) ? ICON.bus : ICON.walk);
 
 /** 고정 · 지금 일정 (대화 판 맨 위): 지금 시각, 시간 비례 한 줄, 남은 곳 한 줄. */
@@ -68,7 +68,7 @@ function planCardHTML(card, oi, m, ci) {
     const end = nx ? toMs(nx.time) : toMs(o.leave_by) - ((m.hp && m.hp.walk_min) || 0) * MIN;
     const stay = Number.isFinite(end) && end > a ? Math.round((end - a) / MIN) : null;
     const added = !m.segs.some((x) => x.kind === 'stay' && x.s.name === s.name);
-    rows.push({ at: a, html: `<li class="ai-row${added ? ' add' : ''}"><span class="num">${esc(s.time || '')}</span><b>${esc(s.name)}</b><em class="num">${esc(stay ? (added ? tt(`${stay}분 머물러요`, `${stay} min stay`) : tt(`${stay}분`, `${stay} min`)) : (added ? tt('더해져요', 'Added') : ''))}</em></li>` });
+    rows.push({ at: a, html: `<li class="ai-row${added ? ' add' : ''}"><span class="num">${esc(s.time || '')}</span><b>${esc(s.name)}</b><em class="num">${esc(stay ? (added ? tt(`${fmtDur(stay)} 머물러요`, `${fmtDur(stay)} stay`) : fmtDur(stay)) : (added ? tt('더해져요', 'Added') : ''))}</em></li>` });
   });
   rows.sort((x, y) => (x.at || 0) - (y.at || 0));
   const cur = card.current || {};
@@ -82,7 +82,7 @@ function planCardHTML(card, oi, m, ci) {
     <button type="button" class="mv-primary" data-ai-apply="${ci}:${oi}">${esc(tt('이 일정으로 바꾸기', 'Use this plan'))}</button>
   </div>`;
 }
-function span(a, b) { const x = Math.round((b - a) / MIN); if (x <= 0) return ''; return x >= 60 ? tt(`${Math.floor(x / 60)}시간 ${x % 60}분`, `${Math.floor(x / 60)} h ${x % 60} min`) : tt(`${x}분`, `${x} min`); }
+function span(a, b) { const x = Math.round((b - a) / MIN); return x <= 0 ? '' : fmtDur(x); }
 
 /** 이동 수단 비교 카드: 빠른 순. 근사값은 "약"을 붙인다. */
 function modesCardHTML(card) {
@@ -90,7 +90,7 @@ function modesCardHTML(card) {
     const [ico, name] = MODE[it.mode] || [ICON.route, it.mode];
     const sub = [it.arrive ? tt(`${it.arrive} 도착`, `arrive ${it.arrive}`) : '', it.fare_won ? tt(`${Number(it.fare_won).toLocaleString('ko-KR')}원`, `₩${Number(it.fare_won).toLocaleString('en-US')}`) : '', it.note || ''].filter(Boolean).join(' · ');
     const mg = it.last_train_margin_min;
-    return `<li class="ai-mode"><span class="ai-mode-i">${ico}</span><span><b>${esc(tt(name, it.mode))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="num"><b>${esc(tt(`${it.approx ? '약 ' : ''}${it.minutes}분`, `${it.approx ? '~' : ''}${it.minutes} min`))}</b>${mg != null ? `<small class="${mg < 10 ? 'ai-bad' : ''}">${esc(mg < 0 ? tt('막차 놓침', 'misses last train') : tt(`막차 여유 ${mg}분`, `${mg} min to last train`))}</small>` : ''}</span></li>`;
+    return `<li class="ai-mode"><span class="ai-mode-i">${ico}</span><span><b>${esc(tt(name, it.mode))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="num"><b>${esc(tt(`${it.approx ? '약 ' : ''}${fmtDur(it.minutes)}`, `${it.approx ? '~' : ''}${fmtDur(it.minutes)}`))}</b>${mg != null ? `<small class="${mg < 10 ? 'ai-bad' : ''}">${esc(mg < 0 ? tt('막차 놓침', 'misses last train') : tt(`막차 여유 ${fmtDur(mg)}`, `${fmtDur(mg)} to last train`))}</small>` : ''}</span></li>`;
   }).join('')}</ol></div>`;
 }
 
@@ -101,8 +101,8 @@ function backCardHTML(m) {
   const segs = m.segs.filter((s) => s.kind === 'stay' || s.kind === 'walk');
   for (let i = segs.length - 1; i >= 0; i -= 1) {
     const s = segs[i];
-    if (s.kind === 'walk' && !s.cur) rows.push([s.b, s.toStation ? tt(`${m.train.station} 도착`, 'At the station') : tt(`${short(s.to.name)} 도착`, `At ${s.to.name}`), tt(`걸어서 ${s.min}분`, `${s.min} min walk`)]);
-    if (s.kind === 'stay') rows.push([s.b, tt(`${short(s.s.name)}에서 나가기`, `Leave ${s.s.name}`), i === segs.length - 1 || segs[i + 1].kind !== 'stay' ? tt(`${Math.round((s.b - s.a) / MIN)}분 머물기`, `${Math.round((s.b - s.a) / MIN)} min stay`) : '', s.s.index === m.phase.stop.index ? 'hi' : '']);
+    if (s.kind === 'walk' && !s.cur) rows.push([s.b, s.toStation ? tt(`${m.train.station} 도착`, 'At the station') : tt(`${short(s.to.name)} 도착`, `At ${s.to.name}`), tt(`걸어서 ${fmtDur(s.min)}`, `${fmtDur(s.min)} walk`)]);
+    if (s.kind === 'stay') rows.push([s.b, tt(`${short(s.s.name)}에서 나가기`, `Leave ${s.s.name}`), i === segs.length - 1 || segs[i + 1].kind !== 'stay' ? tt(`${fmtDur(Math.round((s.b - s.a) / MIN))} 머물기`, `${fmtDur(Math.round((s.b - s.a) / MIN))} stay`) : '', s.s.index === m.phase.stop.index ? 'hi' : '']);
     if (s.kind === 'stay' && s.s.index === m.phase.stop.index) break;
   }
   return `<div class="ai-card ai-back"><p class="ai-card-h">${esc(tt('막차에서 거꾸로', 'Back from the last train'))}</p><ol>${rows.map(([at, label, r, cls]) => `<li class="ai-row ${cls || ''}"><span class="num">${esc(t2(at))}</span><b>${esc(label)}</b><em>${esc(r)}</em></li>`).join('')}</ol></div>`;
@@ -116,9 +116,9 @@ function alertHTML(card, m, hurry, pro) {
   const toMs = (s) => { if (!s || !Number.isFinite(planned)) return NaN; const [h, mm] = s.split(':').map(Number); const d = new Date(planned); const k = new Date(`${new Date(d.getTime() + 9 * 3600e3).toISOString().slice(0, 10)}T${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00+09:00`).getTime(); return k - planned > 12 * 3600e3 ? k - 86400e3 : k; };
   const late = Math.round((toMs(cur.arrive_home) - planned) / MIN);
   const missed = cur.last_train_margin_min != null && cur.last_train_margin_min < 0;
-  const title = missed ? tt('앞길이 막혀 막차보다 늦어져요', 'Traffic ahead: you would miss the last train') : late > 0 ? tt(`앞길이 막혀 ${late}분 늦어져요`, `Traffic ahead: ${late} min late`) : tt('앞길이 막혀 조금 늦어져요', 'Traffic ahead: a little late');
+  const title = missed ? tt('앞길이 막혀 막차보다 늦어져요', 'Traffic ahead: you would miss the last train') : late > 0 ? tt(`앞길이 막혀 ${fmtDur(late)} 늦어져요`, `Traffic ahead: ${fmtDur(late)} late`) : tt('앞길이 막혀 조금 늦어져요', 'Traffic ahead: a little late');
   const stn = cur.station ? `${String(cur.station).replace(/역$/, '')}역 ` : '';
-  const sub = `${cur.arrive_home ? esc(tt(`그대로 가면 ${cur.arrive_home} 도착,`, `As is, you arrive ${cur.arrive_home},`)) : ''} ${missed ? `<b class="ai-bad">${esc(tt(`${stn}막차 ${cur.last_train || ''}을 놓쳐요.`, `and miss the ${cur.last_train || ''} last train.`))}</b>` : cur.last_train_margin_min != null ? esc(tt(`막차 여유는 ${cur.last_train_margin_min}분이에요.`, `${cur.last_train_margin_min} min to the last train.`)) : ''}`;
+  const sub = `${cur.arrive_home ? esc(tt(`그대로 가면 ${cur.arrive_home} 도착,`, `As is, you arrive ${cur.arrive_home},`)) : ''} ${missed ? `<b class="ai-bad">${esc(tt(`${stn}막차 ${cur.last_train || ''}을 놓쳐요.`, `and miss the ${cur.last_train || ''} last train.`))}</b>` : cur.last_train_margin_min != null ? esc(tt(`막차 여유는 ${fmtDur(cur.last_train_margin_min)}이에요.`, `${fmtDur(cur.last_train_margin_min)} to the last train.`)) : ''}`;
   return `<div class="ai-alert" role="dialog" aria-modal="true" aria-labelledby="ai-alert-h">
     <span class="ai-grab" aria-hidden="true"></span>
     <p class="ai-alert-h" id="ai-alert-h"><img class="ai-malang" src="assets/mascot/malang-${hurry ? 'hurry' : 'jam'}.svg" alt="" width="40" height="40"><span>${esc(title)}</span></p>
@@ -141,10 +141,10 @@ const optsHTML = (card) => {
 /** AI가 먼저 거는 말 (257:2847): 막차 여유가 줄어든 순간 스스로 열린 시트. card 가 없으면 찾는 중(wait) 또는 안 없음. */
 function proAlertHTML(card, pro) {
   const n = pro.margin;
-  const title = n < 0 ? tt('이대로면 막차를 놓칠 수 있어요', 'You may miss the last train') : tt(`막차 여유가 ${n}분으로 줄었어요`, `Only ${n} min to the last train`);
+  const title = n < 0 ? tt('이대로면 막차를 놓칠 수 있어요', 'You may miss the last train') : tt(`막차 여유가 ${fmtDur(n)}으로 줄었어요`, `Only ${fmtDur(n)} to the last train`);
   const stn = pro.station || tt('타는 역', 'the station');
-  const lead = n < 0 ? esc(tt(`지금 속도면 ${stn} 막차보다 ${-n}분 늦어요.`, `At this pace you reach ${stn} ${-n} min after the last train.`))
-    : `${esc(tt(`지금 속도면 ${stn} 막차까지 여유가 `, 'At this pace you have '))}<span class="ai-bad">${esc(tt(`${n}분`, `${n} min`))}</span>${esc(tt('이에요.', ` to the last train at ${stn}.`))}`;
+  const lead = n < 0 ? esc(tt(`지금 속도면 ${stn} 막차보다 ${fmtDur(-n)} 늦어요.`, `At this pace you reach ${stn} ${fmtDur(-n)} after the last train.`))
+    : `${esc(tt(`지금 속도면 ${stn} 막차까지 여유가 `, 'At this pace you have '))}<span class="ai-bad">${esc(fmtDur(n))}</span>${esc(tt('이에요.', ` to the last train at ${stn}.`))}`;
   const tail = card ? tt(' 남은 일정을 줄인 안을 찾아 봤어요.', ' Here is a shorter plan for the rest.') : '';
   let mid = '';
   if (pro.wait) mid = `<p class="ai-alert-wait" role="status">${esc(tt('남은 일정을 줄인 안을 찾고 있어요', 'Looking for a shorter plan'))}</p>`;
@@ -177,7 +177,7 @@ export function mountAi(el, b, getModel) {
   function apply(o) {
     updateMove(b.booking_id, (v) => { v.plan = { label: o.label, changes: o.changes || [], stops: o.stops, arrive_home: o.arrive_home, last_train: o.last_train, station: o.station, leave_by: o.leave_by, last_train_margin_min: o.last_train_margin_min }; });
     const mg = o.last_train_margin_min;
-    toast(mg != null && mg >= 0 ? tt(`일정을 바꿨어요. 막차 여유 ${mg}분이에요`, `Plan changed. ${mg} min to the last train`)
+    toast(mg != null && mg >= 0 ? tt(`일정을 바꿨어요. 막차 여유 ${fmtDur(mg)}이에요`, `Plan changed. ${fmtDur(mg)} to the last train`)
       : tt('바꾼 일정으로 보여 드려요. 새 가게는 예약 할인·체크인에 들어 있지 않아요.', 'Showing the new plan. New places are not covered by the booking discount or check-in.'));
   }
 
@@ -280,7 +280,7 @@ export function mountAi(el, b, getModel) {
     const pro = { margin, station };
     openAlert(null, true, { ...pro, wait: true });
     const mine = layer;
-    const text = tt(`막차 여유가 ${margin}분으로 줄었어요. 막차를 탈 수 있게 남은 일정을 줄여서 다시 짜 줘.`, `Only ${margin} min to the last train. Re-plan the rest, shorter, so I can catch it.`);
+    const text = tt(`막차 여유가 ${fmtDur(margin)}으로 줄었어요. 막차를 탈 수 있게 남은 일정을 줄여서 다시 짜 줘.`, `Only ${fmtDur(margin)} to the last train. Re-plan the rest, shorter, so I can catch it.`);
     let res = null;
     try { res = await request([{ role: 'user', content: text }]); } catch (_) { res = null; }
     if (!res && alive && layer === mine) { try { res = await request([{ role: 'user', content: text }], true); } catch (_) { res = null; } }

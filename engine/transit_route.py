@@ -26,6 +26,7 @@ from datetime import timedelta
 from typing import Callable
 
 from . import carplan, data, farhome, geo, home_options, homeplan, party, subway_router
+from .textutil import fmt_dur
 
 CALL_BUDGET = 1
 ROUTE_MIN_KM = 1.5
@@ -269,7 +270,7 @@ def _route_home(pkg: dict, q: dict, lg: dict, a: dict, b: dict, res: dict) -> No
         hp["home_options"] = opts
     b["arrive"] = b["depart"] = geo.iso(t_dep + timedelta(minutes=lg["minutes"]))
     _fare(pkg, lg["fare_won"])
-    live_transit._note(pkg, f"귀가: {lg.get('station') or ''}역에서 {lg['transfer_text']}, 약 {lg['minutes']:.0f}분, "
+    live_transit._note(pkg, f"귀가: {lg.get('station') or ''}역에서 {lg['transfer_text']}, 약 {fmt_dur(lg['minutes'])}, "
                             f"{lg['fare_won']:,}원({ {'local': '자체 지하철 경로', 'seoul': '서울시 환승경로, 요금 어림'}.get(lg.get('source'), 'ODsay 경로') })")
     return True
 
