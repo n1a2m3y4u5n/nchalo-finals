@@ -5,6 +5,7 @@ import { tt } from './i18n.js';
 import { esc } from './format.js';
 import { api, goodRoute } from './api.js';
 import { ICON } from './ui.js';
+import { extMapsHTML, estimateNote } from './ext-maps.js';
 
 const WALK = '#6F82AB';
 export const GRAY = '#8E96A3';
@@ -39,6 +40,16 @@ const mins = (m) => Math.max(1, Math.round(Number(m) || 0));
 /** "9호선(급행)" -> "9호선 급행" (Figma 198:119 표기). */
 export const lineText = (s) => String((s && s.line) || '').replace(/\((급행|일반|직행)\)/, ' $1');
 
+/** 외부 지도 링크용 양 끝: 집(정거장 kind=home 또는 package.home) 바로 앞 가게 → 집. 없으면 null. */
+function extEnds(pkg) {
+  const stops = (pkg.stops || []).filter((s) => s && typeof s.lat === 'number' && typeof s.lng === 'number');
+  const i = stops.map((s) => s.kind).lastIndexOf('home');
+  const home = i >= 0 ? stops[i] : pkg.home;
+  const from = i > 0 ? stops[i - 1] : stops[stops.length - 1];
+  if (!home || typeof home.lat !== 'number' || !from) return null;
+  return { from: { name: from.name, lat: from.lat, lng: from.lng }, to: { name: tt('집', 'Home'), lat: home.lat, lng: home.lng } };
+}
+
 /** 귀가 경로 상태: { real: sections 있음, sections, from(마지막 가게), to(집 좌표|null) } 또는 null(지하철 귀가가 아님). */
 export function homeRoute(b, hp) {
   if (!hp || hp.mode !== 'subway') return null;
@@ -47,7 +58,7 @@ export function homeRoute(b, hp) {
   const stops = (b.package.stops || []).filter((s) => typeof s.lat === 'number');
   const last = stops[stops.length - 1];
   const real = secs.some((s) => s.mode !== 'walk' && Array.isArray(s.path) && s.path.length);
-  return { real, sections: real ? secs : [], from: ll(last), to: ll(b.package.home), name: (b.package.home && b.package.home.name) || '', lastMile: hp.last_mile || null };
+  return { real, sections: real ? secs : [], from: ll(last), to: ll(b.package.home), name: (b.package.home && b.package.home.name) || '', lastMile: hp.last_mile || null, source: (r && r.source) || '', ext: extEnds(b.package) };
 }
 
 /** 내린 역 → 집 문 앞 한 줄(#375). last_mile 이 없으면 ''. */
@@ -71,7 +82,7 @@ export function legsHTML(hr, approx = {}) {
     out.push(row('<i class="tr-bar" style="--c:#C3C8D0"></i>', `<p class="tr-t"><b>${esc(Number.isFinite(approx.ride) ? tt(`지하철 약 ${mins(approx.ride)}분`, `Subway ~${mins(approx.ride)} min`) : tt('지하철', 'Subway'))}</b></p><p class="tr-s">${esc(tt('타는 역과 환승은 아직 몰라요', 'Boarding station and transfers are not known yet'))}</p>`, ' ride'));
     out.push(lastMileRow(hr.lastMile) || walk(tt('도보', 'Walk'), tt('내린 역에서 집까지', 'from the station to home'), true));
     return `<ol class="tr-legs approx">${out.join('')}</ol>
-      <div class="tr-note">${ICON.info}<p>${esc(tt('실시간 경로를 못 받아 거리로 계산했어요', 'Live route unavailable, estimated by distance'))}<span>${esc(tt('잠시 뒤 다시 받아 볼게요', 'We will try again shortly'))}</span></p></div>`;
+      <div class="tr-note">${ICON.info}<p>${esc(tt('실시간 경로를 못 받아 거리로 계산했어요', 'Live route unavailable, estimated by distance'))}<span>${esc(tt('잠시 뒤 다시 받아 볼게요', 'We will try again shortly'))}</span></p></div>${extLinks(hr, 'approx')}`;
   }
   const secs = hr.sections;
   secs.forEach((s, i) => {
@@ -94,7 +105,12 @@ export function legsHTML(hr, approx = {}) {
     out.push(row(`<i class="tr-bar" style="--c:${c}"></i><i class="tr-st" style="--c:${c}"></i><i class="tr-st end" style="--c:${c}"></i>`,
       `<p class="tr-t"><b>${esc(lineText(s) || tt('지하철', 'Subway'))}</b><span class="num">${esc(tt(`${mins(s.minutes)}분`, `${mins(s.minutes)} min`))}</span></p>${sub ? `<p class="tr-s">${esc(sub)}</p>` : ''}${liveBus(s) ? `<p class="tr-bus" data-bus-i="${i}" aria-live="polite" hidden></p>` : ''}`, ' ride'));
   });
-  return `<ol class="tr-legs">${out.join('')}</ol>`;
+  return `<ol class="tr-legs">${out.join('')}</ol>${hr.source === 'local' ? extLinks(hr, 'local') : ''}`;
+}
+
+/** 근사·자체 계산 경로 아래: 추정 안내와 카카오맵·네이버 지도 대중교통 길 링크(#433). */
+function extLinks(hr, source) {
+  return hr.ext ? extMapsHTML(hr.ext.from, hr.ext.to, source === 'local' ? estimateNote('local') : '') : '';
 }
 
 // ------------------------------------------------------------------ 버스 실시간 도착 (#321)
