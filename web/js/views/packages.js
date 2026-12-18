@@ -7,6 +7,7 @@ import { getState, setState, nearestHome } from '../state.js';
 import { esc, won, hm, dateLabel, matchChance } from '../format.js';
 import { drawPackage } from '../map.js';
 import { stageMap, chip, frame } from '../stage.js';
+import { routeArrows } from '../route-arrows.js';
 import { routeOf, refineLegs, drawRoutes, venuePin, pointsOf, stopKind } from '../routes-map.js';
 import { routeTags, placeLabels } from '../route-tags.js';
 import { routeLineHTML, switcherHTML, timelineHTML, homeChooserHTML, priceSummaryHTML, payListHTML, homeMapOf, pickedIndex } from '../course-b.js';
@@ -185,9 +186,10 @@ function priceOf(p, party) {
   if (!pr || !isNum(pr.package_total)) return null;
   const pay = eachOf(p, pr.package_total, party);
   const list = eachOf(p, pr.list_total, party);
-  const save = isNum(pr.saving) ? eachOf(p, pr.saving, party) : (list != null ? list - pay : null);
+  // 아끼는 돈 = 정가 − 결제가(서비스 이용료가 들어간 순절약, #521). priceHTML save 와 같은 값이다.
+  const save = list != null ? list - pay : null;
   const good = list != null && save != null && save > 0 && list > pay;
-  return { pay, list: good ? list : null, save: good ? save : null, rate: good ? Math.round((save / list) * 100) : null };
+  return { pay, list: good ? list : null, save: good ? save : null };
 }
 /** 청소년·어린이가 함께일 때 결과가 어떻게 달라졌는지 한 줄(#379). 엔진 규칙과 같다: 술 중심 가게 제외, 어린이는 22:30 귀가 목표(가정). */
 function ageNoteHTML(ages) {
@@ -247,7 +249,8 @@ export async function render(root) {
   const wide = () => window.matchMedia('(min-width: 1024px)').matches;
   // 폰: 시트가 지도 아래 24px 를 덮고 그 위에 출처 표기가 있어, 이름표는 지도 아래 56px 안에 두지 않는다(확인 25 B 후속).
   const sheetGap = () => (wide() ? 30 : 56);
-  const pad = () => (wide() ? { top: 72, under: 72, side: 72, maxZoom: 17 } : open ? { top: 40, under: 64, side: 40, maxZoom: 17 } : { top: 56, under: 88, side: 48, maxZoom: 17 });
+  let farGap = 0; // 집이 먼 날 지도 아래 '집 27km · 전체 보기' 단추 자리
+  const pad = () => { const q = wide() ? { top: 72, under: 72, side: 72, maxZoom: 17 } : open ? { top: 40, under: 64, side: 40, maxZoom: 17 } : { top: 56, under: 88, side: 48, maxZoom: 17 }; q.under += farGap; return q; };
 
   let mapRoutes = [];
   const choices = { ...(st.homePick || {}) }; // 코스 id → 고른 귀가 선택지 번호(이 세션의 계획 상태)
@@ -258,35 +261,106 @@ export async function render(root) {
   function mountLabels(shown) {
     if (labels) labels.remove();
     const cur = shown[sel];
-    const s0 = (cur.stops || [])[0];
-    const hm0 = homeMapOf(cur, choices[cur.id]);
     const items = [
       ...shopsOf(cur).slice(1).map((s, i) => ({ order: s.order, no: i + 1, name: stopName(s), kind: stopKind(s), lat: s.lat, lng: s.lng })),
-      ...(s0 && typeof s0.lat === 'number' ? [{ order: 'start', pre: tt('출발', 'Start'), name: stopName(s0), lat: s0.lat, lng: s0.lng, fixed: true }] : []),
-      ...(hm0 && hm0.label && hm0.label.name ? [{ order: 'stn', name: hm0.label.name, kind: hm0.label.sub, lat: hm0.label.ll[0], lng: hm0.label.ll[1], fixed: true }] : []),
+      // 출발 이름표는 routes-map.js(drawRoutes)가 그린다
+      // 첫 승차역 이름표도 routes-map.js(drawRoutes)가 그린다
     ];
     labels = placeLabels(map, items, { onPick: (order) => openPlaceSheet(order), pins: (mapRoutes[sel] || { pins: [] }).pins, bottom: sheetGap() });
     labels.setActive(placeAt);
   }
-  /** 고른 코스의 귀가 구간(고른 선택지): 노선 색 선과 갈아타는 자리 표지(mode-marks.js). 틀 맞춤에는 넣지 않는다(집이 멀면 지도가 너무 넓어진다). */
+  let homeArrows = null;
+  let homeTags = [];
+  /** 귀가 이름표가 지도 오른쪽(확대 단추 자리)을 넘으면 핀 왼쪽으로 돌린다. */
+  const sideTags = () => {
+    if (!map) return;
+    const W = map.getSize().x;
+    homeTags.forEach(({ ll, m }) => { const el = m.getElement() && m.getElement().firstElementChild; if (!el) return; const c = map.latLngToContainerPoint(ll); el.classList.toggle('is-left', c.x + 20 + el.offsetWidth > W - 60); });
+  };
+  /** 집 좌표: 요청의 home, 없으면 귀가 구간 끝. */
+  function homeLL(cur) {
+    const h = (getState().request || {}).home;
+    if (h && isNum(h.lat) && isNum(h.lng)) return [h.lat, h.lng];
+    const hp = cur && cur.home_plan;
+    const g = hp && hp.last_mile && Array.isArray(hp.last_mile.geometry) ? hp.last_mile.geometry : null;
+    return g && g.length ? g[g.length - 1] : null;
+  }
+  /** 고른 귀가 선택지의 선 조각들: [{ path, mode, color }]. 택시는 길 모양이 없으면 타는 곳 → 집 곧은 선(실선, 설명 글에만 '대략'). */
+  function homeLines(cur) {
+    const hmap = cur ? homeMapOf(cur, choices[cur.id]) : null;
+    if (!hmap) return { hmap: null, lines: [], home: null };
+    const home = homeLL(cur);
+    const lines = [];
+    hmap.sections.forEach((sec) => {
+      let path = Array.isArray(sec.path) && sec.path.length >= 2 ? sec.path : null;
+      if (!path && sec.mode === 'taxi' && sec.start_point && home) path = [sec.start_point, home];
+      if (!path) return;
+      const walk = sec.mode === 'walk';
+      lines.push({ path, mode: sec.mode, color: walk ? '#1F5BFF' : sec.mode === 'taxi' ? '#111827' : lineColor(sec), weight: walk ? 5 : 6.5 });
+    });
+    // 대중교통은 마지막 정류장 → 집 걷기를 잇는다
+    const last = lines[lines.length - 1];
+    if (last && last.mode !== 'taxi' && home) {
+      const end = last.path[last.path.length - 1];
+      if (Math.hypot(end[0] - home[0], (end[1] - home[1]) * 0.8) > 0.0003) lines.push({ path: [end, home], mode: 'walk', color: '#1F5BFF', weight: 5 });
+    }
+    return { hmap, lines, home };
+  }
+  /** 집까지 직선거리(km)가 15km 넘으면 틀에 넣지 않는다(코스가 한 점으로 줄어든다). */
+  const FAR_KM = 15;
+  const kmTo = (a, b) => Math.hypot((a[0] - b[0]) * 111, (a[1] - b[1]) * 88.2);
+  function homeFramePts(cur) {
+    const { lines, home } = homeLines(cur);
+    const pts = lines.flatMap((l) => l.path);
+    if (home) pts.push(home);
+    const o = shopsOf(cur)[0];
+    const far = !!(o && isNum(o.lat) && home && kmTo([o.lat, o.lng], home) > FAR_KM);
+    farGap = far ? 52 : 0;
+    if (!pts.length || far) return [];
+    return pts;
+  }
+  /** 고른 코스의 귀가 구간(고른 선택지): 지하철·버스는 노선 색, 걷기 파랑, 택시 #111827 실선(흰 테두리), 진행 방향 쉐브론, 첫 승차역 이름표, 집 핀 "집 · 23:56 도착". */
   function drawHomeLeg(cur) {
     if (homeLayer) { homeLayer.remove(); homeLayer = null; }
     if (homeMarks) { homeMarks.stop(); homeMarks = null; }
+    if (homeArrows) { homeArrows.remove(); homeArrows = null; }
     const L = window.L;
-    const hmap = map && cur ? homeMapOf(cur, choices[cur.id]) : null;
+    if (!map || !cur) return;
+    const { hmap, lines, home } = homeLines(cur);
     if (!hmap) return;
     homeLayer = L.layerGroup().addTo(map);
-    hmap.sections.forEach((sec) => {
-      const path = Array.isArray(sec.path) && sec.path.length >= 2 ? sec.path : null;
-      if (!path) return;
-      const walk = sec.mode === 'walk';
-      // 점선 없음(사장님 규칙 12-18): 걷기는 파랑 실선 5px, 지하철·버스는 노선 색 6px, 택시는 #111827. 모두 흰 테두리 위에.
-      const color = walk ? '#1F5BFF' : sec.mode === 'taxi' ? '#111827' : lineColor(sec);
-      const weight = walk ? 5 : 6;
-      L.polyline(path, { interactive: false, color: '#fff', weight: weight + 4, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(homeLayer);
-      L.polyline(path, { interactive: false, color, weight, opacity: 1, lineCap: 'round', lineJoin: 'round' }).addTo(homeLayer);
+    // 점선 없음(사장님 규칙 12-18)
+    lines.forEach((l) => {
+      L.polyline(l.path, { interactive: false, color: '#fff', weight: l.weight + 4, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(homeLayer);
+      L.polyline(l.path, { interactive: false, color: l.color, weight: l.weight, opacity: 1, lineCap: 'round', lineJoin: 'round' }).addTo(homeLayer);
     });
-    homeMarks = addMarks(L, map, homeLayer, sectionMarks(hmap.sections, { home: false }), { avoid: shopsOf(cur).map((s) => [s.lat, s.lng]) });
+    const avoid = shopsOf(cur).filter((s) => isNum(s.lat)).map((s) => [s.lat, s.lng]);
+    homeArrows = routeArrows(map, () => lines.map((l) => ({ pts: l.path, gap: 120 })), { avoid: () => avoid });
+    const taxi = hmap.sections.some((x) => x.mode === 'taxi');
+    if (!taxi) homeMarks = addMarks(L, map, homeLayer, sectionMarks(hmap.sections, { home: false }), { avoid });
+    const tag = (ll, html, cls = '') => homeTags.push({ ll, m: L.marker(ll, { icon: L.divIcon({ className: 'rend-wrap', iconSize: [0, 0], html: `<span class="rlbl cb-hl${cls}">${html}</span>` }), interactive: false, keyboard: false, zIndexOffset: 1200 }).addTo(homeLayer) });
+    homeTags = [];
+    if (!taxi && hmap.label) tag(hmap.label.ll, `<span class="rlbl-i">${ICON.train}</span>${esc(hmap.label.name)} · ${esc(hmap.label.sub)}`, ' is-stn');
+    if (home) {
+      const at = hmap.option && hmap.option.arrive_at ? hm(hmap.option.arrive_at) : '';
+      L.marker(home, { icon: L.divIcon({ className: 'rend-wrap', iconSize: [0, 0], html: `<span class="cb-home-pin">${ICON.home}</span>` }), interactive: false, keyboard: false, zIndexOffset: 1100 }).addTo(homeLayer);
+      tag(home, esc(at ? tt(`집 · ${at} 도착`, `Home · ${at}`) : tt('집', 'Home')), ' is-home');
+    }
+    // 집이 15km 넘게 멀면 틀은 코스에 두고, 지도 위 글 단추로 집까지 한 번에 보여 준다
+    const o0 = shopsOf(cur)[0];
+    if (home && o0 && isNum(o0.lat) && kmTo([o0.lat, o0.lng], home) > FAR_KM) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cb-far';
+      b.style.bottom = `${sheetGap() + 8}px`;
+      b.textContent = tt(`집 ${Math.round(kmTo([o0.lat, o0.lng], home))}km · 전체 보기`, `Home ${Math.round(kmTo([o0.lat, o0.lng], home))} km · show all`);
+      b.addEventListener('click', () => frame(map, [...lines.flatMap((l) => l.path), home, ...avoid], pad()));
+      L.DomEvent.disableClickPropagation(b);
+      map.getContainer().appendChild(b);
+      homeLayer.on('remove', () => b.remove());
+    }
+    sideTags();
+    if (!map.__cbSide) { map.__cbSide = true; map.on('moveend zoomend', sideTags); }
   }
   /** 세 코스를 한 지도에: 고른 코스는 파랑 굵게, 나머지는 회색 가늘게(번호 꼬리표만). */
   function drawMap(packages) {
@@ -301,13 +375,13 @@ export async function render(root) {
     if (o) pins = venuePin(map, [o.lat, o.lng]);
     map.invalidateSize();
     // 틀은 고른 코스에 맞춘다(확인 25 B): 세 코스를 다 넣으면 가게가 한 점으로 뭉친다. 다른 코스는 가장자리로 지나가도 된다.
-    frame(map, [...(o ? [[o.lat, o.lng]] : []), ...pointsOf([routes[sel]])], pad());
+    frame(map, [...(o ? [[o.lat, o.lng]] : []), ...pointsOf([routes[sel]]), ...homeFramePts(shown[sel])], pad());
     drawHomeLeg(shown[sel]);
-    ctl = drawRoutes(map, routes, { selected: sel, bubbles: false, mute: MUTE });
+    ctl = drawRoutes(map, routes, { selected: sel, bubbles: false, mute: MUTE, showEnds: false, bottom: sheetGap() });
     mapRoutes = routes;
     mountLabels(shown);
     tags = routeTags(map, routes, shown.map(() => ''), { selected: sel, onPick: (i) => pickIndex(i), avoid: () => (labels ? labels.rects() : []), bottom: sheetGap() });
-    refit = () => { map.invalidateSize(); const r = mapRoutes[sel] || routes[0]; const oo = r.origin || o; frame(map, [...(oo ? [[oo.lat, oo.lng]] : []), ...pointsOf([r])], pad()); relayout(); };
+    refit = () => { map.invalidateSize(); const r = mapRoutes[sel] || routes[0]; const oo = r.origin || o; frame(map, [...(oo ? [[oo.lat, oo.lng]] : []), ...pointsOf([r]), ...homeFramePts((getState().packages || [])[sel])], pad()); relayout(); };
     refit();
     const my = ++mapSeq;
     Promise.all(routes.map((r) => refineLegs(r, () => { if (my === mapSeq) { ctl.sync(r); relayout(); } }, { alive: () => my === mapSeq }))).then(() => { if (my === mapSeq) { routes.forEach((r) => ctl.sync(r)); refit(); } });
@@ -323,7 +397,7 @@ export async function render(root) {
     draw(getState().packages);
     drawHomeLeg(cur);
     mountLabels(shown);
-    relayout();
+    refit();
     window.scrollTo(0, y);
     body.querySelector(`[data-home="${i}"]`)?.focus({ preventScroll: true });
   }

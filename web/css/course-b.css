@@ -150,3 +150,15 @@
 .scr-pk2 .pref-orig { justify-content: flex-start; min-height: 44px; margin: 0; padding: 0; font-weight: 600; color: var(--nc-accent); }
 .scr-pk2 .pref-orig:hover { background: none; text-decoration: underline; text-underline-offset: 3px; }
 .cb-pay-tot span { color: #111827; }
+/* 번호는 이름표 쪽(붙은 가게일 때 번호 원)이 맡는다: 핀 모서리 작은 번호는 이 화면에서 숨긴다 */
+.scr-pk2 .rpin-n { display: none; }
+/* 귀가 구간: 고른 선택지의 첫 승차역·집 이름표와 집 핀 */
+.scr-pk2 .cb-hl { transform: translate(20px, -50%); }
+.scr-pk2 .cb-hl.is-stn { background: #fff; color: #111827; }
+.scr-pk2 .cb-home-pin { position: absolute; left: -15px; top: -15px; box-sizing: border-box; display: grid; place-items: center; width: 30px; height: 30px; border: 2.5px solid #fff; border-radius: 50%; background: #111827; color: #fff; box-shadow: 0 2px 6px rgba(25, 31, 40, 0.3); }
+.scr-pk2 .cb-home-pin svg { width: 16px; height: 16px; stroke: currentColor; }
+.scr-pk2 .cb-hl.is-stn .rlbl-i { background: #F2F4F6; color: #111827; }
+.scr-pk2 .cb-hl.is-left { transform: translate(calc(-100% - 20px), -50%); }
+/* 집이 먼 날: 지도 왼쪽 아래(시트·출처 위) 글 단추 하나(흰 바탕) */
+.cb-far { position: absolute; left: 12px; z-index: 900; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: #fff; color: #111827; font: 600 15px/44px Pretendard, sans-serif; box-shadow: 0 2px 8px rgba(25, 31, 40, 0.18); cursor: pointer; }
+.cb-far:hover { color: var(--nc-accent); }

@@ -130,6 +130,9 @@ export function placeLabels(map, stops, { onPick, pins = [], bottom = 30 } = {})
     const size = map.getSize();
     const own = new Set(items.map((it) => `${it.s.lat},${it.s.lng}`));
     const taken = pins.filter((p) => !own.has(`${p.lat},${p.lng}`) && !p.hidden).map((p) => { const c = map.latLngToContainerPoint([p.lat, p.lng]); return { x: c.x - 20, y: c.y - 20, w: 40, h: 40 }; });
+    // 지도가 따로 그린 출발·도착 이름표(.rlbl)도 피한다
+    const box = map.getContainer().getBoundingClientRect();
+    map.getContainer().querySelectorAll('.rlbl').forEach((el) => { const r = el.getBoundingClientRect(); if (r.width) taken.push({ x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height }); });
     // 이름표 주인 핀 자리도 다른 이름표가 덮지 않게
     items.forEach((it) => { const c = map.latLngToContainerPoint([it.s.lat, it.s.lng]); taken.push({ x: c.x - 18, y: c.y - 18, w: 36, h: 36 }); });
     const hit = (a, b) => a.x < b.x + b.w + 4 && a.x + a.w + 4 > b.x && a.y < b.y + b.h + 4 && a.y + a.h + 4 > b.y;

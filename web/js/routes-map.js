@@ -201,7 +201,7 @@ function along(path, f) {
  * routes 를 한 지도에 그린다. i번째 동선 색은 routeColor(i + 1), 먼저 온 동선이 위에 온다.
  * bubbles: 선 위에 "순위 + 1인 가격" 말풍선. 돌려주는 것: select(i)로 한 동선만 굵게·맨 위로, sync()로 다시 맞춤, points()로 틀 맞출 점들.
  */
-export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro = true, mute = null, labels = false, onPin = null, start = null } = {}) {
+export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro = true, mute = null, labels = false, onPin = null, start = null, showEnds = true, bottom = 10 } = {}) {
   // mute {on, off}: 고른 동선만 on 색, 나머지는 off 색(회색)으로 그린다(확인 16 A 2차). 고르는 게 바뀌면 select()가 색을 다시 칠한다.
   const L = window.L;
   map.invalidateSize(); // 틀이 방금 자리 잡았으면 크기를 다시 재야 선이 잘리지 않는다
@@ -327,7 +327,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
       let best = null;
       for (const [dx, dy] of spots) {
         const rect = { x: c.x + dx, y: c.y + dy, w, h };
-        const out = rect.x < 4 || rect.x + w > size.x - 56 || rect.y < 4 || rect.y + h > size.y - 10;
+        const out = rect.x < 4 || rect.x + w > size.x - 56 || rect.y < 4 || rect.y + h > size.y - bottom;
         const n = (out ? 1000 : 0) + taken.filter((q) => hit(rect, q)).length;
         if (!best || n < best.n) best = { dx, dy, rect, n };
         if (n === 0) break;
@@ -339,7 +339,8 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
     };
     // 우선순위: 도착(막차) > 출발 > 역 이름표 > 가게 핀 > 그 밖. 같은 역의 이름표는 검은 알약 하나로 합친다.
     const ends = items.map((it) => (it ? endOf(it.r) : null));
-    const curEnd = cur >= 0 ? ends[cur] : null;
+    // showEnds=false: 귀가 구간·도착 이름표는 부르는 쪽이 고른 귀가 선택지대로 그린다(코스 후보 시트)
+    const curEnd = showEnds && cur >= 0 ? ends[cur] : null;
     if (curEnd) {
       const on = items[cur];
       const m = curEnd.kind === 'station' ? near(curEnd.ll, 40, 'mm-subway') : null;
@@ -361,7 +362,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
       if (free) sm.classList.add('mm-merged');
       label(so, esc(startText(base.r, free ? capOf(sm) || null : start && start.name)), '#111827', true);
     }
-    items.forEach((it, i) => {
+    if (showEnds) items.forEach((it, i) => {
       if (!it) return;
       const e = ends[i];
       if (!e) return;
