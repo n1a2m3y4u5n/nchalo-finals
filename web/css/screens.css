@@ -252,3 +252,8 @@
 }
 .timeline .tl-leg.tl-step.m-ride .tl-bar::before, .timeline .tl-leg.tl-step.m-taxi .tl-bar::before { top: -7px; }
 .timeline .tl-leg.tl-step.m-ride .tl-bar::after { bottom: -7px; }
+
+/* 도보는 희미하게(12-19 사장님): 탈것(버스·지하철·택시)과 한눈에 구분. 상세 일정 선 */
+.timeline { --walk-rail: #b7c8ff; }
+.timeline .tl-stop.nx-walk, .timeline .tl-leg.m-walk { --rail: var(--walk-rail); }
+.timeline .tl-leg.tl-step.m-xfer .tl-bar { opacity: 0.5; }
