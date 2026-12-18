@@ -934,7 +934,7 @@ TRIP_TOOLS: list[Tool] = [
          _t_replan, ("replan", "replan")),
     Tool("compare_modes",
          "Minutes per way of getting from the user's position to the next stop (or home): walk, 따릉이 bike, subway "
-         "(ODsay when available) and taxi (Kakao when available, with fare), otherwise distance approximations "
+         "(Kakao transit when available) and taxi (Kakao when available, with fare), otherwise distance approximations "
          "(approx true). For each mode it also gives the arrival time and the last-train margin of the rest of the "
          "plan. A card is shown.",
          _obj({"to": {"type": "string", "enum": ["next_stop", "home"], "description": "Default next_stop."},

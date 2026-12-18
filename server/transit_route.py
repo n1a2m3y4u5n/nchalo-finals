@@ -239,10 +239,18 @@ def status() -> dict:
                 "blocked": blocked, "blocked_reason": _state["reason"] if blocked else None,
                 "blocked_until": datetime.fromtimestamp(_state["until"], KST).isoformat() if blocked else None,
                 "persistent": bool(_store_path()),
-                "fallback": "카카오 대중교통이 1순위, ODsay 는 그다음 예비(#565) → 서울시 환승경로 → 자체 지하철 경로(local) → 시간표·거리 근사(approx)"}
+                "fallback": "카카오 대중교통이 1순위(ODsay 는 12-19 부터 쓰지 않음) → 서울시 환승경로 → 자체 지하철 경로(local) → 시간표·거리 근사(approx)"}
+
+
+# ODsay 를 아예 쓰지 않는다(12-19 결정). 키가 있어도 부르지 않고 저장해 둔 응답도 쓰지 않는다.
+# 대중교통은 카카오 → 서울시 환승경로 → 자체 지하철 경로 → 근사 순서로 간다. 다시 켜려면 NCHALO_ODSAY=1(시험용).
+def enabled() -> bool:
+    return os.environ.get("NCHALO_ODSAY", "0") == "1"
 
 
 def _key() -> str:
+    if not enabled():
+        return ""
     return (os.environ.get("ODSAY_API_KEY") or "").strip()
 
 

@@ -341,7 +341,7 @@ def _route_home(pkg: dict, q: dict, lg: dict, a: dict, b: dict, res: dict) -> No
     _fare(pkg, lg["fare_won"])
     boarding = f"{board_station}역" if first and board_station and not board_station.endswith("역") else board_station
     live_transit._note(pkg, f"귀가: {boarding + '에서 ' if boarding else ''}{lg['transfer_text']}, 약 {fmt_dur(lg['minutes'])}, "
-                            f"{lg['fare_won']:,}원({ {'local': '자체 지하철 경로', 'seoul': '서울시 환승경로, 요금 어림', 'kakao': '카카오맵 경로'}.get(lg.get('source'), 'ODsay 경로') })")
+                            f"{lg['fare_won']:,}원({ {'local': '자체 지하철 경로', 'seoul': '서울시 환승경로, 요금 어림', 'kakao': '카카오맵 경로'}.get(lg.get('source'), '대중교통 경로') })")
     return True
 
 
