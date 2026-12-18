@@ -109,6 +109,16 @@ plan 결과 중 패키지 하나를 예약한다. 가격은 서버가 보관한 
 `confirmed`이고 아직 체크인 전일 때만 된다.
 - 응답: `Booking`
 
+### `POST /api/bookings/{booking_id}/change-requests` (#670)
+예약 뒤 시간 변경 요청: 손님이 한 가게 사장님에게 도착 시각을 바꿔 달라고 묻는다. **예약(코스·가격·막차·다른 가게 시각)은 바뀌지 않는다.** 요청과 답만 남긴다.
+- 요청: `{"stop_index": 1, "minutes": 30, "note": "공연이 늦게 끝나요" | null}` — `minutes` 는 -60~120, 5분 단위, 0 아님(음수 = 당기기), `note` 100자까지
+- 응답(201): `ChangeRequest` = `{"request_id": "cr_…", "booking_id", "shop_id", "stop_index", "minutes", "eta": "…" | null, "want_at": "…" | null, "note", "status": "pending", "created_at", "answered_at": null}`
+- 같은 가게에 기다리는(`pending`) 요청이 있으면 그것은 `replaced` 가 되고 새 요청이 대신한다.
+- 오류: `not_changeable`(결제 전·취소·완료), `bad_minutes`, `no_shop`(공연장·집처럼 가게가 없는 정거장), `already_checked_in`
+
+### `GET /api/bookings/{booking_id}/change-requests`
+- 응답: `{"requests": [ChangeRequest, …]}` (최근 것부터). `status`: `pending` | `accepted` | `declined` | `replaced`
+
 ## 2. 거점 (가상 가게)
 
 ### `GET /api/shops?event_id=…`
@@ -128,6 +138,14 @@ QR 주소 전체, `<ticket>.<sig>` 부분, 예약 번호 중 하나를 받는다
 - 요청: `{"qr": "https://…/#/checkin/t_….abcd"}` 또는 `{"code": "K7P3XM"}`
 - 응답: `{"ok": true, "booking": Booking, "stop_index": 0, "discount_won": 8000}`
 - 오류: `invalid_qr`, `already_checked_in`(응답 본문에 처음 체크인한 시각), `wrong_shop`(이 가게가 그 예약의 다음 거점이 아님), `closed`
+
+### `GET /api/shop/change-requests` (#670)
+이 가게에 온 시간 변경 요청(기다리는 것 먼저, `replaced` 는 빼고). 데모 로그인은 시연 행사 예약만.
+- 응답: `{"requests": [ChangeRequest + {"code", "nickname", "party_size"}]}`
+
+### `POST /api/shop/change-requests/{request_id}`
+- 요청: `{"accept": true | false}` → 응답: `ChangeRequest`(`accepted` | `declined`)
+- 오류: `not_found`(다른 가게 요청 포함), `already_answered`
 
 ### `POST /api/shop/close`
 당일 마감. 이후 이 가게의 체크인은 `closed` 오류.

@@ -13,6 +13,7 @@ import { nightNow, nearOf, courseHTML, nightHTML, nowHTML, receiptHTML, cancelBy
 import { parseMyRoute, bookingById, liveLineText, ticketListHTML } from '../my-list.js';
 import { mountTicketQRs } from '../ticket.js';
 import { runOnboarding } from './onboard.js';
+import { mountChangeReq } from '../change-req.js';
 
 const POLL_MS = 15000;
 const BACK_ICO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
@@ -190,6 +191,9 @@ export async function render(root, { params }) {
     passMap = mountNightMap(hero, target);
     refineLegs(target, () => { if (alive && known) draw([...known.values()]); });
     bindCommon();
+    // 시간 변경 요청 칸(#670): 결제와 관리 바로 위
+    const paySec = hero.querySelector('.mn-pay-sec');
+    if (paySec) { const box = document.createElement('div'); paySec.before(box); mountChangeReq(box, target); }
   }
 
   function draw(bookings) {
