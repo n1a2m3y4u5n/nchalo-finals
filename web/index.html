@@ -2,6 +2,8 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
+  <!-- 로그인 직후 첫 진입 설문이 뜨기 전 홈이 잠깐 보이지 않게: 홈 주소이고 이번 탭에서 설문 확인 전이면 화면을 가린다(main.js·start.js 가 푼다) -->
+  <script>try{if(/^#?\/?(?:start)?$/.test(location.hash)&&sessionStorage.getItem('nchalo.onb.ok')!=='1'&&localStorage.getItem('nchalo.auth.v1'))document.documentElement.classList.add('onb-boot')}catch(e){}</script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>N차로 · 서울 밤 동선 패키지</title>
   <meta name="description" content="1차는 핫플에서, 2차는 골목에서, 집에는 같이. 공연·경기가 끝난 뒤 1~3km 떨어진 골목 2차와 같은 방향 동승 택시까지 묶어 따로 살 때보다 싸게 파는 서울 밤 동선 패키지 시제품.">
