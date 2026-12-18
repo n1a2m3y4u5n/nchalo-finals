@@ -60,7 +60,6 @@ class RateLimitConfig:
     refill_per_sec: float = 1.0     # 초당 충전량(분당 60)
     costs: dict[str, float] = field(default_factory=lambda: {
         "/api/simulate": 3.0,
-        "/api/plogging/verify": 3.0,
         "/api/plan": 2.0,
     })
     max_clients: int = 20000
@@ -257,9 +256,6 @@ def _is_page(path: str) -> bool:
 
 # --------------------------------------------------------------------------- 본문 제한
 DEFAULT_BODY_LIMIT = 256 * 1024
-UPLOAD_PATH = "/api/plogging/verify"
-UPLOAD_MAX_BYTES = 5 * 1024 * 1024
-UPLOAD_BODY_LIMIT = UPLOAD_MAX_BYTES + 256 * 1024  # 멀티파트 경계·meta 여유분
 
 
 class _BodyTooLarge(ApiError):
@@ -272,7 +268,7 @@ class GuardMiddleware:
                  body_limits: dict[str, int] | None = None, default_body_limit: int = DEFAULT_BODY_LIMIT):
         self.app = app
         self.limiter = limiter if limiter is not None else TokenBucketLimiter(RateLimitConfig.from_env())
-        self.body_limits = body_limits or {UPLOAD_PATH: UPLOAD_BODY_LIMIT}
+        self.body_limits = body_limits or {}
         self.default_body_limit = default_body_limit
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:

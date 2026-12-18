@@ -1,7 +1,7 @@
 """기본 모드 동선(3개 지역 밖 임시 지역, #226). router.plan_packages 가 임시 지역일 때 부른다.
 
 router 의 후보(_candidates)·오리엔티어링(_orienteer)·평가(_evaluate)를 그대로 쓰되 다음은 하지 않는다:
-분산 배정(assign_dispersion)·좌석 장부·골목 점수(잠재력)·혼잡 점수·러닝·행사·역혼잡통행료.
+분산 배정(assign_dispersion)·좌석 장부·골목 점수(잠재력)·혼잡 점수·행사·역혼잡통행료.
 - 출발점 = 요청 중심(center). 가게는 카카오 실제 상호, 정류장마다 real_place(전화·주소·장소 링크).
 - 막차: data.subway(임시 지역) = transit.json + stations_seoul.json 에서 가장 가까운 역(homeplan.last_ride).
   막차를 모르면 package.last_train_known = False.

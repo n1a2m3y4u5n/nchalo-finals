@@ -2,10 +2,9 @@
 
 - POST /api/concierge            Claude 도구 호출 컨시어지(엔진 함수가 도구). 키 없으면 규칙 기반.
 - POST /api/concierge/stream     같은 답을 SSE 로, 도구 호출·생각 과정을 먼저 보낸다(#378, ai_live.py).
-- POST /api/plogging/verify-ai   Claude 비전 판정 + engine.plogging.verify 규칙 판정, 둘 다 통과해야 인증.
 - POST /api/ai/describe-alley    골목 데이터로 2~3문장 소개(가벼운 모델). 키 없으면 템플릿 문장.
 
-모델: NCHALO_MODEL(기본 claude-sonnet-5-5) · NCHALO_LIGHT_MODEL(기본 claude-haiku-5-5) · NCHALO_VISION_MODEL(기본 NCHALO_MODEL).
+모델: NCHALO_MODEL(기본 claude-sonnet-5-5) · NCHALO_LIGHT_MODEL(기본 claude-haiku-5-5).
 Sonnet 5.5 주의(claude-api 스킬): thinking 을 끄지 않는다(disabled 는 400, 기본 adaptive), 강제 tool_choice(any/tool)
 금지(auto, 마지막 라운드만 none), temperature 등 샘플링 값 금지, 응답 블록은 type 으로 읽고 assistant 턴은 그대로 되돌려 보낸다.
 비용 통제: 호출별 max_tokens, 컨시어지 도구 라운드 5회·전체 마감 시간, 클라이언트별 AI 토큰 버킷 + IP 상한(guards.py 재사용),
@@ -24,9 +23,7 @@ $0.01 로 예산에 더한다(ai_budget.cost_usd). 지연: 호출 1회 타임아
 """
 from __future__ import annotations
 
-import base64
 import hashlib
-import io
 import json
 import logging
 import os
@@ -36,7 +33,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping
 
-from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi import FastAPI, Request
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
@@ -49,20 +46,19 @@ from .cards import (collect_sources, last_train_cards, places_card, plan_cards, 
 from .demo_event import demo_signature, plan_with_demo, prefer_demo_event
 from .errors import ApiError
 from .external import ExternalService, ServerDeps, _TTL
-from .guards import UPLOAD_MAX_BYTES, RateLimitConfig, TokenBucketLimiter, event_mode, request_client
+from .guards import RateLimitConfig, TokenBucketLimiter, event_mode, request_client
 from .jsonutil import ok, to_jsonable
 from . import trip as trip_mod
 from .reviews import REVIEW_BLOCK
 from .slots import INDOOR_OPTIONS, SlotState, options_for, question_for, slot_state, waived_clause, weather_alert
 from .tonight import (OPENING_BLOCK, is_opening, opener_text, opening_context, starter_suggestions, tonight_card,
                       venue_name)
-from .schemas import (ConciergeRequest, DescribeAlleyRequest, PlanRequest, PloggingMeta,
-                      normalize_iso, now_iso, now_kst)
+from .schemas import (ConciergeRequest, DescribeAlleyRequest, PlanRequest,
+                      normalize_iso, now_kst)
 
 log = logging.getLogger("nchalo.server")
 
 CONCIERGE_PATH = "/api/concierge"
-AI_UPLOAD_PATH = "/api/plogging/verify-ai"
 DESCRIBE_PATH = "/api/ai/describe-alley"
 
 DEFAULT_MODEL = "claude-sonnet-5-5"
@@ -79,14 +75,6 @@ WEB_SEARCH_TOOL = {"type": "web_search_20250305", "name": "web_search", "max_use
                                      "timezone": "Asia/Seoul"}}
 MAX_TOOL_ROUNDS = 5           # 도구 실행 라운드 상한. 그다음 호출은 tool_choice=none 으로 답만 받는다
 TOOL_RESULT_MAX_CHARS = 12000
-
-AI_FILL_MIN = 0.35            # engine.plogging.FILL_MIN 과 같은 기준
-AI_CONF_MIN = 0.5
-HARD_FLAGS = {"stock_photo", "screen_photo", "not_trash", "empty_bag", "edited_or_generated"}
-SOFT_FLAGS = {"indoor", "staged"}
-FLAG_KO = {"stock_photo": "스톡·홍보 사진 같음", "screen_photo": "화면을 찍었거나 캡처", "not_trash": "쓰레기 봉투가 아님",
-           "empty_bag": "빈 봉투", "edited_or_generated": "편집·생성 흔적", "indoor": "실내 촬영", "staged": "연출된 사진",
-           "same_bag": "이미 인증된 사진·QR 봉투"}
 
 LANG_NAMES = {"ko": "Korean", "en": "English", "ja": "Japanese", "zh": "Simplified Chinese"}
 
@@ -170,7 +158,6 @@ class AiService:
         self.clock = clock
         self.model = (e.get("NCHALO_MODEL") or DEFAULT_MODEL).strip()
         self.light_model = (e.get("NCHALO_LIGHT_MODEL") or DEFAULT_LIGHT_MODEL).strip()
-        self.vision_model = (e.get("NCHALO_VISION_MODEL") or self.model).strip()
         self.effort = (e.get("NCHALO_EFFORT") or "medium").strip()       # 다단계 도구 호출 → medium
         self.max_tokens = int(_env_num(e, "NCHALO_MAX_TOKENS", 8000))      # 컨시어지 호출 1회 상한(생각 포함)
         self.call_timeout = _env_num(e, "NCHALO_AI_TIMEOUT_SEC", 30.0)
@@ -212,8 +199,7 @@ class AiService:
         return self.key() is not None
 
     def status(self) -> dict:
-        return {"enabled": self.enabled(), "models": {"main": self.model, "light": self.light_model,
-                                                      "vision": self.vision_model},
+        return {"enabled": self.enabled(), "models": {"main": self.model, "light": self.light_model},
                 "effort": self.effort, "max_tokens": self.max_tokens, "max_tool_rounds": MAX_TOOL_ROUNDS,
                 "server_fallback": self.server_fallback, "web_search": self.web_search,
                 "limits": {**self.limiter.config.describe(), "daily": self.daily_limit,
@@ -421,57 +407,6 @@ class AiService:
         if use_cache:
             self.concierge_cache.put(ckey, out, self.concierge_ttl, self.clock)
         return {**out, "cached": False}
-
-    # ------------------------------------------------------------------ 비전 플로깅
-    def judge_photo(self, data: bytes, meta: dict) -> dict:
-        b64, media, w, h, hints = prepare_image(data)
-        prompt = VISION_PROMPT.format(hints=json.dumps({**hints, "reported_capture_time": meta.get("ts")},
-                                                       ensure_ascii=False))
-        resp = self.create(
-            "vision", model=self.vision_model, timeout=self.call_timeout, max_tokens=1500,
-            output_config={"effort": "low", "format": {"type": "json_schema", "schema": VISION_SCHEMA}},
-            messages=[{"role": "user", "content": [
-                {"type": "image", "source": {"type": "base64", "media_type": media, "data": b64}},
-                {"type": "text", "text": prompt}]}])
-        if getattr(resp, "stop_reason", None) == "refusal":
-            raise AiCallError("refusal")
-        try:
-            raw = json.loads(_text_of(list(resp.content)))
-        except (ValueError, TypeError):
-            raise AiCallError("bad_json") from None
-        j = normalize_judgment(raw)
-        j["model"] = getattr(resp, "model", None) or self.vision_model
-        j["sent_image"] = {"width": w, "height": h}
-        return j
-
-    def verify_ai(self, deps: ServerDeps, data: bytes, meta: dict, client: str | tuple[str, str]) -> dict:
-        ai: dict | None = None
-        reason = None
-        if not self.enabled():
-            reason = "no_key"
-        else:
-            self.admit(client)
-            reason = self.spend_gate()
-            if reason is None:
-                try:
-                    ai = self.judge_photo(data, meta)
-                except AiCallError as e:
-                    reason = e.reason
-        if ai is not None:
-            ai_ok, ai_reasons = ai_verdict(ai)
-            ai = {**ai, "accepted": ai_ok, "reasons": ai_reasons}
-        # AI 가 거절했으면 1회용 QR 봉투를 '사용됨'으로 만들지 않도록 bag_qr 을 빼고 규칙 검증을 돌린다
-        rule_meta = meta if (ai is None or ai["accepted"]) else {k: v for k, v in meta.items() if k != "bag_qr"}
-        rule = deps.st.engine.call("plogging", "verify", data, rule_meta)
-        if not isinstance(rule, dict):
-            raise ApiError(500, "플로깅 검증 결과 형식이 올바르지 않습니다.", {"type": type(rule).__name__})
-        out = combine_verdicts(rule, ai)
-        out["fallback"] = ai is None
-        if reason:
-            out["fallback_reason"] = reason
-        if ai is not None and not ai["accepted"] and meta.get("bag_qr"):
-            out["reasons"].append("AI 판정이 거절이라 QR 봉투는 사용 처리하지 않았어요(다시 찍어 올릴 수 있어요)")
-        return out
 
     # ------------------------------------------------------------------ 골목 소개
     def describe_alley(self, deps: ServerDeps, code: str, lang: str, client: str | tuple[str, str]) -> dict:
@@ -1274,134 +1209,6 @@ def rule_concierge(ctx: ToolCtx, body: ConciergeRequest, reason: str, tool_calls
             "request": req, "tool_calls": calls}
 
 
-# =========================================================================== 비전 플로깅
-VISION_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "is_trash_bag": {"type": "boolean"},
-        "bag_count": {"type": "integer"},
-        "fill_ratio": {"type": "number"},
-        "contents": {"type": "string"},
-        "setting": {"type": "string", "enum": ["outdoor", "indoor", "unclear"]},
-        "suspicious": {"type": "array", "items": {"type": "string", "enum": sorted(HARD_FLAGS | SOFT_FLAGS)}},
-        "confidence": {"type": "number"},
-        "reason": {"type": "string"},
-    },
-    "required": ["is_trash_bag", "bag_count", "fill_ratio", "contents", "setting", "suspicious", "confidence", "reason"],
-    "additionalProperties": False,
-}
-
-VISION_PROMPT = """This photo was uploaded as proof for a plogging reward (jogging while picking up litter) in Seoul. Judge only what is visible.
-- is_trash_bag: true only if the main subject is a bag (usually a plastic or QR-coded litter bag) holding collected litter.
-- bag_count: number of such bags. fill_ratio: 0 to 1, how full the bag(s) look (0 empty, 1 full to the top). contents: a few words.
-- setting: outdoor, indoor or unclear.
-- suspicious: zero or more of stock_photo (watermark, studio lighting, too polished for a phone snapshot), screen_photo (a photo of a screen, or a screenshot), indoor, not_trash (no bag, or the bag clearly holds things that are not litter), empty_bag, edited_or_generated (signs of editing or AI generation), staged (objects arranged for the shot rather than collected litter).
-- confidence: 0 to 1, your confidence in is_trash_bag. reason: one short sentence in Korean.
-Missing camera metadata alone is not suspicious. App-provided hints (may be empty): {hints}"""
-
-
-def prepare_image(data: bytes) -> tuple[str, str, int | None, int | None, dict]:
-    """긴 변 1024px JPEG 로 줄이고(토큰·전송량 절약, EXIF 제거) EXIF 단서만 따로 뽑는다."""
-    hints: dict[str, Any] = {}
-    try:
-        from PIL import Image, ImageOps
-
-        with Image.open(io.BytesIO(data)) as im:
-            exif = im.getexif()
-            hints = {"exif_camera": bool(exif.get(271) or exif.get(272)),
-                     "exif_time": str(exif.get(306)) if exif.get(306) else None}
-            im = ImageOps.exif_transpose(im)
-            im = im.convert("RGB")
-            im.thumbnail((1024, 1024))
-            buf = io.BytesIO()
-            im.save(buf, format="JPEG", quality=85)
-            return base64.standard_b64encode(buf.getvalue()).decode("ascii"), "image/jpeg", im.width, im.height, hints
-    except Exception as e:  # noqa: BLE001 - 줄이기에 실패하면 원본(5MB 이하 검증됨)을 보낸다
-        log.info("이미지 축소 실패, 원본 전송: %r", e)
-    media = "image/png" if data.startswith(b"\x89PNG") else "image/webp" if data[8:12] == b"WEBP" else \
-        "image/gif" if data[:3] == b"GIF" else "image/jpeg"
-    return base64.standard_b64encode(data).decode("ascii"), media, None, None, hints
-
-
-def _clamp01(v: Any) -> float:
-    try:
-        f = float(v)
-    except (TypeError, ValueError):
-        return 0.0
-    return round(max(0.0, min(1.0, f)), 3)
-
-
-def normalize_judgment(raw: Any) -> dict:
-    """구조화 출력이라도 숫자 범위는 서버에서 다시 자른다(스키마에 min/max 를 쓸 수 없다)."""
-    if not isinstance(raw, dict):
-        raise AiCallError("bad_json")
-    flags = [f for f in (raw.get("suspicious") or []) if f in HARD_FLAGS | SOFT_FLAGS]
-    setting = raw.get("setting") if raw.get("setting") in ("outdoor", "indoor", "unclear") else "unclear"
-    if setting == "indoor" and "indoor" not in flags:
-        flags.append("indoor")
-    try:
-        bags = max(0, min(20, int(raw.get("bag_count") or 0)))
-    except (TypeError, ValueError):
-        bags = 0
-    return {"is_trash_bag": bool(raw.get("is_trash_bag")), "bag_count": bags,
-            "fill_ratio": _clamp01(raw.get("fill_ratio")), "contents": str(raw.get("contents") or "")[:120],
-            "setting": setting, "suspicious": sorted(set(flags)), "confidence": _clamp01(raw.get("confidence")),
-            "reason": str(raw.get("reason") or "")[:200]}
-
-
-def ai_verdict(ai: dict) -> tuple[bool, list[str]]:
-    reasons = []
-    hard = sorted(set(ai.get("suspicious") or []) & HARD_FLAGS)
-    soft = sorted(set(ai.get("suspicious") or []) & SOFT_FLAGS)
-    if not ai.get("is_trash_bag"):
-        reasons.append("AI: 쓰레기를 담은 봉투로 보이지 않아요")
-    fill = float(ai.get("fill_ratio") or 0)
-    if fill < AI_FILL_MIN:
-        reasons.append(f"AI: 봉투 채움 {fill * 100:.0f}% (기준 {AI_FILL_MIN * 100:.0f}% 이상)")
-    conf = float(ai.get("confidence") or 0)
-    if conf < AI_CONF_MIN:
-        reasons.append(f"AI: 판정 확신도가 낮아요({conf:.2f})")
-    if hard:
-        reasons.append("AI 의심 신호: " + ", ".join(FLAG_KO.get(f, f) for f in hard))
-    if soft:
-        reasons.append("AI 참고 신호(거절 사유 아님): " + ", ".join(FLAG_KO.get(f, f) for f in soft))
-    accepted = bool(ai.get("is_trash_bag")) and fill >= AI_FILL_MIN and conf >= AI_CONF_MIN and not hard
-    if ai.get("reason"):
-        reasons.append(f"AI 설명: {ai['reason']}")
-    return accepted, reasons
-
-
-def combine_verdicts(rule: dict, ai: dict | None) -> dict:
-    """규칙 판정(engine.plogging.verify)과 AI 판정을 합친다. AI 가 있으면 둘 다 통과해야 인증."""
-    rule_ok = bool(rule.get("accepted"))
-    checks = rule.get("checks") if isinstance(rule.get("checks"), dict) else {}
-    suspicious = list((ai or {}).get("suspicious") or [])
-    if checks.get("unique_photo") is False or checks.get("qr_unused") is False:
-        suspicious.append("same_bag")
-    if ai is None:
-        accepted, agreement = rule_ok, "rule_only"
-    else:
-        ai_ok = bool(ai.get("accepted"))
-        accepted = rule_ok and ai_ok
-        agreement = ("both_accept" if accepted else "both_reject" if not (rule_ok or ai_ok)
-                     else "rule_accept_ai_reject" if rule_ok else "ai_accept_rule_reject")
-    rule_reasons = [r for r in (rule.get("reasons") or []) if accepted or not str(r).startswith("인증 완료")]
-    reasons = [("인증 완료" if accepted else "인증 거절") + (" (규칙·AI 모두 통과)" if accepted and ai else
-                                                         " (규칙 검증만, AI 판정 없음)" if ai is None else "")]
-    reasons += (ai or {}).get("reasons", []) + [f"규칙: {r}" for r in rule_reasons]
-    return {
-        "accepted": accepted,
-        "fill_ratio": (ai or {}).get("fill_ratio", rule.get("fill_ratio")) if ai else rule.get("fill_ratio"),
-        "reward_won": (rule.get("reward_won") or 0) if accepted else 0,
-        "reasons": reasons,
-        "model": f"{rule.get('model', 'heuristic')}+{ai['model']}" if ai else rule.get("model", "heuristic"),
-        "agreement": agreement,
-        "suspicious": sorted(set(suspicious)),
-        "rule": rule,
-        "ai": ai,
-    }
-
-
 # =========================================================================== 골목 소개
 DESCRIBE_SYSTEM = """You write short alley introductions for N차로, a Seoul night-out app. Write 2 or 3 sentences (at most about 90 words) for a phone card, in the language the user asks for.
 Use only the facts given in <alley_facts>: the business mix, the night (21-24h) sales share, the model's predicted night share and potential, the reasons, and the nearest anchor. Do not name individual shops, dishes, prices, opening hours or atmosphere details that are not in the facts. Percentages from the facts can be rounded. Mention once, briefly, that potential and predicted values are model estimates. Plain text only, no lists or headings."""
@@ -1517,36 +1324,6 @@ def describe_template(f: dict, lang: str) -> str:
 
 
 # =========================================================================== 라우트
-async def read_plogging_upload(deps: ServerDeps, photo: UploadFile, meta: str) -> tuple[bytes, dict, tuple | None]:
-    """/api/plogging/verify 와 같은 검사(형식·5MB·내용 스니핑·해상도·meta 스키마)."""
-    ctype = (photo.content_type or "").split(";")[0].strip().lower()
-    if ctype not in deps.allowed_image_types:
-        raise ApiError(415, "이미지 파일(JPEG, PNG, WEBP)만 올릴 수 있습니다.", {"content_type": ctype or None})
-    data = await photo.read(UPLOAD_MAX_BYTES + 1)
-    if len(data) > UPLOAD_MAX_BYTES:
-        raise ApiError(413, "사진은 5MB 이하만 올릴 수 있습니다.", {"max_bytes": UPLOAD_MAX_BYTES})
-    if not data:
-        raise ApiError(400, "빈 파일입니다.", {"field": "photo"})
-    if deps.sniff_image(data) is None:
-        raise ApiError(415, "이미지 파일 내용이 아닙니다.", {"content_type": ctype})
-    size = await run_in_threadpool(deps.check_image_pixels, data)
-    try:
-        meta_obj = json.loads(meta or "{}")
-    except ValueError:
-        raise ApiError(422, "meta 는 JSON 문자열이어야 합니다.", {"field": "meta"}) from None
-    if not isinstance(meta_obj, dict):
-        raise ApiError(422, "meta 는 JSON 객체여야 합니다.", {"field": "meta"})
-    try:
-        m = PloggingMeta.model_validate(meta_obj).model_dump()
-    except ValidationError as e:
-        raise ApiError(422, "meta 값이 올바르지 않습니다.",
-                       [{"field": ".".join(map(str, x["loc"])), "msg": x["msg"], "type": x["type"]}
-                        for x in e.errors()]) from None
-    if not m.get("ts"):
-        m["ts"] = now_iso()
-    return data, m, size
-
-
 def register_ai_routes(app: FastAPI, deps: ServerDeps, service: AiService | None = None) -> None:
     """O8 라우트 등록. 서비스는 app.state.ai 에 두어 테스트가 바꿔 끼울 수 있다."""
     app.state.ai = service or AiService()
@@ -1554,7 +1331,7 @@ def register_ai_routes(app: FastAPI, deps: ServerDeps, service: AiService | None
         app.state.external = ExternalService()
     limiter = getattr(app.state, "limiter", None)
     if limiter is not None:  # POST 전체 토큰 버킷에서 AI 경로의 비용을 높인다(guards.py 재사용)
-        for path, cost in ((CONCIERGE_PATH, 5.0), (CONCIERGE_STREAM_PATH, 5.0), (AI_UPLOAD_PATH, 5.0), (DESCRIBE_PATH, 2.0)):
+        for path, cost in ((CONCIERGE_PATH, 5.0), (CONCIERGE_STREAM_PATH, 5.0), (DESCRIBE_PATH, 2.0)):
             limiter.config.costs.setdefault(path, cost)
 
     def concierge_extra(body: ConciergeRequest, request: Request) -> dict:
@@ -1602,16 +1379,6 @@ def register_ai_routes(app: FastAPI, deps: ServerDeps, service: AiService | None
         if isinstance(out, dict) and out.get("packages"):  # 화면에 나가는 최종 이름(가상 가게명)으로 plan 카드
             out = {**out, "cards": plan_cards(out["packages"], out.get("request"), body.lang) + out["cards"]}
         return out
-
-    @app.post(AI_UPLOAD_PATH)
-    async def plogging_verify_ai(request: Request,
-                                 photo: UploadFile = File(..., description="봉투 사진(JPEG/PNG/WEBP, 5MB 이하)"),
-                                 meta: str = Form("{}", max_length=4000)):
-        data, m, size = await read_plogging_upload(deps, photo, meta)
-        out = await run_in_threadpool(app.state.ai.verify_ai, deps, data, m, request_client(request.scope))
-        if size:
-            out["image"] = {"width": size[0], "height": size[1], "bytes": len(data)}
-        return ok(out)
 
     @app.post(DESCRIBE_PATH)
     def describe_alley(body: DescribeAlleyRequest, request: Request):

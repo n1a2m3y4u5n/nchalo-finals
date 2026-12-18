@@ -466,7 +466,7 @@ def score_alleys(alleys: list[dict], places: list[dict]) -> list[dict]:
 
 
 def scored_alleys(area: str) -> list[dict]:
-    """지역별 점수 캐시(router·grouping·running 이 쓴다). potential 내림차순."""
+    """지역별 점수 캐시(router·grouping 이 쓴다). potential 내림차순."""
     key = (area, data.fingerprint("alleys"), data.fingerprint("places"), data.fingerprint("alley_features_all"))
     with _lock:
         hit = _score_cache.get(key)

@@ -61,7 +61,7 @@ def models() -> list[dict]:
          "purpose": "이용자 N명: 기존(바로 역) vs N차로(패키지·동승) 피크·지니·동승률·절감액",
          "type": "에이전트 기반 시뮬레이션(시드 고정)", "status": "implemented",
          "inputs": ["OA-12921", "OA-22300", "OA-15572"]},
-        {"id": "trash-hotspot-v1", "name": "야간 쓰레기 위험 지도", "module": "engine.plogging",
+        {"id": "trash-hotspot-v1", "name": "야간 쓰레기 위험 지도", "module": "engine.trash",
          "purpose": "100m 격자: 야간 활동(유동·점포·주점) × 휴지통 거리", "type": "휴리스틱 지수", "status": "heuristic",
          "inputs": ["OA-15069", "OA-15568", "OA-16094"]},
         {"id": "nlp-rule-ko-v1", "name": "자연어 요청 파서", "module": "engine.nlp",

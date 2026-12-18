@@ -184,38 +184,11 @@ class ApiTests(unittest.TestCase, ErrorShape):
         bad = [{**buyers[0], "end_window": ["2026-12-12T22:30:00+09:00"]}]
         self.assertError(self.c.post("/api/groups", json={"buyers": bad}), 422)
 
-    def test_run_course(self):
-        r = self.c.post("/api/run-course", json={"area": "jamsil", "start": {"lat": 37.51, "lng": 127.1},
-                                                 "distance_km": 5, "plogging": True})
-        self.assertEqual(r.status_code, 200, r.text)
-        self.assertEqual(r.json()["line"][0], [37.51, 127.1])
-        r = self.c.post("/api/run-course", json={"area": "mapo"})  # 출발점 없으면 지역 중심
-        self.assertEqual(r.json()["line"][0], [37.565, 126.91])
-        self.assertError(self.c.post("/api/run-course", json={"distance_km": 100}), 422)
-
-    def test_plogging_verify(self):
-        img = jpeg_bytes()
-        meta = json.dumps({"lat": 37.51, "lng": 127.1, "bag_qr": "BAG-1", "course_id": "c1"})
-        r = self.c.post("/api/plogging/verify", files={"photo": ("bag.jpg", img, "image/jpeg")}, data={"meta": meta})
-        self.assertEqual(r.status_code, 200, r.text)
-        body = r.json()
-        self.assertTrue(body["accepted"])
-        self.assertEqual(body["meta_echo"]["bag_qr"], "BAG-1")
-        self.assertTrue(body["meta_echo"]["ts"])  # ts 가 없으면 서버가 채움
-        self.assertEqual(body["image"], {"width": 64, "height": 48, "bytes": len(img)})
-
-    def test_plogging_rejects(self):
-        img = jpeg_bytes()
-        up = lambda files, data=None: self.c.post("/api/plogging/verify", files=files, data=data or {})  # noqa: E731
-        self.assertError(up({"photo": ("a.txt", b"hello", "text/plain")}), 415)
-        self.assertError(up({"photo": ("a.jpg", b"not really an image", "image/jpeg")}), 415)
-        self.assertError(up({"photo": ("a.jpg", b"", "image/jpeg")}), 400)
-        self.assertError(up({"photo": ("a.jpg", img, "image/jpeg")}, {"meta": "{bad"}), 422, "meta")
-        self.assertError(up({"photo": ("a.jpg", img, "image/jpeg")}, {"meta": '{"lat": 1}'}), 422, "meta")
-        self.assertError(self.c.post("/api/plogging/verify", data={"meta": "{}"}), 422)  # photo 없음
-        big = b"\xff\xd8\xff" + b"0" * (5 * 1024 * 1024)  # 5MB + 3바이트
-        self.assertError(up({"photo": ("big.jpg", big, "image/jpeg")}), 413)
-        self.assertEqual(fake_engine.CALLS["plogging.verify"], 0)
+    def test_running_plogging_endpoints_removed(self):
+        for method, path in (("post", "/api/run-course"), ("post", "/api/plogging/verify"),
+                             ("post", "/api/plogging/verify-ai")):
+            with self.subTest(path=path):
+                self.assertIn(getattr(self.c, method)(path, json={}).status_code, (404, 405))
 
     # ------------------------------------------------------------------ 그 밖
     def test_unknown_api_is_json_404(self):
@@ -249,7 +222,7 @@ class ApiTests(unittest.TestCase, ErrorShape):
     def test_openapi_lists_spec_paths(self):
         paths = set(self.c.get("/openapi.json").json()["paths"])
         for p in ["/api/health", "/api/areas", "/api/places", "/api/alleys", "/api/events", "/api/parse",
-                  "/api/plan", "/api/simulate", "/api/groups", "/api/run-course", "/api/plogging/verify",
+                  "/api/plan", "/api/simulate", "/api/groups",
                   "/api/trash-hotspots", "/api/realtime/{code}", "/api/models", "/api/sources"]:
             self.assertIn(p, paths)
 
@@ -290,7 +263,7 @@ class MissingEngineTests(unittest.TestCase, ErrorShape):
     """엔진 함수가 없으면 503 + 한국어 메시지."""
 
     def setUp(self):
-        self.env = Env(drop=("router", "simulate", "grouping", "running", "plogging", "nlp", "registry",
+        self.env = Env(drop=("router", "simulate", "grouping", "trash", "nlp", "registry",
                              "alley_score", "congestion"))
         self.c = self.env.client
 
@@ -305,8 +278,7 @@ class MissingEngineTests(unittest.TestCase, ErrorShape):
             ("post", "/api/groups", {"json": {"buyers": [{"id": "a", "home": {"lat": 37.5, "lng": 127},
                                                           "end_window": ["2026-12-12T22:00", "2026-12-12T23:00"],
                                                           "area": "jamsil"}]}}, "grouping.form_groups"),
-            ("post", "/api/run-course", {"json": {}}, "running.run_course"),
-            ("get", "/api/trash-hotspots?area=jamsil", {}, "plogging.trash_hotspots"),
+            ("get", "/api/trash-hotspots?area=jamsil", {}, "trash.trash_hotspots"),
             ("get", "/api/models", {}, "registry.models"),
             ("get", "/api/alleys", {}, "alley_score.score_alleys"),
             ("get", "/api/realtime/POI109", {}, "congestion.forecast"),
@@ -315,10 +287,6 @@ class MissingEngineTests(unittest.TestCase, ErrorShape):
             with self.subTest(path=path):
                 body = self.assertError(getattr(self.c, method)(path, **kw), 503, "엔진")
                 self.assertIn(name, body["error"])
-
-    def test_plogging_503(self):
-        r = self.c.post("/api/plogging/verify", files={"photo": ("a.jpg", jpeg_bytes(), "image/jpeg")})
-        self.assertError(r, 503, "plogging.verify")
 
     def test_places_degrade_without_congestion(self):
         r = self.c.get("/api/places?area=jamsil")

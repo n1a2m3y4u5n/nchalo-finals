@@ -5,7 +5,7 @@
 - 후보 가게: 카카오 로컬 카테고리 검색(FD6 음식점 3쪽, CE7 카페 2쪽, 반경 1,500m)을 동시에 부르고 전체 3초 제한.
   결과는 0.005° 격자로 6시간 메모리 캐시(실패는 5분). 키(KAKAO_REST_API_KEY)는 환경변수에서만 읽고 남기지 않는다.
 - 가게를 250m 격자로 묶어 '묶음 골목'(pseudo alley)을 만든다 → router._orienteer/_evaluate 가 그대로 돈다.
-- 장소 이름은 카카오 실제 상호를 쓴다. 분산 배정·좌석 장부·골목 점수·러닝·행사는 쓰지 않는다(router._plan_basic).
+- 장소 이름은 카카오 실제 상호를 쓴다. 분산 배정·좌석 장부·골목 점수·행사는 쓰지 않는다(router._plan_basic).
 테스트는 `_http_get` 을 바꿔 끼운다.
 """
 from __future__ import annotations

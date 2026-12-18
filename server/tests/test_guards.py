@@ -206,11 +206,6 @@ class BodyLimitTests(unittest.TestCase):
         r = self.c.post("/api/parse", content=gen(), headers={"content-type": "application/json"})
         self.assertEqual(r.status_code, 413, r.text)
 
-    def test_upload_total_limit(self):
-        big = b"\xff\xd8\xff" + b"0" * (6 * 1024 * 1024)
-        r = self.c.post("/api/plogging/verify", files={"photo": ("big.jpg", big, "image/jpeg")})
-        self.assertEqual(r.status_code, 413)
-
 
 if __name__ == "__main__":
     unittest.main()

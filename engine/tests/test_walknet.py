@@ -1,4 +1,4 @@
-"""O7 실제 보행 네트워크(OSM): 그래프 파일, A* 최단경로, 루프 코스, 연결 함수(hooks_walknet)."""
+"""O7 실제 보행 네트워크(OSM): 그래프 파일, A* 최단경로, 연결 함수(hooks_walknet)."""
 import json
 import os
 import random
@@ -6,7 +6,7 @@ import time
 import unittest
 from unittest import mock
 
-from engine import data, geo, hooks_walknet, running, router, walknet
+from engine import data, geo, hooks_walknet, router, walknet
 
 STADIUM = {"lat": 37.5152, "lng": 127.0730}      # 잠실종합운동장
 SAMJEON = {"lat": 37.5048, "lng": 127.0886}      # 삼전역 일대
@@ -50,7 +50,6 @@ class TestShortestPath(unittest.TestCase):
     def setUpClass(cls):
         cls.walk = walknet.shortest_path("jamsil", STADIUM, SAMJEON, "walk")
         cls.night = walknet.shortest_path("jamsil", STADIUM, SAMJEON, "night_safe")
-        cls.runp = walknet.shortest_path("jamsil", STADIUM, SAMJEON, "run")
 
     def test_path_plausible_vs_straight_line(self):
         r = self.walk
@@ -70,10 +69,6 @@ class TestShortestPath(unittest.TestCase):
     def test_night_safe_is_at_least_as_lit(self):
         self.assertGreaterEqual(self.night["lit_ratio"], self.walk["lit_ratio"])
         self.assertGreaterEqual(self.night["distance_km"], self.walk["distance_km"] - 1e-6)
-
-    def test_run_mode_and_pace(self):
-        self.assertEqual(self.runp["mode"], "run")
-        self.assertAlmostEqual(self.runp["minutes"], self.runp["distance_km"] * geo.RUN_MIN_PER_KM, delta=0.2)
 
     def test_astar_matches_dijkstra_tree(self):
         R = random.Random(3)
@@ -117,48 +112,6 @@ class TestShortestPath(unittest.TestCase):
 
 
 @unittest.skipUnless(HAS_GRAPH, "보행 네트워크 없음")
-class TestLoopCourse(unittest.TestCase):
-    def test_loop_within_15pct(self):
-        for D in (3.0, 5.0, 10.0):
-            r = walknet.loop_course("jamsil", LAKE, D, prefer="lit")
-            self.assertLessEqual(abs(r["distance_km"] - D) / D, 0.15, (D, r["distance_km"]))
-            self.assertTrue(r["within_tolerance"])
-            self.assertFalse(r["approximate"])
-            self.assertEqual(r["line"][0], r["line"][-1])
-            self.assertEqual(r["line"][0], [LAKE["lat"], LAKE["lng"]])
-            self.assertTrue(0 <= r["safety_score"] <= 100)
-            self.assertTrue(0.0 <= r["lit_ratio"] <= 1.0)
-            self.assertAlmostEqual(geo.line_length_km(r["line"]) / r["distance_km"], 1.0, delta=0.02)
-            self.assertLess(r["repeat_ratio"], 0.5)
-
-    def test_loop_every_area_and_prefer(self):
-        for area in AREAS:
-            c = data.area_center(area)
-            for prefer in ("lit", "park", "any"):
-                r = walknet.loop_course(area, c, 5.0, prefer=prefer)
-                self.assertLessEqual(abs(r["distance_km"] - 5.0) / 5.0, 0.15, (area, prefer, r["distance_km"]))
-
-    def test_variant_changes_direction(self):
-        a = walknet.loop_course("jamsil", LAKE, 5.0, variant=0)
-        b = walknet.loop_course("jamsil", LAKE, 5.0, variant=1)
-        self.assertNotEqual(a["waypoints"], b["waypoints"])
-
-    def test_avoid_points_reduce_exposure(self):
-        hot = {"lat": 37.5133, "lng": 127.1000, "radius_km": 0.3, "weight": 3.0}     # 롯데타워 앞
-        base = walknet.loop_course("jamsil", LAKE, 4.0)
-        av = walknet.loop_course("jamsil", LAKE, 4.0, avoid=[hot])
-
-        def near(r):
-            return sum(1 for p in r["line"] if geo.dist_km(p, hot) < 0.25) / len(r["line"])
-        self.assertLessEqual(near(av), near(base) + 1e-9)
-
-    def test_loop_performance(self):
-        t = time.perf_counter()
-        walknet.loop_course("mapo", data.area_center("mapo"), 8.0)
-        self.assertLess(time.perf_counter() - t, 1.0)
-
-
-@unittest.skipUnless(HAS_GRAPH, "보행 네트워크 없음")
 class TestHooks(unittest.TestCase):
     def tearDown(self):
         hooks_walknet.uninstall()
@@ -192,8 +145,6 @@ class TestHooks(unittest.TestCase):
             fb = hooks_walknet.route({"area": "jamsil", "a": STADIUM, "b": SAMJEON})
             self.assertTrue(fb["fallback"])
             self.assertTrue(fb["approximate"])
-            rc = hooks_walknet.run_course("jamsil", LAKE, 3.0)
-            self.assertTrue(rc["approximate"])
         with mock.patch.object(walknet, "_path", lambda area: data.data_dir() / "no_such_walknet.json"):
             self.assertIsNone(hooks_walknet.walk_leg("jamsil", STADIUM, SAMJEON))
 
@@ -208,21 +159,10 @@ class TestHooks(unittest.TestCase):
         with self.assertRaises(KeyError):
             hooks_walknet.route({"area": "busan", "a": STADIUM, "b": SAMJEON})
 
-    def test_run_course_wrapper(self):
-        orig = running.run_course("jamsil", LAKE, 5.0, True, "2026-12-05T22:00:00+09:00")
-        r = hooks_walknet.run_course("jamsil", LAKE, 5.0, True, "2026-12-05T22:00:00+09:00")
-        self.assertFalse(r["approximate"])
-        self.assertTrue(set(orig) <= set(r), set(orig) - set(r))
-        self.assertLessEqual(abs(r["distance_km"] - 5.0) / 5.0, 0.15)
-        self.assertEqual(running.COURSES[r["course_id"]]["line"], r["line"])
-        self.assertFalse(any(n.startswith("도로망 없이") for n in r["notes"]))
-        self.assertTrue(any("OpenStreetMap" in n for n in r["notes"]))
-        self.assertIn("OSM", r["data_sources"])
-
     def test_install_uninstall_and_plan(self):
-        o_leg, o_run = router.leg_between, running.run_course
+        o_leg = router.leg_between
         st = hooks_walknet.install()
-        self.assertTrue(st["leg_between"] and st["run_course"])
+        self.assertTrue(st["leg_between"])
         hooks_walknet.install()                                   # 두 번 설치해도 원래 함수를 잃지 않는다
         ev = sorted(data.events("jamsil"), key=lambda e: -e["expected_attendance"])[0]
         pk = router.plan_packages({"area": "jamsil", "mode": "event", "event_id": ev["id"], "party_size": 2}, k=3)
@@ -233,9 +173,8 @@ class TestHooks(unittest.TestCase):
         self.assertTrue(walk and all(lg["mode"] == "walk" and lg.get("routed") for lg in walk))
         self.assertTrue(all(len(lg["line"]) > 2 for lg in walk))     # 직선 2점이 아니라 OSM 선형
         st = hooks_walknet.uninstall()
-        self.assertFalse(st["leg_between"] or st["run_course"])
+        self.assertFalse(st["leg_between"])
         self.assertIs(router.leg_between, o_leg)
-        self.assertIs(running.run_course, o_run)
 
 
 if __name__ == "__main__":

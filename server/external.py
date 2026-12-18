@@ -517,7 +517,7 @@ class ExternalService:
         return {**base, "hours": hours_rows, "flags": flags, "reasons": reasons,
                 **indoor_hint({"now": current, "hours": hours_rows}),
                 "indoor_recommended": indoor,
-                "suggest": ({"prefs": ["카페", "디저트", "맛집"], "avoid_modes": ["running"] if (flags["rain"] or flags["snow"]) else [],
+                "suggest": ({"prefs": ["카페", "디저트", "맛집"],
                              "why": "비·눈·한파 예보: 실내 위주 패키지와 짧은 도보 구간을 권해요"} if indoor else None)}
 
     # ------------------------------------------------------------------ ① KOPIS
@@ -1269,9 +1269,6 @@ class ServerDeps:
     area_center: Callable[[str], dict | None]
     ensure_area: Callable[[str | None], None]
     scored_alleys: Callable[[], list[dict]]
-    sniff_image: Callable[[bytes], str | None]
-    check_image_pixels: Callable[[bytes], tuple[int, int] | None]
-    allowed_image_types: set[str]
     round_up_10min: Callable[[dt.datetime], dt.datetime]
     booking_store: Any = None                 # 예약 저장소(시연 행사 규칙 #62·#83). register_booking_routes 뒤에 채운다
     preference: Any = None                    # 취향 모델(preference.PreferenceService). 컨시어지도 같은 순서를 쓴다(#127)

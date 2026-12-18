@@ -27,7 +27,7 @@ ROUND = 5
 TOL_M = 3.0
 M_PER_DEG = math.pi / 180.0 * 6371008.8
 MIN_PART_M = 8.0          # 이보다 짧은 도보 조각(대여소가 가게 바로 앞)은 따로 두지 않는다
-ROAD_MODES = ("walk", "run")
+ROAD_MODES = ("walk",)
 
 
 def _pt(p) -> list[float]:
@@ -133,7 +133,7 @@ def _pieces(pkg: dict, lg: dict, a: dict, b: dict, road: bool) -> list[dict]:
     line = lg.get("line") if isinstance(lg.get("line"), list) else []
     pa, pb = _ll(a), _ll(b)
     if mode in ROAD_MODES:
-        if mode == "run" or lg.get("routed"):
+        if lg.get("routed"):
             return [_piece(mode, line, pa, pb, approx=len(line) <= 2 or lg.get("routed") is False)]
         return [_piece(mode, _road(area, pa, pb) if road else None, pa, pb)]
     if mode == "bike" and len(line) == 4:

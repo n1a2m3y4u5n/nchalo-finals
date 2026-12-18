@@ -135,7 +135,7 @@ class WeatherTests(unittest.TestCase):
         self.assertTrue(w["flags"]["cold"])
         self.assertFalse(w["flags"]["snow"])
         self.assertTrue(w["indoor_recommended"])
-        self.assertIn("running", w["suggest"]["avoid_modes"])
+        self.assertNotIn("avoid_modes", w["suggest"])
         self.assertLess(w["hours"][0]["feels"], -2.0)  # 체감온도
         self.assertEqual((w["now"]["tmp"], w["now"]["pty"], w["now"]["wsd"], w["now"]["observed"]), (1.9, 0, 3.9, True))
         self.assertNotIn("partial", w)

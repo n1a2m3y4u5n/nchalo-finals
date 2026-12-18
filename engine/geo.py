@@ -13,7 +13,6 @@ ROUTE_FACTOR = 1.3          # 보행·자전거·택시 공통 (haversine × 1.3
 WALK_KMH = 4.5
 BIKE_KMH = 12.0
 BIKE_DOCK_MIN = 4.0         # 대여·반납 시간
-RUN_MIN_PER_KM = 6.5        # 6:30/km
 TAXI_KMH_NIGHT = 34.0       # 심야 평균 주행 속도(가정)
 TAXI_PICKUP_MIN = 2.0
 
@@ -137,10 +136,6 @@ def walk_minutes(a, b) -> float:
 
 def bike_minutes(a, b) -> float:
     return walk_km(a, b) / BIKE_KMH * 60.0 + BIKE_DOCK_MIN
-
-
-def run_minutes(km: float) -> float:
-    return km * RUN_MIN_PER_KM
 
 
 def taxi_km(a, b) -> float:

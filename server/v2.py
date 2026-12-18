@@ -73,7 +73,7 @@ def walknet_disabled() -> bool:
 
 
 def install_walknet(st) -> dict:
-    """서버 시작 시 router.leg_between·running.run_course 를 OSM 실제 경로 래퍼로 바꾼다(빠름, 그래프 적재 전)."""
+    """서버 시작 시 router.leg_between 을 OSM 실제 경로 래퍼로 바꾼다(빠름, 그래프 적재 전)."""
     if walknet_disabled():
         log.info("보행 네트워크 비활성(NCHALO_WALKNET_DISABLE)")
         return {"installed": False, "reason": "NCHALO_WALKNET_DISABLE"}
@@ -115,7 +115,7 @@ class RouteRequest(BaseModel):
     b: LatLngLike | None = None
     from_: LatLngLike | None = Field(None, alias="from")
     to: LatLngLike | None = None
-    mode: Literal["walk", "run", "night_safe", "car", "taxi"] = "walk"
+    mode: Literal["walk", "night_safe", "car", "taxi"] = "walk"
 
     @model_validator(mode="after")
     def _ends(self):

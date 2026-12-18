@@ -59,10 +59,5 @@ class TestTransitThreshold(unittest.TestCase):
         self.assertLessEqual(short["minutes"], 30)
         self.assertNotIn("transit", short)
 
-    def test_run_mode_never_gets_transit(self):
-        r = hooks_walknet.route({"area": "jamsil", "a": OLYMPIC, "b": FAR, "mode": "run"})
-        self.assertNotIn("transit", r)
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import datetime as dt
-import io
 import json
 import logging
 import mimetypes
@@ -22,11 +21,10 @@ APP_DIR = Path(__file__).resolve().parent.parent
 if str(APP_DIR) not in sys.path:  # 다른 작업 디렉터리에서 실행해도 `import engine` 이 되게
     sys.path.insert(0, str(APP_DIR))
 
-from fastapi import FastAPI, File, Form, Query, Request, UploadFile  # noqa: E402
+from fastapi import FastAPI, Query, Request  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.middleware.gzip import GZipMiddleware  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
-from pydantic import ValidationError  # noqa: E402
 from starlette.concurrency import run_in_threadpool  # noqa: E402
 from starlette.responses import HTMLResponse  # noqa: E402
 
@@ -35,9 +33,8 @@ from .clock import app_now  # noqa: E402  (앱 공용 시계)
 from .datastore import DataStore  # noqa: E402
 from .engine_bridge import EngineBridge  # noqa: E402
 from .errors import ApiError, EngineUnavailable, install_handlers  # noqa: E402
-from .guards import (UPLOAD_BODY_LIMIT, UPLOAD_MAX_BYTES, UPLOAD_PATH, GuardMiddleware,  # noqa: E402
-                     HeadersMiddleware, RateLimitConfig, TokenBucketLimiter)
-from .ai import AI_UPLOAD_PATH, register_ai_routes  # noqa: E402  (O8, SPEC-v2)
+from .guards import GuardMiddleware, HeadersMiddleware, RateLimitConfig, TokenBucketLimiter  # noqa: E402
+from .ai import register_ai_routes  # noqa: E402  (O8, SPEC-v2)
 from . import anyvenue  # noqa: E402  (#309 서울 어디서나 공연 동선)
 from . import geo_search  # noqa: E402  (#375 전국 장소 검색)
 from .external import ServerDeps, register_external_routes  # noqa: E402  (O9, SPEC-v2)
@@ -54,8 +51,7 @@ from .realtime import CODE_RE, RealtimeService  # noqa: E402
 from .v2 import (add_people_scale, extra_models, install_walknet, merge_sources_v2,  # noqa: E402  (SPEC-v2 §3)
                  normalize_models, register_v2_routes, warm_walknet)
 from .schemas import (KST, GroupsRequest, ParseRequest, PlanRequest,  # noqa: E402
-                      PloggingMeta, RunCourseRequest, SimulateRequest, normalize_iso,
-                      now_iso)
+                      SimulateRequest, normalize_iso)
 
 # ES 모듈은 JavaScript MIME 이 아니면 브라우저가 거부한다. Windows 레지스트리 값에 기대지 않고 고정한다.
 for _type, _ext in (("text/javascript", ".js"), ("text/javascript", ".mjs"), ("text/css", ".css"),
@@ -74,8 +70,6 @@ if not log.handlers:
 
 VERSION = os.environ.get("APP_VERSION", __version__)
 DEFAULT_AREAS = ("jamsil", "mapo", "yeouido")
-ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/jpg", "image/pjpeg", "image/png", "image/webp", "image/gif"}
-MAX_IMAGE_PIXELS = 40_000_000
 
 MANDATORY_ATTRIBUTION = "출처: 서울 열린데이터광장"
 KT_ATTRIBUTION = "출처: 서울특별시·KT, 서울시 통신데이터"
@@ -254,34 +248,6 @@ def warm_up(st: AppState) -> None:
     log.info("워밍업 %.1f초, 엔진 상태: %s", time.monotonic() - t0, st.engine.status())
 
 
-def sniff_image(data: bytes) -> str | None:
-    if data.startswith(b"\xff\xd8\xff"):
-        return "image/jpeg"
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "image/png"
-    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "image/webp"
-    if data[:6] in (b"GIF87a", b"GIF89a"):
-        return "image/gif"
-    return None
-
-
-def check_image_pixels(data: bytes) -> tuple[int, int] | None:
-    """Pillow 로 헤더만 열어 크기를 확인한다(압축 폭탄 차단). Pillow 가 없으면 None."""
-    try:
-        from PIL import Image
-    except ImportError:
-        return None
-    try:
-        with Image.open(io.BytesIO(data)) as im:
-            w, h = im.size
-    except Exception as e:
-        raise ApiError(415, "이미지 파일을 읽을 수 없습니다.", {"reason": type(e).__name__}) from None
-    if w * h > MAX_IMAGE_PIXELS:
-        raise ApiError(413, "이미지 해상도가 너무 큽니다.", {"pixels": w * h, "max_pixels": MAX_IMAGE_PIXELS})
-    return w, h
-
-
 def has_kt(sources: Any) -> bool:
     try:
         return bool(_KT_RE.search(json.dumps(sources, ensure_ascii=False)))
@@ -375,7 +341,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
         log.info("N차로 서버 %s 시작 (data=%s, web=%s, SEOUL_API_KEY=%s)", VERSION, data_dir,
                  web_dir if web_dir.is_dir() else "없음", "있음" if RealtimeService.env_key() else "없음")
         if warm:
-            # O7: 요청을 받기 전에 router·running 의 도보 구간·러닝 코스를 OSM 실제 경로 래퍼로 바꾼다(빠름)
+            # O7: 요청을 받기 전에 router 의 도보 구간을 OSM 실제 경로 래퍼로 바꾼다(빠름)
             st.walknet = install_walknet(st)
             threading.Thread(target=warm_up, args=(st,), name="nchalo-warmup", daemon=True).start()
         yield
@@ -388,8 +354,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
     install_handlers(app)
 
     # 미들웨어: 나중에 추가한 것이 바깥쪽이다. CORS → GZip → 헤더 → 요청 제한/본문 제한 → 라우터
-    app.add_middleware(GuardMiddleware, limiter=limiter,
-                       body_limits={UPLOAD_PATH: UPLOAD_BODY_LIMIT, AI_UPLOAD_PATH: UPLOAD_BODY_LIMIT})
+    app.add_middleware(GuardMiddleware, limiter=limiter)
     app.add_middleware(HeadersMiddleware)
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     extra_origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
@@ -485,7 +450,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
             return ok(hit)
         out: list[dict] = []
         for a in targets:
-            rows = st.engine.call("plogging", "trash_hotspots", a) or []
+            rows = st.engine.call("trash", "trash_hotspots", a) or []
             for r in rows:
                 if isinstance(r, dict):
                     r = dict(r)
@@ -603,53 +568,10 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
             return ok(result)
         return ok({"groups": result})
 
-    @app.post("/api/run-course")
-    def run_course(body: RunCourseRequest):
-        ensure_area(st, body.area)
-        start = body.start.model_dump() if body.start else area_center(st, body.area)
-        if start is None:
-            raise ApiError(422, "출발 위치(start)가 필요합니다.", {"field": "start"})
-        return ok(st.engine.call("running", "run_course", body.area, start,
-                                 distance_km=body.distance_km, plogging=body.plogging, when=body.when))
-
-    @app.post("/api/plogging/verify")
-    async def plogging_verify(photo: UploadFile = File(..., description="봉투 사진(JPEG/PNG/WEBP, 5MB 이하)"),
-                              meta: str = Form("{}", max_length=4000)):
-        ctype = (photo.content_type or "").split(";")[0].strip().lower()
-        if ctype not in ALLOWED_IMAGE_TYPES:
-            raise ApiError(415, "이미지 파일(JPEG, PNG, WEBP)만 올릴 수 있습니다.", {"content_type": ctype or None})
-        data = await photo.read(UPLOAD_MAX_BYTES + 1)
-        if len(data) > UPLOAD_MAX_BYTES:
-            raise ApiError(413, "사진은 5MB 이하만 올릴 수 있습니다.", {"max_bytes": UPLOAD_MAX_BYTES})
-        if not data:
-            raise ApiError(400, "빈 파일입니다.", {"field": "photo"})
-        if sniff_image(data) is None:
-            raise ApiError(415, "이미지 파일 내용이 아닙니다.", {"content_type": ctype})
-        size = await run_in_threadpool(check_image_pixels, data)
-        try:
-            meta_obj = json.loads(meta or "{}")
-        except ValueError:
-            raise ApiError(422, "meta 는 JSON 문자열이어야 합니다.", {"field": "meta"}) from None
-        if not isinstance(meta_obj, dict):
-            raise ApiError(422, "meta 는 JSON 객체여야 합니다.", {"field": "meta"})
-        try:
-            m = PloggingMeta.model_validate(meta_obj).model_dump()
-        except ValidationError as e:
-            raise ApiError(422, "meta 값이 올바르지 않습니다.",
-                           [{"field": ".".join(map(str, x["loc"])), "msg": x["msg"], "type": x["type"]}
-                            for x in e.errors()]) from None
-        if not m.get("ts"):
-            m["ts"] = now_iso()
-        result = await run_in_threadpool(st.engine.call, "plogging", "verify", data, m)
-        if isinstance(result, dict) and size:
-            result = {**result, "image": {"width": size[0], "height": size[1], "bytes": len(data)}}
-        return ok(result)
-
     # ---------------------------------------------------------------- O8·O9 (SPEC-v2, server/ai.py · external.py)
     deps = ServerDeps(st=st, area_ids=lambda: area_ids(st), area_center=lambda a: area_center(st, a),
                       ensure_area=lambda a: ensure_area(st, a), scored_alleys=lambda: scored_alleys(st)[0],
-                      sniff_image=sniff_image, check_image_pixels=check_image_pixels,
-                      allowed_image_types=ALLOWED_IMAGE_TYPES, round_up_10min=round_up_10min)
+                      round_up_10min=round_up_10min)
     register_external_routes(app, deps)
     install_live_hooks(app, st)  # 엔진 자차·택시 길찾기·주차장, 실시간 지하철 (#230)
     register_ai_routes(app, deps)
