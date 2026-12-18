@@ -109,6 +109,27 @@ function pickHomeOption(p, hp, choice) {
   return opts.find((o) => o.default) || opts[0];
 }
 
+/** 마지막 도보 요약: 걷기가 1분 미만이거나 100m 미만이면 "마곡역 바로 앞"처럼 쓰고 0분은 내지 않는다. */
+function walkSummary({ rawMin, rawDistM, alightName }) {
+  const minVal = isNum(rawMin) ? rawMin : Number(rawMin);
+  const distVal = isNum(rawDistM) ? rawDistM : null;
+  const isNear = (Number.isFinite(minVal) && minVal < 1) || (distVal != null && distVal < 100);
+  if (isNear) {
+    return {
+      walkMin: 0,
+      walkDistM: distVal != null && distVal > 0 ? Math.round(distVal / 10) * 10 : null,
+      walkDistText: '',
+      alightName,
+      subText: alightName ? tt(`${alightName} 바로 앞`, `Right by ${alightName}`) : '',
+    };
+  }
+  const walkMin = Math.max(1, Math.round(Number.isFinite(minVal) ? minVal : 1));
+  const walkDistM = distVal != null && distVal > 0 ? Math.round(distVal / 10) * 10 : null;
+  const walkDistText = distVal != null && distVal > 0 ? fmtDist(distVal) : '';
+  const base = alightName ? tt(`${alightName}에서 걸어서 ${fmtDur(walkMin)}`, `${fmtDur(walkMin)} walk from ${alightName}`) : tt(`걸어서 ${fmtDur(walkMin)}`, `${fmtDur(walkMin)} walk`);
+  return { walkMin, walkDistM, walkDistText, alightName, subText: walkDistText ? `${base} · ${walkDistText}` : base };
+}
+
 /**
  * 귀가 요약의 단일 기준값: 고른(또는 기본) 귀가 선택지의 실제 구간(sections)에서 도착 시각과 마지막 도보 분·거리를 뽑는다.
  * 탑승권(결제 전·완료)·내 예약·코스 타임라인·상세가 모두 이 값을 쓴다. 자차·택시를 골랐으면 역 도보를 붙이지 않는다.
@@ -150,18 +171,16 @@ export function homeSummaryOf(x, { choice = null, option = null } = {}) {
   const rawSecs = (opt && Array.isArray(opt.sections) && opt.sections.length) ? opt.sections
     : (hp && hp.route && Array.isArray(hp.route.sections) && hp.route.sections.length ? hp.route.sections : null);
   if (rawSecs) {
-    const secs = rawSecs.filter((s) => s && !trivialWalk(s));
-    const last = secs[secs.length - 1];
-    if (last && last.mode === 'walk') {
-      const walkMin = Math.max(1, Math.round(Number(last.minutes) || 0));
-      const walkDistM = isNum(last.distance_m) && last.distance_m > 0 ? Math.round(last.distance_m / 10) * 10 : null;
-      const walkDistText = fmtDist(last.distance_m);
-      const prevRide = [...secs.slice(0, -1)].reverse().find((s) => RIDE_MODES.has(s.mode));
-      const rawFrom = last.from_name || (prevRide && (prevRide.to_name || prevRide.end)) || '';
+    const allSecs = rawSecs.filter(Boolean);
+    const rawLast = allSecs[allSecs.length - 1];
+    if (rawLast && rawLast.mode === 'walk') {
+      const prevRide = [...allSecs.slice(0, -1)].reverse().find((s) => RIDE_MODES.has(s.mode));
+      const rawFrom = rawLast.from_name || (prevRide && (prevRide.to_name || prevRide.end)) || '';
       const alightName = rawFrom ? (prevRide && prevRide.mode !== 'subway' ? String(rawFrom).trim() : stnLabel(rawFrom)) : '';
-      const base = alightName ? tt(`${alightName}에서 걸어서 ${fmtDur(walkMin)}`, `${fmtDur(walkMin)} walk from ${alightName}`) : tt(`걸어서 ${fmtDur(walkMin)}`, `${fmtDur(walkMin)} walk`);
-      return { hasHome: true, mode, arriveIso, totalMin, walkMin, walkDistM, walkDistText, alightName, subText: walkDistText ? `${base} · ${walkDistText}` : base };
+      return { hasHome: true, mode, arriveIso, totalMin, ...walkSummary({ rawMin: Number(rawLast.minutes), rawDistM: isNum(rawLast.distance_m) ? rawLast.distance_m : null, alightName }) };
     }
+    const secs = allSecs.filter((s) => !trivialWalk(s));
+    const last = secs[secs.length - 1];
     if (last && last.mode === 'taxi') {
       const tm = Math.max(1, Math.round(Number(last.minutes) || 0));
       const prevRide = [...secs.slice(0, -1)].reverse().find((s) => RIDE_MODES.has(s.mode) && s.mode !== 'taxi');
@@ -170,26 +189,25 @@ export function homeSummaryOf(x, { choice = null, option = null } = {}) {
       const subText = alightName ? tt(`${alightName}에서 택시 · 약 ${fmtDur(tm)}`, `Taxi ~${fmtDur(tm)} from ${alightName}`) : tt(`택시 · 약 ${fmtDur(tm)}`, `Taxi · about ${fmtDur(tm)}`);
       return { hasHome: true, mode, arriveIso, totalMin, walkMin: null, walkDistM: null, walkDistText: '', alightName, subText };
     }
+    if (last && RIDE_MODES.has(last.mode)) {
+      const rawFrom = last.to_name || last.end || '';
+      const alightName = rawFrom ? (last.mode !== 'subway' ? String(rawFrom).trim() : stnLabel(rawFrom)) : '';
+      return { hasHome: true, mode, arriveIso, totalMin, ...walkSummary({ rawMin: 0, rawDistM: 0, alightName }) };
+    }
     return { hasHome: true, mode, arriveIso, totalMin, walkMin: 0, walkDistM: null, walkDistText: '', alightName: '', subText: '' };
   }
 
   // 구간이 없는 예전 예약·근사 계획 대체값
   const lm = hp && hp.last_mile && isNum(hp.last_mile.minutes) ? hp.last_mile : null;
-  if (lm && lm.mode === 'walk' && lm.minutes > 0) {
-    const walkMin = Math.max(1, Math.round(lm.minutes));
-    const walkDistM = isNum(lm.distance_km) && lm.distance_km > 0 ? Math.round((lm.distance_km * 1000) / 10) * 10 : null;
-    const walkDistText = walkDistM ? fmtDist(walkDistM) : '';
+  if (lm && lm.mode === 'walk' && lm.minutes >= 0) {
+    const rawDistM = isNum(lm.distance_km) && lm.distance_km >= 0 ? lm.distance_km * 1000 : null;
     const alightName = lm.from ? String(lm.from).trim() : '';
-    const base = alightName ? tt(`${alightName}에서 걸어서 ${fmtDur(walkMin)}`, `${fmtDur(walkMin)} walk from ${alightName}`) : tt(`걸어서 ${fmtDur(walkMin)}`, `${fmtDur(walkMin)} walk`);
-    return { hasHome: true, mode, arriveIso, totalMin, walkMin, walkDistM, walkDistText, alightName, subText: walkDistText ? `${base} · ${walkDistText}` : base };
+    return { hasHome: true, mode, arriveIso, totalMin, ...walkSummary({ rawMin: lm.minutes, rawDistM, alightName }) };
   }
-  if (homeObj && homeObj.station && isNum(homeObj.walk_min) && homeObj.walk_min > 0) {
-    const walkMin = Math.round(homeObj.walk_min);
-    const walkDistM = isNum(homeObj.walk_m) && homeObj.walk_m > 0 ? Math.round(homeObj.walk_m / 10) * 10 : null;
-    const walkDistText = walkDistM ? fmtDist(walkDistM) : '';
+  if (homeObj && homeObj.station && isNum(homeObj.walk_min) && homeObj.walk_min >= 0) {
+    const rawDistM = isNum(homeObj.walk_m) && homeObj.walk_m >= 0 ? homeObj.walk_m : null;
     const alightName = stnLabel(homeObj.station);
-    const base = tt(`${alightName}에서 걸어서 ${fmtDur(walkMin)}`, `${fmtDur(walkMin)} walk from ${alightName}`);
-    return { hasHome: true, mode, arriveIso, totalMin, walkMin, walkDistM, walkDistText, alightName, subText: walkDistText ? `${base} · ${walkDistText}` : base };
+    return { hasHome: true, mode, arriveIso, totalMin, ...walkSummary({ rawMin: homeObj.walk_min, rawDistM, alightName }) };
   }
   return { hasHome: true, mode, arriveIso, totalMin, walkMin: null, walkDistM: null, walkDistText: '', alightName: '', subText: '' };
 }

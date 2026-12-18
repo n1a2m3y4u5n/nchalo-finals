@@ -7,10 +7,11 @@ import { esc, hm, won, fmtDur, priceHTML, people, fixJosa, dayKey, euro } from '
 import { ICON } from './ui.js';
 import { api } from './api.js';
 import { stageMap, frame, distM } from './stage.js';
+import { routeArrows } from './route-arrows.js';
 import { timelineHTML, homeMapOf, homeOptions, pickedIndex } from './course-b.js';
 import { sectionMarks, addMarks } from './mode-marks.js';
 import { lineColor } from './line-color.js';
-import { ordinal, startNameOf, departOf, homeArriveOf } from './trip.js';
+import { ordinal, startNameOf, departOf, homeArriveOf, shortPlace } from './trip.js';
 import { lastTrainBlock, lastTrainAt, homePlanOf, dayText } from './my-ticket.js';
 import { qrSvg } from './qr.js';
 import { loadMove, canUndo } from './my-move.js';
@@ -250,9 +251,19 @@ export function courseHTML(b, m, { compact = false, near = null } = {}) {
   const lastShop = rowK.lastIndexOf(n);
   // 지난 줄: 지금 줄 앞(가는 중이면 바로 앞 구간 줄은 걷는 중이라 뺀다). 집에 가는 중이면 마지막 가게까지.
   const doneTo = !live ? -1 : cur >= 0 ? (m.phase === 'go' ? cur - 1 : cur) : m.phase === 'home' ? lastShop + 1 : -1;
+  let seenStop = -1;
   const out = parts.map((li, i) => {
     const cls = i === cur ? ' is-now' : i < doneTo ? ' is-done' : '';
     let r = cls ? li.replace(/^<li class="cb-r ([^"]*)"/, (a, c) => `<li class="cb-r ${c}${cls}"`) : li;
+    if (!compact) {
+      let mapKey = '';
+      if (rowK[i] === 0) { seenStop = 0; mapKey = 'origin'; }
+      else if (rowK[i] != null && rowK[i] > 0) { seenStop = rowK[i]; mapKey = `stop:${rowK[i] - 1}`; }
+      else if (/mk-home/.test(li)) mapKey = 'home';
+      else if (seenStop >= 0 && seenStop < n && /^<li class="cb-r is-move/.test(li) && !/is-ride/.test(li)) mapKey = `leg:${seenStop}`;
+      else if (seenStop >= n || /mk-(?:stn|xfer|off)|is-ride/.test(li)) mapKey = 'home-leg';
+      if (mapKey) r = r.replace(/^<li /, `<li data-map-key="${esc(mapKey)}" `);
+    }
     if (i === cur) r = r.replace(/<div class="cb-b">([\s\S]*?)<\/div>/, (a, body) => `<div class="cb-b">${body}${hereHTML(b, m, near)}</div>`);
     return r;
   });
@@ -303,7 +314,7 @@ function noticeText(b, m, now) {
   return isToday(m.t0, now) ? tt('출발 시각과 출구는 공연 끝나기 전에 주최 측이 정해 알려 드려요.', 'The organiser sets the exact time and exit before the show ends.') : '';
 }
 
-/** 오늘 밤 예약 화면(가운데). guide = 길 안내 단추 속성('data-walk-preview' 등), warn = 막차 경고 HTML. */
+/** 오늘 밤 예약 상세: PC는 stage 배치(가운데 큰 지도 · 오른쪽 패널), 모바일은 기존 세로 흐름 + 하단 QR·길 안내 유지. */
 export function nightHTML(b, { guide = '', warn = '', now = Date.now(), back = true, review = '' } = {}) {
   const m = nightNow(b, now);
   const note = noticeText(b, m, now);
@@ -311,30 +322,43 @@ export function nightHTML(b, { guide = '', warn = '', now = Date.now(), back = t
   const payBtn = b.status === 'pending_payment' && b.package && b.package.package_id
     ? `<a class="btn btn-primary mn-btn" href="#/book/${encodeURIComponent(b.package.package_id)}/pay/${encodeURIComponent(b.booking_id)}">${esc(tt('결제하기', 'Pay now'))}</a>`
     : '';
-  const qrBtn = live && b.qr ? `<button type="button" class="btn btn-primary mn-btn" data-mn-qr="${esc(b.booking_id)}">${QR_ICON}${esc(tt('QR 보여 주기', 'Show QR'))}</button>` : '';
+  const qrInline = live && b.qr ? `<button type="button" class="mn-qr-inline" data-mn-qr="${esc(b.booking_id)}" aria-label="${esc(tt('체크인 QR 크게 보기', 'Show large check-in QR'))}">
+    <span class="mn-qr-thumb" data-qr="${esc(b.qr.url)}" aria-hidden="true"></span>
+    <span class="mn-qr-info">
+      <span class="mn-qr-k">${esc(tt('체크인 QR · 예약 번호', 'Check-in QR · Booking no.'))}</span>
+      <b class="mn-qr-num num">${esc(b.code)}</b>
+      <span class="mn-qr-cta"><span>${esc(tt('누르면 크게 보여요', 'Tap to enlarge'))}</span>${ICON.chevR}</span>
+    </span>
+  </button>` : '';
+  const qrBtn = live && b.qr ? `<button type="button" class="btn btn-primary mn-btn mn-btn-qr" data-mn-qr="${esc(b.booking_id)}">${QR_ICON}${esc(tt('QR 보여 주기', 'Show QR'))}</button>` : '';
   const guideBtn = live && guide ? `<button type="button" class="btn btn-secondary mn-btn mn-btn-2" ${guide}>${NAV}${esc(tt('길 안내', 'Directions'))}</button>` : '';
   const actInner = `${payBtn}${qrBtn}${guideBtn}`;
   const btns = actInner ? `<div class="mn-btns">${actInner}</div>` : '';
-  return `<div class="mn" data-id="${esc(b.booking_id)}">
-    ${back ? `<a class="my-back" href="#/my">${BACK_ICO}<span>${esc(tt('내 예약 목록', 'My bookings'))}</span></a>` : ''}
-    <h1 class="mn-title">${esc(tt('내 예약', 'My bookings'))}</h1>
-    <div class="mn-grid">
-      <div class="mn-l">
+  return `<div class="scr scr-my mn" data-id="${esc(b.booking_id)}">
+    <div class="stage stage-my">
+      <div class="stage-el mn-map" data-mn-map aria-label="${esc(tt('오늘 동선 지도', 'Map of tonight'))}"></div>
+      <div class="mn-map-bar" data-mn-bar>
+        <div class="mn-loc" data-mn-loc></div>
+        <button type="button" class="mn-fit-btn" data-mn-fit hidden>${esc(tt('전체 동선 보기', 'Show full route'))}</button>
+      </div>
+    </div>
+    <div class="panel mn-panel">
+      <div class="mn-head">
+        ${back ? `<a class="my-back" href="#/my">${BACK_ICO}<span>${esc(tt('내 예약 목록', 'My bookings'))}</span></a>` : ''}
+        <h1 class="mn-title">${esc(tt('내 예약', 'My bookings'))}</h1>
+      </div>
+      <div class="mn-top">
         <h2 class="mn-h">${esc(nightTitle(b, now))}</h2>
         ${nowHTML(b, m, now)}
         ${note ? `<p class="mn-note">${esc(note)}</p>` : ''}
         ${warn}
+        ${qrInline}
         ${btns}
         ${review ? `<div data-role="review" class="pz-review">${review}</div>` : ''}
-        <div class="mn-pay-d">${payHTML(b)}</div>
       </div>
-      <div class="mn-r">
-        <section class="mn-sec" aria-labelledby="mn-course-h"><h2 class="mn-h" id="mn-course-h">${esc(tt('코스', 'Course'))}</h2>
-          <div class="mn-course" data-mn-course>${courseHTML(b, m, { near: nearOf(m) })}</div></section>
-        <div class="mn-map" data-mn-map aria-label="${esc(tt('오늘 동선 지도', 'Map of tonight'))}"></div>
-        <div class="mn-loc" data-mn-loc></div>
-        <div class="mn-pay-m">${payHTML(b)}</div>
-      </div>
+      <section class="mn-sec mn-course-sec" aria-labelledby="mn-course-h"><h2 class="mn-h" id="mn-course-h">${esc(tt('코스', 'Course'))}</h2>
+        <div class="mn-course" data-mn-course>${courseHTML(b, m, { near: nearOf(m) })}</div></section>
+      <div class="mn-pay-sec">${payHTML(b)}</div>
     </div>
   </div>`;
 }
@@ -408,9 +432,9 @@ export function soonRowsHTML(list) {
 
 // ------------------------------------------------------------------ QR 크게 (A3 352:230)
 let wake = null;
-/** 화면 전체 QR. 가게 직원에게 보여 주는 화면이라 흰 바탕에 크게, 화면 꺼짐을 막는다. */
+/** 큰 QR 모달. PC는 화면 가운데 떠서 Esc·바깥 클릭·닫기로 닫히고, 모바일은 전체 화면으로 보여 준다. */
 export function openBigQr(b, { guide = '' } = {}) {
-  if (!b || !b.qr) return;
+  if (!b || !b.qr) return null;
   const m = nightNow(b);
   const here = m.phase === 'stay' ? m.stops[m.k] : m.phase === 'go' ? m.stops[m.k] : m.stops[0];
   const nx = m.phase === 'stay' ? m.stops[m.k + 1] : m.phase === 'go' ? m.stops[m.k + 1] : m.stops[1];
@@ -420,10 +444,14 @@ export function openBigQr(b, { guide = '' } = {}) {
     dlg.className = 'mn-qr';
     document.body.appendChild(dlg);
     dlg.addEventListener('close', () => { document.documentElement.style.overflow = ''; if (wake) { wake.release().catch(() => {}); wake = null; } });
-    dlg.addEventListener('click', (e) => { if (e.target.closest('[data-qr-close]')) dlg.close(); });
+    dlg.addEventListener('click', (e) => {
+      if (e.target === dlg || (e.target.closest && e.target.closest('[data-qr-close]'))) dlg.close();
+    });
+    dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dlg.open) { e.preventDefault(); dlg.close(); } });
   }
   dlg.setAttribute('aria-labelledby', 'mn-qr-h');
-  dlg.innerHTML = `<div class="mn-qr-top"><button type="button" class="mn-qr-x" data-qr-close aria-label="${esc(tt('닫기', 'Close'))}">${ICON.close}</button></div>
+  dlg.innerHTML = `<div class="mn-qr-card">
+    <div class="mn-qr-top"><button type="button" class="mn-qr-x" data-qr-close aria-label="${esc(tt('닫기', 'Close'))}">${ICON.close}</button></div>
     <div class="mn-qr-body">
       <h2 class="mn-qr-h" id="mn-qr-h">${esc(here ? tt(`${here.s.name}에서 보여 주세요`, `Show this at ${here.s.name}`) : tt('가게에서 보여 주세요', 'Show this at the shop'))}</h2>
       <p class="mn-qr-p">${esc(tt(`직원이 찍으면 ${people(b.party_size || 1)}이 함께 체크인돼요`, `One scan checks in all ${b.party_size || 1}`))}</p>
@@ -431,7 +459,8 @@ export function openBigQr(b, { guide = '' } = {}) {
       <p class="mn-qr-code num">${esc(b.code)}</p>
       <p class="mn-qr-p">${esc(tt('스캔이 안 되면 화면 밝기를 가장 밝게 올려 주세요', 'If it will not scan, turn the screen brightness all the way up'))}</p>
     </div>
-    ${nx ? `<div class="mn-qr-next"><p class="num">${esc(tt(`다음 ${shopName(nx)} ${hm(isoOf(nx.at))}`, `Next ${shopName(nx)} ${hm(isoOf(nx.at))}`))}</p>${guide ? `<button type="button" class="btn btn-secondary mn-btn mn-btn-2" data-qr-close ${guide}>${NAV}${esc(tt('길 안내', 'Directions'))}</button>` : ''}</div>` : ''}`;
+    ${nx ? `<div class="mn-qr-next"><p class="num">${esc(tt(`다음 ${shopName(nx)} ${hm(isoOf(nx.at))}`, `Next ${shopName(nx)} ${hm(isoOf(nx.at))}`))}</p>${guide ? `<button type="button" class="btn btn-secondary mn-btn mn-btn-2" data-qr-close ${guide}>${NAV}${esc(tt('길 안내', 'Directions'))}</button>` : ''}</div>` : ''}
+  </div>`;
   qrSvg(b.qr.url, tt('체크인 QR', 'Check-in QR')).then((svg) => { const el = dlg.querySelector('[data-big-qr]'); if (el) el.innerHTML = svg; })
     .catch(() => { const el = dlg.querySelector('[data-big-qr]'); if (el) el.innerHTML = `<p class="mn-qr-p">${esc(tt('QR을 그리지 못했어요. 예약 번호를 알려 주세요.', 'Could not draw the QR. Read out the booking number.'))}</p>`; });
   if (!dlg.open) { dlg.showModal(); document.documentElement.style.overflow = 'hidden'; }
@@ -440,47 +469,358 @@ export function openBigQr(b, { guide = '' } = {}) {
 }
 export const closeBigQr = () => { const d = document.querySelector('dialog.mn-qr'); if (d && d.open) d.close(); };
 
-// ------------------------------------------------------------------ PC 지도: 가게 핀 · 걷는 길 · 귀가 길(실선, 탈것 표지)
-export function mountNightMap(root, b) {
+// ------------------------------------------------------------------ PC 지도: 코스 전체 동선 · 지금 가게 강조 · 귀가 구간 · 타임라인 연동
+const FAR_KM = 15;
+const kmBetween = (a, b) => Math.hypot((a[0] - b[0]) * 111, (a[1] - b[1]) * 88.2);
+const reducedMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+/**
+ * 예약에서 지도에 표시할 지점·구간·지금 강조 대상을 계산하는 순수 함수(단위 테스트 가능).
+ * 반환: { origin, stops, home, legs, homeSections, homePts, allPts, focusPts, nowKey }
+ */
+export function nightMapModel(b, now = Date.now()) {
+  const p = (b && b.package) || {};
+  const m = nightNow(b, now);
+  const o = llOk(p.origin) ? { lat: p.origin.lat, lng: p.origin.lng, name: shortPlace(p.origin.name) || startName(b) } : null;
+  const stops = (p.stops || []).filter(llOk).map((s, i) => {
+    const isNow = (m.phase === 'stay' || m.phase === 'go') && m.k === i;
+    const isDone = m.phase === 'past' || m.phase === 'home' || ((m.phase === 'stay' || m.phase === 'go') && i < m.k);
+    return { k: i, lat: s.lat, lng: s.lng, name: s.name, label: `${ordinal(i)} ${s.name}`, isNow, isDone };
+  });
+  const legs = [];
+  if (o && stops[0]) legs.push({ key: 'leg:0', from: o, to: stops[0], pts: [[o.lat, o.lng], [stops[0].lat, stops[0].lng]] });
+  for (let k = 0; k < stops.length - 1; k += 1) {
+    legs.push({ key: `leg:${k + 1}`, from: stops[k], to: stops[k + 1], pts: [[stops[k].lat, stops[k].lng], [stops[k + 1].lat, stops[k + 1].lng]] });
+  }
+  const hm0 = homeMapOf(p, null);
+  const homeSections = [];
+  const homePts = [];
+  let home = llOk(p.home) ? { lat: p.home.lat, lng: p.home.lng, name: p.home.name || tt('집', 'Home') } : null;
+  const lastShop = stops[stops.length - 1] || null;
+  if (hm0 && Array.isArray(hm0.sections)) {
+    const secs = hm0.sections;
+    secs.forEach((sec, idx) => {
+      let path = Array.isArray(sec.path) && sec.path.length >= 2 ? sec.path : null;
+      let follow = false;
+      if (!path && sec.mode === 'walk' && idx < secs.length - 1) {
+        const prev = secs[idx - 1];
+        const next = secs[idx + 1];
+        const a = idx === 0 ? (lastShop ? [lastShop.lat, lastShop.lng] : null) : prev && Array.isArray(prev.path) && prev.path.length >= 2 ? prev.path[prev.path.length - 1] : null;
+        const z = next && Array.isArray(next.path) && next.path.length >= 2 ? next.path[0] : null;
+        if (a && z) { path = [a, z]; follow = true; }
+      }
+      if (!path) return;
+      homeSections.push({ sec, path, follow, color: sec.mode === 'walk' ? '#1f5bff' : sec.mode === 'taxi' || sec.mode === 'car' ? '#111827' : lineColor(sec) });
+      path.forEach((pt) => homePts.push(pt));
+    });
+    if (!home && homePts.length) {
+      const end = homePts[homePts.length - 1];
+      home = { lat: end[0], lng: end[1], name: (p.home && p.home.name) || tt('집', 'Home') };
+    }
+    const lastSec = homeSections[homeSections.length - 1];
+    if (lastSec && lastSec.sec.mode !== 'taxi' && lastSec.sec.mode !== 'car' && home) {
+      const end = lastSec.path[lastSec.path.length - 1];
+      if (Math.hypot(end[0] - home.lat, (end[1] - home.lng) * 0.8) > 0.0003) {
+        homeSections.push({ sec: { mode: 'walk' }, path: [end, [home.lat, home.lng]], follow: false, color: '#1f5bff' });
+      }
+    }
+  }
+  if (home) homePts.push([home.lat, home.lng]);
+  const coursePts = [...(o ? [[o.lat, o.lng]] : []), ...stops.map((s) => [s.lat, s.lng])];
+  const allPts = [...coursePts, ...homePts];
+  const ref = o ? [o.lat, o.lng] : coursePts[0] || null;
+  const farHome = !!(ref && home && kmBetween(ref, [home.lat, home.lng]) > FAR_KM);
+  const firstHomeStn = hm0 && hm0.label && Array.isArray(hm0.label.ll) ? hm0.label.ll : null;
+  const focusPts = farHome ? [...coursePts, ...(firstHomeStn ? [firstHomeStn] : [])] : allPts;
+  const nowKey = m.phase === 'before' ? 'origin' : (m.phase === 'stay' || m.phase === 'go') ? `stop:${m.k}` : m.phase === 'home' ? 'home-leg' : '';
+  return { m, origin: o, stops, home, legs, hm0, homeSections, homePts, coursePts, allPts, focusPts, farHome, nowKey };
+}
+
+/**
+ * 타임라인 줄 클릭 → 지도 이동·강조, 지도 핀 클릭 → 타임라인 해당 줄 스크롤·강조를 묶는다(단위 테스트 가능).
+ * 반환: { onPinClick(key), setRowFocus(key), dispose() }
+ */
+export function bindTimelineMapSync(root, mapCtl) {
+  if (!root || !mapCtl) return { onPinClick() {}, setRowFocus() {}, dispose() {} };
+  const clearRowFocus = () => {
+    root.querySelectorAll('.cb-r.is-focus').forEach((el) => el.classList.remove('is-focus'));
+  };
+  const setRowFocus = (key, { scroll = false } = {}) => {
+    clearRowFocus();
+    if (!key) return null;
+    const row = root.querySelector(`[data-mn-course] .cb-r[data-map-key="${key}"]`);
+    if (row) {
+      row.classList.add('is-focus');
+      if (scroll && typeof row.scrollIntoView === 'function') {
+        row.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
+      }
+    }
+    return row;
+  };
+  const onClick = (e) => {
+    if (e.target && e.target.closest && e.target.closest('button, a, input, summary')) return;
+    const row = e.target && e.target.closest ? e.target.closest('[data-mn-course] .cb-r[data-map-key]') : null;
+    if (!row) return;
+    const key = row.dataset.mapKey;
+    if (!key) return;
+    setRowFocus(key, { scroll: false });
+    mapCtl.focus(key);
+  };
+  root.addEventListener('click', onClick);
+  const onPinClick = (key) => {
+    mapCtl.focus(key);
+    setRowFocus(key, { scroll: true });
+  };
+  return {
+    onPinClick,
+    setRowFocus,
+    clearRowFocus,
+    dispose: () => { root.removeEventListener('click', onClick); },
+  };
+}
+
+export function mountNightMap(root, b, { now = Date.now() } = {}) {
   const el = root.querySelector('[data-mn-map]');
   const ctl = root.querySelector('[data-mn-loc]');
+  const bar = root.querySelector('[data-mn-bar]');
+  const fitBtn = root.querySelector('[data-mn-fit]');
+  const scr = root.querySelector('.scr-my');
   if (!el || !window.matchMedia('(min-width: 1024px)').matches) { if (ctl) ctl.hidden = true; return () => {}; }
-  const p = b.package;
-  const stops = (p.stops || []).filter(llOk);
-  const o = llOk(p.origin) ? p.origin : null;
-  const pts = [...(o ? [[o.lat, o.lng]] : []), ...stops.map((s) => [s.lat, s.lng])];
-  if (pts.length < 2) { el.hidden = true; if (ctl) ctl.hidden = true; return () => {}; }
+  const model = nightMapModel(b, now);
+  if (model.coursePts.length < 2 && model.allPts.length < 2) {
+    if (scr) scr.classList.add('no-map');
+    if (ctl) ctl.hidden = true;
+    return () => {};
+  }
   const map = stageMap(el, { zoom: 15 });
   const L = window.L;
-  if (!map) { el.hidden = true; if (ctl) ctl.hidden = true; return () => {}; }
+  if (!map || !L) {
+    if (scr) scr.classList.add('no-map');
+    if (ctl) ctl.hidden = true;
+    return () => {};
+  }
+  if (bar && L.DomEvent && L.DomEvent.disableClickPropagation) L.DomEvent.disableClickPropagation(bar);
+  const p = b.package || {};
   const dot = attachDot(map, { pin: () => partnerPinHTML(p), onPinClose: dismissPin }); // 내 위치(누른 뒤에만): 파란 점 + 정확도 원 + 점 위 작은 제휴 광고(#645)
   const loc = mountLocCtl(ctl, map);
   let alive = true;
-  const pin = (ll, i) => L.marker(ll, { icon: L.divIcon({ className: 'wk-mk', html: `<span class="${i < 0 ? 'night' : 'blue'}">${i < 0 ? '' : i + 1}</span>`, iconSize: [32, 32], iconAnchor: [16, 16] }), interactive: false, keyboard: false, zIndexOffset: 1000 }).addTo(map);
-  if (o) pin([o.lat, o.lng], -1);
-  stops.forEach((s, i) => pin([s.lat, s.lng], i));
-  frame(map, pts, { top: 32, under: 32, side: 32, maxZoom: 16 });
-  const legs = [];
-  if (o && stops[0]) legs.push([o, stops[0]]);
-  stops.slice(0, -1).forEach((s, k) => { if (stops[k + 1].kind !== 'home') legs.push([s, stops[k + 1]]); }); // 집 가는 길은 아래 귀가 길(고른 수단)이 맡는다
-  legs.forEach(([a, z]) => {
-    api.route(p.area || 'jamsil', a, z, 'walk').then((r) => {
-      if (!alive || !r || !r.line) return;
-      L.polyline(r.line, { className: 'rt-halo', weight: 10, interactive: false }).addTo(map);
-      L.polyline(r.line, { className: 'rt', weight: 5, interactive: false }).addTo(map);
+  const PAD = { top: 64, under: 84, side: 76, maxZoom: 16 };
+  const markers = new Map(); // key -> { marker, ll, baseZ }
+  const legPolys = new Map(); // leg:k -> { halo, line, pts }
+  let activeKey = '';
+  let sync = null;
+  let lblTimer = 0;
+
+  /** 지도 라벨이 오른쪽 가장자리를 넘으면 왼쪽으로 돌리고, 우선순위 낮은 겹침 라벨은 숨긴다(지금·선택 라벨은 항상 표시). */
+  const layoutLabels = () => {
+    if (!alive || !map || !map._loaded || !map._mapPane) return;
+    const size = map.getSize();
+    const W = size.x;
+    const H = size.y;
+    const taken = [];
+    const hit = (a, b) => a.x < b.x + b.w + 4 && a.x + a.w + 4 > b.x && a.y < b.y + b.h + 4 && a.y + a.h + 4 > b.y;
+    const list = [...markers.entries()].map(([key, rec]) => {
+      const rootEl = rec.marker.getElement && rec.marker.getElement();
+      const pin = rootEl ? rootEl.querySelector('.mn-pin') : null;
+      const lbl = pin ? pin.querySelector('.mn-pin-lbl') : null;
+      const prio = key === activeKey ? 3 : pin && pin.classList.contains('is-now') ? 2 : key === 'home' ? 1 : 0;
+      return { key, rec, pin, lbl, prio, c: map.latLngToContainerPoint(rec.ll) };
+    }).sort((a, b) => b.prio - a.prio);
+    // 핀 점 자체를 먼저 차지된 영역으로 등록
+    list.forEach((x) => taken.push({ x: x.c.x - 20, y: x.c.y - 20, w: 40, h: 40 }));
+    list.forEach((x) => {
+      if (!x.lbl) return;
+      x.lbl.classList.remove('is-hide', 'is-left');
+      const lw = x.lbl.offsetWidth || 100;
+      const lh = x.lbl.offsetHeight || 30;
+      const rightRect = { x: x.c.x + 24, y: x.c.y - lh / 2, w: lw, h: lh };
+      const leftRect = { x: x.c.x - 24 - lw, y: x.c.y - lh / 2, w: lw, h: lh };
+      const fits = (r) => r.x >= 8 && r.x + r.w <= W - 12 && r.y >= 8 && r.y + r.h <= H - 44;
+      const clear = (r) => !taken.some((q) => hit(r, q));
+      if (fits(rightRect) && clear(rightRect)) {
+        taken.push(rightRect);
+      } else if (fits(leftRect) && clear(leftRect)) {
+        x.lbl.classList.add('is-left');
+        taken.push(leftRect);
+      } else if (x.prio >= 2) {
+        // 지금/선택 라벨은 겹쳐도 화면 안에 들어가는 쪽으로 반드시 표시
+        if (!fits(rightRect) && fits(leftRect)) { x.lbl.classList.add('is-left'); taken.push(leftRect); }
+        else taken.push(rightRect);
+      } else if (fits(leftRect) && !fits(rightRect)) {
+        x.lbl.classList.add('is-hide');
+      } else {
+        x.lbl.classList.add('is-hide');
+      }
+    });
+  };
+
+  const pinMarkup = ({ cls, badge, label }) => `<span class="mn-pin ${cls}"><span class="mn-pin-dot">${badge}</span>${label ? `<span class="mn-pin-lbl">${esc(label)}</span>` : ''}</span>`;
+  const addPin = (key, ll, { cls, badge, label, z = 1000 }) => {
+    const mk = L.marker(ll, {
+      icon: L.divIcon({ className: 'mn-pin-wrap', html: pinMarkup({ cls, badge, label }), iconSize: [40, 40], iconAnchor: [20, 20] }),
+      interactive: true,
+      keyboard: true,
+      zIndexOffset: z,
+    }).addTo(map);
+    mk.on('click', () => { if (sync) sync.onPinClick(key); });
+    markers.set(key, { marker: mk, ll, baseZ: z });
+    return mk;
+  };
+
+  if (model.origin) {
+    const isNow = model.m.phase === 'before';
+    addPin('origin', [model.origin.lat, model.origin.lng], {
+      cls: `is-origin${isNow ? ' is-now' : ''}`,
+      badge: esc(tt('출', 'S')),
+      label: `${isNow ? tt('출발 · ', 'Start · ') : ''}${model.origin.name}`,
+      z: isNow ? 1400 : 900,
+    });
+  }
+  model.stops.forEach((s) => {
+    const prefix = s.isNow ? (model.m.phase === 'go' ? tt('가는 중 · ', 'Next · ') : tt('지금 · ', 'Now · ')) : '';
+    addPin(`stop:${s.k}`, [s.lat, s.lng], {
+      cls: `is-stop${s.isNow ? ' is-now' : s.isDone ? ' is-done' : ''}`,
+      badge: String(s.k + 1),
+      label: `${prefix}${s.label}`,
+      z: s.isNow ? 1500 : 1000 + s.k,
+    });
+  });
+
+  // 걷는 구간: 직선 초기 표시 후 실제 보행 경로(/api/route)로 교체
+  const walkLayer = L.layerGroup().addTo(map);
+  model.legs.forEach((lg) => {
+    const halo = L.polyline(lg.pts, { className: 'rt-halo', color: '#fff', weight: 10, opacity: 0.9, interactive: false }).addTo(walkLayer);
+    const line = L.polyline(lg.pts, { className: 'rt', color: '#1f5bff', weight: 5, opacity: 0.75, interactive: false }).addTo(walkLayer);
+    const rec = { halo, line, pts: lg.pts };
+    legPolys.set(lg.key, rec);
+    api.route(p.area || 'jamsil', lg.from, lg.to, 'walk').then((r) => {
+      if (!alive || !map._mapPane || !r || !Array.isArray(r.line) || r.line.length < 2) return;
+      rec.pts = r.line;
+      halo.setLatLngs(r.line);
+      line.setLatLngs(r.line);
+      line.setStyle({ opacity: 1 });
+      arrows.update();
     }).catch(() => {});
   });
-  // 귀가 길: 고른 귀가 선택지의 탄 구간을 노선 색 실선으로, 갈아타는 자리에 탈것 표지
-  const hm0 = homeMapOf(p, null);
-  if (hm0) {
-    const layer = L.layerGroup().addTo(map);
-    hm0.sections.forEach((s) => {
-      if (!Array.isArray(s.path) || s.path.length < 2) return;
-      const c = s.mode === 'walk' ? '#1f5bff' : s.mode === 'taxi' || s.mode === 'car' ? '#111827' : lineColor(s);
-      L.polyline(s.path, { color: '#fff', weight: 9, opacity: 1, interactive: false }).addTo(layer);
-      L.polyline(s.path, { color: c, weight: s.mode === 'walk' ? 4 : 6, opacity: 1, interactive: false }).addTo(layer);
+  const arrows = routeArrows(map, () => [...legPolys.values()].map((x) => ({ pts: x.pts, gap: 110 })), {
+    avoid: () => model.coursePts,
+  });
+
+  // 귀가 구간: 고른 귀가 선택지의 탄 구간을 노선 색 실선으로, 갈아타는 자리에 탈것 표지 + 집 핀
+  const homeLayer = L.layerGroup().addTo(map);
+  const homePolys = [];
+  if (model.hm0) {
+    model.homeSections.forEach((item) => {
+      const style = { interactive: false, lineCap: 'round', lineJoin: 'round' };
+      const halo = L.polyline(item.path, { ...style, color: '#fff', weight: 9, opacity: 0.95 }).addTo(homeLayer);
+      const line = L.polyline(item.path, { ...style, color: item.color, weight: item.sec.mode === 'walk' ? 4.5 : 6, opacity: 1 }).addTo(homeLayer);
+      homePolys.push({ halo, line, baseW: item.sec.mode === 'walk' ? 4.5 : 6 });
+      if (item.follow) {
+        const [a, z] = [item.path[0], item.path[item.path.length - 1]];
+        const meters = Math.hypot(a[0] - z[0], (a[1] - z[1]) * 0.8) * 111000;
+        if (meters >= 60 && meters <= 5500) {
+          api.route('auto', { lat: a[0], lng: a[1] }, { lat: z[0], lng: z[1] }, 'walk').then((r) => {
+            if (!alive || !map._mapPane || !r || !Array.isArray(r.line) || r.line.length < 2) return;
+            halo.setLatLngs(r.line);
+            line.setLatLngs(r.line);
+          }).catch(() => {});
+        }
+      }
     });
-    try { addMarks(L, map, layer, sectionMarks(hm0.sections, { home: false }), { avoid: stops.map((s) => [s.lat, s.lng]) }); } catch (_) { /* 표지 없이 */ }
+    const taxi = model.hm0.sections.some((x) => x.mode === 'taxi' || x.mode === 'car');
+    if (!taxi) {
+      try { addMarks(L, map, homeLayer, sectionMarks(model.hm0.sections, { home: false }), { avoid: model.stops.map((s) => [s.lat, s.lng]) }); } catch (_) { /* 표지 없이 */ }
+    }
   }
-  return () => { alive = false; dot(); loc(); try { map.remove(); } catch (_) { /* 이미 지워짐 */ } };
+  if (model.home) {
+    addPin('home', [model.home.lat, model.home.lng], {
+      cls: 'is-home',
+      badge: ICON.home,
+      label: tt('집', 'Home'),
+      z: 950,
+    });
+  }
+
+  const clearMapFocus = () => {
+    markers.forEach(({ marker, baseZ }) => {
+      const elPin = marker.getElement && marker.getElement();
+      if (elPin) elPin.querySelector('.mn-pin')?.classList.remove('is-focus');
+      marker.setZIndexOffset(baseZ);
+    });
+    legPolys.forEach(({ halo, line }) => {
+      halo.setStyle({ weight: 10 });
+      line.setStyle({ weight: 5, opacity: 1 });
+    });
+    homePolys.forEach(({ halo, line, baseW }) => {
+      halo.setStyle({ weight: 9 });
+      line.setStyle({ weight: baseW });
+    });
+    activeKey = '';
+  };
+
+  const scheduleLabels = (delay = 120) => { clearTimeout(lblTimer); lblTimer = setTimeout(layoutLabels, delay); };
+  const focus = (key) => {
+    clearMapFocus();
+    activeKey = key;
+    if (fitBtn) fitBtn.hidden = false;
+    if (markers.has(key)) {
+      const { marker, ll } = markers.get(key);
+      const elPin = marker.getElement && marker.getElement();
+      if (elPin) elPin.querySelector('.mn-pin')?.classList.add('is-focus');
+      marker.setZIndexOffset(2200);
+      const targetZoom = Math.max(map.getZoom ? map.getZoom() : 15, key === 'home' ? 15 : 16);
+      map.setView(ll, targetZoom, { animate: !reducedMotion() });
+      scheduleLabels(120);
+      return;
+    }
+    if (legPolys.has(key)) {
+      const rec = legPolys.get(key);
+      rec.halo.setStyle({ weight: 13 });
+      rec.line.setStyle({ weight: 7.5, opacity: 1 });
+      rec.halo.bringToFront();
+      rec.line.bringToFront();
+      frame(map, rec.pts, PAD);
+      scheduleLabels(220);
+      return;
+    }
+    if (key === 'home-leg' && model.homePts.length) {
+      homePolys.forEach(({ halo, line, baseW }) => {
+        halo.setStyle({ weight: 12 });
+        line.setStyle({ weight: baseW + 2 });
+        halo.bringToFront();
+        line.bringToFront();
+      });
+      const pts = model.stops.length ? [[model.stops[model.stops.length - 1].lat, model.stops[model.stops.length - 1].lng], ...model.homePts] : model.homePts;
+      frame(map, pts, PAD);
+      scheduleLabels(220);
+    }
+  };
+
+  const fitAll = () => {
+    clearMapFocus();
+    if (sync) sync.clearRowFocus();
+    frame(map, model.allPts, PAD);
+    if (fitBtn) fitBtn.hidden = true;
+    scheduleLabels(220);
+  };
+  if (fitBtn) {
+    fitBtn.hidden = !model.farHome;
+    fitBtn.addEventListener('click', fitAll);
+  }
+  map.on('moveend zoomend', layoutLabels);
+  frame(map, model.focusPts, PAD);
+  scheduleLabels(260);
+  sync = bindTimelineMapSync(root, { focus });
+
+  return () => {
+    alive = false;
+    clearTimeout(lblTimer);
+    map.off('moveend zoomend', layoutLabels);
+    if (sync) sync.dispose();
+    if (fitBtn) fitBtn.removeEventListener('click', fitAll);
+    arrows.remove();
+    dot();
+    loc();
+    try { if (map.stop) map.stop(); map.remove(); } catch (_) { /* 이미 지워짐 */ }
+  };
 }

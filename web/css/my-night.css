@@ -35,11 +35,17 @@ body.my-ticket .my { background: var(--nc-surface); }
 .mn-btn-2 { flex: 0 0 auto; }
 .mn-btns-in { margin: 4px 0 8px; }
 @media (max-width: 1023px) {
+  .mn-top > .mn-btns,
   .mn-l > .mn-btns {
     position: fixed; left: 0; right: 0; bottom: calc(var(--nc-tabbar-h) + env(safe-area-inset-bottom)); z-index: 39;
     padding: 12px 20px; background: var(--nc-surface); border-top: 1px solid #e3e6eb;
   }
+  .my:has(.mn-top > .mn-btns),
   .my:has(.mn-l > .mn-btns) { padding-bottom: 96px; }
+  .scr-my { display: block; }
+  .scr-my > .stage-my { display: none; }
+  .scr-my > .mn-panel { display: grid; gap: 28px; margin: 0; padding: 0; border-radius: 0; box-shadow: none; background: transparent; }
+  .mn-qr-inline { display: none; }
 }
 
 /* 코스 타임라인(확인 25 B): 지금 가게는 파랑, 지난 곳은 진하게 */
@@ -91,7 +97,8 @@ button.mn-li:focus-visible, summary.mn-li:focus-visible, .mn-ev-go:focus-visible
 /* ------------------------------------------------------------ QR 크게 (A3) */
 dialog.mn-qr { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; background: #fff; color: var(--nc-text); display: none; flex-direction: column; }
 dialog.mn-qr[open] { display: flex; }
-dialog.mn-qr::backdrop { background: #fff; }
+dialog.mn-qr::backdrop { background: rgba(17, 24, 39, 0.48); }
+.mn-qr-card { display: flex; flex-direction: column; flex: 1 1 auto; width: 100%; min-height: 100%; background: var(--nc-surface); }
 .mn-qr-top { display: flex; justify-content: flex-end; padding: 16px 16px 0; }
 .mn-qr-x { display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 12px; background: none; color: var(--nc-text); cursor: pointer; }
 .mn-qr-x .ico { width: 28px; height: 28px; }
@@ -132,12 +139,130 @@ dialog.mn-qr::backdrop { background: #fff; }
   .mn-ev-v { flex-basis: 100%; order: 3; }
 }
 
-/* ------------------------------------------------------------ 휴대폰·PC 나눔 */
+/* ------------------------------------------------------------ 휴대폰·PC 나눔 (stage 배치 재사용) */
+.mn-head { display: grid; gap: 6px; min-width: 0; }
+.mn-top { display: grid; gap: 14px; min-width: 0; }
+.mn-pay-sec { min-width: 0; }
 .mn-map { display: none; }
+.mn-map-bar { display: none; }
 .mn-pay-d { display: none; }
+
 @media (min-width: 1024px) {
   .my .tk-col { max-width: 1104px; }
   .my .tk-col > .pz-find { max-width: none; }
+  /* 단건 상세: stage 배치(가운데 큰 지도 · 오른쪽 패널) */
+  .my.is-detail { min-height: 0; padding: 0; background: var(--nc-surface); }
+  .my.is-detail .tk-col { display: block; max-width: none; padding: 0; }
+  .scr-my { grid-template-columns: minmax(0, 1fr) 460px; gap: 0; }
+  .scr-my.no-map { grid-template-columns: minmax(0, 1fr); }
+  .scr-my.no-map > .stage-my { display: none; }
+  .scr-my.no-map > .mn-panel { max-width: 680px; margin: 0 auto; box-shadow: none; }
+  .scr-my > .stage-my { overflow: hidden; }
+  .scr-my .mn-map { display: block; position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; }
+  .mn-map-bar {
+    position: absolute; left: 16px; bottom: 44px; z-index: 900;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: calc(100% - 32px);
+  }
+  .mn-map-bar .mn-loc { display: block; margin: 0; }
+  .mn-map-bar .loc-btn,
+  .mn-fit-btn {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px;
+    border: 1px solid var(--nc-border); border-radius: 12px; background: var(--nc-surface); color: var(--nc-text);
+    font: inherit; font-size: 15px; line-height: 22px; font-weight: 600;
+    box-shadow: 0 2px 8px rgba(25, 31, 40, 0.14); cursor: pointer; white-space: nowrap;
+  }
+  .mn-map-bar .loc-btn:hover:not([disabled]),
+  .mn-fit-btn:hover { color: var(--nc-accent-ink); border-color: var(--nc-border-strong); }
+  .mn-map-bar .loc-btn[disabled] { color: var(--nc-text-sub); cursor: default; }
+  .mn-fit-btn[hidden] { display: none; }
+  .mn-fit-btn:focus-visible { outline: 2px solid var(--nc-accent); outline-offset: 2px; }
+  .mn-map-bar .loc-note {
+    margin: 0; padding: 10px 14px; border: 1px solid var(--nc-border); border-radius: 12px;
+    background: var(--nc-surface); color: var(--nc-text-sub); font-size: 15px; line-height: 22px;
+    box-shadow: 0 2px 8px rgba(25, 31, 40, 0.14);
+  }
+
+  /* 오른쪽 패널: 상태 → QR → 길 안내 → 코스 타임라인 → 결제와 관리 */
+  .scr-my > .mn-panel { display: grid; gap: 24px; align-content: start; padding: 24px 28px 56px; min-width: 0; }
+  .scr-my .mn-head { gap: 4px; }
+  .scr-my .my-back { margin: -6px 0 0 -6px; }
+  .scr-my .mn-title { font-size: 26px; padding-top: 0; }
+  .scr-my .mn-big { font-size: 30px; margin-bottom: 12px; }
+  .scr-my .mn-meta { font-size: 15px; }
+  .scr-my .mn-btn-qr { display: none; }
+  .scr-my .mn-btns { margin-top: 0; }
+  .scr-my .mn-btn-2 { flex: 1 1 auto; }
+
+  /* PC 오른쪽 패널 상시 QR 영역: 상자 중첩 없이 위아래 1px 구분선, 작은 QR + 예약 번호 */
+  .mn-qr-inline {
+    display: flex; align-items: center; gap: 16px; width: 100%; padding: 14px 4px;
+    border: 0; border-top: 1px solid var(--nc-border); border-bottom: 1px solid var(--nc-border);
+    background: none; color: var(--nc-text); font: inherit; text-align: left; cursor: pointer;
+    transition: background-color 0.15s ease;
+  }
+  .mn-qr-inline:hover { background: var(--nc-surface-2); }
+  .mn-qr-inline:focus-visible { outline: 2px solid var(--nc-accent); outline-offset: 2px; border-radius: 8px; }
+  .mn-qr-thumb { flex: none; width: 84px; height: 84px; display: block; background: var(--nc-surface); }
+  .mn-qr-thumb .qr, .mn-qr-thumb svg { display: block; width: 100%; height: 100%; }
+  .mn-qr-info { flex: 1 1 auto; min-width: 0; display: grid; gap: 4px; }
+  .mn-qr-k { font-size: 15px; line-height: 21px; font-weight: 500; color: var(--nc-text-sub); }
+  .mn-qr-num { font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: 0.1em; color: var(--nc-text); }
+  .mn-qr-cta { display: inline-flex; align-items: center; gap: 2px; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--nc-accent-ink); }
+  .mn-qr-cta .ico { width: 18px; height: 18px; flex: none; }
+
+  /* 타임라인 ↔ 지도 연동 */
+  .scr-my .mn-course .cb-r[data-map-key] {
+    cursor: pointer; border-radius: 10px; margin: 0 -8px; padding: 0 8px;
+    transition: background-color 0.15s ease;
+  }
+  .scr-my .mn-course .cb-r[data-map-key]:hover { background: var(--nc-surface-2); }
+  .scr-my .mn-course .cb-r.is-focus { background: var(--nc-accent-soft); }
+
+  /* 지도 핀 · 라벨 (모든 글자 15px 이상) */
+  .mn-pin-wrap { overflow: visible; }
+  .mn-pin { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+  .mn-pin-dot {
+    flex: none; display: grid; place-items: center; width: 36px; height: 36px; box-sizing: border-box;
+    border: 2.5px solid #fff; border-radius: 50%; background: var(--nc-accent); color: #fff;
+    font-size: 15px; line-height: 1; font-weight: 700;
+    box-shadow: 0 4px 10px rgba(25, 31, 40, 0.22);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .mn-pin-dot .ico { width: 18px; height: 18px; stroke: currentColor; }
+  .mn-pin.is-origin .mn-pin-dot,
+  .mn-pin.is-home .mn-pin-dot { background: var(--nc-text); }
+  .mn-pin.is-done .mn-pin-dot { background: #6b7280; }
+  .mn-pin.is-now .mn-pin-dot {
+    width: 40px; height: 40px; background: var(--nc-accent); font-size: 16px;
+    box-shadow: 0 0 0 3px #fff, 0 0 0 8px rgba(31, 91, 255, 0.28);
+  }
+  .mn-pin.is-focus .mn-pin-dot {
+    transform: scale(1.1);
+    box-shadow: 0 0 0 3px #fff, 0 0 0 9px rgba(31, 91, 255, 0.34);
+  }
+  .mn-pin-lbl {
+    position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%);
+    padding: 5px 10px; border-radius: 8px; background: var(--nc-surface); color: var(--nc-text);
+    font-size: 15px; line-height: 20px; font-weight: 600; white-space: nowrap;
+    box-shadow: 0 2px 10px rgba(25, 31, 40, 0.18);
+  }
+  .mn-pin-lbl.is-left { left: auto; right: calc(100% + 8px); }
+  .mn-pin-lbl.is-hide { display: none; }
+  .mn-pin.is-now .mn-pin-lbl { background: var(--nc-accent); color: #fff; }
+  .mn-pin.is-focus .mn-pin-lbl { outline: 2px solid var(--nc-accent); }
+  .mn-pin.is-now.is-focus .mn-pin-lbl { outline: 2px solid var(--nc-text); }
+
+  /* 큰 QR 모달: PC는 화면 가운데 떠서 Esc·바깥 클릭으로 닫힘 */
+  dialog.mn-qr {
+    inset: 0; width: min(460px, calc(100vw - 48px)); max-width: 460px; height: fit-content; max-height: calc(100dvh - 64px);
+    margin: auto; border-radius: 20px; background: transparent;
+    box-shadow: 0 20px 60px rgba(17, 24, 39, 0.28); overflow: hidden;
+  }
+  .mn-qr-card { min-height: 0; border-radius: 20px; overflow-y: auto; max-height: calc(100dvh - 64px); }
+  .mn-qr-body { justify-content: center; padding: 8px 32px 28px; }
+  .mn-qr-img { width: 240px; margin: 16px 0; }
+  .mn-qr-next { width: 100%; box-sizing: border-box; margin: 0; padding: 16px 28px 24px; }
+
   .mn-title { font-size: 32px; }
   .mn-grid { grid-template-columns: minmax(0, 520px) minmax(0, 1fr); gap: 80px; align-items: start; }
   .mn-big { font-size: 40px; margin-bottom: 16px; }
@@ -145,11 +270,7 @@ dialog.mn-qr::backdrop { background: #fff; }
   .mn-btns { margin-top: 12px; }
   .mn-pay-d { display: block; margin-top: 28px; }
   .mn-pay-m { display: none; }
-  .mn-map { display: block; height: 320px; border-radius: 16px; overflow: hidden; }
-  .mn-map[hidden] { display: none; }
   .mn-rows { max-width: 520px; }
-  .mn-qr-body { justify-content: center; }
-  .mn-qr-next { width: min(560px, 100%); margin: 0 auto; }
   /* 빈 상태: 가운데 두 칸, 위아래 여백을 맞춘다 */
   .my.is-empty .tk-col { max-width: 1000px; }
   .mn-empty { padding-top: 24px; }
@@ -159,6 +280,10 @@ dialog.mn-qr::backdrop { background: #fff; }
   .mn-e-go { width: auto; justify-self: start; min-width: 280px; }
   .my.is-empty .pz-find { max-width: 720px; margin-top: 56px; }
   .my.is-empty:has(.has-soon) .pz-find { max-width: none; }
+}
+@media (min-width: 1400px) {
+  .scr-my { grid-template-columns: minmax(0, 1fr) 480px; }
+  .scr-my > .mn-panel { padding: 28px 36px 56px; }
 }
 
 /* 지금 어느 일정인지(코스 타임라인): 지난 줄은 옅은 회색 실선, 지금 줄은 파란 표시와 "지금", 남은 줄은 그대로 */

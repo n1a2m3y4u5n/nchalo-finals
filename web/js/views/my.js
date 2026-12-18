@@ -134,7 +134,7 @@ export async function render(root, { params }) {
 
   function drawList(bookings) {
     const shell = root.querySelector('.my');
-    shell.classList.remove('is-walk', 'is-empty', 'is-list');
+    shell.classList.remove('is-walk', 'is-empty', 'is-list', 'is-detail');
     document.body.classList.remove('my-walk');
     current = null;
     const prevFold = hero.querySelector('[data-role="past-fold"]');
@@ -158,7 +158,7 @@ export async function render(root, { params }) {
 
   function drawDetail(bookings) {
     const shell = root.querySelector('.my');
-    shell.classList.remove('is-walk', 'is-empty', 'is-list');
+    shell.classList.remove('is-walk', 'is-empty', 'is-list', 'is-detail');
     document.body.classList.remove('my-walk');
     findFold.hidden = true;
     current = null;
@@ -184,7 +184,9 @@ export async function render(root, { params }) {
     const warn = target.package && target.package.late_for_last_train
       ? `<p class="ht-warn">${ICON.alert}<span>${esc(lastTrainWarn(target))}</span></p>` : '';
     const review = reviewsOn && target.status === 'completed' ? reviewOneHTML(target) : '';
+    shell.classList.add('is-detail');
     hero.innerHTML = nightHTML(target, { guide: guideAttr(target), warn, now, back: true, review });
+    mountTicketQRs(hero);
     passMap = mountNightMap(hero, target);
     refineLegs(target, () => { if (alive && known) draw([...known.values()]); });
     bindCommon();
@@ -351,6 +353,7 @@ export async function render(root, { params }) {
   document.addEventListener('visibilitychange', onVisible);
   return () => {
     alive = false;
+    passMap();
     offLoc();
     if (isDetail) locStop();
     clearInterval(timer);

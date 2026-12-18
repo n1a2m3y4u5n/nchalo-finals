@@ -153,3 +153,80 @@ test('자차·택시 귀가를 고르면 두 화면 모두 그 선택을 따르�
   assert.ok(tk.includes('출발 · 홍대입구역') && !tk.includes('공연 끝'), tk);
   assert.ok(my.includes('출발 · 홍대입구역') && !my.includes('공연 끝'), my);
 });
+
+test('homeSummaryOf: 걷기가 1분 미만이거나 100m 미만이면 0분 대신 "역 바로 앞"으로 쓴다', () => {
+  const mk = (pkgPatch) => ({
+    booking_id: 'b_near_1', code: 'MAGOK1', status: 'confirmed', party_size: 2, event_id: 'ev-1',
+    checkins: [], departure: null, qr: null,
+    package: {
+      package_id: 'pkg-m', area: 'jamsil', mode: 'event',
+      leave_at: '2026-12-18T21:00:00+09:00',
+      origin: { name: '올림픽공원', lat: 37.52, lng: 127.12 },
+      stops: [{ index: 0, name: '비스트로', category: '식당', eta: '2026-12-18T21:10:00+09:00', lat: 37.51, lng: 127.10 }],
+      home: { name: '마곡', arrive_iso: '2026-12-18T23:00:00+09:00' },
+      ...pkgPatch,
+    },
+  });
+
+  // 1) sections 마지막 도보가 0분 · 40m
+  const b1 = mk({
+    home_plan: {
+      mode: 'subway', station: '한성백제', last_train: '00:51',
+      home_options: [{
+        kind: 'fastest', default: true, depart_at: '2026-12-18T22:10:00+09:00', arrive_at: '2026-12-18T23:00:00+09:00', total_min: 50,
+        sections: [
+          { mode: 'subway', line: '9호선', from_name: '한성백제', to_name: '마곡', minutes: 45 },
+          { mode: 'walk', minutes: 0, distance_m: 40, from_name: '마곡', to_name: '집' },
+        ],
+      }],
+    },
+  });
+  assert.equal(T.homeSummaryOf(b1).subText, '마곡역 바로 앞');
+  assert.equal(T.homeSummaryOf(b1).walkMin, 0);
+  assert.ok(stripTags(ticketHTML(b1)).includes('마곡역 바로 앞'));
+  assert.ok(!stripTags(ticketHTML(b1)).includes('0분'));
+
+  // 2) sections 마지막 도보가 1분이지만 80m (< 100m)
+  const b2 = mk({
+    home_plan: {
+      mode: 'subway', station: '한성백제', last_train: '00:51',
+      home_options: [{
+        kind: 'fastest', default: true, depart_at: '2026-12-18T22:10:00+09:00', arrive_at: '2026-12-18T23:00:00+09:00', total_min: 50,
+        sections: [
+          { mode: 'subway', line: '5호선', from_name: '여의도', to_name: '마곡', minutes: 30 },
+          { mode: 'walk', minutes: 1, distance_m: 80, from_name: '마곡', to_name: '집' },
+        ],
+      }],
+    },
+  });
+  assert.equal(T.homeSummaryOf(b2).subText, '마곡역 바로 앞');
+
+  // 3) sections 없이 예전 home.walk_min = 0.4 (반올림하면 0분 되던 경로)
+  const b3 = mk({
+    home: { name: '마곡', station: '마곡', walk_min: 0.4, walk_m: 30, arrive_iso: '2026-12-18T23:00:00+09:00' },
+    home_plan: { mode: 'subway', station: '한성백제', last_train: '00:51' },
+  });
+  assert.equal(T.homeSummaryOf(b3).subText, '마곡역 바로 앞');
+  assert.ok(!stripTags(ticketHTML(b3)).includes('걸어서 0분'));
+
+  // 4) last_mile walk 0.5분 · 0.05km
+  const b4 = mk({
+    home_plan: {
+      mode: 'subway', station: '한성백제', last_train: '00:51',
+      last_mile: { mode: 'walk', from: '마곡역', minutes: 0.5, distance_km: 0.05 },
+    },
+  });
+  assert.equal(T.homeSummaryOf(b4).subText, '마곡역 바로 앞');
+
+  // 5) sections가 지하철 하차로 끝남(도보 구간 없음)
+  const b5 = mk({
+    home_plan: {
+      mode: 'subway', station: '한성백제', last_train: '00:51',
+      home_options: [{
+        kind: 'fastest', default: true, depart_at: '2026-12-18T22:10:00+09:00', arrive_at: '2026-12-18T23:00:00+09:00', total_min: 50,
+        sections: [{ mode: 'subway', line: '5호선', from_name: '여의도', to_name: '마곡', minutes: 30 }],
+      }],
+    },
+  });
+  assert.equal(T.homeSummaryOf(b5).subText, '마곡역 바로 앞');
+});
