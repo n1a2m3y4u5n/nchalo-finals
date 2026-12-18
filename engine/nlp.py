@@ -376,7 +376,15 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
             v = _amount(m.group(1))
             if v:
                 total = re.search(r"총|합쳐|전체|다\s*해서|합계|in total", t[max(0, m.start() - 8):m.end() + 6])
-                budget = int(v / party) if total and party > 1 else v
+                # '둘이 6만원'·'세 명이서 9만원'처럼 일행을 주어로 금액을 말하면 일행 전체 금액이다(#758, 사용성 시험 N05).
+                # '1인·인당·각자'가 붙은 금액은 위에서 이미 1인 금액으로 읽었다
+                group = re.search(r"(?:둘|셋|넷|다섯|두\s*명|세\s*명|네\s*명|\d+\s*명|우리|일행)\s*(?:이서|이서는|이|에서|이랑|끼리|가|은|는)?\s*(?:합쳐서?|같이|함께)?\s*(?:약|대략|한)?\s*$",
+                                  t[max(0, m.start() - 12):m.start()])
+                if (total or group) and party > 1:
+                    budget = int(v / party)
+                    matched["budget_total"] = v
+                else:
+                    budget = v
         m2 = re.search(r"(\d[\d,]*)\s*(?:krw|won)", low)
         if budget is None and m2:
             budget = int(m2.group(1).replace(",", ""))
