@@ -384,11 +384,14 @@ function renderDone(root, b, src) {
   document.body.classList.remove('has-buybar');
   const total = b.price && b.price.package_total != null ? b.price.package_total : 0;
   const detailHref = b.booking_id ? `#/my/${encodeURIComponent(b.booking_id)}` : '#/my';
+  // 결제를 마치면 이 화면은 '내 예약'에 속한다: 왼쪽 메뉴·아래 탭도 내 예약에 불을 켠다(다음 화면 이동 때 main.js 가 다시 맞춘다)
+  document.querySelectorAll('[data-route]').forEach((a) => { if (a.dataset.route === 'my') a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   root.innerHTML = `<div class="bx bx-done">
     <div class="bx-done-top"><p class="bx-done-p">${esc(tt(`${won(total)} 결제를 마쳤어요.`, `${won(total)} paid.`))}</p>${b.qr ? `<button type="button" class="btn btn-secondary bx-done-qr" data-role="open-qr">${esc(tt('체크인 QR 보기', 'Show check-in QR'))}</button>` : ''}</div>
-    <div class="bx-done-tk">${ticketHTML(b)}</div>
-    <div class="bx-done-act">
-      <a class="btn btn-primary btn-cta btn-block" href="${detailHref}" data-role="to-my">${esc(tt('이 예약 자세히 보기 · 길 안내', 'Details and route guide'))}</a>
+    <div class="bx-done-tk">${ticketHTML(b)}
+      <div class="bx-done-act">
+        <a class="btn btn-secondary btn-block" href="${detailHref}" data-role="to-my">${esc(tt('자세히 보기 · 길 안내', 'Details and route guide'))}</a>
+      </div>
     </div>
     <div class="bx-done-ad">${partnerSlotHTML('done', b.package)}</div>
   </div>`;   // 버튼은 탑승권 바로 아래(이 예약의 버튼으로 읽히게), 광고는 맨 아래(12-18 사장님)

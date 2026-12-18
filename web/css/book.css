@@ -114,7 +114,7 @@
 .bx-done-top .bx-done-p { margin: 0; padding: 0; }
 .bx-done-qr { flex: none; min-height: 40px; padding: 8px 14px; font-size: var(--nc-fs-s); font-weight: 700; }
 .bx-done-tk { padding: 0 16px; }
-.bx-done-act { display: grid; gap: 12px; padding: 12px 16px 0; }
+.bx-done-act { display: grid; gap: 12px; padding: 12px 0 0; }
 .bx-done-ad { padding-top: 32px; }
 .bx-done-ad:empty { display: none; }
 .bx-done-act p { margin: 0; font-size: var(--nc-fs-cap); line-height: 1.5; color: var(--nc-text-muted); text-align: center; }
@@ -135,8 +135,11 @@
   .bx-done { --tk-page: var(--nc-bg); }
   .bx-done .tk-city, .bx-done .tk-city.long { font-size: 36px; line-height: 44px; }
   .bx-done-p, .bx-done-tk, .bx-done-top { padding-left: 0; padding-right: 0; }
-  .bx-done-act { display: flex; justify-content: flex-end; padding: 16px 0 0; }   /* PC: 탑승권 오른쪽 QR 쪽 바로 아래 */
-  .bx-done-act .btn { width: 360px; }
+  /* PC: 흰 단추를 탑승권 안 QR 칸 오른쪽 아래에 꼭 맞게(내 예약 목록 .my-tk-item.is-over 와 같은 배치, 예약이 여럿이어도 각 탑승권의 단추로 읽힘) */
+  .bx-done-tk { position: relative; }
+  .bx-done-tk .tk-stub { padding-bottom: 96px; }
+  .bx-done-act { position: absolute; right: 28px; bottom: 28px; z-index: 2; width: 244px; padding: 0; }
+  .bx-done-act .btn { width: 100%; min-height: 48px; border-radius: 14px; font-size: 16px; font-weight: 700; color: var(--nc-accent-ink); box-shadow: none; white-space: nowrap; }
 }
 .bx-fee-body > .bx-fee-grp:first-child { padding-top: 0; border-top: 0; }
 .bx-fee-row.is-apart .bx-fee-nm, .bx-fee-row.is-apart .bx-fee-v { color: #6b7280; font-weight: 400; }
