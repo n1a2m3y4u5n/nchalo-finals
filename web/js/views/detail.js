@@ -10,6 +10,7 @@ import { receiptHTML, fundBarHTML, offPeak, OFFPEAK_TIP, offPeakNone, OFFPEAK_NO
 import { stageMap } from '../stage.js';
 import { lanesHTML } from '../lanes.js';
 import { genderAskHTML, replanWithGender, shortTitle, timeBarHTML, drawOnMap } from './packages.js';
+import { recordView } from '../recent.js';
 
 const SAMPLE_TEXT = '12월 12일 잠실 콘서트 끝나고 둘이서 3시간, 1인 5만원, 마곡 귀가';
 
@@ -150,6 +151,7 @@ export async function render(root, { params }) {
     emptyBlock(root.querySelector('[data-role="e"]'), tt('이 링크의 패키지는 끝났거나 바뀌었어요', 'This package has ended or changed'), `<a class="btn btn-primary btn-cta" href="#/start">${esc(t('pkg.goStart'))}</a>`, { mascot: true });
     return;
   }
+  recordView(pkg);
   const stops = pkg.stops || [];
   const first = stops[0];
   const modes = (pkg.legs || []).map((l) => l.mode);
