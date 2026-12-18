@@ -506,4 +506,33 @@ export async function ensureLibs(names = []) {
       await Promise.all([lib.css ? loadStyle(lib.css, lib.cssIntegrity) : null, loadScript(lib.js, lib.jsIntegrity)]);
     } catch (e) { console.warn('[N차로] 라이브러리를 불러오지 못했습니다', n, e); }
   }));
+  if (names.includes('leaflet')) guardLeaflet(window.L);
+}
+
+/**
+ * 지도를 지운 뒤 늦게 도는 Leaflet 내부 처리(확대 애니메이션 끝, 다시 그리기 프레임)가 `this._map.getZoom()` 으로 터지지 않게 막는다
+ * (사용성 시험 N11: 12명, "Cannot read properties of null (reading 'getZoom')", 상담→상세 전환 중). 지도가 떨어진 층은 그냥 건너뛴다.
+ * 진짜 Leaflet 에만 건다(카카오 호환 층은 L.Renderer 가 없다). 한 번만.
+ */
+export function guardLeaflet(L) {
+  if (!L || !L.Renderer || L.__nchaloGuard) return;
+  L.__nchaloGuard = true;
+  const wrap = (C, names) => {
+    if (!C || !C.prototype) return;
+    names.forEach((k) => {
+      const f = C.prototype[k];
+      if (typeof f !== 'function') return;
+      const pub = k[0] !== '_'; // 공개 메서드(update·redraw)는 원래처럼 자기 자신을 돌려 이어 쓰기를 깨지 않는다
+      C.prototype[k] = function guarded(...a) { return this._map ? f.apply(this, a) : (pub ? this : undefined); };
+    });
+  };
+  wrap(L.Renderer, ['_onZoom', '_update', '_updateTransform', '_onZoomEnd', '_onAnimZoom', '_reset']);
+  wrap(L.Canvas, ['_update', '_redraw', '_onZoom', '_updatePaths']);
+  wrap(L.SVG, ['_update', '_onZoom']);
+  wrap(L.GridLayer, ['redraw', '_resetView', '_animateZoom', '_onMoveEnd', '_update', '_updateLevels', '_resetGrid']);
+  wrap(L.Marker, ['_animateZoom', 'update', '_updateZIndex']);
+  wrap(L.DivOverlay, ['update', '_updatePosition', '_animateZoom', '_updateLayout']);
+  wrap(L.ImageOverlay, ['_animateZoom', '_reset']);
+  wrap(L.Path, ['redraw', '_reset', '_update']);
+  wrap(L.Control && L.Control.Layers, ['_checkDisabledLayers']);
 }
