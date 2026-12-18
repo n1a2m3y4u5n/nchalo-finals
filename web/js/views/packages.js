@@ -11,7 +11,7 @@ import { routeColor, inkOn, perPerson, routeOf, refineLegs, drawRoutes, venuePin
 import { stagger } from '../motion.js';
 import { wave } from '../wave.js';
 import { prefLineHTML, origToggleHTML, noneHTML, bindPref, playReorder, reorderTo, rectsOf, flipFrom } from '../pref.js';
-import { renderVenueNow } from '../venue-now.js';
+import { venueNowForRequest, fillWhenReady } from '../venue-now.js';
 import { runOnboarding } from './onboard.js';
 import { agesOf, bindParty, hasMinor, partyLabel, partyRowsHTML, totalOf } from '../party.js';
 import { emptyBlock, errorBlock, ICON, modeLabel, toast, pickLang, homePlan, soldOutHTML, kindLabel, openSheet, closeSheet, legLabel } from '../ui.js';
@@ -343,7 +343,6 @@ export async function render(root) {
   let chips = [];
   let mapSeq = 0;
   let firstList = true;
-  let venueNowKey = null;
   let venueNowCache = '';
 
   /** 고른 동선의 걷는 길만 지도에 그린다: 공연장 핀 + "출발" 라벨, 가게마다 핀 + "N차 종류 시각" 라벨. */
@@ -426,25 +425,14 @@ export async function render(root) {
     body.querySelectorAll('[data-gender]').forEach((b) => b.addEventListener('click', () => pickGender(b.dataset.gender, b)));
     body.querySelector('[data-role="to-en"]')?.addEventListener('click', () => setLang('en'));
   };
-  /** 공연장 오늘 밤 카드(#374). 같은 요청이면 한 번만 계산하고, 다시 그릴 때는 그려 둔 것을 쓴다. */
+  /** 공연장 오늘 밤 카드(#374·#403). 계산이 끝난 순간 화면에 있는 자리에 넣는다(기다리는 동안 다시 그려져도 남게). */
   async function fillVenueNow(el, req) {
     if (!el) return;
-    const key = JSON.stringify([req.event_id || null, req.center || null]);
-    if (key === venueNowKey) return;
-    venueNowKey = key;
-    let at = null;
-    let day = new Date();
-    try {
-      const evs = req.event_id ? await api.events() : [];
-      const ev = (evs || []).find((e) => e.id === req.event_id);
-      const c = ev && typeof ev.lat === 'number' ? { lat: ev.lat, lng: ev.lng, name: ev.venue_name || ev.place } : req.center;
-      if (c && typeof c.lat === 'number') at = { lat: c.lat, lng: c.lng, name: c.name || (ev && ev.venue_name) || null, code: ev && ev.venue_code };
-      if (ev && ev.start && !Number.isNaN(new Date(ev.start).getTime())) day = new Date(ev.start);
-    } catch { at = null; }
-    if (!at) return;
-    await renderVenueNow(el, at, day);
-    venueNowCache = el.innerHTML;
+    const p = venueNowForRequest(req);
+    await fillWhenReady(() => body.querySelector('[data-role="venue-now"]'), p);
+    venueNowCache = (await p) || '';
   }
+
   /** 원래 순서(엔진) ↔ 취향 순서. 고른 동선은 그대로 두고 자리만 옮긴다(FLIP, transform 만). */
   function reorder(mode) {
     const cur = getState().packages || [];

@@ -10,6 +10,7 @@ import { stageMap, frame, distM, KSPO, STATIONS } from '../stage.js';
 import { venuePin, drawRoutes, loadSampleRoutes, pointsOf } from '../routes-map.js';
 import { shortTitle } from './packages.js';
 import { ICON, openSheet, closeSheet } from '../ui.js';
+import { venueNowForEvent, fillWhenReady } from '../venue-now.js';
 import { DEFAULT_FORM, FALLBACK_EVENT, NO_SHOW, evTitle, isNoShow, dailyStartText, openConditions } from '../conditions.js';
 import { savedHome, saveHome, onboardNeeds, runOnboarding, nearestStation } from './onboard.js';
 import { loadExits, drawExits } from '../venue-exits.js';
@@ -201,6 +202,7 @@ export async function render(root) {
           </div>
         </div>
       </section>
+      <div class="home-vn" data-role="venue-now"></div>
       <section class="trend" data-role="trend" aria-labelledby="trend-h">
         <div class="trend-head"><h2 id="trend-h">${esc(tt('지금 뜨는 동선', 'Trending routes'))}</h2>
           <button type="button" class="trend-what" data-role="hype-what" aria-haspopup="dialog">${esc(tt('HYPE 지수란?', 'What is HYPE?'))}</button></div>
@@ -233,6 +235,7 @@ export async function render(root) {
   function drawTicket() {
     if (gone) return;
     const ev = currentEvent();
+    drawVenueNow(ev);
     const daily = isNoShow(form);
     const endIso = ev && ev.end;
     // 출발: 공연 동네(큰 글씨)와 공연장(작은 글씨)
@@ -382,6 +385,15 @@ export async function render(root) {
     exitLayer = window.L.layerGroup().addTo(map);
     const s0 = mine && (mine.package.stops || []).find((s) => typeof s.lat === 'number');
     drawExits(window.L, exitLayer, doc, { assigned: ex, departAt: mine && mine.departure.depart_at, walkTo: s0 ? [s0.lat, s0.lng] : null, avoid: [v.lat, v.lng] });
+  }
+  /** 고른 공연장 주변 지하철 카드(#403): 공연을 바꾸면 비우고 다시 채운다(같은 공연은 한 번만 계산). */
+  function drawVenueNow(ev) {
+    const slot = $('[data-role="venue-now"]');
+    if (!slot) return;
+    if (!ev) { slot.innerHTML = ''; return; }
+    const id = ev.id;
+    slot.dataset.ev = id;
+    fillWhenReady(() => { const el = $('[data-role="venue-now"]'); return el && el.dataset.ev === id ? el : null; }, venueNowForEvent(ev));
   }
   async function drawStage() {
     const ev = currentEvent();
