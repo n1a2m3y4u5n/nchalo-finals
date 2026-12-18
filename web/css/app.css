@@ -807,13 +807,15 @@ body.has-buybar .canvas { padding-bottom: calc(110px + env(safe-area-inset-botto
 .leaflet-bar a:focus-visible { outline: 2px solid var(--nc-focus); outline-offset: -2px; }
 path.leg-halo { stroke: var(--nc-surface); stroke-opacity: 1; stroke-linecap: round; stroke-linejoin: round; }
 path.leg { stroke-linecap: round; stroke-linejoin: round; stroke: var(--nc-mode-walk); }
-path.leg-walk { stroke: var(--nc-mode-walk); stroke-dasharray: 1 8; }
+path.leg-walk { stroke: #1f5bff; stroke-width: 4.5px; stroke-dasharray: 0.1 10; } /* 확인 23 A: 걷기 = 파랑 점 4.5px, 간격 10px, 흰 둘레 */
+path.leg-halo.h-walk { stroke-width: 8.5px; stroke-dasharray: 0.1 10; }
 path.leg-bike { stroke: var(--nc-mode-bike); }
 path.leg-run { stroke: var(--nc-mode-run); }
-path.leg-bus { stroke: var(--nc-mode-bus); }
-path.leg-taxi_share { stroke: var(--nc-mode-taxi); stroke-dasharray: 10 8; }
-path.leg-taxi { stroke: var(--nc-mode-taxi); }
-path.leg-subway { stroke: var(--nc-text); stroke-dasharray: 14 6; }
+path.leg-bus { stroke: var(--nc-mode-bus); stroke-width: 6px; }
+path.leg-taxi_share { stroke: #111827; stroke-width: 6px; stroke-dasharray: none; }
+path.leg-halo.h-taxi_share, path.leg-halo.h-taxi, path.leg-halo.h-subway, path.leg-halo.h-bus { stroke-width: 10px; }
+path.leg-taxi { stroke: #111827; stroke-width: 6px; }
+path.leg-subway { stroke: #111827; stroke-width: 6px; }
 path.leg-approx { stroke-dasharray: 3 7; stroke-width: 3; }
 .stop-marker { display: grid; place-items: center; }
 .stop-marker span {
@@ -823,6 +825,7 @@ path.leg-approx { stroke-dasharray: 3 7; stroke-width: 3; }
 .stop-marker.k-alley span { background: var(--nc-accent-fill); color: var(--nc-on-accent); }
 .stop-marker.k-run span { background: var(--nc-surface); color: var(--nc-text); box-shadow: inset 0 0 0 3px var(--nc-mode-run), 0 0 0 3px var(--nc-surface); }
 .stop-marker.k-home span { border-radius: var(--nc-radius-sm); background: var(--nc-surface); color: var(--nc-text); box-shadow: inset 0 0 0 2px var(--nc-text), 0 0 0 3px var(--nc-surface), var(--nc-shadow-1); }
+.stop-marker.k-home .ico { width: 18px; height: 18px; stroke-width: 2; }
 .leaflet-marker-icon:focus-visible { outline: 2px solid var(--nc-focus); outline-offset: 3px; border-radius: 50%; }
 .leaflet-marker-icon.k-home:focus-visible { border-radius: var(--nc-radius-sm); }
 .amen { display: grid; place-items: center; }

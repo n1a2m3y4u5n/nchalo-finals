@@ -1,0 +1,107 @@
+// 이동수단 표시(확인 23 A, Figma 332:209): 경로가 탈것을 바꾸는 자리마다 작은 흰 원 표지를 놓는다.
+// 걷기(파랑 점선 둘레) · 지하철(노선 색 + 노선 번호) · 버스(버스 색 + 번호) · 택시(#111827 바탕 흰 그림) · 따릉이 · 집.
+// 줌 14~15는 원과 번호만, 16부터 "혜화역 4호선" 이름표가 붙는다. 13 이하는 택시·지하철 타는 곳만 남긴다.
+// 가게 핀 아래에 깔리고(z-index 낮음), 가게 위에서 출발하면 옆으로 비껴 놓는다.
+import { ICON } from './ui.js';
+import { tt } from './i18n.js';
+import { esc } from './format.js';
+import { WALK_BLUE, INK, GRAY, lineColor } from './line-color.js';
+
+const TAXI = ICON.car.replace('</svg>', '<path d="M9.5 7V4.5h5V7"/></svg>');
+const GLYPH = { walk: ICON.walk, subway: ICON.train, train: ICON.train, bus: ICON.bus, taxi: TAXI, bike: ICON.bike, home: ICON.home };
+const BIKE_GREEN = '#16935A';
+const stn = (s) => (s ? (/역$/.test(s) ? s : `${s}역`) : '');
+
+/** 표지 하나의 값. kind: walk|subway|bus|taxi|bike|train|home. */
+export function mark(kind, ll, o = {}) {
+  const color = o.color || ({ walk: WALK_BLUE, taxi: INK, bike: BIKE_GREEN, home: INK, train: '#0B3C80' }[kind]) || GRAY;
+  return { kind, ll, color, tag: o.tag || '', cap: o.cap || '', key: o.key != null ? o.key : (kind === 'taxi' || kind === 'subway'), off: o.off || null };
+}
+
+/** 이동 구간 목록(귀가 경로의 sections) -> 표지들. 환승 걷기는 다음 탈것 표지가 대신한다. */
+export function sectionMarks(secs, { to = null, home = true } = {}) {
+  const out = [];
+  secs.forEach((s, i) => {
+    const path = Array.isArray(s.path) ? s.path : [];
+    if (s.mode === 'walk') {
+      const prev = secs[i - 1];
+      const isLast = !secs.slice(i + 1).some((x) => x.mode !== 'walk');
+      const a = prev && prev.path && prev.path.length ? prev.path[prev.path.length - 1] : null;
+      if (a && isLast && Number(s.distance_m) !== 0 && !(Number(s.distance_m) < 80)) out.push(mark('walk', a, { cap: tt(`도보 ${Math.max(1, Math.round(s.minutes || 0))}분`, `Walk ${Math.max(1, Math.round(s.minutes || 0))} min`) }));
+      return;
+    }
+    if (!path.length) return;
+    const a = path[0];
+    if (s.mode === 'subway') {
+      const n = (/^(\d)호선/.exec(s.line || '') || [])[1] || '';
+      out.push(mark('subway', a, { color: lineColor(s), tag: n, cap: `${stn(s.start)} ${String(s.line || '').replace(/\((급행|일반|직행)\)/, ' $1')}`.trim() }));
+    } else if (s.mode === 'bus') {
+      const no = String(s.bus_no || s.line || (s.lines || [])[0] || '').replace(/번$/, '');
+      out.push(mark('bus', a, { color: lineColor(s), tag: no, cap: `${s.start || ''} ${no}`.trim(), key: false }));
+    } else if (s.mode === 'taxi') {
+      out.push(mark('taxi', a, { cap: tt('택시 타는 곳', 'Taxi pickup') }));
+    } else if (/train|ktx|rail/i.test(s.mode)) {
+      out.push(mark('train', a, { cap: s.start ? `${stn(s.start)} ${s.line || ''}`.trim() : tt('기차 타는 곳', 'Train') }));
+    }
+  });
+  if (home && to) out.push(mark('home', to, { cap: tt('집', 'Home'), key: false }));
+  return out;
+}
+
+function html(m) {
+  const cls = `mm mm-${m.kind}${m.key ? ' mm-key' : ''}`;
+  const cap = m.cap ? `<span class="mm-cap"><i></i>${esc(m.cap)}</span>` : '';
+  const tag = m.tag ? `<b class="mm-tag">${esc(m.tag)}</b>` : '';
+  return `<div class="${cls}" data-ll="${m.ll[0]},${m.ll[1]}" style="--c:${m.color}"><span class="mm-dot">${GLYPH[m.kind] || ''}</span>${tag}${cap}</div>`;
+}
+
+/** 줌 단계를 지도 틀의 글자로 알려 CSS가 가린다(<=13 mm-lo, >=16 mm-hi). 이름표가 오른쪽 끝에 닿으면 왼쪽으로 뒤집고,
+ *  가게 핀과 화면에서 34px 안으로 겹치면 표지를 36px 아래로 비껴 놓는다(핀을 가리지 않게, 줌마다 다시 잰다). */
+function watch(map, recs, avoid) {
+  const c = map.getContainer();
+  const sync = () => {
+    try {
+      const z = map.getZoom();
+      c.classList.toggle('mm-lo', z <= 13);
+      c.classList.toggle('mm-hi', z >= 16);
+      const w = map.getSize().x;
+      const pins = avoid.map((a) => map.latLngToContainerPoint(a));
+      recs.forEach((r) => {
+        if (!r.el) return;
+        const p = map.latLngToContainerPoint(r.ll);
+        r.el.classList.toggle('mm-flip', p.x > w * 0.6);
+        const hit = r.nudge !== false && pins.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < 34);
+        r.el.style.marginLeft = '-15px';
+        r.el.style.marginTop = hit ? '21px' : '-15px';
+      });
+    } catch (_) { /* 지도 틀이 아직 없다 */ }
+  };
+  map.on('zoomend moveend', sync);
+  sync();
+  sync.off = () => map.off('zoomend moveend', sync);
+  return sync;
+}
+
+/** marks 를 layer 에 놓는다. avoid: 가게 좌표들. 반환 { stop() }: 지도 이벤트 해제. */
+export function addMarks(L, map, layer, marks, { avoid = [] } = {}) {
+  const recs = [];
+  let resync = () => {};
+  marks.forEach((m) => {
+    const mk = L.marker(m.ll, {
+      interactive: false, keyboard: false, zIndexOffset: -3000,
+      icon: L.divIcon({ className: 'mm-wrap', html: html(m), iconSize: [30, 30], iconAnchor: [15, 15] }),
+    });
+    layer.addLayer(mk);
+    const rec = { el: null, ll: m.ll, nudge: m.kind !== 'home' };
+    mk.on('add', () => { rec.el = mk.getElement(); resync(); });
+    rec.el = mk.getElement && mk.getElement();
+    recs.push(rec);
+  });
+  let off = () => {};
+  if (map && marks.length) {
+    resync = watch(map, recs, avoid);
+    off = resync.off;
+    if (layer.on) layer.on('remove', off);
+  }
+  return { stop: off };
+}
