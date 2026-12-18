@@ -69,6 +69,15 @@ export async function render(root) {
             ${MOCK ? `<div><dt>${tag('sampleData')}</dt><dd>${esc(tt('목 모드: web/mock 파일의 값', 'Mock mode: values from web/mock files'))}</dd></div>` : ''}
           </dl>
         </section>
+        <section class="card" aria-labelledby="tier-h">
+          <div class="card-head"><h2 id="tier-h">${esc(tt('핫플·숨은 핫플을 고르는 법', 'How hot spots and hidden gems are picked'))}</h2></div>
+          <ul class="req-lines">
+            <li>${esc(tt('가게가 있는 상권의 밤 9시~자정 유동인구와 매출, 하루 전체 유동인구와 매출을 넓이로 나눠 서울 상권 1,650곳 안 순위로 바꿔요(OA-15568, OA-15572).', 'Night (9pm–midnight) and all-day footfall and sales per area of the shop’s commercial district, ranked among 1,650 Seoul districts (OA-15568, OA-15572).'))}</li>
+            <li>${esc(tt('서울 상위 20% 안이거나 이미 밤 상권으로 알려진 곳은 핫플이에요.', 'Top 20% in Seoul, or an established night district: hot spot.'))}</li>
+            <li>${esc(tt('이 동네 가운데보다 조용하면서 밤 장사 매출이 있고, 문 닫는 가게 비율이 낮고, 문 연 지 1년이 넘은 가게는 숨은 핫플이에요.', 'Quieter than the local middle, with night sales, few closures and open for over a year: hidden gem.'))}</li>
+            <li>${esc(tt('가게 평점 자료는 쓰지 않고 지어내지도 않아요. 기준값은 engine/place_tier.json, 자세한 설명은 docs/HIDDEN-HOT.md에 있어요.', 'We use no shop ratings and never make them up. Thresholds: engine/place_tier.json; method: docs/HIDDEN-HOT.md.'))}</li>
+          </ul>
+        </section>
         <section class="card" aria-labelledby="lib-h">
           <div class="card-head"><h2 id="lib-h">${esc(t('src.libs'))}</h2></div>
           <ul class="req-lines">
