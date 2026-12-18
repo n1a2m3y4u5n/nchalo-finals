@@ -506,22 +506,24 @@ const stash = (k, v) => { try { sessionStorage.setItem(k, JSON.stringify(v)); } 
 const unstash = (k) => { try { return JSON.parse(sessionStorage.getItem(k)); } catch (_) { return null; } };
 
 /**
- * 이 공연이 끝난 뒤 갈 수 있는 동선 최대 `max`개. 일행 2명·마곡 귀가로 플랜을 세 번(기본, 디저트 저예산, 야경) 돌려
+ * 이 공연이 끝난 뒤(공연 없이면 start 출발지·잠실에서) 갈 수 있는 동선 최대 `max`개. 일행 2명·마곡 귀가로 플랜을 세 번(기본, 디저트 저예산, 야경) 돌려
  * 서로 다른 골목 조합만 모은다. 결과는 10분간 이 브라우저 세션에 저장한다. 하나도 못 받으면 [].
  * onChange(route)는 길 따라 다시 그린 구간이 생길 때마다 불린다.
  */
-export async function loadSampleRoutes(ev, { max = 8, onChange, home: at, alive } = {}) {
-  if (!ev) return [];
+export async function loadSampleRoutes(ev, { max = 8, onChange, home: at, alive, start: sp } = {}) {
+  // 공연 없이(ev 없음): 고른 출발지(sp, 전국 #375)면 area:'auto'+좌표, 없으면 잠실에서 daily로 돌린다(코스 고르기 requestFromForm 과 같은 규칙)
+  const from = !ev && sp && typeof sp.lat === 'number' && typeof sp.lng === 'number' ? sp : null;
   // 귀가지: 홈이 정한 집(저장·현재 위치), 없으면 마곡 기준 예시
   const home = at && typeof at.lat === 'number' ? at : HOMES.find((h) => h.id === 'magok');
-  const key = `nchalo.home.routes.v3:${ev.id}:${home ? `${home.lat.toFixed(3)},${home.lng.toFixed(3)}` : '-'}:${getLang()}`;
+  const who = ev ? ev.id : `daily@${from ? `${from.lat.toFixed(3)},${from.lng.toFixed(3)}` : 'jamsil'}`;
+  const key = `nchalo.home.routes.v3:${who}:${home ? `${home.lat.toFixed(3)},${home.lng.toFixed(3)}` : '-'}:${getLang()}`;
   const hit = unstash(key);
   if (hit && Date.now() - hit.t < TTL && Array.isArray(hit.routes)) return hit.routes;
-  const evArea = eventArea(ev); // 3개 지역 밖 공연은 area:'auto' + 공연장 좌표(서버 #309)
-  const base = {
-    ...(evArea || { area: ev.area || 'jamsil' }), mode: 'event', event_id: ev.id, start: ev.end || undefined, duration_min: 180, party_size: 2,
-    home: home ? { lat: home.lat, lng: home.lng } : null, gender: null, lang: getLang(),
-  };
+  const common = { duration_min: 180, party_size: 2, home: home ? { lat: home.lat, lng: home.lng } : null, gender: null, lang: getLang() };
+  const evArea = ev && eventArea(ev); // 3개 지역 밖 공연은 area:'auto' + 공연장 좌표(서버 #309)
+  const base = ev
+    ? { ...(evArea || { area: ev.area || 'jamsil' }), mode: 'event', event_id: ev.id, start: ev.end || undefined, ...common }
+    : { ...(from ? { area: 'auto', center: { lat: from.lat, lng: from.lng, ...(from.name ? { name: from.name } : {}) } } : { area: 'jamsil' }), mode: 'daily', event_id: null, ...common }; // 시작 시각은 비워 엔진 규칙(21시 전 21:00, 뒤면 지금)
   const plans = await Promise.allSettled(VARIANTS.map((v) => api.post('/api/plan?k=5', { ...base, ...v })));
   const seen = new Set();
   const routes = [];

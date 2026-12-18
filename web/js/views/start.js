@@ -466,7 +466,7 @@ export async function render(root) {
     const my = ++routeSeq;
     const opts = { top: 28, under: 64, side: 28, maxZoom: 17 };
     try {
-      const rs = await loadSampleRoutes(ev, { home, alive: () => my === routeSeq, onChange: (r) => { if (my === routeSeq && ctl) ctl.sync(r); } });
+      const rs = await loadSampleRoutes(ev, { home, start: sp, alive: () => my === routeSeq, onChange: (r) => { if (my === routeSeq && ctl) ctl.sync(r); } });
       if (my !== routeSeq) return;
       if (rs.done) await Promise.race([rs.done, new Promise((ok) => setTimeout(ok, 1500))]);
       if (my !== routeSeq) return;
