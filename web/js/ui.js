@@ -223,6 +223,27 @@ export function homeArrivalText(pkg) {
  */
 const SCHEDULE_EN = { 평일: 'weekday', '주말·공휴일': 'weekend/holiday', 토요일: 'Saturday', 일요일: 'Sunday', 공휴일: 'holiday' }; // engine/homeplan.py 가 주는 두 값
 
+/**
+ * 지하철 귀가를 시간 순서로(사용성 시험 N09: '노원 도착 23:51'과 '잠실새내역 막차 23:48'을 보고 언제 나서야 할지 헷갈림).
+ * 가게에서 나설 시각 → 역 도착 한계 → 막차 → 집 도착. 값이 없는 줄은 뺀다. 두 줄 미만이면 null(예전 한 줄 안내).
+ */
+function subwayRows(pkg, hp, stn) {
+  const stops = Array.isArray(pkg.stops) ? pkg.stops : [];
+  const shops = stops.filter((x) => x && x.kind === 'alley');
+  const lastShop = shops[shops.length - 1];
+  const home = stops.find((x) => x && x.kind === 'home');
+  const rows = [];
+  if (lastShop && lastShop.depart) rows.push(tt(`${hm(lastShop.depart)} ${lastShop.name || '마지막 가게'}에서 나서기`, `${hm(lastShop.depart)} leave ${lastShop.name || 'the last stop'}`));
+  if (hp.leave_by && hp.station) rows.push(tt(`${hm(hp.leave_by)}까지 ${stn(hp.station)} 도착${hp.direction ? ` (${hp.direction} 방면)` : ''}`, `${hm(hp.leave_by)} be at ${stn(hp.station)}${hp.direction ? ` (towards ${hp.direction})` : ''}`));
+  if (hp.last_train) rows.push(tt(`${hp.last_train} 막차 출발`, `${hp.last_train} last train leaves`));
+  if (home && home.arrive) rows.push(tt(`${hm(home.arrive)} 집 도착`, `${hm(home.arrive)} home`));
+  if (lastShop && lastShop.depart && hp.leave_by) {
+    const slack = Math.round((new Date(hp.leave_by) - new Date(lastShop.depart)) / 60000);
+    if (Number.isFinite(slack) && slack >= 0 && slack < 5) rows.push(tt(`역까지 여유가 ${slack}분뿐이에요. 마지막 가게에서 10분 일찍 나서면 안전해요.`, `Only ${slack} min to spare. Leave the last stop 10 min early to be safe.`));
+  }
+  return rows.length >= 2 ? rows : null;
+}
+
 export function homePlan(pkg) {
   const hp = pkg && (pkg.home_plan || (pkg.ride_home && pkg.ride_home.home_plan));
   if (!hp || !hp.mode) return null;
@@ -270,7 +291,7 @@ export function homePlan(pkg) {
     const lm = hp.last_mile; // 내린 역 → 집 문 앞(#375)
     const door = lm && lm.mode === 'walk' ? tt(`내려서 집 앞까지 도보 ${fmtDur(Math.max(1, Math.round(lm.minutes)))}`, `${fmtDur(Math.max(1, Math.round(lm.minutes)))} walk to your door`)
       : lm && lm.mode === 'taxi' ? tt(`내려서 집 앞까지 택시 약 ${fmtDur(Math.max(1, Math.round(lm.minutes)))}${typeof lm.fare_won === 'number' ? ` · 약 ${won(lm.fare_won)}` : ''}`, `Taxi ~${fmtDur(Math.max(1, Math.round(lm.minutes)))} to your door`) : '';
-    return { mode: 'subway', icon: 'train', v: train(hp), sub: [trainSub(hp), door].filter(Boolean).join(' · '), alts: [] };
+    return { mode: 'subway', icon: 'train', v: train(hp), sub: [trainSub(hp), door].filter(Boolean).join(' · '), alts: [], rows: subwayRows(pkg, hp, stn) };
   }
   if (hp.mode === 'taxi_share') {
     const fb = hp.fallback;
