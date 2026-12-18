@@ -2,7 +2,7 @@
 // ① 공연 고르기 211:203 → 카드 누름 ①-a 자세히 시트 217:941 (PC는 목록+지도 217:1088) → ② 집 고르기 211:292 → ③ 정했어요 211:499 → 홈.
 // 공연 선택은 앱 상태(sessionStorage nchalo.state.v2 의 form: mode·event_id·picked)에, 집은 홈이 쓰던 localStorage nchalo.home.v1 에 둔다.
 // 둘 다 있으면 바로 홈, 하나만 없으면 그 하나만(1/1) 묻는다. 화면은 전체 화면 <dialog>라 홈 화면 위에 떠서 초점이 안에 갇힌다.
-// 값이 없는 자리(퇴장 인원 가정치, 출구 번호, 퇴장 흐름이 없는 공연장)는 숫자를 지어내지 않고 그 줄을 숨긴다.
+// 값이 없는 자리(퇴장 인원 가정치, 출구 자료가 없는 공연장의 출구, 퇴장 흐름이 없는 공연장)는 숫자를 지어내지 않고 그 줄을 숨긴다.
 import { tt, getLang } from '../i18n.js';
 import { api } from '../api.js';
 import { getState, setState, HOMES, nearestHome } from '../state.js';
@@ -10,6 +10,7 @@ import { esc, hm, dateLabel, dayKey } from '../format.js';
 import { stageMap, distM } from '../stage.js';
 import { loadSampleRoutes } from '../routes-map.js';
 import { shortTitle } from './packages.js';
+import { loadExits } from '../venue-exits.js';
 import { evTitle, isNoShow, DEFAULT_FORM } from '../conditions.js';
 
 const HOME_KEY = 'nchalo.home.v1';
@@ -122,6 +123,9 @@ function eventDetail(ev) {
         if (t) out.last = { station: s.name, time: t, to: null };
       }
     }
+    // 공연장 실제 출구 이름(#348). 퇴장 계획에 없으면 좌표로 따로 묻고, 자료가 없으면 줄을 숨긴다.
+    const vx = (w && w.venue_exits) || (typeof ev.lat === 'number' ? await loadExits(ev.lat, ev.lng, venueOf(ev)) : null);
+    if (vx && Array.isArray(vx.exits) && vx.exits.length) out.exits = vx.exits.map((e) => e.name);
     // 서버가 공연장 규모로 셈한 인원(가정 기본값이 아닐 때)도 쓴다
     if (!out.attendance && w && typeof w.attendance === 'number' && !(ev.attendance_basis && ev.attendance_basis.method === 'assumed_default')) out.attendance = w.attendance;
     const tl = (w && Array.isArray(w.timeline) ? w.timeline : []).filter((x) => typeof x.arrivals_all_at_once === 'number');
@@ -176,6 +180,7 @@ function detailHTML(ev, hid) {
     <dl class="od-rows" data-role="od-rows">
       ${time ? `<div><dt>${esc(tt('시간', 'Time'))}</dt><dd class="num">${esc(time)}${isToday(ev.end) ? '' : ` <span class="od-day">${esc(dateLabel(ev.end))}</span>`}</dd></div>` : ''}
       <div data-row="att" hidden><dt>${esc(tt('퇴장 인원', 'Leaving'))}</dt><dd></dd></div>
+      <div data-row="exits" hidden><dt>${esc(tt('출구', 'Exits'))}</dt><dd></dd></div>
       <div data-row="station" hidden><dt>${esc(tt('가까운 역', 'Nearest stn.'))}</dt><dd></dd></div>
       <div data-row="last" hidden><dt>${esc(tt('오늘 막차', 'Last train'))}</dt><dd class="num"></dd></div>
     </dl>
@@ -201,6 +206,7 @@ async function fillDetail(box, ev, alive) {
   else {
     const row = (k, text) => { const r = box.querySelector(`[data-row="${k}"]`); if (r && text) { r.querySelector('dd').textContent = text; r.hidden = false; } };
     if (d.attendance) row('att', tt(`약 ${manText(d.attendance)} 명 퇴장 예상`, `About ${manText(d.attendance)} people`));
+    if (d.exits) row('exits', d.exits.length > 4 ? tt(`${d.exits.slice(0, 4).join(', ')} 외 ${d.exits.length - 4}곳`, `${d.exits.slice(0, 4).join(', ')} +${d.exits.length - 4}`) : d.exits.join(', '));
     if (d.station) row('station', tt(`${d.station.name}역${d.station.walk ? ` · 걸어서 ${d.station.rough ? '약 ' : ''}${d.station.walk}분` : ''}`, `${d.station.name}${d.station.walk ? ` · ${d.station.walk} min walk` : ''}`));
     if (d.last) row('last', tt(`${d.last.station}역${d.last.to ? ` ${d.last.to} 방향` : ''} ${d.last.time}`, `${d.last.station}${d.last.to ? ` to ${d.last.to}` : ''} ${d.last.time}`));
     if (d.flow) {

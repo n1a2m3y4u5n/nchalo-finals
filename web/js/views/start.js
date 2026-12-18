@@ -12,6 +12,8 @@ import { shortTitle } from './packages.js';
 import { ICON, openSheet, closeSheet } from '../ui.js';
 import { DEFAULT_FORM, FALLBACK_EVENT, NO_SHOW, evTitle, isNoShow, dailyStartText, openConditions } from '../conditions.js';
 import { savedHome, saveHome, onboardNeeds, runOnboarding } from './onboard.js';
+import { loadExits, drawExits } from '../venue-exits.js';
+import { myBookings } from '../booking.js';
 
 const evName = (e) => evTitle(e);
 
@@ -329,6 +331,7 @@ export async function render(root) {
   if (ro) ro.observe(tk); else fit();
   let ctl = null;
   let venuePinMarker = null;
+  let exitLayer = null;
   let routes = [];
   let picked = -1;
   let routeSeq = 0;
@@ -348,6 +351,17 @@ export async function render(root) {
   function syncPicked() {
     root.querySelectorAll('[data-trend]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.trend) === picked)));
   }
+  /** 공연장 출구(#348). 이 공연에 출발 배정을 받은 예약이 있으면 그 출구를 파랗게, 첫 가게까지 점선. */
+  async function drawVenueExits(ev, v) {
+    if (exitLayer) { exitLayer.remove(); exitLayer = null; }
+    const mine = ev && !MOCK ? await myBookings().then((r) => (r.bookings || []).find((b) => b.event_id === ev.id && b.departure && (b.status === 'confirmed' || b.status === 'in_progress'))).catch(() => null) : null;
+    const ex = mine && mine.departure.exit;
+    const doc = await loadExits(ex ? ex.lat : v.lat, ex ? ex.lng : v.lng, ev ? (ev.hall || ev.venue_name) : null);
+    if (gone || !doc || !map || currentEvent() !== ev) return;
+    exitLayer = window.L.layerGroup().addTo(map);
+    const s0 = mine && (mine.package.stops || []).find((s) => typeof s.lat === 'number');
+    drawExits(window.L, exitLayer, doc, { assigned: ex, departAt: mine && mine.departure.depart_at, walkTo: s0 ? [s0.lat, s0.lng] : null, avoid: [v.lat, v.lng] });
+  }
   async function drawStage() {
     const ev = currentEvent();
     if (gone) return;
@@ -357,6 +371,7 @@ export async function render(root) {
       if (venuePinMarker) venuePinMarker.remove();
       venuePinMarker = venuePin(map, [v.lat, v.lng]);
       map.setView([v.lat, v.lng], 15);
+      drawVenueExits(ev, v);
     }
     ctl = null; routes = []; picked = -1;
     const my = ++routeSeq;

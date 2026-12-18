@@ -204,7 +204,7 @@ export function metaCardsHTML(b) {
   if (!d || (b.status !== 'confirmed' && b.status !== 'in_progress')) return '';
   const left = leftText(d.depart_at);
   return `<div class="tk-cards">
-    ${d.gate ? `<div class="tk-card"><p class="tk-card-k">${ICON.pin}${esc(tt('모이는 곳', 'Meet at'))}</p><p class="tk-card-v" data-tick="gate">${esc(gateLabel(d.gate))}</p></div>` : ''}
+    ${d.gate ? `<div class="tk-card"><p class="tk-card-k">${ICON.pin}${esc(tt('모이는 곳', 'Meet at'))}</p><p class="tk-card-v" data-tick="gate">${esc(d.exit && d.exit.name ? d.exit.name : gateLabel(d.gate))}</p></div>` : ''}
     ${left ? `<div class="tk-card"><p class="tk-card-k">${ICON.clock || ''}${esc(tt('출발까지', 'Leaves in'))}</p><p class="tk-card-v acc num" data-left="${esc(d.depart_at)}">${esc(left)}</p></div>` : ''}
   </div>`;
 }

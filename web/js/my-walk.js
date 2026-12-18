@@ -12,6 +12,7 @@ import { drawPath, fadeIn, countUp, tickScan, reduced, dur } from './motion.js';
 import { phaseOf, afterStop, nightModel, barHTML, needlePct, endsText, spanText, updateMove } from './my-move.js';
 import { homePlanOf } from './my-ticket.js';
 import { homeRoute, legsHTML, drawHome, busLive } from './move-transit.js';
+import { loadExits, drawExits } from './venue-exits.js';
 
 const MIN = 60000;
 const ms = (iso) => (iso ? new Date(iso).getTime() : NaN);
@@ -160,6 +161,18 @@ export function mountWalk(el, b) {
       pts.push([start.lat, start.lng]);
       L.marker([start.lat, start.lng], { icon: L.divIcon({ className: 'wk-me', html: '<span></span><i></i>', iconSize: [44, 44], iconAnchor: [22, 22] }), interactive: false, keyboard: false, zIndexOffset: 1000 }).addTo(layer);
     }
+  }
+  // 공연장 출구(#348): 모든 출구를 작게, 배정 출구는 파랗게 + 첫 가게까지 점선. 첫 가게에 닿기 전에만 화면에 담는다.
+  const o = b.package.origin;
+  const dep = b.departure;
+  if (map && o && typeof o.lat === 'number') {
+    const ex = dep && dep.exit;
+    loadExits(ex ? ex.lat : o.lat, ex ? ex.lng : o.lng, o.name).then((doc) => {
+      if (!alive || !doc) return;
+      const s0 = (b.package.stops || []).find((s) => typeof s.lat === 'number');
+      const at = drawExits(L, layer, doc, { assigned: ex, departAt: dep && dep.depart_at, walkTo: s0 ? [s0.lat, s0.lng] : null, avoid: [o.lat, o.lng] });
+      if (at && !(b.checkins || []).length) { pts.push(at); fit(); }
+    });
   }
   // 귀가 대중교통 경로(#296): 마지막 가게로 가는 중이거나 거기 머무는 중일 때는 타는 역까지 화면에 담는다.
   const hr = homeRoute(b, homePlanOf(b));
