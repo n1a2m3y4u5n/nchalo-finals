@@ -10,7 +10,7 @@ import { t, tt, getLang } from '../i18n.js';
 import { api, hasEndpoint } from '../api.js';
 import { getState, setState, HOMES } from '../state.js';
 import { esc, won, wonHTML } from '../format.js';
-import { errorBlock, ICON, rideSummary, spanText } from '../ui.js';
+import { errorBlock, ICON, rideSummary, spanText, toast } from '../ui.js';
 import { shortTitle } from './packages.js';
 import { createMap, fit } from '../map.js';
 import { stages, enter } from '../motion.js';
@@ -20,6 +20,7 @@ import { streamConcierge, createLive, liveHTML } from '../ai-live.js';
 import { DEFAULT_FORM, conditionRows, eventArea, evTitle, formFromRequest, homeName, isConfirmPhrase, isNoShow, openConditions, requestFromForm, showIntent } from '../conditions.js';
 import { agesOf, hasMinor } from '../party.js';
 import { savedHome } from './onboard.js';
+import { itinHTML, itinText, openPlace, openRoute, shareText } from './concierge-itin.js';
 
 // 말랑이(마스코트) 40px 원형 아바타. 모자가 원 위로 살짝 나온다. 장식이라 alt를 비운다. 답을 만드는 동안에는 생각 중 얼굴로 바꾼다.
 const MALANG_AVA = '<span class="ac-ava" aria-hidden="true"><img src="assets/mascot/malang-base.svg" alt="" width="48" height="48"></span>';
@@ -346,11 +347,15 @@ export async function render(root) {
     const cards = (Array.isArray(meta.cards) ? meta.cards : []).map((c, k) => cardHTML(c, `${i}-${k}`, pkgs.length > 0)).filter(Boolean);
     const quick = isLast ? quickReplies(ask, en) : [];
     const trace = meta.local ? '' : traceHTML(meta, { key: String(i), open: !!meta.traceOpen }); // AI가 한 일 줄(확인 15): 답 바로 위, 대화 폭 전체
+    // 첫 코스는 답 아래 자세한 일정(확인 13 A안, #394)으로, 나머지 코스는 그 아래 카드로
+    const others = pkgs.slice(1, 3);
+    const itin = pkgs.length ? itinHTML(pkgs[0], i, { more: others.length ? `<p class="ci-alt">${esc(tt(`다른 코스도 ${others.length}개 있어요`, `${others.length} more plans`))}</p>
+      <ol class="ac-pkgs" aria-label="${esc(tt('다른 코스', 'Other plans'))}">${others.map((p) => pkgCard(p, i)).join('')}</ol>` : '' }) : '';
     return `${trace ? `<li class="ac-turn ac-trace">${trace}</li>` : ''}<li class="ac-turn ac-ai">${MALANG_AVA}<div class="ac-body">
       <p class="sr-only">${esc(tt('AI 답변', 'AI reply'))}</p>
       ${lines.map((x) => `<p class="ac-say">${esc(noVirtual(x))}</p>`).join('')}
       ${cards.join('')}
-      ${pkgs.length ? `<ol class="ac-pkgs" aria-label="${esc(tt('추천 패키지', 'Suggested packages'))}">${pkgs.slice(0, 3).map((p) => pkgCard(p, i)).join('')}</ol>` : ''}
+      ${pkgs.length && !itin ? `<ol class="ac-pkgs" aria-label="${esc(tt('추천 패키지', 'Suggested packages'))}">${pkgs.slice(0, 3).map((p) => pkgCard(p, i)).join('')}</ol>` : ''}
       ${sugg.length ? `<p class="ac-say">${esc(suggTitle)}</p>
         <ul class="ac-sugg" aria-label="${esc(tt('먼저 제안하는 코스', 'Suggested plans'))}">${sugg.slice(0, 3).map((s, k) => {
           const rec = (s && typeof s === 'object' && s.recommended) || (k === 0 && !sugg.some((x) => x && typeof x === 'object' && x.recommended));
@@ -361,7 +366,7 @@ export async function render(root) {
         ${quick.map((o) => `<button type="button" class="ac-pill${o.rec ? ' is-rec' : ''}" data-say="${esc(o.text)}">${esc(noVirtual(o.label))}</button>`).join('')}
         <button type="button" class="ac-pill is-out" data-role="type">${esc(tt('+ 직접 입력', '+ Type my own'))}</button>
       </div>` : ''}
-    </div></li>`;
+    </div></li>${itin ? `<li class="ac-turn ac-itin">${itin}</li>` : ''}`;
   }
 
   function userHTML(m) {
@@ -613,6 +618,36 @@ export async function render(root) {
   log.addEventListener('click', async (e) => {
     // AI가 한 일 줄(확인 15): 그 자리에서 펼치고, 다시 그려도 펼친 채로 두게 기억한다
     if (onTraceClick(e, (k, open) => { const m = chat[Number(k)]; if (m && m.meta) { m.meta.traceOpen = open; persist(); } })) return;
+    // 답 속 일정(#394): 가게 → 장소 패널, 길 전체 보기 → 단계 목록, 공유·복사·다시 답하기
+    const itinPkg = (k) => { const m = chat[Number(k)]; return m && m.meta && Array.isArray(m.meta.packages) ? m.meta.packages[0] : null; };
+    const pick = (msgI) => (pkg) => {
+      const m = chat[msgI];
+      if (m && m.meta && m.meta.packages) setState({ packages: m.meta.packages.map((p) => ({ ...p, plan_id: p.plan_id || m.meta.plan_id || null })), request: m.meta.request || getState().request });
+      location.hash = `#/package/${encodeURIComponent(pkg.id)}`;
+    };
+    const pl = e.target.closest('[data-itin-place]');
+    if (pl) {
+      const [k, order] = pl.dataset.itinPlace.split(':').map(Number);
+      const pkg = itinPkg(k);
+      if (pkg) openPlace(pkg, order, { onAlt: (txt) => send(txt), onPick: pick(k) });
+      return;
+    }
+    const rt = e.target.closest('[data-itin-route]');
+    if (rt) { const k = Number(rt.dataset.itinRoute); const pkg = itinPkg(k); if (pkg) openRoute(pkg, { onPick: pick(k) }); return; }
+    const act = e.target.closest('[data-itin-act]');
+    if (act) {
+      const [what, k] = act.dataset.itinAct.split(':');
+      const pkg = itinPkg(k);
+      if (!pkg) return;
+      if (what === 'redo') {
+        let q = null;
+        for (let j = Number(k) - 1; j >= 0; j -= 1) if (chat[j].role === 'user') { q = chat[j].content; break; }
+        if (q) send(q);
+      } else if (what === 'copy') {
+        try { await navigator.clipboard.writeText(itinText(pkg)); toast(tt('일정을 복사했어요', 'Plan copied')); } catch (_) { toast(tt('복사하지 못했어요', 'Could not copy')); }
+      } else shareText(itinText(pkg), tt('N차로 오늘 밤 일정', 'Tonight on N차로'));
+      return;
+    }
     const say = e.target.closest('[data-say]');
     if (say) { send(say.dataset.say); return; }
     if (e.target.closest('[data-role="type"]')) { input.focus(); return; }
