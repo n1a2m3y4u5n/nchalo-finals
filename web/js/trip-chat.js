@@ -22,12 +22,17 @@ const CSS = `
 .mn-ai-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   width: 100%; min-height: 52px; padding: 0 18px;
-  border: 1px solid var(--nc-border); border-radius: 14px;
-  background: var(--nc-surface-2); color: var(--nc-text);
+  border: 0; border-radius: 14px;
+  background: var(--nc-btn2-bg, #fff); color: var(--nc-btn2-ink, var(--nc-text));
+  box-shadow: inset 0 0 0 1px var(--nc-btn2-line, #e1e5ec), 0 3px 0 var(--nc-btn2-line, #e1e5ec), 0 2px 6px rgba(18, 26, 51, 0.06);
+  transition: background-color var(--nc-dur-1, 120ms), transform var(--nc-dur-1, 120ms) var(--nc-ease-out, ease-out), box-shadow var(--nc-dur-1, 120ms) var(--nc-ease-out, ease-out);
   font: inherit; font-size: 16px; line-height: 1.4; font-weight: 700;
   cursor: pointer; white-space: nowrap;
 }
-.mn-ai-btn:hover { background: var(--nc-accent-soft); border-color: var(--nc-accent); color: var(--nc-accent-ink); }
+/* 보조 버튼과 같은 입체감(buttons.css .btn-secondary): 흰 면 + 회색 받침, 누르면 2px 내려간다 */
+.mn-ai-btn:hover { background: var(--nc-btn2-bg-pressed, #f4f6f9); }
+.mn-ai-btn:active { transform: translateY(2px); background: var(--nc-btn2-bg-pressed, #f4f6f9); box-shadow: inset 0 0 0 1px var(--nc-btn2-line, #e1e5ec), 0 1px 0 var(--nc-btn2-line, #e1e5ec); }
+@media (prefers-reduced-motion: reduce) { .mn-ai-btn:active { transform: none; } }
 .mn-ai-btn:focus-visible { outline: 2px solid var(--nc-accent); outline-offset: 2px; }
 .mn-ai-btn .ico { width: 20px; height: 20px; flex: none; color: var(--nc-accent-ink); }
 
