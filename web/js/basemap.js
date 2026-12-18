@@ -1,4 +1,4 @@
-// 지도 바탕 한 곳: 기본은 OpenFreeMap positron 벡터 스타일(밝은 회색, 키 없음, 무료).
+// 지도 바탕 한 곳: 기본은 네이버 지도 느낌으로 다듬은 'nc' 벡터 스타일(OpenFreeMap 기반, 키 없음, 무료).
 // 주소에 ?basemap=liberty|positron|bright|nc|osm 을 붙이면 (nc = 네이버 지도 느낌, liberty 스타일을 코드로 다시 칠한 것) 바꾸고, 고른 값은 localStorage에 기억한다.
 // 벡터를 못 불러오면 OSM 래스터가 그대로 남는다.
 // 벡터는 maplibre-gl + maplibre-gl-leaflet 을 그때서야 불러오고, 실패하면 OSM이 그대로 남는다.
@@ -27,7 +27,7 @@ export function basemapName() {
     const s = localStorage.getItem(KEY);
     if (s && (s === 'osm' || STYLES.includes(s))) return s;
   } catch (_) { /* blocked storage */ }
-  return 'positron';
+  return 'nc';
 }
 
 const loaded = {};
