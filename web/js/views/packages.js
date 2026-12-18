@@ -87,44 +87,9 @@ function routeLine(p) {
 }
 
 /**
- * The night as one time bar: thick orange blocks are the alley stops (2차, 3차 ...), thin grey lines are the moves
- * between them, from leaving the venue to arriving home. A tick marks the last train when it falls inside the span.
+ * The night as one time bar (implemented in ../timebar.js).
  */
-export function timeBarHTML(p) {
-  const stops = p.stops || [];
-  const ms = (x) => (x ? new Date(x).getTime() : NaN);
-  const first = stops[0];
-  const last = stops[stops.length - 1];
-  if (!first || !last) return '';
-  const t0 = ms(first.depart || first.arrive);
-  const t1 = ms(last.kind === 'home' ? last.arrive : (last.depart || last.arrive));
-  if (!(t1 > t0)) return '';
-  const pct = (t) => Math.max(0, Math.min(100, ((t - t0) / (t1 - t0)) * 100));
-  let round = 1;
-  const blocks = stops.slice(1).filter((s) => s.kind !== 'home').map((s) => {
-    const a = ms(s.arrive);
-    const d = ms(s.depart);
-    if (!(d > a)) return '';
-    round += 1;
-    const label = s.kind === 'alley' ? tt(`${round}차`, `#${round}`) : kindLabel(s.kind);
-    return `<span class="tb-stay k-${esc(s.kind)}" style="left:${pct(a).toFixed(2)}%;width:${(pct(d) - pct(a)).toFixed(2)}%"><span class="tb-lab">${esc(label)}</span></span>`;
-  }).join('');
-  const hp = p.home_plan || (p.ride_home && p.ride_home.home_plan) || null;
-  let tick = '';
-  const noTrain = p.home_choice && p.home_choice.mode !== 'transit'; // 택시·자차로 고른 귀가는 막차 표시 없음
-  if (!noTrain && hp && hp.last_train && /^\d{1,2}:\d{2}$/.test(hp.last_train)) {
-    const [hh, mm] = hp.last_train.split(':').map(Number);
-    const base = new Date(t0);
-    const kst = new Date(base.getTime() + 9 * 3600e3);
-    let lt = Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate(), hh, mm) - 9 * 3600e3;
-    if (lt < t0 - 3600e3) lt += 86400e3;
-    if (lt > t0 && lt < t1) tick = `<span class="tb-tick" style="left:${pct(lt).toFixed(2)}%"><span>${esc(tt(`막차 ${hp.last_train}`, `last train ${hp.last_train}`))}</span></span>`;
-  }
-  const endLabel = last.kind === 'home' ? tt(`${hm(last.arrive)} 집`, `home ${hm(last.arrive)}`) : hm(last.depart || last.arrive);
-  return `<div class="timebar" role="img" aria-label="${esc(tt(`${hm(first.depart || first.arrive)} 출발, ${endLabel} 도착`, `Leave ${hm(first.depart || first.arrive)}, arrive ${endLabel}`))}">
-    <div class="tb-track">${blocks}${tick}<span class="tb-start num">${esc(hm(first.depart || first.arrive))}</span><span class="tb-end num">${esc(endLabel)}</span></div>
-  </div>`;
-}
+export { timeBarHTML } from '../timebar.js';
 
 /** Inline gender choice that re-plans. Used here and on the detail screen. */
 export function genderAskHTML(id, { card = false } = {}) {

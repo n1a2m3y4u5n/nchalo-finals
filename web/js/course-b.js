@@ -335,7 +335,7 @@ export function homeChooserHTML(p, choice) {
 export function priceSummaryHTML(pr) {
   if (!pr) return '';
   // 코스 합계는 서비스 이용료가 들어 있는 값이라 "N원 아껴요"(save, #521). 퍼센트는 priceHTML 안의 discountPct 만 쓴다.
-  return `<div class="cb-sum">${priceHTML({ list: pr.list, pay: pr.pay, per: tt('1인', 'Each'), big: true, save: true })}</div>`;
+  return `<div class="cb-sum">${priceHTML({ list: pr.list, pay: pr.pay, per: tt('1인 기준', 'per person'), big: true, save: true })}</div>`;
 }
 
 /** 왜 싼지 한 문장(15px 회색): 가게 할인(덜 붐비는 시간이면 그것도), 분산 보상. 이유가 없으면 ''. */

@@ -150,9 +150,8 @@ function feeHTML(pr, n, price, open) {
   return `<div class="bx-fee-hd"><h2 id="bx-h-fee">${esc(tt('요금', 'Price'))}<span class="bx-fee-unit">${esc(tt(' · 1인 기준', ' · per person'))}</span></h2>${fold ? `<button type="button" class="bx-fee-tg" aria-expanded="${open}" aria-controls="bx-fee-body">${esc(open ? tt('접기', 'Hide') : tt('자세히', 'Details'))}</button>` : ''}</div>
     <div class="bx-fee-body" id="bx-fee-body"${fold && !open ? ' hidden' : ''}>${body}</div>
     <div class="bx-fee-tot">
-      <div class="bx-fee-pay"><span>${esc(tt('1인 결제', 'You pay'))}</span><strong class="num">${esc(won(pr.per))}</strong></div>
+      <div class="bx-fee-pay"><span>${esc(tt('1인 결제', 'You pay'))}</span>${priceHTML({ list: pr.saving > 0 ? pr.list : null, pay: pr.per, big: true, save: true, cls: 'bx-fee-pv' })}</div>
       <p class="bx-fee-all num">${esc(tt(`총 ${people(n)} · 합계 ${won(pr.per * n)}`, `${people(n)} total · ${won(pr.per * n)}`))}</p>
-      ${pr.saving > 0 ? `<p class="bx-fee-save">${esc(tt(`정가보다 ${won(pr.saving)} 아껴요`, `${won(pr.saving)} less than list price`))}</p>` : ''}
     </div>
     <p class="bx-note">${esc(tt('첫 가게에 체크인하기 전까지 전액 환불돼요.', 'Full refund until your first check-in.'))}</p>`;
 }

@@ -290,7 +290,7 @@ export async function render(root, { params }) {
         ${first ? `<p class="dt-when">${head.where ? `${esc(head.where)} · ` : ''}<span class="num">${esc(`${dateLabel(first.depart || first.arrive)} ${spanText(pkg)}`)}</span></p>` : ''}
         <p class="sr-only" id="map-alt">${esc(tt('지도에 그린 동선은 아래 동선 목록에 같은 순서와 번호로 적혀 있어요.', 'The route on the map is listed below with the same numbers.'))}</p>
         <div class="dt-price">
-          ${priceHTML({ list: price.list_total, pay: price.package_total, per: tt('1인', 'each'), big: true, save: true, cls: 'dt-pv' })}
+          ${priceHTML({ list: price.list_total, pay: price.package_total, per: tt('1인 기준', 'per person'), big: true, save: true, cls: 'dt-pv' })}
         </div>
         ${soldOutHTML(pkg)}
         ${timeBarHTML(pkg)}
@@ -352,7 +352,7 @@ export async function render(root, { params }) {
     if (tb) { const h = timeBarHTML(v); if (h) tb.outerHTML = h; }
     if (map && layer) drawDetailMap(map, layer, v);
     const dp = root.querySelector('.dt-price');
-    if (dp) dp.innerHTML = priceHTML({ list: vp.list_total, pay: vp.package_total, per: tt('1인', 'each'), big: true, save: true, cls: 'dt-pv' });
+    if (dp) dp.innerHTML = priceHTML({ list: vp.list_total, pay: vp.package_total, per: tt('1인 기준', 'per person'), big: true, save: true, cls: 'dt-pv' });
     const tot = (Number(vp.package_total) || 0) * (vp.per_person === false ? 1 : party);
     root.querySelectorAll('[data-role="buy"]').forEach((x) => { x.textContent = tt(`${people(party)} ${won(tot)} 예약하기`, `Book for ${party} · ${won(tot)}`); });
     const fold = root.querySelector('[data-fold="price"] .fold-body');

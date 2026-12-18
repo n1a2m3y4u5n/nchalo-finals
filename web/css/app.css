@@ -51,14 +51,22 @@ h1:focus, h2:focus { outline: none; }
 .u { font-size: max(15px, 0.5em); font-weight: 600; margin-left: 0.06em; letter-spacing: 0; }
 .dash { color: var(--nc-text-muted); }
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-/* 할인 가격 한 줄(format.js priceHTML): 14% 27,150원 31,650원(취소선) 4,500원 할인. 좁으면 뒤에서부터 다음 줄로 */
-.pv { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; row-gap: 0; font-size: 17px; line-height: 24px; color: var(--nc-text); }
+/* 할인 가격 표시(format.js priceHTML): 원래 가격(취소선) → 할인 가격(굵게) → 할인 정보(할인율 파랑 · 아낀 금액) */
+.pv { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 2px; font-size: 17px; line-height: 24px; color: var(--nc-text); }
+.pv-list { font-size: 15px; font-weight: 500; color: var(--nc-text-muted); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.pv-pay { font-weight: 800; color: var(--nc-text); }
 .pv-per { font-size: 15px; font-weight: 500; color: var(--nc-text-sub); }
+.pv-deal { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; font-size: 15px; line-height: 22px; }
+.pv-deal-line { flex-basis: 100%; margin-top: 2px; font-size: 16px; line-height: 24px; }
 .pv-rate { font-weight: 700; color: var(--nc-accent); }
-.pv-pay { font-weight: 700; color: var(--nc-text); }
-.pv-list { font-size: 15px; font-weight: 500; color: var(--nc-text-muted); text-decoration: line-through; text-decoration-thickness: 1px; }
-.pv-off { font-size: 15px; font-weight: 500; color: var(--nc-text-sub); }
-.pv-big { font-size: 22px; line-height: 30px; }
+.pv-dot { font-weight: 500; color: var(--nc-text-muted); }
+.pv-off { font-weight: 600; color: var(--nc-text-sub); }
+.pv-big { column-gap: 10px; row-gap: 4px; font-size: 28px; line-height: 36px; }
+.pv-big .pv-list { font-size: 20px; line-height: 28px; font-weight: 600; }
+.pv-big .pv-pay { font-size: 28px; line-height: 36px; font-weight: 800; letter-spacing: -0.025em; }
+.pv-big .pv-per { font-size: 15px; }
+.pv-big .pv-rate { font-size: 16px; }
+.pv-big .pv-off { font-size: 16px; }
 .muted { color: var(--nc-text-muted); }
 .small, .caption { font-size: var(--nc-fs-cap); line-height: 1.5; color: var(--nc-text-muted); }
 .link { color: var(--nc-accent-ink); font-weight: 500; text-decoration: none; }
@@ -637,21 +645,92 @@ svg.lanes { display: block; overflow: visible; font-family: var(--nc-font-sans);
 .pc-home.warn .ico { color: var(--nc-bad); }
 .foot-note { margin-top: 20px; font-size: var(--nc-fs-cap); color: var(--nc-text-sub); }
 
-/* the night as one bar: orange blocks = alley stops, grey line = moving, tick = last train */
-.timebar { margin-top: 14px; }
-.tb-track { position: relative; height: 68px; }
-.tb-track::before { content: ""; position: absolute; left: 0; right: 0; top: 30px; height: 4px; border-radius: 2px; background: var(--nc-border); }
-.tb-stay { position: absolute; top: 24px; height: 16px; min-width: 6px; border-radius: 4px; background: var(--nc-accent); transform-origin: left center; animation: tb-grow 0.45s var(--nc-ease) both; }
-.tb-stay + .tb-stay { animation-delay: 0.08s; }
-.tb-stay.k-run { background: var(--nc-mode-run); }
-.tb-stay:not(.k-alley):not(.k-run) { background: var(--nc-text); }
-.tb-lab { position: absolute; left: 0; bottom: 100%; margin-bottom: 4px; font-size: var(--nc-fs-cap); font-weight: 700; line-height: 1.2; color: var(--nc-accent-ink); white-space: nowrap; }
-.tb-tick { position: absolute; top: 20px; height: 24px; width: 0; border-left: 2px solid var(--nc-text); }
-.tb-tick span { position: absolute; top: 100%; right: -2px; margin-top: 4px; font-size: var(--nc-fs-cap); font-weight: 600; line-height: 1.2; color: var(--nc-text); white-space: nowrap; }
-.tb-start, .tb-end { position: absolute; font-size: var(--nc-fs-cap); line-height: 1.2; color: var(--nc-text-sub); white-space: nowrap; }
-.tb-start { left: 0; top: 48px; }
-.tb-end { right: 0; top: 0; color: var(--nc-text); font-weight: 600; }
-.tb-track::after { content: ""; position: absolute; right: 0; top: 26px; width: 12px; height: 12px; border-radius: 3px; background: var(--nc-surface); box-shadow: inset 0 0 0 2.5px var(--nc-text); }
+/* 상세 진행 막대(timebar.js): 1440은 한 줄 가로 막대, 390은 상단 비율 막대 + 아래 줄별 일정. 실선과 면만 쓴다. */
+.timebar { margin-top: 18px; }
+.tb-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.tb-start { font-size: var(--nc-fs-cap); font-weight: 500; line-height: 1.3; color: var(--nc-text-sub); white-space: nowrap; }
+.tb-end { font-size: var(--nc-fs-cap); font-weight: 700; line-height: 1.3; color: var(--nc-text); white-space: nowrap; }
+
+.tb-row { display: flex; align-items: stretch; gap: 4px; width: 100%; }
+.timebar.has-now .tb-row { padding-top: 24px; }
+.timebar.has-last .tb-row { padding-bottom: 24px; }
+
+.tb-seg { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.tb-seg-stay { flex: var(--g, 30) 1 0; min-width: 60px; }
+.tb-seg-move { flex: 0 0 auto; min-width: 24px; }
+.tb-seg-home { flex: 0 0 auto; min-width: 68px; }
+
+.tb-top { display: flex; align-items: center; justify-content: center; height: 22px; margin-bottom: 4px; font-size: var(--nc-fs-cap); font-weight: 600; line-height: 1.2; color: var(--nc-text); white-space: nowrap; }
+.tb-seg-stay .tb-top { justify-content: flex-start; }
+.tb-mico { color: var(--nc-text-sub); }
+.tb-mico .ico { width: 16px; height: 16px; }
+
+.tb-mid { position: relative; display: flex; align-items: center; height: 34px; }
+.tb-block {
+  display: flex; align-items: center; gap: 3px; width: 100%; height: 34px; padding: 0 6px; border-radius: 6px;
+  background: var(--nc-accent); color: var(--nc-on-accent); overflow: hidden;
+  transform-origin: left center; animation: tb-grow 0.4s var(--nc-ease) both;
+}
+.tb-seg-stay.k-run .tb-block { background: var(--nc-mode-run); }
+.tb-seg-stay.k-other .tb-block { background: var(--nc-text); }
+.tb-ico { flex: none; width: 16px; height: 16px; display: block; }
+.tb-ico.is-dark { filter: brightness(0); opacity: 0.78; }
+.tb-ico-svg { flex: none; display: inline-flex; width: 16px; height: 16px; color: var(--nc-on-accent); }
+.tb-ico-svg.is-dark { color: var(--nc-text); }
+.tb-ico-svg .ico { width: 16px; height: 16px; }
+.tb-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--nc-fs-cap); font-weight: 700; line-height: 1.2; color: var(--nc-on-accent); }
+
+.tb-line { display: block; flex: 1 1 auto; height: 4px; border-radius: 2px; background: var(--nc-border-strong); }
+.tb-seg.m-walk .tb-line { background: #c5ccd4; }
+.tb-seg.m-bike .tb-line { background: var(--nc-mode-bike); }
+.tb-seg.m-bus .tb-line { background: var(--nc-mode-bus); }
+.tb-seg.m-subway .tb-line { background: var(--nc-night); }
+.tb-seg.m-taxi .tb-line { background: var(--nc-accent); }
+.tb-seg.m-car .tb-line { background: var(--nc-text); }
+.tb-end-sq { flex: none; width: 10px; height: 10px; margin-left: 2px; border-radius: 2px; background: var(--nc-surface); box-shadow: inset 0 0 0 2.5px var(--nc-text); }
+
+.tb-bot { display: flex; align-items: center; justify-content: center; height: 22px; margin-top: 4px; font-size: var(--nc-fs-cap); font-weight: 500; line-height: 1.2; color: var(--nc-text-sub); white-space: nowrap; }
+.tb-seg-stay .tb-bot { justify-content: flex-start; font-weight: 600; color: var(--nc-text-sub); }
+.tb-seg-home .tb-bot { justify-content: flex-end; font-weight: 600; color: var(--nc-text); }
+
+/* 막차·지금 세로 실선 마커: 막대 위 해당 위치에 얇은 세로 실선, 글자는 전용 줄에 놓아 겹치지 않게 한다 */
+.tb-tick { position: absolute; top: 0; bottom: 0; z-index: 3; width: 0; pointer-events: none; }
+.tb-tick i { position: absolute; left: -1px; width: 2px; background: var(--nc-text); }
+.tb-tick.is-last i { top: -4px; bottom: -6px; background: var(--nc-text); }
+.tb-tick.is-now i { top: -6px; bottom: -4px; background: var(--nc-bad); }
+.tb-tick.is-now i::before { content: ""; position: absolute; top: -3px; left: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--nc-bad); }
+.tb-tlab { position: absolute; font-size: var(--nc-fs-cap); font-weight: 700; line-height: 1.2; white-space: nowrap; }
+.tb-tick.is-last .tb-tlab { top: calc(100% + 28px); color: var(--nc-text); }
+.tb-tick.is-now .tb-tlab { bottom: calc(100% + 28px); color: var(--nc-bad); }
+.tb-tick.is-c .tb-tlab { left: 50%; transform: translateX(-50%); }
+.tb-tick.is-l .tb-tlab { left: 0; }
+.tb-tick.is-r .tb-tlab { right: 0; }
+
+/* 1440에서는 한 줄 가로 막대만 보이고, 390에서는 아래 줄별 목록을 연다 */
+.tb-mob { display: none; list-style: none; margin: 12px 0 0; padding: 0; gap: 6px; }
+@media (max-width: 1023px) {
+  .tb-top, .tb-bot, .tb-name { display: none; }
+  .tb-seg-stay, .tb-seg-move, .tb-seg-home { flex: var(--g, 20) 1 0; }
+  .tb-seg-stay { min-width: 28px; }
+  .tb-seg-move { min-width: 14px; }
+  .tb-seg-home { min-width: 24px; }
+  .tb-mid { height: 26px; }
+  .tb-block { height: 26px; padding: 0 4px; justify-content: center; }
+  .tb-tick.is-last i { top: -3px; bottom: -6px; }
+  .tb-tick.is-now i { top: -6px; bottom: -3px; }
+  .tb-tick.is-last .tb-tlab { top: calc(100% + 6px); }
+  .tb-tick.is-now .tb-tlab { bottom: calc(100% + 6px); }
+  .tb-mob { display: grid; }
+  .tb-li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--nc-fs-cap); line-height: 1.4; color: var(--nc-text); }
+  .tb-li-t { flex: none; width: 44px; font-weight: 600; color: var(--nc-text-sub); }
+  .tb-li-main { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; }
+  .tb-li-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; color: var(--nc-text); }
+  .tb-li-dur { flex: none; font-weight: 600; color: var(--nc-text-sub); white-space: nowrap; }
+  .tb-li-mv, .tb-li-next { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--nc-text-sub); white-space: nowrap; }
+  .tb-li-mv .ico, .tb-li-next .ico { width: 16px; height: 16px; }
+  .tb-li-home { justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--nc-border); }
+  .tb-li-end { font-weight: 700; color: var(--nc-text); white-space: nowrap; }
+}
 @keyframes tb-grow { from { transform: scaleX(0); } }
 
 @media (min-width: 1024px) {
