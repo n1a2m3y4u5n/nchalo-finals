@@ -13,3 +13,4 @@ data/raw/
 data/*.db
 data/*.db-*
 data/walknet_cache/
+data/home_routes_cache/

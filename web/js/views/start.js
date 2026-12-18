@@ -8,7 +8,7 @@ import { getState, setState, HOMES, nearestHome } from '../state.js';
 import { rememberStartName } from '../trip.js';
 import { esc, hm, dayKey, dateLabel, fmtDur, priceHTML } from '../format.js';
 import { stageMap, frame, distM, KSPO, STATIONS } from '../stage.js';
-import { venuePin, drawRoutes, loadSampleRoutes } from '../routes-map.js';
+import { venuePin, drawRoutes, loadSampleRoutes, routesSig, prefetchSampleRoutes } from '../routes-map.js';
 import { openPlaceSheet } from '../place-sheet.js';
 import { shortTitle } from './packages.js';
 import { uniqueCourseNames } from '../course-name.js';
@@ -491,11 +491,16 @@ export async function render(root) {
   root.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeHomePlace(); });
   async function drawStage() {
     closeHomePlace();
-    await mapReady;
     const ev = currentEvent();
-    if (gone) return;
     const sp = !ev && isNoShow(form) && form.startPlace && typeof form.startPlace.lat === 'number' ? form.startPlace : null; // #375
     const v = ev && typeof ev.lat === 'number' ? { lat: ev.lat, lng: ev.lng } : sp ? { lat: sp.lat, lng: sp.lng } : KSPO;
+    routes = []; picked = -1; routesFailed = null;
+    const my = ++routeSeq;
+    // 동선 요청은 지도(카카오 SDK)를 기다리지 않고 바로 보낸다: 지도가 뜨는 동안 서버가 답한다
+    const at = !ev && isNoShow(form) && (isFuture(curDate()) || form.startTime) ? startIso(curDate(), dailyTime()) : undefined; // 공연 없이: 고른 날짜·시각(#633)
+    const rsP = loadSampleRoutes(ev, { home, start: sp, when: at, alive: () => my === routeSeq, onChange: (r) => { if (my === routeSeq && ctl) ctl.sync(r); } });
+    await mapReady;
+    if (gone || my !== routeSeq) return;
     const m = kmap || map;
     if (m) {
       if (ctl) ctl.remove();
@@ -504,36 +509,39 @@ export async function render(root) {
       m.setView([v.lat, v.lng], 15);
       drawVenueExits(ev, v);
     }
-    ctl = null; routes = []; picked = -1; routesFailed = null;
-    const my = ++routeSeq;
-    const opts = { top: 28, under: 64, side: 28, maxZoom: 17 };
+    ctl = null;
     try {
-      const at = !ev && isNoShow(form) && (isFuture(curDate()) || form.startTime) ? startIso(curDate(), dailyTime()) : undefined; // 공연 없이: 고른 날짜·시각(#633)
-      const rs = await loadSampleRoutes(ev, { home, start: sp, when: at, alive: () => my === routeSeq, onChange: (r) => { if (my === routeSeq && ctl) ctl.sync(r); } });
+      const rs = await rsP;
       if (my !== routeSeq) return;
       if (rs.done) await Promise.race([rs.done, new Promise((ok) => setTimeout(ok, 1500))]);
       if (my !== routeSeq) return;
-      routes = rs;
-      routesFailed = !!rs.failed;
-      drawLast(v, rs);
-      drawTrend();
-      if (!map && !kmap) return;
-      const startAt = { ll: [v.lat, v.lng], name: ev ? shortPlace(ev.venue_name || ev.hall) : sp ? shortPlace(sp.name) : '' };
-      const fr = (pts) => (kmap ? kmap.frame(pts, opts) : frame(map, pts, opts));
-      if (map) map.invalidateSize();
-      // 처음 틀은 출발점과 가게 핀만으로 맞춘다(선·막차역·귀가 구간은 화면 밖으로 나가도 된다): 코스 묶음이 지도를 크게 채운다
-      // 멀리 떨어진 핀(출발에서 핀 거리 중앙값의 1.25배, 적어도 500m 넘게 먼 곳)은 처음 틀에서 빼서 묶음을 한 단계 더 크게 보인다
-      const pins = rs.flatMap((r) => r.pins.map((p) => [p.lat, p.lng]));
-      const dist = (p) => Math.hypot(p[0] - v.lat, (p[1] - v.lng) * 0.8);
-      const ds = pins.map(dist).sort((a, b) => a - b);
-      const cut = ds.length >= 4 ? Math.max(0.0045, 1.25 * ds[Math.floor(ds.length / 2)]) : Infinity; // 0.0045° ≈ 500m
-      const cluster = [[v.lat, v.lng], ...pins.filter((p) => dist(p) <= cut)];
-      fr(cluster); // 그리기 전에 틀을 맞춰 두면 그리는 중 확대가 없다
-      ctl = kmap ? kmap.drawRoutes(rs, { onPin: openHomePlace, start: startAt }) : drawRoutes(map, rs, { labels: true, onPin: openHomePlace, start: startAt, bottom: () => { const m = map.getContainer().getBoundingClientRect(); const t = tk.getBoundingClientRect(); return t.left < m.right && t.right > m.left && t.top < m.bottom && t.bottom > m.top ? Math.max(10, Math.round(m.bottom - t.top) + 10) : 10; } });
-      const refit = () => fr(cluster);
-      refit();
-      rs.done?.then(() => { if (my === routeSeq) { ctl.sync(); refit(); } });
+      paintRoutes(rs, ev, sp, v, my);
+      // 이 브라우저에 남긴 동선을 먼저 그렸으면, 뒤에서 새로 받은 것이 다를 때만 바꿔 그린다
+      if (rs.refresh) rs.refresh.then((n) => { if (n && my === routeSeq && !gone && routesSig(n) !== routesSig(routes)) { if (ctl) ctl.remove(); ctl = null; picked = -1; paintRoutes(n, ev, sp, v, my); } });
     } catch (_) { routes = []; routesFailed = true; drawLast(v, []); drawTrend(); }
+  }
+  function paintRoutes(rs, ev, sp, v, my) {
+    const opts = { top: 28, under: 64, side: 28, maxZoom: 17 };
+    routes = rs;
+    routesFailed = !!rs.failed;
+    drawLast(v, rs);
+    drawTrend();
+    if (!map && !kmap) return;
+    const startAt = { ll: [v.lat, v.lng], name: ev ? shortPlace(ev.venue_name || ev.hall) : sp ? shortPlace(sp.name) : '' };
+    const fr = (pts) => (kmap ? kmap.frame(pts, opts) : frame(map, pts, opts));
+    if (map) map.invalidateSize();
+    // 처음 틀은 출발점과 가게 핀만으로 맞춘다(선·막차역·귀가 구간은 화면 밖으로 나가도 된다): 코스 묶음이 지도를 크게 채운다
+    // 멀리 떨어진 핀(출발에서 핀 거리 중앙값의 1.25배, 적어도 500m 넘게 먼 곳)은 처음 틀에서 빼서 묶음을 한 단계 더 크게 보인다
+    const pins = rs.flatMap((r) => r.pins.map((p) => [p.lat, p.lng]));
+    const dist = (p) => Math.hypot(p[0] - v.lat, (p[1] - v.lng) * 0.8);
+    const ds = pins.map(dist).sort((a, b) => a - b);
+    const cut = ds.length >= 4 ? Math.max(0.0045, 1.25 * ds[Math.floor(ds.length / 2)]) : Infinity; // 0.0045° ≈ 500m
+    const cluster = [[v.lat, v.lng], ...pins.filter((p) => dist(p) <= cut)];
+    fr(cluster); // 그리기 전에 틀을 맞춰 두면 그리는 중 확대가 없다
+    ctl = kmap ? kmap.drawRoutes(rs, { onPin: openHomePlace, start: startAt }) : drawRoutes(map, rs, { labels: true, onPin: openHomePlace, start: startAt, bottom: () => { const m = map.getContainer().getBoundingClientRect(); const t = tk.getBoundingClientRect(); return t.left < m.right && t.right > m.left && t.top < m.bottom && t.bottom > m.top ? Math.max(10, Math.round(m.bottom - t.top) + 10) : 10; } });
+    const refit = () => fr(cluster);
+    refit();
+    rs.done?.then(() => { if (my === routeSeq && ctl) { ctl.sync(); refit(); } });
   }
 
   // ---------------------------------------------------------------- 어느 날, 어떤 공연이에요? (날짜 + 공연, #633)
@@ -559,11 +567,16 @@ export async function render(root) {
     const trow = dlg.querySelector('[data-role="show-time"]');
     const tin = dlg.querySelector('#show-t');
     let touched = !!form.startTime;
-    box.addEventListener('change', (e) => { if (e.target.name === 'show') { pickId = e.target.value; trow.hidden = pickId !== NO_SHOW; } });
+    // 목록이 뜨는 순간 위의 공연 둘을 미리 받아 둔다(서버가 미리 계산해 둔 것이라 가볍다). 고른 공연은 누르자마자 받는다
+    const listed = () => [...eventsOn(events, sdate)].sort((a, b) => Number(isDemoEv(b)) - Number(isDemoEv(a))).filter((e) => e.id !== (currentEvent() || {}).id);
+    const warm = (evs, limit = 2) => { if (!MOCK) prefetchSampleRoutes(evs, { home, limit }); };
+    warm(listed());
+    box.addEventListener('change', (e) => { if (e.target.name === 'show') { pickId = e.target.value; trow.hidden = pickId !== NO_SHOW; const ev = events.find((x) => x.id === pickId); if (ev) warm([ev], 1); } });
     tin.addEventListener('change', () => { touched = true; time = clampTime(sdate, tin.value || time); tin.value = time; });
     wireDateRow(dlg, (key) => {
       sdate = key;
       box.innerHTML = listHTML();
+      warm(listed());
       trow.hidden = pickId !== NO_SHOW;
       time = clampTime(sdate, touched ? time : defaultTime(sdate));
       tin.value = time;
