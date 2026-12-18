@@ -102,3 +102,19 @@ def test_station_retry_when_no_name_match(app, monkeypatch):
     items = TestClient(app).get("/api/geo/search", params={"q": "서면"}).json()["items"]
     assert calls == ["서면", "서면역"]
     assert items[0]["name"].startswith("서면역") and items[1]["name"] == "순천자연휴양림"
+
+
+def test_near_radius_search(app, monkeypatch):
+    """lat·lng 를 주면 카카오에 x·y·radius·sort=distance 로 묻고, 가까운 순 그대로 돌려준다(#717)."""
+    far = {"place_name": "배스킨라빈스 먼점", "road_address_name": "서울 송파구", "x": "127.12", "y": "37.52"}
+    near = {"place_name": "배스킨라빈스 방이시장점", "road_address_name": "서울 송파구 오금로17길 17", "x": "127.1146", "y": "37.5125"}
+    calls = stub(monkeypatch, keyword=[near, far])
+    c = TestClient(app)
+    r = c.get("/api/geo/search", params={"q": "배스킨라빈스", "lat": 37.51171, "lng": 127.11341, "radius": 900})
+    assert r.status_code == 200
+    assert [x["name"] for x in r.json()["items"]] == ["배스킨라빈스 방이시장점", "배스킨라빈스 먼점"]
+    p = calls[0][1]
+    assert (p["y"], p["x"], p["radius"], p["sort"]) == (37.5117, 127.1134, 900, "distance")
+    c.get("/api/geo/search", params={"q": "배스킨라빈스"})  # 좌표 없는 검색은 캐시를 나눠 쓴다
+    assert len(calls) >= 2
+    assert c.get("/api/geo/search", params={"q": "x", "lat": 37.5, "lng": 127.1, "radius": 10}).status_code == 422

@@ -5,6 +5,7 @@
 - 검색어는 앞뒤 공백을 지우고 40자까지만 쓴다. 한 번의 HTTP 호출 제한 시간은 3초.
 - 결과는 메모리에 10분(실패는 1분) 둔다. 키가 없거나 호출이 실패하면 빈 목록을 돌려준다(화면은 '찾지 못함'으로 보인다).
 - 대한민국 범위(제주·울릉 포함) 밖 좌표는 뺀다. 테스트는 `_http_get` 을 바꿔 끼운다.
+- near=(lat, lng, radius_m) 를 주면 그 반경 안에서 가까운 순으로 찾는다(카카오 x·y·radius·sort=distance, #717: 집 가는 길 픽업 매장).
 """
 from __future__ import annotations
 
@@ -72,27 +73,38 @@ def _row(doc: dict, address: bool) -> dict | None:
     return {"name": name[:60], "addr": addr[:80], "lat": round(lat, 6), "lng": round(lng, 6)}
 
 
-def _call(url: str, q: str, key: str, address: bool) -> list[dict]:
-    doc = _http_get(url, {"query": q, "size": FETCH}, key, TIMEOUT_S)
+def _call(url: str, q: str, key: str, address: bool, near: tuple[float, float, int] | None = None) -> list[dict]:
+    params = {"query": q, "size": FETCH}
+    if near:
+        params.update({"y": near[0], "x": near[1], "radius": near[2], "sort": "distance"})
+    doc = _http_get(url, params, key, TIMEOUT_S)
     out, seen = [], set()
     for d in (doc or {}).get("documents") or []:
         r = _row(d, address) if isinstance(d, dict) else None
         if r and (r["name"], r["addr"]) not in seen:
             seen.add((r["name"], r["addr"]))
             out.append(r)
+    if near:
+        return out[:SIZE]   # 반경 검색은 카카오가 준 가까운 순 그대로
     k = q.replace(" ", "")
     rank = lambda r: (0 if r["name"].replace(" ", "") in (k, k + "역") else 1 if r["name"].replace(" ", "").startswith(k) else 2)
     return sorted(out, key=rank)[:SIZE]   # 이름이 검색어와 같거나 검색어로 시작하는 곳 먼저("서면" → 서면역, 순천 서면 휴양림보다)
 
 
-def search(q: str | None, key: str | None = None) -> list[dict]:
-    """검색어 → 장소 목록(최대 8). 실패·키 없음·빈 검색어는 []."""
+def search(q: str | None, key: str | None = None, near: tuple[float, float, int] | None = None) -> list[dict]:
+    """검색어 → 장소 목록(최대 8). near=(lat, lng, 반경 m) 이면 그 안에서 가까운 순. 실패·키 없음·빈 검색어는 []."""
     q = normalize(q)
     if len(q) < MIN_Q:
         return []
+    if near:
+        lat, lng, rad = float(near[0]), float(near[1]), int(near[2])
+        if not (KOREA_BOX[0] <= lat <= KOREA_BOX[1] and KOREA_BOX[2] <= lng <= KOREA_BOX[3]):
+            return []
+        near = (round(lat, 4), round(lng, 4), max(50, min(20000, rad)))
+    ck = f"{q}|{near[0]},{near[1]},{near[2]}" if near else q
     now = time.monotonic()
     with _lock:
-        hit = _cache.get(q)
+        hit = _cache.get(ck)
         if hit and hit[0] > now:
             return hit[1]
     key = key if key is not None else _api_key()
@@ -100,6 +112,13 @@ def search(q: str | None, key: str | None = None) -> list[dict]:
         return []
     failed = False
     try:
+        if near:
+            rows = _call(KEYWORD_URL, q, key, address=False, near=near)
+            with _lock:
+                if len(_cache) >= CACHE_MAX:
+                    _cache.clear()
+                _cache[ck] = (time.monotonic() + CACHE_TTL_S, rows)
+            return rows
         rows = _call(KEYWORD_URL, q, key, address=False)
         k = q.replace(" ", "")
         if rows and not any(r["name"].replace(" ", "").startswith(k) for r in rows) and not k.endswith("역") and len(k) <= 6:
@@ -115,5 +134,5 @@ def search(q: str | None, key: str | None = None) -> list[dict]:
     with _lock:
         if len(_cache) >= CACHE_MAX:
             _cache.clear()
-        _cache[q] = (time.monotonic() + (FAIL_TTL_S if failed else CACHE_TTL_S), rows)
+        _cache[ck] = (time.monotonic() + (FAIL_TTL_S if failed else CACHE_TTL_S), rows)
     return rows
