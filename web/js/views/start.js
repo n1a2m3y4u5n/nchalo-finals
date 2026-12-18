@@ -199,7 +199,7 @@ export async function render(root) {
       <div class="stage-el" data-role="map" aria-label="${esc(tt('공연장에서 갈 수 있는 동선 지도', 'Map of routes from the venue'))}"></div>
     </div>
     <div class="panel panel-home">
-      <section class="bp" aria-labelledby="bp-h">
+      <section class="bp" data-tour="home-ticket" aria-labelledby="bp-h">
         <div class="bp-face">
           <div class="bp-top">
             <div class="bp-head">
