@@ -28,7 +28,7 @@ export function predict(model, at, day) {
   let near = rows.filter((x) => x.d <= NEAR_M);
   if (!near.length) near = rows.slice(0, 2).filter((x) => x.d <= FALLBACK_M);
   if (!near.length) return null;
-  const st = near.map(({ name, s, d }) => ({ name, lines: s.lines || [], distance_m: Math.round(d), p: s.p[(day.getDay() + 6) % 7][day.getMonth()], q: s.excess_q, base: s.base_median || 0 }));
+  const st = near.map(({ name, s, d }) => ({ name, lines: s.lines || [], distance_m: Math.round(d), recent: s.recent || null, p: s.p[(day.getDay() + 6) % 7][day.getMonth()], q: s.excess_q, base: s.base_median || 0 }));
   const withQ = st.filter((x) => x.q);
   const usual = withQ.reduce((a, x) => a + x.base, 0);
   const med = withQ.reduce((a, x) => a + x.q[0], 0);
@@ -60,6 +60,18 @@ export function compareLive(rt, usual) {
 const x = (v) => `${v >= 10 ? Math.round(v) : v.toFixed(1)}${tt('배', '×')}`;
 const n0 = (v) => Math.round(v).toLocaleString('ko-KR');
 
+/** 최신 이용 통계(2026, 역별 승하차): 그 역 평소 밤 승차와 전년 같은 달 대비. 예측 표(2025)와 따로 보인다. */
+function recentHTML(s) {
+  const r = s && s.recent;
+  if (!r || r.vs_prev == null) return '';
+  const pct = Math.round((r.vs_prev - 1) * 100);
+  const m = (x) => Number(x.slice(5));
+  const span = r.months[0] === r.months[1] ? `${r.months[0].slice(0, 4)}년 ${m(r.months[0])}월` : `${r.months[0].slice(0, 4)}년 ${m(r.months[0])}~${m(r.months[1])}월`;
+  const spanEn = r.months[0] === r.months[1] ? r.months[0] : `${r.months[0]}–${r.months[1]}`;
+  const sign = pct > 0 ? `+${pct}` : `${pct}`;
+  return `<p class="vn-new"><span class="vn-badge">${esc(tt('최신', 'Latest'))}</span>${esc(tt(`${span} ${s.name} 평소 밤 ${n0(r.usual)}명 · 전년 같은 달 ${sign}%`, `${spanEn} ${s.name}: ${n0(r.usual)} on a usual night · ${sign}% y/y`))}</p>`;
+}
+
 function predHTML(pr) {
   if (!pr) return `<p class="vn-v">—</p><p class="vn-s">${esc(tt('근처 1.5km 안에 승차 기록이 있는 역이 없어요 (9호선 1단계·신분당·공항철도 등은 자료 없음)', 'No station with ridership data within 1.5 km'))}</p>`;
   const names = pr.stations.map((s) => `${s.name}(${s.distance_m}m)`).join(' · ');
@@ -67,6 +79,7 @@ function predHTML(pr) {
     <p class="vn-s">${esc(pr.vs_med
     ? tt(`행사가 있던 밤 21~23시 승차 (많을 땐 ${x(pr.vs_p90)}) · 같은 요일·달에 붐빈 밤 ${Math.round(pr.p * 100)}%`, `21–23h boardings on event nights (up to ${x(pr.vs_p90)}) · ${Math.round(pr.p * 100)}% of same weekday·month nights`)
     : tt(`같은 요일·달에 붐빈 밤 비율`, 'Share of busy nights, same weekday·month'))}</p>
+    ${recentHTML(pr.stations.find((s) => s.recent))}
     <p class="vn-src">${esc(names)} · ${esc(tt(`${pr.period[0].slice(0, 7)}~${pr.period[1].slice(0, 7)} 역별 승하차`, `station ridership ${pr.period[0].slice(0, 7)}–${pr.period[1].slice(0, 7)}`))}</p>`;
 }
 
