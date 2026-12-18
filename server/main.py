@@ -673,6 +673,8 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
     deps.preference = preference  # 컨시어지 동선도 같은 취향 순서·노출 기록
     from .console_ai import register_console_ai_routes
     register_console_ai_routes(app, deps, booking_store)  # 운영자 콘솔 AI 상담: POST /api/console/ask (확인 29)
+    from .revise import register_revise_routes
+    register_revise_routes(app, deps, booking_store)  # 코스 한 곳씩 고치기: POST /api/plan/revise (#641)
 
     # ---------------------------------------------------------------- 그 밖
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"],

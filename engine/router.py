@@ -1114,30 +1114,18 @@ def _finalize(pkg: dict, ctx: _Ctx | None = None) -> dict:
 
 
 # =========================================================================== 공개 함수
-def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
-    """req -> Package 목록 (SPEC §5 스키마). 결정적(같은 req → 같은 결과).
-
-    ledger: capacity.SeatLedger(행사 밤 골목 좌석 판매 장부). 주면 남은 좌석이 need(기본 = 일행 인원)보다 적은 골목·시간을
-    피하고(같은 구 다음 골목 → 이웃 구), 후보가 모두 차면 패키지에 sold_out_reason 을 붙인다. 없으면 빈 장부.
-
-    area="auto" + center{lat,lng}(또는 place_query): 핵심 3개 지역 안이면 그 지역으로 기존과 똑같이, 밖이면 임시 지역에서
-    기본 모드(_plan_basic, 카카오 가게). 기본 모드로 만들 수 없으면 anywhere.PlanUnavailable(이유 code·message)."""
-    req = anywhere.resolve(req)
-    q = farhome.swap_home(_norm_req(req))   # 수도권 밖 집 → 방면 터미널까지 계획(#318)
-    if data.is_temp(q["area"]):
-        return _plan_basic(q, req, k)
+def _prepare(q: dict, req: dict, ledger=None):
+    """plan_packages 와 revise.revise_package 가 같이 쓰는 계획 준비: 맥락·막차 가드레일·출발 앵커. (ctx, used, anchors, late_reason)"""
     ctx = _Ctx(q)
     ctx.ledger = ledger if ledger is not None else capacity.SeatLedger(q["area"])
     if getattr(ctx.ledger, "need", None):
         ctx.need = ctx.ledger.need
-    k = max(1, min(5, int(k or 3)))
     ctx.ride_est = 0
     if q["home"]:
         tf = pricing.trip_fare(data.area_center(q["area"]), (q["home"]["lat"], q["home"]["lng"]),
                                geo.iso(q["t_limit"]))
         ctx.ride_est = int(tf["fare"] / max(2.5, q["party_size"]))
     used: dict = {"_pois": set()}
-    packages = []
     variety.init(ctx, req)
     anchors = _daily_anchors(ctx) if q["mode"] in ("daily", "foreign") else []
     # 늦은 귀가 모드: 이용자가 고른 경우(late_ok) 또는 시작 시점에 이미 막차 가드레일을 지킬 수 없는 경우
@@ -1159,23 +1147,79 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
     ctx.guard = late_reason is None
     if plan_extras.no_guard(q):         # 자차·택시 귀가는 막차 가드레일 없음(#232)
         ctx.guard, late_reason = False, None
+    return ctx, used, anchors, late_reason
+
+
+def _start_node(q: dict, anchors: list, i: int):
+    """i 번째 안의 출발 노드(행사장 또는 일상 앵커)와 첫 가게로 떠나는 시각."""
+    if q["mode"] == "event":
+        ev = q["event"]
+        vp = data.place(ev["venue_code"]) or {"code": ev["venue_code"], "name": ev.get("venue_name"),
+                                              "lat": ev.get("lat"), "lng": ev.get("lng")}
+        start = _place_node(q, vp, "venue", dwell=0)
+        start["name"] = ev.get("venue_name") or start["name"]
+        start["arrive"] = geo.parse_iso(ev["start"])
+        return start, q["t0"]
+    start = dict(anchors[i % len(anchors)]) if anchors else _place_node(
+        q, {"code": "center", "name": data.area(q["area"])["name"],
+            "lat": data.area_center(q["area"])[0], "lng": data.area_center(q["area"])[1]}, "spot")
+    start["arrive"] = q["t0"]
+    return start, q["t0"] + timedelta(minutes=start["dwell"])
+
+
+def _build_package(ctx: _Ctx, q: dict, route, times, legs, theme: dict, i: int, relaxed: bool, late_reason) -> dict:
+    """_materialize + 가드·자치구·좌석 메타. plan_packages 와 revise 가 같이 쓴다."""
+    pkg = _materialize(ctx, route, times, legs, theme, i)
+    pkg["meta"]["guard"] = bool(ctx.guard and not relaxed)
+    pkg["meta"]["late_reason"] = late_reason or ("막차 전에 끝나는 골목 동선이 없음" if relaxed else None)
+    pkg["meta"]["late_ok"] = q["late_ok"]
+    pkg["meta"]["district_scope"] = q["district_scope"]
+    pkg["meta"]["district"] = ctx.scope_gu
+    pkg["meta"]["district_fallback"] = any(n.get("out_of_scope") for n in route)
+    pkg["meta"]["alley_districts"] = sorted({ctx.alleys[str(n["alley_code"])].get("district") or "?"
+                                             for n in route if n.get("role") == "poi"
+                                             and str(n.get("alley_code")) in ctx.alleys})
+    pkg["meta"]["seat_capacity"] = {str(n["alley_code"]): {
+        "free_seats": int(capacity.free_seats(ctx.alleys.get(str(n["alley_code"])))),
+        "remaining_seats": int(max(0.0, ctx.ledger.remaining_seats(n["alley_code"], t0_, t1_)))}
+        for n, (t0_, t1_) in zip(route, times) if n.get("role") == "poi" and n.get("alley_code")}
+    pkg["meta"]["excluded_alleys"] = [{"code": c, "name": nm, "reason": why}
+                                      for c, (nm, why) in sorted(ctx.night_excluded.items())]
+    pkg["sold_out_reason"] = None
+    if not any(n.get("role") == "poi" for n in route) and ctx.cap_excluded > 0:
+        pkg["sold_out_reason"] = ("행사장 근처 골목 좌석이 이 시간대에 모두 찼어요(같은 구·이웃 구 포함)"
+                                  if q["lang"] == "ko" else
+                                  "Alley seats near the venue are sold out for this time (incl. neighbouring districts)")
+    return pkg
+
+
+def _finish(packages: list[dict], q: dict) -> list[dict]:
+    """만든 패키지들에 분산 배정·귀가·선택 기능을 붙이고 언어를 맞춘다."""
+    n_buyers = _default_buyers(q)
+    user = {"home": q["home"], "gender": q["gender"], "party_size": q["party_size"], "home_name": q["home_name"]}
+    out = plan_extras.apply(assign_dispersion(packages, n_buyers, user=user), q)
+    return enlocal.localize_packages(out) if q["lang"] == "en" else out
+
+
+def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
+    """req -> Package 목록 (SPEC §5 스키마). 결정적(같은 req → 같은 결과).
+
+    ledger: capacity.SeatLedger(행사 밤 골목 좌석 판매 장부). 주면 남은 좌석이 need(기본 = 일행 인원)보다 적은 골목·시간을
+    피하고(같은 구 다음 골목 → 이웃 구), 후보가 모두 차면 패키지에 sold_out_reason 을 붙인다. 없으면 빈 장부.
+
+    area="auto" + center{lat,lng}(또는 place_query): 핵심 3개 지역 안이면 그 지역으로 기존과 똑같이, 밖이면 임시 지역에서
+    기본 모드(_plan_basic, 카카오 가게). 기본 모드로 만들 수 없으면 anywhere.PlanUnavailable(이유 code·message)."""
+    req = anywhere.resolve(req)
+    q = farhome.swap_home(_norm_req(req))   # 수도권 밖 집 → 방면 터미널까지 계획(#318)
+    if data.is_temp(q["area"]):
+        return _plan_basic(q, req, k)
+    ctx, used, anchors, late_reason = _prepare(q, req, ledger)
+    k = max(1, min(5, int(k or 3)))
+    packages = []
     for i in range(k):
         theme = THEMES[i % len(THEMES)]
         relaxed = False
-        if q["mode"] == "event":
-            ev = q["event"]
-            vp = data.place(ev["venue_code"]) or {"code": ev["venue_code"], "name": ev.get("venue_name"),
-                                                  "lat": ev.get("lat"), "lng": ev.get("lng")}
-            start = _place_node(q, vp, "venue", dwell=0)
-            start["name"] = ev.get("venue_name") or start["name"]
-            start["arrive"] = geo.parse_iso(ev["start"])
-            depart0 = q["t0"]
-        else:
-            start = dict(anchors[i % len(anchors)]) if anchors else _place_node(
-                q, {"code": "center", "name": data.area(q["area"])["name"],
-                    "lat": data.area_center(q["area"])[0], "lng": data.area_center(q["area"])[1]}, "spot")
-            start["arrive"] = q["t0"]
-            depart0 = q["t0"] + timedelta(minutes=start["dwell"])
+        start, depart0 = _start_node(q, anchors, i)
         variety.begin(ctx, i, k)
         cands = _candidates(ctx, start, theme, used, radius_km=SEARCH_KM if q["mode"] == "event" else 2.5)
         sold_out = (ctx.cap_excluded > 0 and not any(c.get("role") == "poi" for c in cands))
@@ -1200,37 +1244,14 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
         times, legs = ev_[1], ev_[2]
         if q["mode"] == "event":
             times[0] = (geo.parse_iso(q["event"]["start"]), depart0)
-        pkg = _materialize(ctx, route, times, legs, theme, i)
-        pkg["meta"]["guard"] = bool(ctx.guard and not relaxed)
-        pkg["meta"]["late_reason"] = late_reason or ("막차 전에 끝나는 골목 동선이 없음" if relaxed else None)
-        pkg["meta"]["late_ok"] = q["late_ok"]
-        pkg["meta"]["district_scope"] = q["district_scope"]
-        pkg["meta"]["district"] = ctx.scope_gu
-        pkg["meta"]["district_fallback"] = any(n.get("out_of_scope") for n in route)
-        pkg["meta"]["alley_districts"] = sorted({ctx.alleys[str(n["alley_code"])].get("district") or "?"
-                                                 for n in route if n.get("role") == "poi"
-                                                 and str(n.get("alley_code")) in ctx.alleys})
-        pkg["meta"]["seat_capacity"] = {str(n["alley_code"]): {
-            "free_seats": int(capacity.free_seats(ctx.alleys.get(str(n["alley_code"])))),
-            "remaining_seats": int(max(0.0, ctx.ledger.remaining_seats(n["alley_code"], t0_, t1_)))}
-            for n, (t0_, t1_) in zip(route, times) if n.get("role") == "poi" and n.get("alley_code")}
-        pkg["meta"]["excluded_alleys"] = [{"code": c, "name": nm, "reason": why}
-                                          for c, (nm, why) in sorted(ctx.night_excluded.items())]
-        pkg["sold_out_reason"] = None
-        if not any(n.get("role") == "poi" for n in route) and ctx.cap_excluded > 0:
-            pkg["sold_out_reason"] = ("행사장 근처 골목 좌석이 이 시간대에 모두 찼어요(같은 구·이웃 구 포함)"
-                                      if q["lang"] == "ko" else
-                                      "Alley seats near the venue are sold out for this time (incl. neighbouring districts)")
+        pkg = _build_package(ctx, q, route, times, legs, theme, i, relaxed, late_reason)
         packages.append(pkg)
         variety.note(ctx, route)
         for n in route:
             if n.get("role") == "poi":
                 used[str(n["alley_code"])] = used.get(str(n["alley_code"]), 0) + 1
                 used["_pois"].add(n["ref"])
-    n_buyers = _default_buyers(q)
-    user = {"home": q["home"], "gender": q["gender"], "party_size": q["party_size"], "home_name": q["home_name"]}
-    out = plan_extras.apply(assign_dispersion(packages, n_buyers, user=user), q)
-    return enlocal.localize_packages(out) if q["lang"] == "en" else out
+    return _finish(packages, q)
 
 
 def _plan_basic(q: dict, req: dict, k: int) -> list[dict]:

@@ -1,0 +1,65 @@
+/* AI에게 바꿔 달라고 하기(#641). 모양은 AI 상담 대화(chat.css)와 같다: 파란 내 말풍선, 글만 있는 AI 답, 둥근 입력칸과 파란 보내기.
+   들어올 때 페이드·떠오름은 없다. 모든 글자 15px 이상, 점선·알약·그라디언트 없음. */
+.rvs {
+  --rvs-blue: #1f5bff;
+  --rvs-blue-ledge: #1240c4;
+  --rvs-ink: #111827;
+  --rvs-sub: #5a616d;
+  --rvs-line: #e5e8ec;
+  --rvs-gray: #f2f4f6;
+  --rvs-lift: 0 2px 6px rgba(17, 24, 39, 0.08);
+  display: block;
+  margin: 0;
+  padding: 16px var(--pk-x, 16px);
+  border-top: 1px solid var(--rvs-line);
+  border-bottom: 1px solid var(--rvs-line);
+  color: var(--rvs-ink);
+}
+.rvs:empty { display: none; }
+.rvs * { box-sizing: border-box; }
+.rvs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
+.rvs-h { margin: 0; font-size: 17px; line-height: 24px; font-weight: 700; letter-spacing: -0.01em; }
+.rvs-undo { min-height: 44px; padding: 0 4px; border: 0; background: none; font: inherit; font-size: 16px; font-weight: 700; color: var(--rvs-blue); cursor: pointer; }
+.rvs-undo:disabled { color: #9aa1ac; cursor: default; font-weight: 500; }
+.rvs-undo:not(:disabled):hover { text-decoration: underline; }
+
+.rvs-log { list-style: none; margin: 4px 0 8px; padding: 0 2px 0 0; display: flex; flex-direction: column; gap: 12px; max-height: 220px; overflow-y: auto; overscroll-behavior: contain; }
+.rvs-log[hidden] { display: none; }
+.rvs-ai { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 10px; align-items: start; }
+.rvs-ava { display: block; width: 40px; height: 40px; }
+.rvs-ava img { display: block; width: 40px; height: 40px; }
+.rvs-say { margin: 0; padding-top: 8px; font-size: 16px; line-height: 24px; font-weight: 500; color: var(--rvs-ink); white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+.rvs-wait { color: var(--rvs-sub); }
+.rvs-me { display: flex; justify-content: flex-end; }
+.rvs-mine { margin: 0 0 4px; max-width: 85%; padding: 10px 16px; border-radius: 20px; background: var(--rvs-blue); color: #fff; font-size: 16px; line-height: 22px; font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: var(--rvs-lift), 0 3px 0 var(--rvs-blue-ledge); }
+
+.rvs-form { display: flex; align-items: flex-end; gap: 8px; margin-top: 6px; padding: 5px 5px 5px 18px; border: 1px solid transparent; border-radius: 28px; background: var(--rvs-gray); }
+.rvs-form:focus-within { border-color: var(--rvs-blue); background: #fff; }
+.rvs-form textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 96px; padding: 10px 0; border: 0; background: transparent; resize: none; font: inherit; font-size: 16px; line-height: 24px; color: var(--rvs-ink); }
+.rvs-form textarea::placeholder { color: #6b7280; }
+.rvs-form textarea:focus-visible { outline: none; }
+.rvs-send { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--rvs-blue); cursor: pointer; box-shadow: var(--rvs-lift), 0 3px 0 var(--rvs-blue-ledge); }
+.rvs-send:active { transform: translateY(2px); box-shadow: 0 1px 2px rgba(17, 24, 39, 0.08), 0 1px 0 var(--rvs-blue-ledge); }
+.rvs-send:disabled { opacity: 0.6; cursor: default; transform: none; }
+.rvs-eg { margin: 8px 2px 0; font-size: 15px; line-height: 22px; color: var(--rvs-sub); }
+.rvs :focus-visible { outline: 3px solid rgba(31, 91, 255, 0.45); outline-offset: 2px; }
+
+/* 휴대폰: 단추 하나 */
+.rvs-open { display: block; width: 100%; min-height: 52px; padding: 12px 18px; border: 0; border-radius: 16px; background: var(--rvs-gray); color: var(--rvs-ink); font: inherit; font-size: 16px; font-weight: 700; text-align: center; cursor: pointer;
+  box-shadow: 0 2px 6px rgba(17, 24, 39, 0.08), 0 3px 0 #d9dde4; }
+.rvs-open:active { transform: translateY(2px); box-shadow: 0 1px 2px rgba(17, 24, 39, 0.08), 0 1px 0 #d9dde4; }
+.rvs:has(> .rvs-open) { padding: 0 var(--pk-x, 16px) 14px; border: 0; }
+
+/* 휴대폰 시트: 지도가 보이도록 모달이 아니라 아래에서 올라오는 판. 위쪽 글을 가리지 않게 화면의 60%까지만 */
+.rvs-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1200; display: flex; flex-direction: column; max-height: 54dvh; background: #fff; border-radius: 20px 20px 0 0; box-shadow: 0 -6px 24px rgba(17, 24, 39, 0.16); padding-bottom: env(safe-area-inset-bottom); }
+.rvs-sheet .rvs-in-sheet { border: 0; padding: 4px 16px 14px; display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.rvs-sheet .rvs-in-sheet .rvs-head { padding-right: 48px; }
+.rvs-sheet .rvs-log { max-height: none; flex: 1; min-height: 0; }
+.rvs-x { position: absolute; top: 4px; right: 6px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; color: var(--rvs-ink, #111827); cursor: pointer; }
+.rvs-x:hover { background: #f2f4f6; }
+
+/* 바뀐 가게 줄 */
+.rvs-flash { outline: 2px solid #1f5bff; outline-offset: 2px; border-radius: 8px; animation: rvs-fade 1.8s ease-out forwards; }
+@keyframes rvs-fade { 0%, 70% { outline-color: #1f5bff; } 100% { outline-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .rvs-flash { animation: none; } }
+@media (min-width: 1024px) { .rvs-open, .rvs-sheet { display: none; } }

@@ -18,6 +18,7 @@ import { genderAskHTML, replanWithGender, shortTitle, rawTitle, timeBarHTML } fr
 import { courseName } from '../course-name.js';
 import { recordView } from '../recent.js';
 import { ACT_KO, actWord } from '../activity-kinds.js';
+import { reviseSlotHTML, bindRevise, queueFlash, disposeRevise } from '../revise.js';
 
 const SAMPLE_TEXT = '12월 12일 잠실 콘서트 끝나고 둘이서 3시간, 1인 5만원, 마곡 귀가';
 
@@ -120,7 +121,7 @@ export function timelineHTML(pkg) {
     const time = s.kind === 'home' ? hm(s.arrive) : (s.order === 1 ? hm(s.depart) : hm(s.arrive));
     const name = s.kind === 'home' ? tt('집', 'Home') : (s.name || '');
     const kind = kindLine(s);
-    const stopRow = `<li class="tl-stop k-${esc(s.kind)}${leg ? ` nx-${esc(leg.mode)}` : ''}">
+    const stopRow = `<li class="tl-stop k-${esc(s.kind)}${leg ? ` nx-${esc(leg.mode)}` : ''}" data-order="${esc(s.order)}">
       <span class="tl-time num">${esc(time)}</span>
       <span class="tl-node" aria-hidden="true">${s.kind === 'home' ? '' : esc(s.order)}</span>
       <div class="tl-body">
@@ -305,6 +306,7 @@ export async function render(root, { params }) {
         ${soldOutHTML(pkg)}
         ${timeBarHTML(pkg)}
         <button type="button" class="btn btn-primary btn-cta btn-block dt-buy" data-role="buy">${esc(buyLabel)}</button>
+        ${reviseSlotHTML()}
         <section class="dt-sec" aria-labelledby="tl-h">
           <div class="dt-sec-h"><h2 id="tl-h">${esc(tt('동선', 'Route'))}</h2></div>
           <ol class="timeline" data-role="tl">${timelineHTML(pkg)}</ol>
@@ -350,6 +352,8 @@ export async function render(root, { params }) {
 
   // booking: people and nickname, then the payment (views/book.js)
   root.querySelectorAll('[data-role="buy"]').forEach((b) => b.addEventListener('click', () => { location.hash = `#/book/${encodeURIComponent(pkg.id)}`; }));
+  // AI에게 바꿔 달라고 하기(#641): 고친 코스의 주소로 바꿔 화면을 다시 그린다(스크롤 자리·바뀐 줄 표시는 revise.js 가 이어 준다)
+  bindRevise(root, { pkg: () => base, apply: (pkgs, info) => { queueFlash(info.flash, window.scrollY); location.replace(`#/package/${encodeURIComponent(info.pkg.id)}`); } });
   // 집까지 가는 방법을 고르면 그 자리에서 가격·귀가·광고만 바꾼다(지도와 스크롤은 그대로)
   bindHomeModes(root.querySelector('[data-role="ride"]'), base, () => {
     const v = withHomePick(base, homePickOf(base));
@@ -405,6 +409,7 @@ export async function render(root, { params }) {
   }).catch(() => {});
 
   return () => {
+    disposeRevise();
     document.body.classList.remove('has-buybar');
     closeSheet();
     if (ro) ro.disconnect();
