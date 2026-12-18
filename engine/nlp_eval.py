@@ -57,8 +57,9 @@ def check(row: dict) -> dict[str, bool]:
             ok[f] = exp.get("date") is None or got["date"] == exp["date"]
         elif f == "late_ok":
             ok[f] = got[f] == bool(exp.get("late_ok"))
-        else:
-            ok[f] = got[f] == exp.get(f)
+        else:   # 기대값이 목록이면 그중 하나면 정답(예: lang ["ko","en"], home_name ["미사","하남"]) — #97
+            want = exp.get(f)
+            ok[f] = got[f] in want if isinstance(want, list) else got[f] == want
     return ok
 
 
