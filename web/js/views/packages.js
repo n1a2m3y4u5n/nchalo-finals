@@ -2,7 +2,7 @@
 // 고른 동선은 파란 테두리 카드(출발→귀가, 구간 막대, 1인 가격), 나머지는 한 줄씩. 줄을 누르면 그 동선으로 바뀌고 지도도 다시 그린다.
 // 인원 바꾸기와 같은 성별 동승 그룹 다시 계산은 같은 요청을 /api/plan으로 다시 보낸다. 이전 홈 ②③(98:791)의 세 동선 겹침 지도는 이 화면에서 뺐다.
 import { t, tt, getLang, setLang } from '../i18n.js';
-import { api, MOCK } from '../api.js';
+import { api, MOCK, goodRoute } from '../api.js';
 import { getState, setState, nearestHome } from '../state.js';
 import { esc, won, hm, dateLabel, matchChance } from '../format.js';
 import { drawPackage } from '../map.js';
@@ -291,9 +291,19 @@ export async function render(root) {
     if (!hmap) return { hmap: null, lines: [], home: null };
     const home = homeLL(cur);
     const lines = [];
-    hmap.sections.forEach((sec) => {
+    const secs = hmap.sections;
+    const lastShop = shopsOf(cur).filter((x) => isNum(x.lat)).pop();
+    secs.forEach((sec, i) => {
       let path = Array.isArray(sec.path) && sec.path.length >= 2 ? sec.path : null;
       if (!path && sec.mode === 'taxi' && sec.start_point && home) path = [sec.start_point, home];
+      // 서버 도보 구간(첫 걸음·환승)에는 좌표가 없다. 앞뒤 구간의 끝점(첫 걸음은 마지막 가게)을 이어 그린다. 마지막 걸음은 아래에서 집까지 잇는다.
+      if (!path && sec.mode === 'walk' && i < secs.length - 1) {
+        const prev = secs[i - 1];
+        const next = secs[i + 1];
+        const a = i === 0 ? (lastShop ? [lastShop.lat, lastShop.lng] : null) : prev && Array.isArray(prev.path) && prev.path.length >= 2 ? prev.path[prev.path.length - 1] : null;
+        const z = next && Array.isArray(next.path) && next.path.length >= 2 ? next.path[0] : null;
+        if (a && z) { lines.push({ path: [a, z], mode: 'walk', color: '#1F5BFF', weight: 5, follow: true }); return; }
+      }
       if (!path) return;
       const walk = sec.mode === 'walk';
       lines.push({ path, mode: sec.mode, color: walk ? '#1F5BFF' : sec.mode === 'taxi' ? '#111827' : lineColor(sec), weight: walk ? 5 : 6.5 });
@@ -331,8 +341,24 @@ export async function render(root) {
     homeLayer = L.layerGroup().addTo(map);
     // 점선 없음(사장님 규칙 12-18)
     lines.forEach((l) => {
-      L.polyline(l.path, { interactive: false, color: '#fff', weight: l.weight + 4, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(homeLayer);
-      L.polyline(l.path, { interactive: false, color: l.color, weight: l.weight, opacity: 1, lineCap: 'round', lineJoin: 'round' }).addTo(homeLayer);
+      const style = { interactive: false, lineCap: 'round', lineJoin: 'round' };
+      const polys = [
+        L.polyline(l.path, { ...style, color: '#fff', weight: l.weight + 4, opacity: 0.95 }).addTo(homeLayer),
+        L.polyline(l.path, { ...style, color: l.color, weight: l.weight, opacity: 1 }).addTo(homeLayer),
+      ];
+      if (!l.follow) return;
+      // 서버 도보 구간은 좌표가 없어 앞뒤 끝점을 곧게 이었다. 길 따라 받으면 그 길로 옮긴다(move-transit.js drawHome 과 같은 규칙).
+      const [a, z] = [l.path[0], l.path[l.path.length - 1]];
+      const m = Math.hypot(a[0] - z[0], (a[1] - z[1]) * 0.8) * 111000;
+      if (m < 60 || m > 5500) return; // 60m 안(역 안 환승)은 따라갈 길이 없고, 5.5km 넘는 도보는 서버가 길을 찾지 않는다
+      const layer = homeLayer;
+      const ar = { lat: a[0], lng: a[1] };
+      const zr = { lat: z[0], lng: z[1] };
+      const apply = (r) => { if (goodRoute(r) && homeLayer === layer) { polys.forEach((x) => x.setLatLngs(r.line)); l.path = r.line; } };
+      api.route('auto', ar, zr, 'walk').then((r) => {
+        if (goodRoute(r)) { apply(r); return; }
+        api.routeRetry('auto', ar, zr, 'walk', { alive: () => homeLayer === layer }).then(apply);
+      });
     });
     const avoid = shopsOf(cur).filter((s) => isNum(s.lat)).map((s) => [s.lat, s.lng]);
     homeArrows = routeArrows(map, () => lines.map((l) => ({ pts: l.path, gap: 120 })), { avoid: () => avoid });
