@@ -249,7 +249,7 @@ export function homeChooserHTML(p, choice) {
   const rows = opts.map((o, i) => {
     const taxi = o.kind === 'taxi' || (o.sections || []).every((s) => s.mode === 'taxi');
     const approx = o.fare_approx || o.source === 'estimate';
-    const fare = isNum(o.fare_won) ? `${approx || taxi ? tt('약 ', 'about ') : ''}${won(o.fare_won)}` : '';
+    const fare = isNum(o.fare_won) ? `${approx && !taxi ? tt('약 ', 'about ') : ''}${won(o.fare_won)}` : ''; // 택시는 시간 앞 '약' 하나로 충분
     const dur = isNum(o.total_min) ? `${taxi ? tt('약 ', 'about ') : ''}${fmtDur(Math.round(o.total_min))}` : '';
     const cmp = [only(arr, i) ? tt('가장 빠른 길', 'fastest') : '', only(fares, i) ? tt('가장 싼 길', 'cheapest') : ''].filter(Boolean);
     const l2 = [dur, fare, ...cmp].filter(Boolean).join(' · ');
