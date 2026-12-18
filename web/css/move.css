@@ -102,7 +102,7 @@
 .tr-leg { display: grid; grid-template-columns: 66px 40px 1fr; column-gap: 14px; min-height: 40px; }
 .tr-leg.ride { min-height: 64px; }
 .tr-rail { grid-column: 2; position: relative; justify-self: center; width: 14px; }
-.tr-walk { position: absolute; left: 50%; top: 4px; bottom: 4px; width: 0; margin-left: -2.5px; border-left: 5px dotted #6f82ab; }
+.tr-walk { position: absolute; left: 50%; top: 4px; bottom: 4px; width: 0; margin-left: -2.5px; border-left: 5px dotted #1f5bff; }
 .tr-walk.gray { border-left-color: #c3c8d0; }
 .tr-bar { position: absolute; left: 50%; top: 7px; bottom: 7px; width: 8px; margin-left: -4px; border-radius: 4px; background: var(--c); }
 .tr-st { position: absolute; left: 0; top: 0; width: 14px; height: 14px; box-sizing: border-box; border: 3px solid var(--c); border-radius: 50%; background: #fff; }

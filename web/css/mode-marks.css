@@ -1,0 +1,15 @@
+/* 이동수단 표지 (확인 23 A, Figma 332:209): 흰 원 30px + 2px 테두리(노선 색) + 2px 선 그림. 택시는 #111827 바탕에 흰 그림. */
+.mm-wrap { width: 30px; height: 30px; pointer-events: none; }
+.mm { position: relative; width: 30px; height: 30px; --c: #8e96a3; }
+.mm-dot { position: absolute; inset: 0; display: grid; place-items: center; box-sizing: border-box; border-radius: 50%; background: #fff; border: 2px solid var(--c); color: var(--c); box-shadow: 0 1px 4px rgba(18, 23, 38, 0.28); }
+.mm-dot .ico { width: 18px; height: 18px; stroke-width: 2; }
+.mm-taxi .mm-dot { background: #111827; border-color: #fff; color: #fff; }
+.mm-home .mm-dot { color: #111827; }
+.mm-tag { position: absolute; left: 50%; top: 22px; transform: translateX(-50%); box-sizing: border-box; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; border: 2px solid var(--c); background: #fff; color: #111827; font-size: 15px; font-weight: 800; line-height: 18px; text-align: center; white-space: nowrap; box-shadow: 0 1px 3px rgba(18, 23, 38, 0.2); }
+.mm-cap { display: none; position: absolute; left: 38px; top: 50%; transform: translateY(-50%); align-items: center; gap: 6px; padding: 3px 8px; border-radius: 8px; background: #fff; box-shadow: 0 1px 4px rgba(18, 23, 38, 0.18); font-size: 15px; font-weight: 700; line-height: 22px; color: #111827; white-space: nowrap; }
+.mm-cap i { flex: none; width: 4px; height: 16px; border-radius: 2px; background: var(--c); }
+.mm-flip .mm-cap { left: auto; right: 38px; }
+.mm-hi .mm-cap { display: inline-flex; }
+/* 줌 13 이하: 택시·지하철 타는 곳만 */
+.mm-lo .mm:not(.mm-key) { display: none; }
+.mm-lo .mm-cap, .mm-lo .mm-tag { display: none; }

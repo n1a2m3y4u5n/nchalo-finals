@@ -5,9 +5,12 @@
 // server has it (SPEC-v2 O7). Straight lines stay dashed-thin to read as "approximate".
 import { t, tt } from './i18n.js';
 import { esc, hm, won, mins, km } from './format.js';
-import { legLabel } from './ui.js';
+import { legLabel, ICON } from './ui.js';
 import { api, goodRoute } from './api.js';
 import { addBasemap } from './basemap.js';
+import { homeRoute, drawHome } from './move-transit.js';
+import { mark, addMarks } from './mode-marks.js';
+import { lineColor } from './line-color.js';
 
 export const leafletReady = () => typeof window.L !== 'undefined';
 
@@ -57,7 +60,7 @@ export function fit(map, bounds, opts = {}) {
 
 export function stopIcon(n, kind, dx = 0) {
   return window.L.divIcon({
-    className: `stop-marker k-${kind}`, html: `<span>${esc(n)}</span>`,
+    className: `stop-marker k-${kind}`, html: `<span>${kind === 'home' ? ICON.home : esc(n)}</span>`,
     iconSize: [30, 30], iconAnchor: [15 - dx, 15], popupAnchor: [dx, -16],
   });
 }
@@ -97,6 +100,31 @@ function distKm(a, b) {
   return 2 * R * Math.asin(Math.sqrt(x));
 }
 
+/** 구간 목록 -> 이동수단 표지. 구간 안 조각(parts)이 있으면 조각마다. 같은 수단이 이어지면 처음에만, 걷기는 탈것 뒤에서만 놓는다. */
+function legMarks(legs, skip, hp) {
+  const ln0 = hp && hp.detail && Array.isArray(hp.detail.lines) ? String(hp.detail.lines[0] || '') : '';
+  const homeLine = /^\d+$/.test(ln0) ? `${ln0}호선` : ln0; // 구간 정보가 없을 때 귀가 지하철 노선
+  const out = [];
+  let prev = 'walk';
+  legs.forEach((leg) => {
+    const given = Array.isArray(leg.line) && leg.line.length >= 2 ? leg.line : null;
+    if (!given || leg === skip) return;
+    const parts = Array.isArray(leg.parts) && leg.parts.length ? leg.parts : [{ mode: leg.mode, i: [leg.mode === 'subway' && given.length >= 3 ? 1 : 0, given.length - 1] }]; // 가게→역→집 세 점이면 역에서 탄다
+    parts.forEach((part) => {
+      const k = part.mode === 'taxi_share' ? 'taxi' : (part.mode === 'run' ? 'walk' : part.mode);
+      const p = given[part.i[0]];
+      if (!p || k === prev) return;
+      prev = k;
+      if (k === 'walk') { out.push(mark('walk', p)); return; }
+      if (k === 'bike') out.push(mark('bike', p, { cap: leg.bike_from ? tt(`따릉이 ${leg.bike_from}`, `Bike dock ${leg.bike_from}`) : tt('따릉이 대여소', 'Bike dock'), key: false }));
+      else if (k === 'taxi') out.push(mark('taxi', p, { cap: tt('택시 타는 곳', 'Taxi pickup') }));
+      else if (k === 'subway') out.push(mark('subway', p, { color: lineColor({ mode: 'subway', line: homeLine }), tag: (/^(\d)호선/.exec(homeLine) || [])[1] || '', cap: leg.station ? `${leg.station}역${homeLine ? ` ${homeLine}` : ''}` : '' }));
+      else if (k === 'bus') out.push(mark('bus', p, { key: false }));
+    });
+  });
+  return out;
+}
+
 const ROUTE_MODE = { walk: 'night_safe', bike: 'walk', run: 'run' };
 
 /**
@@ -112,12 +140,19 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
   const upgrades = [];
   let realGiven = 0;
   let straightLeft = 0;
+  // 귀가 지하철·버스 경로가 구간(sections)으로 있으면 노선마다 색·표지로 따로 그린다(move-transit.js drawHome). 그 구간의 한 덩어리 선은 건너뛴다.
+  const shops = stops.filter((s) => s.kind !== 'home' && typeof s.lat === 'number');
+  const homeStop = stops.find((s) => s.kind === 'home' && typeof s.lat === 'number');
+  const hp = pkg.home_plan || (pkg.ride_home && pkg.ride_home.home_plan) || null;
+  const hr = hp && homeStop && shops.length ? homeRoute({ package: { ...pkg, stops: shops, home: pkg.home || homeStop } }, hp) : null;
+  const homeLeg = hr && hr.real ? (pkg.legs || []).find((l) => byOrder.get(l.to) === homeStop) : null;
   for (const leg of pkg.legs || []) {
     const a = byOrder.get(leg.from);
     const b = byOrder.get(leg.to);
     const given = Array.isArray(leg.line) && leg.line.length >= 2 ? leg.line : (a && b ? [[a.lat, a.lng], [b.lat, b.lng]] : null);
     if (!given) continue;
     all.push(...given);
+    if (leg === homeLeg) { realGiven += 1; continue; }
     // 서버가 구간을 조각(parts: 도보·따릉이·지하철, 직선 근사 여부)으로 주면(#302) 조각마다 그리고, 근사 조각은 점선이다.
     if (Array.isArray(leg.parts) && leg.parts.length) {
       const tip = `${legLabel(leg.mode)} · ${mins(leg.minutes)} · ${km(leg.distance_km)}`;
@@ -125,7 +160,7 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
         const seg = given.slice(part.i[0], part.i[1] + 1);
         if (seg.length < 2) return;
         const ln = L.polyline(seg, { className: `leg leg-${part.mode}${part.approx && leg.mode !== 'taxi_share' ? ' leg-approx' : ''}`, weight: 5, opacity: 1 });
-        L.polyline(seg, { className: 'leg-halo', weight: 9, opacity: 1, interactive: false }).addTo(group);
+        L.polyline(seg, { className: `leg-halo h-${part.mode}`, weight: 9, opacity: 1, interactive: false }).addTo(group);
         ln.bindTooltip(`${tip}${part.approx ? tt(' · 직선 근사', ' · straight-line estimate') : ''}`, { sticky: true }).addTo(group);
         const pe = ln.getElement && ln.getElement();
         if (pe) pe.setAttribute('tabindex', '-1');
@@ -137,7 +172,7 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
     if (!straight && leg.mode !== 'taxi_share') realGiven += 1;
     if (straight && leg.mode !== 'taxi_share') straightLeft += 1;
     const cls = `leg leg-${leg.mode}${straight && leg.mode !== 'taxi_share' ? ' leg-approx' : ''}`;
-    const halo = L.polyline(given, { className: 'leg-halo', weight: 9, opacity: 1, interactive: false }).addTo(group);
+    const halo = L.polyline(given, { className: `leg-halo h-${leg.mode}`, weight: 9, opacity: 1, interactive: false }).addTo(group);
     const line = L.polyline(given, { className: cls, weight: leg.mode === 'taxi_share' ? 4 : 5, opacity: 1 })
       .bindTooltip(`${legLabel(leg.mode)} · ${mins(leg.minutes)} · ${km(leg.distance_km)}${straight ? tt(' · 직선 근사', ' · straight-line estimate') : ''}`, { sticky: true })
       .addTo(group);
@@ -162,6 +197,15 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
         return 0;
       }));
     }
+  }
+  // 이동수단 표지: 탈것이 바뀌는 자리마다. 가게 위에서 출발하면 옆으로 비켜 놓고, 가게 핀 아래에 깔린다.
+  addMarks(L, map, group, legMarks(pkg.legs || [], homeLeg, hp), { avoid: shops.map((s) => [s.lat, s.lng]) });
+  if (homeLeg) {
+    const hd = drawHome(L, group, hr, map, { home: false, labels: false, avoid: shops.map((s) => [s.lat, s.lng]) });
+    const place = () => { try { hd.place(); } catch (_) { /* 지도 틀이 아직 없다 */ } };
+    map.on('moveend', place);
+    group.on('remove', () => map.off('moveend', place));
+    place();
   }
   // the map fits the local stops into ~330px on a phone, so "too close" scales with how spread out they are:
   // markers nearer than ~34px at that zoom sit side by side (keeps each 30px target clear, WCAG 2.5.8)
