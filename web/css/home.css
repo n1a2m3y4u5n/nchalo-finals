@@ -222,7 +222,7 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
   box-shadow: 0 6px 16px rgba(31, 91, 255, 0.14), 0 2px 4px rgba(31, 91, 255, 0.1);
 }
 .ps-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.ps-when { margin: 0; min-width: 0; font-size: var(--nc-fs-l); line-height: 1.4; font-weight: 700; letter-spacing: -0.02em; color: var(--nc-text); }
+.ps-when { margin: 0; min-width: 0; white-space: nowrap; font-size: clamp(16px, 4.8vw, var(--nc-fs-l)); line-height: 1.4; font-weight: 700; letter-spacing: -0.02em; color: var(--nc-text); }
 .ps-span { flex: none; margin: 0; font-size: var(--nc-fs-cap); font-weight: 500; color: var(--nc-text-sub); }
 .segbar { display: flex; gap: 4px; align-items: flex-start; }
 .segbar .sg { display: grid; gap: 10px; min-width: 0; }
@@ -276,6 +276,8 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
     background: var(--nc-surface); box-shadow: 0 -4px 16px rgba(25, 31, 40, 0.08);
   }
   .scr-pk2 .stage.is-off { height: auto; }
+  /* 인원 줄과 예약 단추는 첫 화면부터 탭 바 위에 붙어 있다(아래로 밀려 안 보이던 것) */
+  .ps-foot { position: sticky; bottom: calc(var(--nc-tabbar-h) + env(safe-area-inset-bottom)); z-index: 3; }
 }
 @media (min-width: 1024px) {
   .panel-pk2 { padding: 0 0 24px; }

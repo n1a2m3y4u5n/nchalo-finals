@@ -118,7 +118,7 @@ body.staged .canvas { padding-top: 0; }
 .steps li.on i { background: var(--nc-accent); box-shadow: 0 0 0 6px var(--nc-accent-soft); }
 .steps b { font-size: var(--nc-fs-l); font-weight: 800; letter-spacing: -0.02em; }
 .steps span { font-size: var(--nc-fs-s); color: var(--nc-text-sub); }
-.bk-empty { display: grid; gap: 12px; }
+.bk-empty { display: grid; gap: 12px; max-width: 720px; }
 .scr-my .bk-find { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--nc-border); }
 .scr-my [data-role="list"]:not(:empty) { margin-top: 28px; }
 

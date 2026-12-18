@@ -9,12 +9,14 @@
 @media (max-width: 1023px) {
   /* 탑승권 전체가 탭 바 위 첫 화면에 들어오게: 지도 = 화면 - 위 바 - 탭 바 - 탑승권 + 겹침 70 (--home-bp-h는 start.js가 잰다) */
   .scr-bp > .stage.stage-home {
-    height: clamp(340px, 62dvh, 620px);   /* 지도가 첫 화면의 주인공: 화면의 62%, 탑승권은 아래로 이어진다 */
+    /* 탑승권 아래 "AI와 오늘 밤 정하기"까지 탭 바 위 첫 화면에 들어오게: 지도 = 화면 - 435px(탑승권 높이+겹침+위아래 바), 낮은 화면은 최소 160px */
+    height: clamp(160px, calc(100vh - 435px), 620px);
+    height: clamp(160px, calc(100dvh - 435px), 620px);
     min-height: 0; max-height: none;
   }
 }
 @media (min-width: 640px) and (max-width: 1023px) {
-  .scr-bp > .stage.stage-home { height: clamp(420px, 58dvh, 760px); }
+  .scr-bp > .stage.stage-home { height: clamp(200px, calc(100vh - 415px), 760px); height: clamp(200px, calc(100dvh - 415px), 760px); }
   .scr-bp .panel-home > .bp { top: -62px; margin-bottom: -62px; }
 }
 
@@ -204,3 +206,9 @@
   .scr-bp .home-card.more-list { margin-top: 24px; }
   .scr-bp .home-foot { margin: 12px 8px 0; }
 }
+
+/* 도착 칸 보조 줄: 좁으면 "현재 위치 기준"과 "바꾸기"를 두 줄로 나눠 둘 다 보이게 한다 */
+.bp-to { max-width: 46%; }
+.bp-to .bp-sub { flex-wrap: wrap; justify-content: flex-end; white-space: normal; row-gap: 0; }
+.bp-to .bp-sub > span:first-child { overflow: visible; text-overflow: clip; white-space: nowrap; }
+.bp-to .bp-edit { margin-left: 0; }
