@@ -61,13 +61,6 @@ def models() -> list[dict]:
          "purpose": "이용자 N명: 기존(바로 역) vs N차로(패키지·동승) 피크·지니·동승률·절감액",
          "type": "에이전트 기반 시뮬레이션(시드 고정)", "status": "implemented",
          "inputs": ["OA-12921", "OA-22300", "OA-15572"]},
-        {"id": "run-course-v1", "name": "안전 야간 러닝 코스", "module": "engine.running",
-         "purpose": "가로등·점포 불빛·안심귀갓길·공원 둘레 점 그래프에서 밝고 덜 붐비는 루프, 반납 가게 연결",
-         "type": "그래프 최단경로(근사, 도로망 없음)", "status": "heuristic",
-         "inputs": ["OA-22205", "OA-21695", "OA-21696", "OA-15069", "OA-20884", "OA-22586", "OA-11994"]},
-        {"id": "plogging-verify-v0", "name": "플로깅 봉투 사진 인증", "module": "engine.plogging",
-         "purpose": "크기·채움 비율·지각 해시 중복·QR 1회용·시각·코스 거리 검사", "type": "이미지 휴리스틱(heuristic-v0)",
-         "status": "heuristic", "inputs": []},
         {"id": "trash-hotspot-v1", "name": "야간 쓰레기 위험 지도", "module": "engine.plogging",
          "purpose": "100m 격자: 야간 활동(유동·점포·주점) × 휴지통 거리", "type": "휴리스틱 지수", "status": "heuristic",
          "inputs": ["OA-15069", "OA-15568", "OA-16094"]},
@@ -103,8 +96,6 @@ def models() -> list[dict]:
                      "나아지지 않아 모델 파일 use=false 이고, 어느 요청 경로에서도 부르지 않는다(학습됨·미연결)"),
          "type": "계층 축소 로그 편향 보정", "status": "implemented", "inputs": ["OA-21285"], "wired": False,
          "wired_at": None},
-        {"id": "plogging-cnn", "name": "봉투 채움 이미지 분류기", "purpose": "수거 사진으로 학습한 CNN으로 v0 대체",
-         "type": "이미지 분류", "status": "planned", "inputs": []},
         {"id": "realtime-reorder", "name": "실시간 혼잡 기반 순서 재조정", "module": None,
          "purpose": ("계획(코드 없음): OA-21285 실시간 혼잡 값이 예측과 다르면 순서를 바꾸는 경로는 없다. 있는 것은 "
                      "engine.replan 과 AI 여행 중 도구(replan_remaining·compare_modes)로, 지금 위치·시각에서 남은 일정을 "

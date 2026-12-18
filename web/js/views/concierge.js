@@ -438,7 +438,7 @@ export async function render(root) {
     const form = formFromRequest(req, home);
     let said = null;
     chat.forEach((m) => { if (m.role === 'user') said = showIntent(m.content) || said; });
-    form.mode = said || (['running', 'foreign'].includes(req && req.mode) ? req.mode : home.mode);
+    form.mode = said || (req && req.mode === 'foreign' ? req.mode : home.mode);
     if (form.mode === 'event') form.event_id = home.event_id || (req && req.event_id) || null;
     else form.event_id = null;
     if (said && said !== home.mode) setState({ form: { ...home, mode: form.mode, event_id: form.mode === 'event' ? form.event_id : home.event_id } });

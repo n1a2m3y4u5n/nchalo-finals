@@ -31,7 +31,6 @@ STEP_LABELS: dict[str, tuple[str, str]] = {
     "parse_request": ("요청을 읽는 중", "요청을 읽었어요"),
     "plan_packages": ("동선을 짜는 중", "동선을 짰어요"),
     "forecast_congestion": ("혼잡도를 예측하는 중", "혼잡도를 예측했어요"),
-    "run_course": ("러닝 코스를 만드는 중", "러닝 코스를 만들었어요"),
     "list_alleys": ("근처 골목과 가게를 찾는 중", "근처 골목과 가게를 찾았어요"),
     "list_events": ("공연 일정을 찾는 중", "공연 일정을 찾았어요"),
     "simulate_dispersion": ("분산 효과를 계산하는 중", "분산 효과를 계산했어요"),

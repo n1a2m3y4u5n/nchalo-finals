@@ -6,9 +6,9 @@ import { esc, won, dateLabel, hm, people } from './format.js';
 import { modeLabel, openSheet } from './ui.js';
 import { agesOf, agesPayload, bindParty, partyLabel, partyRowsHTML, setAges } from './party.js';
 
-export const MODES = ['event', 'running', 'daily', 'foreign'];
-// 값은 엔진 어휘(engine/router.py PREF_KINDS)만: 예전 '음식'·'조용한 곳'·'플로깅'은 엔진이 모르는 말이라 아무 효과가 없었다(#368).
-// [값, 한국어 이름, 영어 이름]. 플로깅은 러닝 모드(#/run)가 따로 맡는다.
+export const MODES = ['event', 'daily', 'foreign'];
+// 값은 엔진 어휘(engine/router.py PREF_KINDS)만: 예전 '음식'·'조용한 곳'은 엔진이 모르는 말이라 아무 효과가 없었다(#368).
+// [값, 한국어 이름, 영어 이름].
 export const PREFS = [['야경', '야경', 'Night view'], ['맛집', '식사', 'Food'], ['술', '술', 'Drinks'], ['디저트', '디저트', 'Dessert'], ['카페', '카페', 'Café'], ['조용', '조용한 곳', 'Quiet'], ['산책', '산책', 'Walk']];
 const PREF_OLD = { 음식: '맛집', '조용한 곳': '조용' }; // 저장된 예전 값
 export const prefLabel = (v) => { const r = PREFS.find(([k]) => k === v); return r ? r[getLang() === 'en' ? 2 : 1] : v; };
@@ -133,7 +133,7 @@ export function packageArea(pkg) {
   return null;
 }
 
-/** 폼 → POST /api/plan 요청. base는 문장·AI가 읽은 원래 요청(시간·러닝 거리 등). */
+/** 폼 → POST /api/plan 요청. base는 문장·AI가 읽은 원래 요청(시간등). */
 export function requestFromForm(form, events, base = {}) {
   const home = HOMES.find((h) => h.id === form.home);
   const ev = (events || []).find((x) => x.id === form.event_id);
@@ -149,7 +149,7 @@ export function requestFromForm(form, events, base = {}) {
     event_id: form.mode === 'event' ? (form.event_id || base.event_id || null) : null,
     // 공연 없이(daily)는 시작 시각을 비워 엔진 규칙(21시 전 21:00, 뒤면 지금)을 그대로 쓴다
     start: form.mode === 'event' && ev ? ev.end : form.mode === 'daily' ? undefined : (base.start && base.mode === form.mode ? base.start : tonightIso(20)),
-    duration_min: form.duration_min || base.duration_min || (form.mode === 'running' ? 150 : 180),
+    duration_min: form.duration_min || base.duration_min || 180,
     ...agesPayload(form),   // party_size(합계) + party_ages(#379)
     budget_per_person: form.budget_per_person,
     prefs: [...new Set([...(form.prefs || []).map((p) => PREF_OLD[p] || p).filter((p) => PREFS.some(([k]) => k === p)), ...((base.prefs || []).filter((p) => /km$/i.test(p)))])],
@@ -172,7 +172,7 @@ export function openConditions({ form, events = [], onClose }) {
     title: t('start.details'),
     body: `
       <fieldset class="field"><legend>${esc(t('start.mode'))}</legend>
-        <div class="seg seg-4">${MODES.map((m) => `<label><input type="radio" name="c-mode" value="${m}" ${form.mode === m ? 'checked' : ''}><span>${esc(m === 'running' ? t('nav.runShort') : m === 'foreign' ? tt('외국인', 'Visitor') : modeLabel(m))}</span></label>`).join('')}</div></fieldset>
+        <div class="seg seg-4">${MODES.map((m) => `<label><input type="radio" name="c-mode" value="${m}" ${form.mode === m ? 'checked' : ''}><span>${esc(m === 'foreign' ? tt('외국인', 'Visitor') : modeLabel(m))}</span></label>`).join('')}</div></fieldset>
       <div class="field" data-role="c-event" ${form.mode === 'event' ? '' : 'hidden'}>
         <label for="c-ev">${esc(t('start.event'))}</label>
         <select id="c-ev" class="input">${evOpts}</select>

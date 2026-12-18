@@ -187,9 +187,7 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
     # ---- 모드
     mode = None
     kind = next((k for k, ws in EVENT_KIND for w in ws if w in low), None)
-    if any(w in low for w in RUN_WORDS):
-        mode = "running"
-    elif kind:
+    if kind:
         mode = "event"
     elif any(w in low for w in FOREIGN_WORDS) or ascii_ratio > 0.8:
         mode = "foreign"
@@ -384,7 +382,7 @@ def _llm_refine(text: str, req: dict) -> dict:
     prompt = (
         "다음 한국어 야간 외출 요청에서 값을 뽑아 JSON 객체 하나만 답하세요. 확실하지 않은 키는 빼세요.\n"
         f"키: {', '.join(missing)}\n"
-        "area 는 jamsil|mapo|yeouido, mode 는 event|daily|running|foreign, gender 는 F|M, prefs 는 "
+        "area 는 jamsil|mapo|yeouido, mode 는 event|daily|foreign, gender 는 F|M, prefs 는 "
         "[야경,조용,술,디저트,카페,맛집,노포,산책] 중에서, home_name 은 귀가 동네(동·구 이름).\n"
         f"요청: {text}")
     body = {"model": LLM_MODEL, "max_tokens": 1024, "output_config": {"effort": "low"},
@@ -416,7 +414,7 @@ def _llm_refine(text: str, req: dict) -> dict:
     req = dict(req)
     if got.get("area") in ("jamsil", "mapo", "yeouido") and "area" in missing:
         req["area"] = got["area"]
-    if got.get("mode") in ("event", "daily", "running", "foreign") and "mode" in missing:
+    if got.get("mode") in ("event", "daily", "foreign") and "mode" in missing:
         req["mode"] = got["mode"] if got["mode"] != "event" or req.get("event_id") else req["mode"]
     for f in ("duration_min", "party_size", "budget_per_person"):
         if f in missing and isinstance(got.get(f), (int, float)) and got[f] > 0:

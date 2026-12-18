@@ -12,7 +12,6 @@ const NAMES = {
   parse_request: ['요청 읽기', 'Reading the request'],
   plan_packages: ['동선 계산', 'Planning the route'],
   forecast_congestion: ['혼잡 예측', 'Crowd forecast'],
-  run_course: ['러닝 코스 만들기', 'Running course'],
   list_alleys: ['골목 찾기', 'Finding alleys'],
   list_events: ['공연 찾기', 'Finding shows'],
   simulate_dispersion: ['분산 효과 계산', 'Dispersion effect'],
