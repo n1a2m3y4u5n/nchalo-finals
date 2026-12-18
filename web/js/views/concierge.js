@@ -516,6 +516,15 @@ export async function render(root) {
     }).join('')}</ol>`;
     return listHTML;
   }
+  /** 모델이 질문을 살짝 바꿔 말한 줄('내려가는데, 실내 위주로 짤까요?' vs '내려가요. 실내 위주로 짤까요?')도 같은 질문으로 본다.
+   *  끝의 물음 문장이 같고 앞부분(글자·숫자만 12자)이 같으면 카드 아래 질문 한 번만 남긴다. */
+  function sameQuestion(line, qMain) {
+    const norm = (x) => String(x || '').replace(/[^\p{L}\p{N}]/gu, '');
+    const tail = (x) => { const t = String(x || '').trim(); const m = /([^.,!?。]*\?)\s*$/u.exec(t); return m ? norm(m[1]) : ''; };
+    const a = tail(line);
+    if (!a || a.length < 5 || a !== tail(qMain)) return false;
+    return norm(line).slice(0, 12) === norm(qMain).slice(0, 12);
+  }
   function aiHTML(m, i, isLast) {
     const meta = m.meta || {};
     const pkgs = meta.packages || [];
@@ -555,7 +564,7 @@ export async function render(root) {
           }
           return cur;
         })
-        .filter((x) => T(x) && T(x) !== q && T(x) !== qMain && !q.includes(T(x)));
+        .filter((x) => T(x) && T(x) !== q && T(x) !== qMain && !q.includes(T(x)) && !sameQuestion(x, qMain));
     }
     if (sugg.length) lines = lines.filter((x) => T(x) !== suggTitle);
     if (pkgs.length) lines = compactReplyLines(lines, pkgs);
