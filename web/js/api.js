@@ -2,6 +2,7 @@
 // Optional endpoints (/api/route, /api/concierge, /api/plogging/verify-ai, /api/external/*) are detected
 // once from /openapi.json so a missing one is skipped quietly instead of logging 404s.
 import { t } from './i18n.js';
+import { recentViews } from './recent.js';
 
 const params = new URLSearchParams(location.search);
 export const MOCK = params.get('mock') === '1';
@@ -227,6 +228,10 @@ async function call(method, path, opts = {}) {
   const key = path.split('?')[0];
   const cacheKey = `${MOCK ? 'm' : 'r'}:${path}`;
   if (method === 'GET' && CACHEABLE.has(key) && cache.has(cacheKey)) return cache.get(cacheKey);
+  if (method === 'POST' && key === '/api/plan' && opts.body && !opts.body.recent_views) {
+    const rv = recentViews(); // 최근 본 코스(#354): 서버 취향 순위가 쓰면 비슷한 코스가 앞으로 온다
+    if (rv) opts = { ...opts, body: { ...opts.body, recent_views: rv } };
+  }
   let p = MOCK ? mockCall(method, path, opts.body) : http(method, path, opts);
   // a booking needs the plan a package came from, so each package carries its plan_id (and the learned-preference note, #164) wherever it is kept
   if (method === 'POST' && key === '/api/plan') p = p.then((res) => { if (res && res.plan_id) (res.packages || []).forEach((x) => { x.plan_id = res.plan_id; x.preference = res.preference || null; }); return res; });
