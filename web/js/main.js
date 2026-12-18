@@ -86,8 +86,22 @@ function markBack(r) {
   backBtn.setAttribute('aria-label', b.label);
   backBtn.dataset.history = b.history ? '1' : '';
 }
+// 앱 안에서 몇 걸음 왔는지 기록(사용성 시험 N14): history.length 는 새 탭의 빈 페이지·다른 사이트도 세어서,
+// 첫 화면에서 뒤로를 누르면 앱 밖(빈 탭)으로 나갔다. 앱 안의 앞 화면이 있을 때만 history.back(), 아니면 정해 둔 href 로 간다.
+// 새 항목(push)이면 history.length 가 늘고, location.replace 면 그대로다: 늘었을 때만 한 걸음 더 들어온 것으로 센다.
+let navIdx = 0;
+let navLen = history.length;
+function trackNav(first = false) {
+  const st = history.state;
+  if (st && typeof st.ncIdx === 'number') { navIdx = st.ncIdx; navLen = history.length; return; }
+  if (!first && history.length > navLen) navIdx += 1;
+  navLen = history.length;
+  try { history.replaceState({ ...(st || {}), ncIdx: navIdx }, ''); } catch (_) { /* sandboxed */ }
+}
+trackNav(true);
+window.addEventListener('hashchange', trackNav);
 backBtn?.addEventListener('click', (e) => {
-  if (backBtn.dataset.history === '1' && history.length > 1) { e.preventDefault(); history.back(); }
+  if (backBtn.dataset.history === '1' && navIdx > 0) { e.preventDefault(); history.back(); }
 });
 
 function markNav(nav, tab = nav) {
