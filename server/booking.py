@@ -850,7 +850,8 @@ def snapshot_package(store: Store, event_id: str, pkg: dict, party: int, req: di
              "per_person": int(p.get("package_total", 0)) if per else round(int(p.get("package_total", 0)) / party)}
     snap = {"package_id": pkg.get("id"), "title": (pkg.get("title") if en else pkg.get("title_ko") or pkg.get("title")), "area": pkg.get("area"),
             "stops": stops, "ride_home": pkg.get("ride_home"), "home_plan": pkg.get("home_plan"),
-            "after_last_train": pkg.get("after_last_train"), **origin_of(pkg)}
+            "after_last_train": pkg.get("after_last_train"), **origin_of(pkg),
+            **{k: pkg[k] for k in ("package_name", "package_name_ko", "package_name_en") if pkg.get(k)}}   # 내 예약에 보일 패키지 이름
     if pkg.get("home_choice"):
         snap["home_choice"] = pkg["home_choice"]
     home = home_of(pkg, req, home, home_name)

@@ -22,6 +22,7 @@ import { prefLineHTML, origToggleHTML, noneHTML, bindPref, reorderTo, rectsOf, f
 import { venueNowForRequest, fillWhenReady } from '../venue-now.js';
 import { runOnboarding } from './onboard.js';
 import { agesOf, bindParty, hasMinor, partyLabel, partyRowsHTML, totalOf } from '../party.js';
+import { courseName } from '../course-name.js';
 import { emptyBlock, errorBlock, ICON, modeLabel, toast, pickLang, homePlan, soldOutHTML, kindLabel, openSheet, closeSheet, legLabel } from '../ui.js';
 import { ACT_KO, actWord } from '../activity-kinds.js';
 
@@ -46,10 +47,14 @@ export function requestTopic(req, events = []) {
 
 const needsGender = (pkgs) => (pkgs || []).some((p) => p.ride_home && p.ride_home.needs_gender && !p.ride_home.matched);
 
-/** Card / detail title: the engine title without the repeated "공연 끝, " / "After the concert: " lead-in. */
-export function shortTitle(p) {
+/** The engine title without the repeated "공연 끝, " / "After the concert: " lead-in (화살표 제목 그대로). */
+export function rawTitle(p) {
   const full = pickLang(p, 'title') || p.title || '';
   return full.replace(/^[^,]{1,10}\s끝,\s*/, '').replace(/^After the [^:]{1,24}:\s*/i, '') || full;
+}
+/** Card / detail title: 정거장 종류로 지은 패키지 이름('노래방 패키지', course-name.js). 이름이 없는 예전 패키지는 엔진 제목. */
+export function shortTitle(p) {
+  return courseName(p) || rawTitle(p);
 }
 
 /** One tag per card: the cheapest gets "가장 저렴" unless it is the balanced pick, otherwise the theme. */
@@ -512,6 +517,7 @@ export async function render(root) {
       <p class="pk-sum">${esc(stepSummary(req))}</p>
       ${placeStop ? placeSheetHTML(cur, placeStop, sel, party) : ''}
       <div class="cb-top">
+        ${courseName(cur) ? `<h2 class="cb-h cb-name">${esc(shortTitle(cur))}</h2>` : ''}
         ${routeLineHTML(cur, choices[cur.id])}
         ${switcherHTML(shown, sel, choices)}
       </div>

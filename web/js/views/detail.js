@@ -13,7 +13,8 @@ import { receiptHTML, fundBarHTML, offPeak, OFFPEAK_TIP, offPeakNone, OFFPEAK_NO
 import { stageMap, chip, frame } from '../stage.js';
 import { drawPackage } from '../map.js';
 import { lanesHTML } from '../lanes.js';
-import { genderAskHTML, replanWithGender, shortTitle, timeBarHTML } from './packages.js';
+import { genderAskHTML, replanWithGender, shortTitle, rawTitle, timeBarHTML } from './packages.js';
+import { courseName } from '../course-name.js';
 import { recordView } from '../recent.js';
 import { ACT_KO, actWord } from '../activity-kinds.js';
 
@@ -37,12 +38,13 @@ const bareName = (n) => { const x = String(n || '').trim(); const y = x.replace(
 
 /** { name: "하이제씨 → 캔툰 → 하이디라오", where: "대학로스타릿홀 근처" } — the long "장소 근처: A → B → C" title split in two plain lines. */
 export function detailTitle(pkg) {
-  const full = shortTitle(pkg);
-  if (!full.includes('→')) return { name: full, where: '' };
+  const full = rawTitle(pkg);
+  const own = courseName(pkg); // 패키지 이름이 있으면 제목은 이름만(가게는 아래 동선 목록에 있다)
+  if (!full.includes('→')) return { name: own || full, where: '' };
   const m = full.match(/^(.{1,40}?)\s*:\s*(.+)$/);
   const where = m ? m[1] : '';
   const names = (m ? m[2] : full).split(/\s*→\s*/).map(bareName).filter(Boolean);
-  return { name: names.join(' → '), where };
+  return { name: own || names.join(' → '), where };
 }
 
 /** What kind of place and how long you stay ("디저트 · 35분 머묾"). */

@@ -11,6 +11,7 @@ import { stageMap, frame, distM, KSPO, STATIONS } from '../stage.js';
 import { venuePin, drawRoutes, loadSampleRoutes } from '../routes-map.js';
 import { openPlaceSheet } from '../place-sheet.js';
 import { shortTitle } from './packages.js';
+import { uniqueCourseNames } from '../course-name.js';
 import { resumeRowHTML } from '../flow.js';
 import { ICON, openSheet, closeSheet } from '../ui.js';
 import { venueNowForEvent, fillWhenReady } from '../venue-now.js';
@@ -22,7 +23,7 @@ import { loadExits, drawExits } from '../venue-exits.js';
 import { myBookings } from '../booking.js';
 import { stagger } from '../motion.js';
 import { trendDetailHTML } from '../home-detail.js';
-import { ACT_KO, ACT_WORD } from '../activity-kinds.js';
+import { ACT_KO, ACT_WORD, isActivity } from '../activity-kinds.js';
 import { partnerHomeBannerHTML } from '../partner-ads.js';
 const ACT_EN = Object.fromEntries(Object.entries(ACT_WORD).map(([k, v]) => [k, v[1]]));
 
@@ -96,6 +97,7 @@ function trendItems(routes, buzz) {
   const find = (name) => (name ? rows.find((r) => r.name && (r.name === name || r.name.startsWith(name) || name.startsWith(r.name.replace(/\s*\d+번.*$/, '')))) : null);
   const seen = new Set();
   const items = [];
+  const own = uniqueCourseNames(routes.map((r) => r.pkg)); // 패키지 이름(겹치면 한마디 덧붙인 이름)
   routes.forEach((r, i) => {
     const key = r.alley || shortTitle(r.names);
     if (seen.has(key)) return;
@@ -118,9 +120,29 @@ function trendItems(routes, buzz) {
       const wob = k && k < 6 ? (((h >> (k * 3)) % 7) - 3) * 0.35 : 0;
       return start + (score - start) * t ** 1.6 + wob;
     });
-    items.push({ route: i, name: r.alley || shortTitle(r.names), kinds: kindLine(r.kinds || []), price: r.price, list: r.listPrice, score, delta, series, teams: Math.max(3, Math.round(score * 0.42) - (h % 5)) });
+    items.push({ route: i, name: own[i] || r.alley || shortTitle(r.names), kinds: kindLine(r.kinds || []), price: r.price, list: r.listPrice, score, delta, series, teams: Math.max(3, Math.round(score * 0.42) - (h % 5)) });
   });
-  return items.sort((a, b) => b.score - a.score).slice(0, 3);
+  return pickVaried(items.sort((a, b) => b.score - a.score), routes);
+}
+/** 인기순 위 3개를 고르되 같은 종류 순서·같은 첫 종류가 겹치면 뒤로 미루고, 놀거리 코스가 있으면 하나는 넣는다(점수는 그대로 보인다). */
+function pickVaried(items, routes) {
+  const ks = (it) => (routes[it.route] && routes[it.route].kinds) || [];
+  const hasAct = (it) => ks(it).some(isActivity);
+  const pool = [...items];
+  const out = [];
+  while (out.length < 3 && pool.length) {
+    let bi = 0;
+    let bv = -Infinity;
+    pool.forEach((it, j) => {
+      let v = it.score;
+      if (out.some((o) => ks(o).join('>') === ks(it).join('>'))) v -= 40;
+      if (ks(it)[0] && out.some((o) => ks(o)[0] === ks(it)[0])) v -= 15;
+      if (out.length === 2 && !out.some(hasAct) && hasAct(it)) v += 1000;
+      if (v > bv) { bv = v; bi = j; }
+    });
+    out.push(pool.splice(bi, 1)[0]);
+  }
+  return out.sort((a, b) => b.score - a.score);
 }
 /** 면이 아래로 옅어지는 작은 흐름 그래프. 점은 그래프 밖(HTML)에 둬서 늘어나도 동그랗다. */
 let sparkSeq = 0;
