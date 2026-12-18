@@ -13,6 +13,7 @@ import { aiPillHTML, mountAi } from '../my-move-ai.js';
 import { reviewsHTML, bindReviews, reviewsAvailable } from '../pref.js';
 import { ordinal, leftText, ticketHTML, leadHTML, metaCardsHTML, legCardHTML } from '../my-ticket.js';
 import { tickScan, tick as tickText } from '../motion.js';
+import { runOnboarding } from './onboard.js';
 
 const POLL_MS = 15000;
 let reviewsOn = false; // 서버 예약이 있을 때만 후기 칸(#164)
@@ -188,6 +189,12 @@ export async function render(root, { params }) {
         .catch(() => { el.innerHTML = `<p class="caption">${esc(tt('QR을 그리지 못했어요. 예약 번호로 체크인해 주세요.', 'Could not draw the QR. Use the booking number to check in.'))}</p>`; });
     });
     root.querySelectorAll('[data-cancel]').forEach((btn) => btn.addEventListener('click', () => askCancel(btn.dataset.cancel)));
+    // 집 정하기(확인 10): 첫 진입의 집 고르기 한 단계를 띄우고, 정하면 홈에서 그 집으로 다시 찾는다. 링크(#/start)는 대체 경로
+    root.querySelectorAll('.tk-sethome').forEach((el) => el.addEventListener('click', async (e) => {
+      e.preventDefault();
+      const r = await runOnboarding({ event: false, home: true }, { single: true });
+      if (r && r.done) location.hash = '#/start';
+    }));
     fillWalk(root, main);
   }
   const tick = setInterval(() => root.querySelectorAll('[data-left]').forEach((el) => { tickText(el, leftText(el.dataset.left)); if (walk) walk.refresh(); }), 20000);
