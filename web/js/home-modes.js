@@ -87,12 +87,13 @@ export function homeModesHTML(pkg, { open = true } = {}) {
   const lmText = lm ? tt(`${lm.from || '내린 곳'}에서 집 문 앞까지 ${lm.mode === 'taxi' ? '택시' : '걸어서'} ${dur(lm.minutes)}${num(lm.fare_won) ? ` · ${won(lm.fare_won)}` : ''}`,
     `${lm.from || 'Stop'} to your door: ${lm.mode === 'taxi' ? 'taxi' : 'walk'} ${dur(lm.minutes)}`) : '';
   const carSrc = hp.car && hp.car.source === 'kakao' ? tt('자차는 카카오모빌리티 기준', 'Car: Kakao Mobility') : hp.car ? tt('자차는 거리 기준 어림', 'Car: estimated from distance') : '';
+  const steps = stepsHTML(pkg, hp, open);   // 길 순서가 있으면 마지막 도보가 이미 들어 있어 '집 문 앞까지' 도보 줄은 뺀다(#475)
   const row = (m) => `<li class="hm-r is-${m.key}${m.key === 'transit' ? ' is-pick' : ''}"><div class="hm-top"><span class="hm-l">${esc(m.label)}</span><b class="hm-t num">${esc(m.time)}</b></div>${[m.cost, m.note].filter(Boolean).length ? `<p class="hm-d">${esc([m.cost, m.note].filter(Boolean).join(' · '))}</p>` : ''}</li>`;
   return `<section class="hm" aria-label="${esc(tt('집까지 가는 방법', 'Ways home'))}">
     <h3 class="hm-h">${esc(tt('집까지 가는 방법', 'Ways home'))}</h3>
     <ul class="hm-list">${modes.map(row).join('')}</ul>
-    ${stepsHTML(pkg, hp, open)}
-    ${lmText ? `<p class="hm-lm">${esc(lmText)}${lm.note ? ` ${esc(lm.note)}` : ''}</p>` : ''}
+    ${steps}
+    ${lmText && !(steps && lm.mode === 'walk') ? `<p class="hm-lm">${esc(lmText)}${lm.note ? ` ${esc(lm.note)}` : ''}</p>` : ''}
     ${carSrc ? `<p class="hm-src">${esc(carSrc)}</p>` : ''}
     ${extLinksHTML(pkg, hp)}
   </section>`;
