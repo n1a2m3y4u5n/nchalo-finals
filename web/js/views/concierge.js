@@ -49,8 +49,8 @@ const ASK_Q = {
     "What budget per person should I plan for? For example '30,000 won', '50,000 won' or '100,000 won'."],
   time: ["몇 시에 시작해서 얼마나 노실 건가요? '8시부터 3시간', '10시부터 2시간', '9시 반부터 4시간'처럼 알려 주세요.",
     "When do you want to start, and for how long? For example 'from 8 for 3 hours', 'from 10 for 2 hours' or 'from 9:30 for 4 hours'."],
-  home: ["끝나고 어디로, 어떻게 돌아가시나요? 막차 시간을 맞추는 데 필요해요. '마곡, 대중교통', '홍대, 택시', '자차'처럼 알려 주세요.",
-    "Where are you heading home afterwards, and how? I need it to time the last train. For example 'Magok by subway', 'Hongdae by taxi' or 'I drove'."],
+  home: ['끝나고 어디로, 어떻게 돌아가시나요? 막차 시간을 맞추는 데 필요해요. 돌아가는 동네 이름과 대중교통, 택시, 자차 중 하나를 알려 주세요.',
+    "Where are you heading home afterwards, and how? I need it to time the last train. Tell me the neighborhood and whether it's subway or bus, taxi or your own car."],
   prefs: ["마지막으로 취향을 알려 주세요. 먹고 싶은 것, 분위기, 못 먹는 것을 '고기에 술 한잔', '조용한 카페', '매운 건 못 먹어요'처럼 말씀해 주세요.",
     "Last one: what are you in the mood for? Food, atmosphere or anything you can't eat, for example 'barbecue and a drink', 'a quiet cafe' or 'nothing spicy'."],
 };
@@ -62,7 +62,7 @@ const QUICK = {
   budget: { rec: 1, ko: ['3만 원', '5만 원', '10만 원'], en: ['30,000 won', '50,000 won', '100,000 won'] },
   time: { rec: 1, ko: ['2시간', '3시간', '4시간'], en: ['2 hours', '3 hours', '4 hours'] },
   timeDaily: { rec: 0, ko: ['8시부터 3시간', '10시부터 2시간', '9시 반부터 4시간'], en: ['From 8 for 3 hours', 'From 10 for 2 hours', 'From 9:30 for 4 hours'] },
-  home: { rec: 0, ko: ['마곡, 대중교통', '홍대, 택시', '자차예요'], en: ['Magok by subway', 'Hongdae by taxi', 'I drove'] },
+  home: { rec: 0, ko: ['대중교통으로 가요', '택시로 가요', '자차예요'], en: ['By subway or bus', 'By taxi', 'I drove'] },
   prefs: { rec: 0, ko: ['고기에 술 한잔', '조용한 술집', '디저트 카페'], en: ['Barbecue and a drink', 'A quiet bar', 'Dessert cafe'] },
 };
 // 첫 턴 제안이 서버에서 오지 않았을 때(서버 실패로 화면이 직접 물을 때만) 쓰는 기본 제안
@@ -242,8 +242,20 @@ function quickReplies(ask, en) {
     if (!q) return [];
     opts = en ? q.en : q.ko;
     rec = q.rec;
+    // 귀가지를 이미 알면(홈 탑승권·온보딩) 그 이름으로 묻는다. 지어낸 동네(마곡·홍대)를 알약으로 내지 않는다(#649)
+    const known = key === 'home' ? knownHomeName() : null;
+    if (known) opts = en ? [`${known}, by subway or bus`, `${known}, by taxi`, 'I drove', 'A different place'] : [`${known}, 대중교통`, `${known}, 택시`, '자차예요', '다른 곳이에요'];
   }
   return opts.slice(0, 6).map((o, i) => ({ label: label(o), text: sendText(o), rec: i === rec })).filter((o) => o.label);
+}
+
+/** 사용자가 이미 알려 준 귀가지 이름: 홈 탑승권에서 고른 곳, 없으면 온보딩에 저장한 곳. 없으면 null. */
+function knownHomeName() {
+  const f = getState().form || {};
+  const fromForm = f.home ? (f.home === 'custom' ? f.customHome && f.customHome.name : homeName(f)) : null;
+  const s = savedHome();
+  const name = fromForm || (s && s.name) || null;
+  return name ? noVirtual(name) : null;
 }
 
 /** 홈 탑승권이 이미 아는 값(#284): 귀가지 좌표·이름, 도착 희망 시각. 홈에서 고른 값이 있을 때만 보낸다(없으면 서버가 묻는다). */
@@ -255,6 +267,12 @@ function ticketContext(f) {
       out.home = { lat: h.lat, lng: h.lng };
       const name = f.home === 'custom' ? h.name : homeName(f);
       if (name) out.home_name = name;
+    }
+  } else {   // 홈 탑승권에 없으면 온보딩에 저장한 귀가지를 보낸다: 이미 말한 집을 다시 묻지 않게(#649)
+    const s = savedHome();
+    if (s && typeof s.lat === 'number' && typeof s.lng === 'number') {
+      out.home = { lat: s.lat, lng: s.lng };
+      if (s.name) out.home_name = s.name;
     }
   }
   // 청소년·어린이가 있으면 연령 구성을 알려 준다(#379): 서버가 인원을 다시 묻지 않고 술집·늦은 귀가를 피한다. 어른만이면 지금처럼 묻는다

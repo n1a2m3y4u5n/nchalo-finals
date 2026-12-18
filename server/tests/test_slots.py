@@ -228,6 +228,8 @@ def test_every_pill_answers_its_question(app):
             assert asked["slot"] == slot and asked["options"] == opts and asked["recommended"] == rec
             assert "처럼" not in asked["question"]
             nxt = outs[-1].get("ask")
+            if slot == "home" and nxt and nxt["question"].startswith("어느 동네로"):
+                continue   # 수단 알약만 눌렀다: 동네만 남았다(#649, 지어낸 동네를 알약으로 내지 않는다)
             assert not nxt or slot not in nxt["missing"], (slot, o, nxt)
 
 
