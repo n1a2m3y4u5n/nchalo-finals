@@ -429,7 +429,7 @@ export async function render(root) {
       if (!map) return;
       map.invalidateSize();
       frame(map, [[v.lat, v.lng], ...pointsOf(rs)], opts); // 그리기 전에 틀을 맞춰 두면 그리는 중 확대가 없다
-      ctl = drawRoutes(map, rs);
+      ctl = drawRoutes(map, rs, { labels: true });
       const refit = () => frame(map, [[v.lat, v.lng], ...(ctl ? ctl.points() : [])], opts);
       refit();
       rs.done?.then(() => { if (my === routeSeq) { ctl.sync(); refit(); } });
