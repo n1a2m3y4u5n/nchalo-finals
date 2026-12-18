@@ -138,7 +138,7 @@ function trendHTML(it, i) {
     <span class="trd-name"><span class="trd-t">${esc(it.name)}</span>${it.kinds ? `<span class="trd-k"> ${esc(it.kinds)}</span>` : ''}</span>
     <span class="trd-sub trd-sub-p">${esc([it.kinds, price].filter(Boolean).join(' · '))}</span>
     <span class="trd-sub trd-sub-d">${esc([team, price].filter(Boolean).join(' · '))}</span>
-    <span class="trd-hype"><span class="trd-hl">${esc(tt('하입', 'Hype'))}</span><b class="trd-score num">${it.score}</b><span class="trd-up num" aria-label="${esc(tt(`${it.delta} 올라감`, `up ${it.delta}`))}">▲${it.delta}</span></span>
+    <span class="trd-hype"><span class="trd-hl">${esc(tt('HYPE', 'HYPE'))}</span><b class="trd-score num">${it.score}</b><span class="trd-up num" aria-label="${esc(tt(`${it.delta} 올라감`, `up ${it.delta}`))}">▲${it.delta}</span></span>
     ${sparkHTML(it.series)}
     <span class="trd-foot">${team ? `<span class="trd-team">${PEOPLE}${esc(team)}</span>` : '<span></span>'}<b class="trd-price num">${esc(price)}</b></span>
   </button></li>`;
@@ -194,7 +194,7 @@ export async function render(root) {
       </section>
       <section class="trend" data-role="trend" aria-labelledby="trend-h">
         <div class="trend-head"><h2 id="trend-h">${esc(tt('지금 뜨는 동선', 'Trending routes'))}</h2>
-          <button type="button" class="trend-what" data-role="hype-what" aria-haspopup="dialog">${esc(tt('하입 지수란?', 'What is hype?'))}</button></div>
+          <button type="button" class="trend-what" data-role="hype-what" aria-haspopup="dialog">${esc(tt('HYPE 지수란?', 'What is HYPE?'))}</button></div>
         <ul class="trend-list" data-role="trend-list">${'<li><span class="trd trd-sk"><span class="sk"></span></span></li>'.repeat(3)}</ul>
       </section>
       <ul class="home-card more-list">
@@ -427,7 +427,7 @@ export async function render(root) {
   function openHypeSheet() {
     openSheet({
       key: 'hype',
-      title: tt('하입 지수란?', 'What is the hype score?'),
+      title: tt('HYPE 지수란?', 'What is the HYPE score?'),
       body: `<div class="hype-what">
         <p>${esc(tt('이 동선이 지나는 골목이 요즘 밤에 얼마나 뜨고 있는지를 0부터 100으로 나타낸 값이에요.', 'How fast the alleys on this route are heating up at night, from 0 to 100.'))}</p>
         <p>${esc(tt('서울시 상권 매출(OA-15572)에서 밤 9시~자정 매출 비중이 1년 전 같은 분기보다 얼마나 늘었는지(모멘텀)를 70%, 서울 같은 유형 상권 중 지금 밤 비중 순위를 30%로 합쳐요. ▲는 늘어난 폭이에요.', 'We blend momentum in the 9 pm to midnight sales share against the same quarter last year (Seoul commercial sales, OA-15572) at 70% with the current night-share rank among similar areas at 30%. ▲ shows the rise.'))}</p>
