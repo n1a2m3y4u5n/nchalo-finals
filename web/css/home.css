@@ -353,20 +353,19 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
   .ps-foot { position: sticky; bottom: 0; z-index: 3; margin-top: auto; }
   .ps-act { padding-bottom: 24px; }
 }
-/* 공연장 오늘 밤 카드(#374): 예측 | 실측 */
-.vn { margin: 0 0 12px; padding: 14px 16px; border: 1px solid var(--nc-border); border-radius: 14px; background: var(--nc-surface); }
-.vn-h { margin: 0 0 10px; font-size: var(--nc-fs-cap, 14px); font-weight: 700; color: var(--nc-text); }
-.vn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.vn-c { min-width: 0; }
-.vn-tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 15px; font-weight: 700; background: var(--nc-surface-2); color: var(--nc-text-muted); }
-.vn-tag.is-live { background: var(--nc-accent-soft); color: var(--nc-accent-ink); }
-.vn-v { margin: 6px 0 2px; font-size: 22px; font-weight: 800; line-height: 1.2; color: var(--nc-text); font-variant-numeric: tabular-nums; }
+/* 공연장 지금 카드(#374): 한 칸. 실시간 한 줄 머리글, 예측·월간은 말로 두 세 줄, 맨 아래 조용한 출처 */
+.vn { margin: 0 0 12px; padding: 16px; border: 1px solid var(--nc-border); border-radius: 14px; background: var(--nc-surface); }
+.vn-h { margin: 0 0 8px; font-size: var(--nc-fs-m, 17px); font-weight: 700; line-height: 1.3; color: var(--nc-text); }
+.vn-v { margin: 0; font-size: 22px; font-weight: 800; line-height: 1.3; color: var(--nc-text); text-wrap: balance; }
 .vn-v.is-hot { color: var(--nc-bad); }
-.vn-s { margin: 0; font-size: 15px; line-height: 1.45; color: var(--nc-text); }
-.vn-src { margin: 4px 0 0; font-size: 15px; line-height: 1.4; color: var(--nc-text-muted); }
-@media (max-width: 360px) { .vn-grid { grid-template-columns: 1fr; } }
-.vn-new { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 6px 0 0; font-size: 15px; line-height: 1.4; color: var(--nc-text); }
-.vn-badge { flex: none; padding: 1px 6px; border-radius: 6px; font-size: 15px; font-weight: 700; background: var(--nc-accent-soft); color: var(--nc-accent-ink); }
+.vn-s { margin: 4px 0 0; font-size: var(--nc-fs-cap, 15px); line-height: 1.5; color: var(--nc-text-sub, var(--nc-text-muted)); }
+.vn-rows { display: grid; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--nc-border); }
+.vn-h + .vn-rows { margin-top: 0; padding-top: 0; border-top: 0; }
+.vn-row { margin: 0; font-size: var(--nc-fs-s, 16px); line-height: 1.5; color: var(--nc-text); text-wrap: pretty; }
+.vn-n { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 700; }
+.vn-src { margin: 14px 0 0; font-size: var(--nc-fs-cap, 15px); line-height: 1.5; color: var(--nc-text-muted); }
+.vn-s .vn-n { color: var(--nc-text); }
+.vn-src .vn-n { font-weight: 400; }
 .home-vn:empty, .ac-vn:empty { display: none; }
 .home-vn .vn { margin: 12px 0; }
 .ac-vn .vn { margin: 8px 0 12px; }

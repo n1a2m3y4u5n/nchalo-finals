@@ -1,7 +1,6 @@
 // 공연장 오늘 밤 카드 (#374): 예측(2025 역 21~23시 승차 패턴, ml/venue_any)과 실측(서울시 실시간 도시데이터 지하철 승차,
 // 평소 같은 칸 대비)을 나란히. 표는 web/data/*.json (python -m ml.export_web, python -m ml.train_realtime_usual 이 만든다).
 // 서버 변경 없음: 실측은 /api/realtime/{code} 의 transit.subway["30min"].board 를 쓴다.
-import { tt } from './i18n.js';
 import { api } from './api.js';
 import { esc } from './format.js';
 
@@ -64,9 +63,6 @@ export function monthly(night, stations, at) {
     month: night.month, nearby: use !== own ? { name: own.name, lines: own.lines || [] } : null };
 }
 
-const lineName = (l) => (/^\d$/.test(l) ? `${l}호선` : l);
-const monthKo = (m) => `${m.slice(0, 4)}년 ${Number(m.slice(5))}월`;
-const pctTxt = (v) => (v == null ? '' : `${v > 0 ? '+' : ''}${v.toFixed(Math.abs(v) < 10 ? 1 : 0)}%`);
 
 /** 지금 승차(최근 30분 범위의 가운데)와 같은 장소·평일/주말·시의 평소 값. */
 export function compareLive(rt, usual) {
@@ -81,63 +77,78 @@ export function compareLive(rt, usual) {
   const wd = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDay();
   const kind = wd === 0 || wd === 6 ? 'we' : 'wd';
   const cell = usual && usual[kind] && usual[kind][String(+m[4])];
-  return { now, min: b.min, max: b.max, time: `${m[4]}:${m[5]}`, usual: cell ? cell.s30 : null, n: cell ? cell.n : 0, ratio: cell && cell.s30 > 0 ? now / cell.s30 : null };
+  const ts = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) - 9 * 3600 * 1000;   // 서울(+09:00) 시각을 절대 시각으로
+  return { now, min: b.min, max: b.max, ts, time: `${m[4]}:${m[5]}`, usual: cell ? cell.s30 : null, n: cell ? cell.n : 0, ratio: cell && cell.s30 > 0 ? now / cell.s30 : null };
 }
 
-const x = (v) => `${v >= 10 ? Math.round(v) : v.toFixed(1)}${tt('배', '×')}`;
+const x = (v) => `${v >= 10 ? Math.round(v) : v.toFixed(1)}배`;
 const n0 = (v) => Math.round(v).toLocaleString('ko-KR');
+const num = (s) => `<span class="vn-n">${esc(s)}</span>`;   // 숫자 한 덩어리는 줄바꿈하지 않는다
+const STALE_MIN = 60;    // 이보다 오래된 실시간 값은 '지금'이라 부르지 않는다
 
-/** 최신 이용 통계(2026, 역별 승하차): 그 역 평소 밤 승차와 전년 같은 달 대비. 예측 표(2025)와 따로 보인다. */
-function recentHTML(s) {
+/** 공연장 이름에서 층·호 같은 위치 꼬리를 뗀다("대학로스타릿홀 5층" → "대학로스타릿홀"). */
+export function shortName(name) {
+  return String(name || '').replace(/\s*(지하\s*)?B?\d+\s*(층|호).*$/i, '').replace(/\s*\(.*$/, '').trim();
+}
+const withYeok = (n) => (/(역|특구|궁|전|원|지)$/.test(n) ? n : `${n}역`);
+
+/** 자료 시각(서울)이 지금보다 몇 분 전인지. 읽을 수 없으면 null. */
+export function ageMin(lv, nowMs = Date.now()) {
+  return lv && lv.ts != null ? Math.max(0, Math.round((nowMs - lv.ts) / 60000)) : null;
+}
+
+/** 실시간: 머리글 한 줄(평소 대비) + 받쳐 주는 한 줄. 오래된 값은 과거형으로. */
+function liveBlock(lv, stale) {
+  const r = lv.ratio;
+  let head;
+  if (r == null) head = `최근 30분 승차 약 ${num(`${n0(lv.now)}명`)}`;
+  else if (r >= 1.15) head = `평소보다 ${num(x(r))} ${stale ? '붐볐어요' : '붐벼요'}`;
+  else if (r < 0.85) head = `평소보다 ${stale ? '한산했어요' : '한산해요'}`;
+  else head = `평소와 ${stale ? '비슷했어요' : '비슷해요'}`;
+  const sub = r == null ? '' : `최근 30분 승차 약 ${num(`${n0(lv.now)}명`)}${lv.usual != null ? ` · 평소 이 시간 ${num(`${n0(lv.usual)}명`)}` : ''}`;
+  return `<p class="vn-v${r != null && r >= 1.5 ? ' is-hot' : ''}">${head}</p>${sub ? `<p class="vn-s">${sub}</p>` : ''}`;
+}
+
+/** 예측(2025 역 승하차 판정): 같은 요일·달 붐빈 밤 비율을 말로, 행사 밤 승차 배수. */
+function predRows(pr) {
+  const rows = [];
+  const pct = Math.round(pr.p * 100);
+  rows.push(pct === 0 ? '같은 요일·같은 달 밤에 붐빈 적이 거의 없어요' : `같은 요일·같은 달 밤 ${num(`${pct}%`)}가 붐볐어요`);
+  if (pr.vs_med && pr.vs_med >= 1.05) rows.push(`행사가 있던 밤 21~23시엔 평소의 ${num(x(pr.vs_med))}${pr.vs_p90 && pr.vs_p90 > pr.vs_med ? `, 많을 땐 ${num(x(pr.vs_p90))}` : ''} 탔어요`);
+  return rows;
+}
+
+/** 월간 통계 한 줄(월별 밤 승차 하루 평균, 전년 같은 달 대비). */
+function monthRow(mo) {
+  const m = `${Number(mo.month.slice(5))}월`;
+  const yoy = mo.yoy == null ? '' : `, 1년 전보다 ${num(`${Math.abs(mo.yoy).toFixed(Math.abs(mo.yoy) < 10 ? 1 : 0)}%`)} ${mo.yoy < 0 ? '적어요' : '많아요'}(행사일 포함)`;
+  const where = mo.nearby ? `인근 ${withYeok(mo.name)} ` : '';
+  return `${where}${m} 밤 하루 평균 ${num(`${n0(mo.mean)}명`)}${yoy}`;
+}
+
+/** 최신 이용 통계(2026, 역별): 월간 자료가 없을 때만. */
+function recentRow(s) {
   const r = s && s.recent;
   if (!r || r.vs_prev == null) return '';
-  const pct = Math.round((r.vs_prev - 1) * 100);
-  const m = (x) => Number(x.slice(5));
-  const span = r.months[0] === r.months[1] ? `${r.months[0].slice(0, 4)}년 ${m(r.months[0])}월` : `${r.months[0].slice(0, 4)}년 ${m(r.months[0])}~${m(r.months[1])}월`;
-  const spanEn = r.months[0] === r.months[1] ? r.months[0] : `${r.months[0]}–${r.months[1]}`;
-  const sign = pct > 0 ? `+${pct}` : `${pct}`;
-  return `<p class="vn-new"><span class="vn-badge">${esc(tt('최신', 'Latest'))}</span>${esc(tt(`${span} ${s.name} 평소 밤 ${n0(r.usual)}명 · 전년 같은 달 ${sign}%`, `${spanEn} ${s.name}: ${n0(r.usual)} on a usual night · ${sign}% y/y`))}</p>`;
+  const pct = Math.abs(Math.round((r.vs_prev - 1) * 100));
+  const m = (v) => Number(v.slice(5));
+  const span = r.months[0] === r.months[1] ? `${m(r.months[0])}월` : `${m(r.months[0])}~${m(r.months[1])}월`;
+  return `${span} 밤 평소 승차 ${num(`${n0(r.usual)}명`)}, 1년 전보다 ${num(`${pct}%`)} ${r.vs_prev < 1 ? '적어요' : '많아요'}`;
 }
 
-function monthlyLine(mo) {
-  if (!mo) return '';
-  return `<p class="vn-new"><span class="vn-badge">${esc(tt('최신', 'Latest'))}</span>${esc(tt(
-    `${monthKo(mo.month)} ${mo.name} 밤 하루 평균 ${n0(mo.mean)}명${mo.yoy != null ? ` · 전년 같은 달 ${pctTxt(mo.yoy)}(행사일 포함)` : ''}`,
-    `${mo.month} ${mo.name}: ${n0(mo.mean)} a night${mo.yoy != null ? ` · ${pctTxt(mo.yoy)} y/y` : ''}`))}</p>`;
+/** 조용한 출처 한 줄. */
+function sourceLine(lv, stale, pr, mo) {
+  const s = [];
+  if (lv) s.push(`서울시 실시간 도시데이터 ${num(lv.time)}${stale ? ' 자료' : ''}`);
+  if (pr) {
+    const a = pr.period[0].slice(0, 4);
+    const b = pr.period[1].slice(0, 4);
+    s.push(`역별 승하차 ${num(a === b ? a : `${a}~${b}`)}`);
+  } else if (mo) s.push('서울 열린데이터 월별 승하차');
+  return s.length ? `<p class="vn-src">${s.join(' · ')}</p>` : '';
 }
 
-/** 2025 역 판정 표가 없는 곳(9호선 1단계·신분당·공항철도·코레일 등): 월간 통계 단계. */
-function monthlyHTML(mo) {
-  const near = mo.nearby
-    ? tt(`${mo.nearby.name}(${mo.nearby.lines.map(lineName).join('·')})은 자료가 없어 인근 ${mo.name}역(${mo.distance_m}m) 참고`, `No data for ${mo.nearby.name}; nearby ${mo.name} (${mo.distance_m} m) shown`)
-    : tt(`${mo.name}역(${mo.distance_m}m, ${mo.lines.map(lineName).join('·')}) 21~23시 승차`, `${mo.name} (${mo.distance_m} m), boardings 21–23h`);
-  return `<p class="vn-v">${esc(tt(`하루 ${n0(mo.mean)}명`, `${n0(mo.mean)} a night`))}</p>
-    <p class="vn-s">${esc(near)}${mo.yoy != null ? esc(tt(` · 전년 같은 달 ${pctTxt(mo.yoy)}`, ` · ${pctTxt(mo.yoy)} y/y`)) : ''}</p>
-    <p class="vn-src">${esc(tt(`${monthKo(mo.month)} 월평균 · 서울 열린데이터 OA-12252 · 특정 날짜 예측 아님`, `${mo.month} monthly average · Seoul Open Data OA-12252 · not a forecast for a date`))}</p>`;
-}
-
-function predHTML(pr, mo) {
-  if (!pr && mo) return monthlyHTML(mo);
-  if (!pr) return `<p class="vn-v">—</p><p class="vn-s">${esc(tt('근처 1.5km 안에 승차 기록이 있는 역이 없어요 (9호선 1단계·신분당·공항철도 등은 자료 없음)', 'No station with ridership data within 1.5 km'))}</p>`;
-  const names = pr.stations.map((s) => `${s.name}(${s.distance_m}m)`).join(' · ');
-  return `<p class="vn-v">${pr.vs_med ? esc(tt(`평소의 ${x(pr.vs_med)}`, `${x(pr.vs_med)} usual`)) : `${Math.round(pr.p * 100)}%`}</p>
-    <p class="vn-s">${esc(pr.vs_med
-    ? tt(`행사가 있던 밤 21~23시 승차 (많을 땐 ${x(pr.vs_p90)}) · 같은 요일·달에 붐빈 밤 ${Math.round(pr.p * 100)}%`, `21–23h boardings on event nights (up to ${x(pr.vs_p90)}) · ${Math.round(pr.p * 100)}% of same weekday·month nights`)
-    : tt(`같은 요일·달에 붐빈 밤 비율`, 'Share of busy nights, same weekday·month'))}</p>
-    ${mo ? monthlyLine(mo) : recentHTML(pr.stations.find((s) => s.recent))}
-    <p class="vn-src">${esc(names)} · ${esc(tt(`${pr.period[0].slice(0, 7)}~${pr.period[1].slice(0, 7)} 역별 승하차`, `station ridership ${pr.period[0].slice(0, 7)}–${pr.period[1].slice(0, 7)}`))}</p>`;
-}
-
-function liveHTML(lv, place) {
-  if (!place) return `<p class="vn-v">—</p><p class="vn-s">${esc(tt('근처에 서울시 실시간 도시데이터 장소가 없어요', 'No live city-data place nearby'))}</p>`;
-  if (!lv) return `<p class="vn-v">—</p><p class="vn-s">${esc(tt(`${place.name}: 지금 실시간 값을 받지 못했어요`, `${place.name}: no live value right now`))}</p>`;
-  const hot = lv.ratio != null && lv.ratio >= 1.5;
-  return `<p class="vn-v${hot ? ' is-hot' : ''}">${lv.ratio != null ? esc(tt(`평소의 ${x(lv.ratio)}`, `${x(lv.ratio)} usual`)) : `${n0(lv.now)}${esc(tt('명', ''))}`}</p>
-    <p class="vn-s">${esc(tt(`최근 30분 지하철 승차 ${n0(lv.min)}~${n0(lv.max)}명`, `Subway boardings, last 30 min: ${n0(lv.min)}–${n0(lv.max)}`))}${lv.usual != null ? esc(tt(` · 평소 이 시간 ${n0(lv.usual)}명`, ` · usually ${n0(lv.usual)}`)) : ''}</p>
-    <p class="vn-src">${esc(place.name)} · ${esc(tt(`${lv.time} 기준(약 30분 늦게 공개) · 서울시 실시간 도시데이터`, `as of ${lv.time} (published ~30 min late) · Seoul real-time city data`))}</p>`;
-}
-
-/** el 안에 카드를 그린다. at = {lat, lng, name?, code?}, day = Date. 둘 다 못 그리면 비워 둔다. */
+/** el 안에 카드를 그린다. at = {lat, lng, name?, code?}, day = Date. 하나도 못 그리면 비워 둔다. */
 export async function renderVenueNow(el, at, day = new Date()) {
   if (!el || !at || typeof at.lat !== 'number' || typeof at.lng !== 'number') return;
   const [model, usual, night, stations] = await Promise.all([load('venue_any'), load('realtime_usual'), load('night_monthly'),
@@ -152,13 +163,20 @@ export async function renderVenueNow(el, at, day = new Date()) {
   if (place) {
     try { lv = compareLive(await api.get(`/api/realtime/${encodeURIComponent(place.code)}`), place); } catch { lv = null; }
   }
-  if (!pr && !mo && !place) return;
-  el.innerHTML = `<section class="vn" aria-label="${esc(tt('공연장 주변 오늘 밤', 'Around the venue tonight'))}">
-    <h2 class="vn-h">${esc(tt(`${at.name ? `${at.name} ` : ''}주변 지하철, 오늘 밤`, `Subway near ${at.name || 'the venue'} tonight`))}</h2>
-    <div class="vn-grid">
-      <div class="vn-c"><span class="vn-tag">${esc(pr || !mo ? tt('예측', 'Forecast') : tt('월간 통계', 'Monthly stats'))}</span>${predHTML(pr, mo)}</div>
-      <div class="vn-c"><span class="vn-tag is-live">${esc(tt('실측', 'Live'))}</span>${liveHTML(lv, place)}</div>
-    </div></section>`;
+  if (!pr && !mo && !lv) return;
+  const age = ageMin(lv);
+  const stale = !!lv && (age == null || age > STALE_MIN);
+  const name = (lv && place && place.name) || shortName(at.name) || (pr && pr.stations[0] && withYeok(pr.stations[0].name)) || (mo && withYeok(mo.name)) || '이 근처';
+  const title = lv ? `${name} ${stale ? '최근 자료' : '지금'}` : `${name} 오늘 밤`;
+  const rows = [];
+  if (pr) rows.push(...predRows(pr));
+  if (mo) rows.push(monthRow(mo));
+  else if (pr) { const r = recentRow(pr.stations.find((s) => s.recent)); if (r) rows.push(r); }
+  el.innerHTML = `<section class="vn" aria-label="${esc(title)}">
+    <h2 class="vn-h">${esc(title)}</h2>
+    ${lv ? `<div class="vn-live">${liveBlock(lv, stale)}</div>` : ''}
+    ${rows.length ? `<div class="vn-rows">${rows.map((t) => `<p class="vn-row">${t}</p>`).join('')}</div>` : ''}
+    ${sourceLine(lv, stale, pr, mo)}</section>`;
 }
 
 // ---- 화면 여러 곳에서 같은 카드(#403): 홈(고른 공연), AI 상담(추천 코스 위), 결과 화면.
