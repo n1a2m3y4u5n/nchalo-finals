@@ -289,7 +289,7 @@ export function mountWalk(el, b) {
       const arr = m.segs.find((s) => s.cur);
       big = walkCur != null ? minHTML(Math.round(walkCur)) : '';
       l1 = tt(`${next.name}까지`, `To ${next.name}`);
-      l2 = [tt(`${t2(arr.b)} 도착 예정${transit ? ' (추정)' : ''}`, `Arrive ${t2(arr.b)}${transit ? ' (est.)' : ''}`), dist].filter(Boolean).join(' · ');
+      l2 = [tt(`${t2(arr.b)} 도착 예정`, `Arrive ${t2(arr.b)}`), dist].filter(Boolean).join(' · ');
       btn = tt(`${next.name}에 도착했어요`, `I'm at ${next.name}`);
     } else {
       const seg = m.segs.find((s) => s.kind === 'stay' && s.s.index === next.index);
@@ -305,7 +305,7 @@ export function mountWalk(el, b) {
     if (transit && ph.kind === 'walk') {
       const stn = transit.from_station && transit.to_station ? `${stnName(transit.from_station)} → ${stnName(transit.to_station)}` : '';
       const wm = Math.round(transit.walk_min);
-      trHTML = `<p class="mv-tr" data-tick="tr2">${esc(stn ? tt(`대중교통 약 ${fmtDur(Math.round(transit.minutes))} (추정) · 도보 ${fmtDur(wm)}은 멀어요 · ${stn}`, `Transit ~${fmtDur(Math.round(transit.minutes))} (est.) · ${stn}`) : tt(`대중교통 약 ${fmtDur(Math.round(transit.minutes))} (추정) · 도보 ${fmtDur(wm)}은 멀어요`, `Transit ~${fmtDur(Math.round(transit.minutes))} (est.)`))}</p>`;
+      trHTML = `<p class="mv-tr" data-tick="tr2">${esc(stn ? tt(`대중교통 약 ${fmtDur(Math.round(transit.minutes))} · 도보 ${fmtDur(wm)}은 멀어요 · ${stn}`, `Transit ~${fmtDur(Math.round(transit.minutes))} · ${stn}`) : tt(`대중교통 약 ${fmtDur(Math.round(transit.minutes))} · 도보 ${fmtDur(wm)}은 멀어요`, `Transit ~${fmtDur(Math.round(transit.minutes))} (est.)`))}</p>`;
     }
     const [endL0, endR] = endsText(b, m);
     const endL = preview ? tt(`${t2(now)} 출발`, `Leave ${t2(now)}`) : endL0;
