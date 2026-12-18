@@ -62,7 +62,7 @@ const QUICK = {
   party: { rec: 1, ko: ['혼자', '둘이', '서너 명', '다섯 명 이상'], en: ['Just me', 'Two of us', 'Three or four', 'Five or more'] },
   budget: { rec: 1, ko: ['3만 원', '5만 원', '10만 원'], en: ['30,000 won', '50,000 won', '100,000 won'] },
   time: { rec: 1, ko: ['2시간', '3시간', '4시간'], en: ['2 hours', '3 hours', '4 hours'] },
-  timeDaily: { rec: 0, ko: ['8시부터 3시간', '10시부터 2시간', '9시 반부터 4시간'], en: ['From 8 for 3 hours', 'From 10 for 2 hours', 'From 9:30 for 4 hours'] },
+  timeDaily: { rec: 0, ko: ['지금부터 3시간', '10시부터 2시간', '11시 전에 집에 가요'], en: ['From now for 3 hours', 'From 10 for 2 hours', 'Home before 11'] },
   home: { rec: 0, ko: ['대중교통으로 가요', '택시로 가요', '자차예요'], en: ['By subway or bus', 'By taxi', 'I drove'] },
   prefs: { rec: 0, ko: ['고기에 술 한잔', '조용한 술집', '디저트 카페'], en: ['Barbecue and a drink', 'A quiet bar', 'Dessert cafe'] },
 };
@@ -251,6 +251,7 @@ function suggestionsOf(res) {
 /** 질문 → 알약 빠른 답 [{label, text, rec}]. */
 function quickReplies(ask, en) {
   if (!ask) return [];
+  if (Array.isArray(ask.options) && !ask.options.length && ask.slot === 'home') return [];   // 동네를 직접 쓰는 질문(서버가 빈 목록으로 알림)
   let opts = Array.isArray(ask.options) && ask.options.length ? ask.options : null;
   // 서버는 다른 빠른 답이 없을 때 시작 제안을 options 에도 넣는다(#284). 제안은 위 줄로 그리니 알약은 조건별 기본 답으로
   const sg = Array.isArray(ask.suggestions) ? ask.suggestions.map(label) : [];
@@ -305,6 +306,17 @@ function ticketContext(f) {
   const ab = (f && (f.arrive_by || f.arriveBy)) || getState().arrive_by;
   if (typeof ab === 'string' && ab) out.arrive_by = ab;
   return out;
+}
+
+/** 후보를 눌러 상세로 갈 때 쓸 요청. 인원·연령이 빠진 요청이면 그 답에서 확인한 조건(form)으로 채워, 상세·결제가 상담과 같은 인원·1인 가격을 쓴다(#649). */
+function openRequest(m) {
+  const r = (m && m.meta && m.meta.request) || getState().request;
+  const f = m && m.meta && m.meta.form;
+  if (!r || !f || (r.party_size && r.party_ages)) return r;
+  const a = agesOf(f);
+  const total = a.adult + a.teen + a.child;
+  if (r.party_size && r.party_size !== total) return r;   // 요청이 이미 인원을 정했고 form 과 다르면 요청을 믿는다
+  return { ...r, party_size: total, party_ages: r.party_ages || a };
 }
 
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Object.assign(new Error('timeout'), { kind: 'timeout' })), ms))]);
@@ -773,7 +785,7 @@ export async function render(root) {
     const itinPkg = (k) => { const m = chat[Number(k)]; return m && m.meta && Array.isArray(m.meta.packages) ? m.meta.packages[0] : null; };
     const pick = (msgI) => (pkg) => {
       const m = chat[msgI];
-      if (m && m.meta && m.meta.packages) setState({ packages: m.meta.packages.map((p) => ({ ...p, plan_id: p.plan_id || m.meta.plan_id || null })), request: m.meta.request || getState().request });
+      if (m && m.meta && m.meta.packages) setState({ packages: m.meta.packages.map((p) => ({ ...p, plan_id: p.plan_id || m.meta.plan_id || null })), request: openRequest(m) });
       location.hash = `#/package/${encodeURIComponent(pkg.id)}`;
     };
     const pl = e.target.closest('[data-itin-place]');
@@ -877,7 +889,7 @@ export async function render(root) {
     const a = e.target.closest('[data-open]');
     if (!a) return;
     const m = chat[Number(a.dataset.msg)];
-    if (m && m.meta && m.meta.packages) setState({ packages: m.meta.packages.map((p) => ({ ...p, plan_id: p.plan_id || m.meta.plan_id || null })), request: m.meta.request || getState().request });
+    if (m && m.meta && m.meta.packages) setState({ packages: m.meta.packages.map((p) => ({ ...p, plan_id: p.plan_id || m.meta.plan_id || null })), request: openRequest(m) });
   });
 
   $('[data-role="close"]').addEventListener('click', () => { location.hash = '#/start'; });

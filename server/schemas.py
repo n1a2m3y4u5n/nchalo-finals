@@ -101,6 +101,8 @@ class PlanRequest(BaseModel):
     indoor: bool = Field(False, description="실내 위주(바깥 장소 제외, 가게 사이 도보 600m 이하)")
     home_mode: Literal["transit", "car", "taxi"] = Field("transit", description="귀가 수단. car·taxi면 막차 가드 없음")
     drink: bool = Field(True, description="자차일 때 술을 마시면 대리운전, false면 주점 제외")
+    no_alcohol: bool = Field(False, description="술을 빼 달라는 요청(#649). true면 이동 수단과 상관없이 술 중심 가게를 후보에서 뺀다")
+    home_by: IsoTime | None = Field(None, description="귀가 마감 시각(집 도착). 시작 시각(start)과 따로 받는다(#649). 코스 길이는 duration_min 으로 정해진다")
     car_from: LatLng | None = Field(None, description="차가 있는 곳. 없으면 출발점")
 
     @model_validator(mode="after")
