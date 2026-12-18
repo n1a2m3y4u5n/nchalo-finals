@@ -2,13 +2,14 @@
 // 위에 "출발 → 도착" 한 줄과 1안/2안/3안 고르기, 그 아래 고른 코스 하나를 크게: 끊기지 않는 세로 타임라인(구간마다 탈것 색).
 // 자세히에서는 집에 가는 방법(home_plan.home_options)을 고를 수 있고, 고르면 타임라인·지도의 귀가 구간이 바뀐다.
 // 값은 서버가 준 것만 쓴다: 없는 노선·방면·출구는 빼고 그리며, 정가가 없으면 결제가만 보인다.
-import { tt } from './i18n.js';
+import { tt, getLang } from './i18n.js';
 import { esc, won, hm, fmtDur, priceHTML, euro, bikeDockText } from './format.js';
 import { lineColor } from './line-color.js';
 import { stopKind } from './routes-map.js';
 import { stopName } from './place-sheet.js';
 import { GLYPH } from './mode-marks.js';
 import { homeSummaryOf, startRowOf } from './trip.js';
+import { withTier } from './tier-word.js';
 
 const GREY = '#C2C7D1';
 const TAXI = '#DB990D';
@@ -230,7 +231,7 @@ function rowsOf(p, choice) {
     const first = i === 0;
     const isLast = i === shops.length - 1;
     if (i > 0) rows.push(legRow(p, shops[i - 1], s));
-    const kind = first ? '' : stopKind(s);
+    const kind = first ? '' : withTier(s, stopKind(s));   // "숨은 핫플 · 노래방"(#651)
     const sr = first ? startRowOf(p) : null;
     const stay = Math.round(Number(s.dwell_min) || (msOf(s.depart) - msOf(s.arrive)) / 60000);
     const item = !first && s.item && isNum(s.item.package) ? s.item : null;
@@ -371,8 +372,9 @@ export function payListHTML(p, pr, eachOf, choice) {
   }
   const off = pr.list != null && pr.save != null ? `<p class="cb-pay-off num">${esc(tt(`정가 ${won(pr.list)}보다 ${won(pr.save)} 아껴요`, `Save ${won(pr.save)} on the ${won(pr.list)} list price`))}</p>` : '';
   const why = whySentence(p);
+  const tier = getLang() === 'en' ? '' : String((p.price && p.price.tier_line) || '');   // 숨은 핫플을 들러서 핫플도 싸게(#651)
   return `<section class="cb-sec" aria-labelledby="cb-pay-h"><h2 class="cb-h" id="cb-pay-h">${esc(tt('결제', 'Payment'))}</h2>
-    <dl class="cb-pay">${rows.join('')}</dl>${off}<div class="cb-pay-r cb-pay-tot"><span>${esc(tt('1인 결제', 'You pay'))}</span><b class="num">${esc(won(pr.pay))}</b></div>${why ? `<p class="cb-why">${esc(why)}</p>` : ''}</section>`;
+    <dl class="cb-pay">${rows.join('')}</dl>${off}<div class="cb-pay-r cb-pay-tot"><span>${esc(tt('1인 결제', 'You pay'))}</span><b class="num">${esc(won(pr.pay))}</b></div>${tier ? `<p class="cb-why">${esc(tier)}</p>` : ''}${why ? `<p class="cb-why">${esc(why)}</p>` : ''}</section>`;
 }
 
 /** 지도에 쓸 고른 귀가 구간: 선(노선 색)과 첫 승차역 이름표. sectionMarks 가 읽는 모양(start/line)으로 바꿔 준다. */

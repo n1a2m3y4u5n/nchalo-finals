@@ -2,6 +2,7 @@
 // 가게 사이 이동 분, 귀가. 값은 모두 /api/plan 패키지의 실제 필드(stops[].arrive·name·poi_kind·item, legs[].minutes, home_plan)다.
 // 줄 모양은 코스 비교(packages.js)의 순서 목록(.st)과 같다.
 import { tt, getLang } from './i18n.js';
+import { withTier } from './tier-word.js';
 import { esc, hm, fmtDur, priceHTML } from './format.js';
 import { homeLine } from './views/packages.js';
 import { ACT_WORD, actLabel } from './activity-kinds.js';
@@ -11,7 +12,8 @@ const MODE_WORD = { walk: ['걷기', 'Walk'], bike: ['따릉이', 'Bike'], taxi_
 const ms = (x) => (x ? new Date(x).getTime() : NaN);
 const shops = (p) => (p.stops || []).filter((s) => s.kind !== 'home');
 const nameOf = (s) => (s.name_ko && getLang() !== 'en' ? s.name_ko : s.name) || '';
-const kindOf = (s) => { if (actLabel(s)) return actLabel(s); const k = KIND_WORD[s.poi_kind]; return k ? tt(k[0], k[1]) : (getLang() === 'en' ? '' : s.biz || ''); };
+const kindOf0 = (s) => { if (actLabel(s)) return actLabel(s); const k = KIND_WORD[s.poi_kind]; return k ? tt(k[0], k[1]) : (getLang() === 'en' ? '' : s.biz || ''); };
+const kindOf = (s) => withTier(s, kindOf0(s));   // "핫플 · 식당"(#651)
 
 function lastTrainOf(p) {
   const hp = p.home_plan || (p.ride_home && p.ride_home.home_plan) || null;
