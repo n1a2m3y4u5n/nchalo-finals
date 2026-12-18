@@ -1,7 +1,7 @@
 // 가게 시트(확인 16 A 3차 326:149): 이름·종류, 지도/길찾기/공유, 1인 정가→결제가와 할인 이유, 도착·머묾, 다음 곳까지, 혼잡, 카카오맵 리뷰.
 // 서버가 준 값만 줄로 그린다(없으면 줄째 뺀다). 패키지 고르기 화면 말고도(홈 지도 핀 등) 쓸 수 있게 따로 뒀다.
 //
-//   openPlaceSheet(stop, { anchor, pkg, idx, party, onClose, onNext })  -> { close(), el }
+//   openPlaceSheet(stop, { anchor, pkg, idx, party, pick, onClose, onNext })  -> { close(), el }   (pick: false 면 "N안으로 정하기" 단추를 뺀다)
 //     anchor: 시트를 넣을 요소(안을 바꿔 채운다). pkg: 그 가게가 든 패키지(다음 곳 걷기·정하기 링크에 쓴다).
 //   placeSheetHTML(pkg, stop, idx, party) + bindPlaceSheet(root, stop, { onClose, onNext }) 는 이미 그리는 화면 안에 끼워 넣을 때.
 import { tt, getLang } from './i18n.js';
@@ -37,7 +37,7 @@ export const stopName = (s) => String((s.name_ko && getLang() !== 'en' ? s.name_
 const placeKind = (s) => String(s.biz || (s.real_place && s.real_place.category) || kindWord(s) || '').replace(/\//g, '·');
 
 /** 가게 시트: 이름·종류 → 지도/길찾기/공유 → 1인 정가→결제가, 할인 이유 → 도착·머묾, 다음 곳까지, 혼잡 → 카카오맵 리뷰. 서버에 있는 값만 줄로 그린다. */
-export function placeSheetHTML(p, s, idx, party) {
+export function placeSheetHTML(p, s, idx, party, { pick = true } = {}) {
   const name = stopName(s);
   const ll = isNum(s.lat) && isNum(s.lng) ? `${encodeURIComponent(name)},${s.lat},${s.lng}` : null;
   const it = s.item && isNum(s.item.package) ? s.item : null;
@@ -71,7 +71,7 @@ export function placeSheetHTML(p, s, idx, party) {
     ${rows.length ? `<ul class="pp-rows">${rows.map(([ic, html]) => `<li><span class="pp-ic">${ICON[ic]}</span><span>${html}</span></li>`).join('')}</ul>` : ''}
     ${review ? `<a class="pp-link" href="${esc(review)}" target="_blank" rel="noopener noreferrer">${esc(tt('카카오맵에서 리뷰 보기', 'Reviews on Kakao Map'))}${ICON.chevR}</a>` : ''}
     <div class="pp-pcact"><button type="button" class="btn btn-secondary btn-cta" data-role="place-next">${esc(tt('다음 가게', 'Next stop'))}</button>
-      <a class="btn btn-primary btn-cta" href="#/book/${encodeURIComponent(p.id)}">${esc(tt(`${idx + 1}안으로 정하기`, `Pick route ${idx + 1}`))}</a></div>
+      ${pick ? `<a class="btn btn-primary btn-cta" href="#/book/${encodeURIComponent(p.id)}">${esc(tt(`${idx + 1}안으로 정하기`, `Pick route ${idx + 1}`))}</a>` : ''}</div>
   </section>`;
 }
 
@@ -97,9 +97,9 @@ export function bindPlaceSheet(root, s, { onClose, onNext } = {}) {
 }
 
 /** anchor 안에 가게 시트를 열고 단추를 잇는다. 닫으면 anchor 를 비운다. */
-export function openPlaceSheet(stop, { anchor, pkg, idx = 0, party = 1, onClose, onNext } = {}) {
+export function openPlaceSheet(stop, { anchor, pkg, idx = 0, party = 1, pick = true, onClose, onNext } = {}) {
   if (!anchor || !stop) return null;
-  anchor.innerHTML = placeSheetHTML(pkg || { stops: [stop], legs: [] }, stop, idx, party);
+  anchor.innerHTML = placeSheetHTML(pkg || { stops: [stop], legs: [] }, stop, idx, party, { pick });
   const close = () => { anchor.innerHTML = ''; if (onClose) onClose(); };
   bindPlaceSheet(anchor, stop, { onClose: close, onNext });
   return { close, el: anchor.firstElementChild };

@@ -324,6 +324,12 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 .pp-link svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .pp-pcact { display: none; }
 .ps-next { display: none; }
+/* 홈 지도 핀 → 같은 가게 시트: 폰은 아래에서 올라오는 시트, 넓은 화면은 오른쪽 위 카드 */
+.pk-place-host { --pk-x: 20px; }
+.pk-place-host:empty { display: none; }
+.pk-place-host .pp-pcact { display: flex; gap: 10px; padding: 12px 20px 16px; border-top: 1px solid var(--nc-border); }
+.pk-place-host .pp-pcact .btn { flex: 1 1 0; min-width: 0; min-height: var(--nc-btn-h); border-radius: var(--nc-radius-m); font-size: var(--nc-fs-m); font-weight: 700; }
+.pk-place-host .pk-place { position: fixed; left: 0; right: 0; bottom: calc(var(--nc-tabbar-h) + env(safe-area-inset-bottom)); z-index: 1200; max-height: 70vh; max-height: 70dvh; overflow: auto; border-radius: var(--nc-radius-lg) var(--nc-radius-lg) 0 0; box-shadow: 0 -4px 24px rgba(25, 31, 40, 0.16); }
 
 /* 지도 위 가게 라벨: 흰 바탕에 "이름 >", 누르면 파랑 */
 .plab-wrap { background: none; border: 0; }
@@ -423,6 +429,7 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
   .ps-title .pre { display: none; }
   .ps-tabs { --row: 34px; padding-top: 16px; }
   .pp-grab { display: none; }
+  .pk-place-host .pk-place { left: auto; right: 16px; bottom: auto; top: 16px; width: 380px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); border-radius: 16px; box-shadow: 0 8px 32px rgba(25, 31, 40, 0.18); }
   .pk-place { position: fixed; top: 16px; right: 16px; z-index: 1200; width: 380px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; border-radius: 16px; box-shadow: 0 8px 32px rgba(25, 31, 40, 0.18); }
   .pp-pcact { display: flex; gap: 10px; padding: 12px 20px 20px; border-top: 1px solid var(--nc-border); }
   .pp-pcact .btn { min-height: var(--nc-btn-h); border-radius: var(--nc-radius-m); font-size: var(--nc-fs-m); font-weight: 700; }
