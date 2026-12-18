@@ -13,6 +13,7 @@ import { streamConcierge, createLive, liveHTML } from './ai-live.js';
 import { barHTML, endsText, updateMove } from './my-move.js';
 import { packageArea } from './conditions.js';
 import { traceHTML, onTraceClick } from './ai-trace.js';
+import { PRE_TRIP_ASKS, shouldUsePosition, bookingPinnedHTML, ensureTripChatStyle } from './trip-chat.js';
 
 const MIN = 60000;
 const TIMEOUT_MS = 25000;
@@ -85,13 +86,58 @@ function planCardHTML(card, oi, m, ci) {
 function span(a, b) { const x = Math.round((b - a) / MIN); return x <= 0 ? '' : fmtDur(x); }
 
 /** 이동 수단 비교 카드: 빠른 순. 근사값은 "약"을 붙인다. */
-function modesCardHTML(card) {
+export function modesCardHTML(card) {
   return `<div class="ai-card ai-modes"><p class="ai-card-h">${esc(card.to ? tt(`${card.to}까지`, `To ${card.to}`) : tt('이동 수단 비교', 'Ways to go'))}</p><ol>${card.items.map((it) => {
     const [ico, name] = MODE[it.mode] || [ICON.route, it.mode];
     const sub = [it.arrive ? tt(`${it.arrive} 도착`, `arrive ${it.arrive}`) : '', it.fare_won ? tt(`${Number(it.fare_won).toLocaleString('ko-KR')}원`, `₩${Number(it.fare_won).toLocaleString('en-US')}`) : '', it.note || ''].filter(Boolean).join(' · ');
     const mg = it.last_train_margin_min;
     return `<li class="ai-mode"><span class="ai-mode-i">${ico}</span><span><b>${esc(tt(name, it.mode))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="num"><b>${esc(tt(`${it.approx ? '약 ' : ''}${fmtDur(it.minutes)}`, `${it.approx ? '~' : ''}${fmtDur(it.minutes)}`))}</b>${mg != null ? `<small class="${mg < 10 ? 'ai-bad' : ''}">${esc(mg < 0 ? tt('막차 놓침', 'misses last train') : tt(`막차 여유 ${fmtDur(mg)}`, `${fmtDur(mg)} to last train`))}</small>` : ''}</span></li>`;
   }).join('')}</ol></div>`;
+}
+
+/** 이동 중 모델 없이(예약 상세 등) 보여 주는 참고용 일정 변경 카드. */
+export function bookingPlanCardHTML(card, oi) {
+  const o = card.options[oi];
+  const cur = card.current || {};
+  const rows = (o.stops || []).map((s) => `<li class="ai-row"><span class="num">${esc(s.time || '')}</span><b>${esc(s.name || '')}</b><em></em></li>`);
+  const stn = o.station || cur.station;
+  const tr = o.last_train || cur.last_train;
+  if (tr) rows.push(`<li class="ai-row"><span class="num">${esc(tr)}</span><b>${esc(tt(`${stn ? `${String(stn).replace(/역$/, '')}역 ` : ''}막차`, 'Last train'))}</b><em class="num">${esc(tt('여유 ', 'Spare '))}${marginHTML(o.last_train_margin_min, true)}</em></li>`);
+  return `<div class="ai-card ai-plan">
+    <p class="ai-card-h">${esc(card.options.length > 1 ? tt(`참고 일정 · ${o.label}`, `Suggested plan · ${o.label}`) : tt('참고 일정', 'Suggested plan'))}</p>
+    <ol>${rows.join('')}</ol>
+    ${(card.notes || []).length ? `<p class="ai-note">${esc(card.notes[card.notes.length - 1])}</p>` : ''}
+  </div>`;
+}
+
+async function readPosition() {
+  try {
+    if (!navigator.geolocation || !navigator.permissions) return null;
+    const st = await navigator.permissions.query({ name: 'geolocation' });
+    if (st.state !== 'granted') return null; // 묻는 창을 띄우지 않는다. 없으면 서버가 마지막 체크인·출발지를 쓴다
+    return await new Promise((res) => navigator.geolocation.getCurrentPosition((p) => res({ lat: p.coords.latitude, lng: p.coords.longitude }), () => res(null), { timeout: 3000, maximumAge: 60000 }));
+  } catch (_) { return null; }
+}
+
+/** POST /api/concierge(booking_id 포함). usePosition=false(미래 예약 등)면 위치를 읽지 않는다. */
+export async function requestBookingConcierge(b, messages, { ruleOnly = false, onEvent = null, usePosition = true } = {}) {
+  if (!(await hasEndpoint('/api/concierge'))) throw new Error('no_ai');
+  const pos = usePosition ? await readPosition() : null;
+  const at = packageArea(b && b.package);
+  const body = {
+    messages,
+    area: (at && at.area) || 'jamsil',
+    ...(at && at.center ? { center: at.center } : {}),
+    lang: getLang(),
+    booking_id: b.booking_id,
+    ...(pos ? { position: pos } : {}),
+    ...(ruleOnly ? { rule_only: true } : {}),
+  };
+  const t0 = Date.now();
+  if (onEvent) { // 스트림(#378)으로 진행을 받는다. 못 쓰면 아래 일반 요청으로(남은 시간 안에서)
+    try { return await streamConcierge(body, onEvent, { timeout: TIMEOUT_MS }); } catch (e) { if (!e || !e.stream) throw e; }
+  }
+  return Promise.race([api.post('/api/concierge', body), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), Math.max(3000, TIMEOUT_MS - (Date.now() - t0))))]);
 }
 
 /** "막차에서 거꾸로" (181:535): 예약 일정에서 막차 시각부터 거꾸로 센다. 서버 답이 아니라 화면이 가진 일정으로 만든다. */
@@ -251,27 +297,8 @@ export function mountAi(el, b, getModel) {
     layer.querySelector('[data-ai-input]').focus({ preventScroll: true });
   }
 
-  async function position() {
-    try {
-      if (!navigator.geolocation || !navigator.permissions) return null;
-      const st = await navigator.permissions.query({ name: 'geolocation' });
-      if (st.state !== 'granted') return null; // 묻는 창을 띄우지 않는다. 없으면 서버가 마지막 체크인·출발지를 쓴다
-      return await new Promise((res) => navigator.geolocation.getCurrentPosition((p) => res({ lat: p.coords.latitude, lng: p.coords.longitude }), () => res(null), { timeout: 3000, maximumAge: 60000 }));
-    } catch (_) { return null; }
-  }
-
   /** POST /api/concierge. ruleOnly: AI를 부르지 않고 서버 규칙으로만(25초 초과·실패 뒤). 25초가 넘으면 timeout. */
-  async function request(messages, ruleOnly = false, onEvent = null) {
-    if (!(await hasEndpoint('/api/concierge'))) throw new Error('no_ai');
-    const pos = await position();
-    const at = packageArea(b.package);
-    const body = { messages, area: (at && at.area) || 'jamsil', ...(at && at.center ? { center: at.center } : {}), lang: getLang(), booking_id: b.booking_id, ...(pos ? { position: pos } : {}), ...(ruleOnly ? { rule_only: true } : {}) };
-    const t0 = Date.now();
-    if (onEvent) { // 스트림(#378)으로 진행을 받는다. 못 쓰면 아래 일반 요청으로(남은 시간 안에서)
-      try { return await streamConcierge(body, onEvent, { timeout: TIMEOUT_MS }); } catch (e) { if (!e || !e.stream) throw e; }
-    }
-    return Promise.race([api.post('/api/concierge', body), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), Math.max(3000, TIMEOUT_MS - (Date.now() - t0))))]);
-  }
+  const request = (messages, ruleOnly = false, onEvent = null) => requestBookingConcierge(b, messages, { ruleOnly, onEvent, usePosition: true });
 
   /** AI가 먼저 거는 말: 시트를 찾는 중으로 바로 열고, AI 답(실패하면 규칙 계산)이 오면 안을 채운다. 손님이 닫았으면 다시 열지 않는다. */
   async function proactive(margin, station) {
@@ -360,4 +387,139 @@ export function mountAi(el, b, getModel) {
   // 시연: ?demo=jam 이면 화면이 뜬 뒤 "길이 막혀요"를 대신 눌러 막힘 알림까지 보인다(교통 피드를 흉내 내지 않는다).
   if (new URLSearchParams(location.search).get('demo') === 'jam') setTimeout(() => { if (alive && !layer) { openChat(); send(ASKS[0][2], { show: ASKS[0][1], kind: 'jam' }); } }, 1200);
   return { dispose() { alive = false; clearInterval(autoIv); clearTimeout(autoFirst); clearTimeout(autoT); document.removeEventListener('keydown', onKey); el.removeEventListener('click', onShorten); if (layer) layer.remove(); } };
+}
+
+/**
+ * 예약 상세 화면(#/my/<id>)용 AI 대화 시트.
+ * 이동 중 모델(nightModel) 없이 예약(b)만으로 동작하며, 미래 날짜 예약이면 실시간 위치를 쓰지 않는다.
+ */
+export function mountBookingAi(el, b) {
+  const trigger = el && el.querySelector('[data-ai-open]');
+  if (!trigger || !b) return { dispose() {} };
+  ensureTripChatStyle();
+  let layer = null;
+  let chat = [];
+  let busy = false;
+  let alive = true;
+
+  const close = () => {
+    if (layer) { layer.remove(); layer = null; }
+    if (trigger.isConnected) trigger.focus({ preventScroll: true });
+  };
+  const onKey = (e) => { if (e.key === 'Escape' && layer) close(); };
+  document.addEventListener('keydown', onKey);
+
+  function chatBody() {
+    if (!chat.length) {
+      return `<ul class="ai-asks">${PRE_TRIP_ASKS.map(([k, label]) => `<li><button type="button" data-ai-ask="${esc(k)}">${esc(label)}${ICON.chevR}</button></li>`).join('')}</ul>`;
+    }
+    return chat.map((c, k) => {
+      if (c.role === 'user') return `<p class="ai-me">${esc(c.content)}</p>`;
+      if (c.pending) return `<div class="ai-say" data-ai-live>${liveHTML(c.live && c.live.state)}</div>`;
+      return `<div class="ai-say">${c.trace ? traceHTML(c.trace, { key: String(k), open: !!c.traceOpen, count: true }) : ''}${c.content ? `<p>${esc(c.content)}</p>` : ''}${c.html || ''}</div>`;
+    }).join('');
+  }
+
+  function paintChat() {
+    if (!layer) return;
+    const box = layer.querySelector('[data-ai-log]');
+    if (!box) return;
+    box.innerHTML = chatBody();
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function send(text, { show } = {}) {
+    const clean = String(text || '').trim();
+    if (!clean || busy) return;
+    busy = true;
+    chat.push({ role: 'user', content: show || clean, sent: clean });
+    const wait = { role: 'assistant', pending: true };
+    wait.live = createLive(() => {
+      const box = layer && layer.querySelector('[data-ai-live]');
+      if (!box) return;
+      box.innerHTML = liveHTML(wait.live.state);
+      const log = layer.querySelector('[data-ai-log]');
+      if (log) log.scrollTop = log.scrollHeight;
+    }, { first: '일정을 살펴보는 중' });
+    chat.push(wait);
+    paintChat();
+
+    let res = null;
+    let err = null;
+    const usePosition = shouldUsePosition(b);
+    const messages = chat.filter((c) => !c.pending && (c.role === 'user' || c.content)).map((c) => ({ role: c.role, content: c.sent || c.content })).slice(-12);
+    try {
+      res = await requestBookingConcierge(b, messages, { ruleOnly: false, onEvent: (ev) => wait.live.push(ev), usePosition });
+    } catch (e) { err = e; }
+    if ((err || !res) && alive) {
+      try { res = await requestBookingConcierge(b, messages, { ruleOnly: true, usePosition }); err = null; } catch (e) { err = e; }
+    }
+    await wait.live.finish();
+    busy = false;
+    if (!alive) return;
+    const wi = chat.indexOf(wait);
+    if (wi >= 0) chat.splice(wi, 1);
+    if (err || !res) {
+      chat.push({ role: 'assistant', content: '지금은 AI가 답하지 못했어요. 잠시 뒤 다시 물어봐 주세요.' });
+      paintChat();
+      return;
+    }
+    const cards = Array.isArray(res.cards) ? res.cards : [];
+    const modes = cards.find((c) => c && c.type === 'modes' && Array.isArray(c.items) && c.items.length);
+    const replan = cards.find((c) => c && c.type === 'replan' && Array.isArray(c.options) && c.options.length);
+    let html = '';
+    if (modes) html += modesCardHTML(modes);
+    if (replan) html += replan.options.map((_, i) => bookingPlanCardHTML(replan, i)).join('');
+    chat.push({
+      role: 'assistant',
+      content: res.reply || '',
+      html,
+      trace: { tool_calls: res.tool_calls || [], fallback: !!res.fallback },
+    });
+    paintChat();
+  }
+
+  function openChat() {
+    if (layer) layer.remove();
+    layer = document.createElement('div');
+    layer.className = 'ai-layer is-chat is-detail-chat';
+    layer.innerHTML = `<div class="ai-scrim" data-ai-close></div>
+      <section class="ai-panel" role="dialog" aria-modal="true" aria-labelledby="ai-detail-h">
+        <header class="ai-head"><span class="ai-grab" aria-hidden="true"></span><div><h2 id="ai-detail-h">내 일정 AI에게 묻기</h2><button type="button" class="ai-x" data-ai-close aria-label="닫기">${ICON.close}</button></div></header>
+        ${bookingPinnedHTML(b)}
+        <div class="ai-log" data-ai-log aria-live="polite"></div>
+        <form class="ai-input" data-ai-form><label class="sr-only" for="ai-detail-in">AI에게 보낼 말</label><input id="ai-detail-in" data-ai-input autocomplete="off" placeholder="일정에 대해 물어보세요"><button type="submit" data-ai-send aria-label="보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button></form>
+      </section>`;
+    document.body.appendChild(layer);
+    paintChat();
+    layer.addEventListener('click', (e) => {
+      if (onTraceClick(e, (k, open) => { if (chat[Number(k)]) chat[Number(k)].traceOpen = open; })) return;
+      const t = e.target.closest('[data-ai-close],[data-ai-ask]');
+      if (!t) return;
+      if (t.hasAttribute('data-ai-close')) close();
+      else if (t.hasAttribute('data-ai-ask')) {
+        const a = PRE_TRIP_ASKS.find((x) => x[0] === t.dataset.aiAsk);
+        if (a) send(a[2], { show: a[1] });
+      }
+    });
+    layer.querySelector('[data-ai-form]').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const inp = layer.querySelector('[data-ai-input]');
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = '';
+      send(text, { show: text });
+    });
+    layer.querySelector('[data-ai-input]').focus({ preventScroll: true });
+  }
+
+  trigger.addEventListener('click', openChat);
+  return {
+    dispose() {
+      alive = false;
+      document.removeEventListener('keydown', onKey);
+      trigger.removeEventListener('click', openChat);
+      if (layer) { layer.remove(); layer = null; }
+    },
+  };
 }

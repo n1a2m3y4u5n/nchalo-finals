@@ -7,7 +7,8 @@ import { myBookings, lookupBooking, cancelBooking, localNoteHTML } from '../book
 import { isWalking, canGuide, walkHTML, mountWalk } from '../my-walk.js';
 import { moveView, stepMove, undoMove } from '../my-move.js';
 import { locStop, locResume, onLoc } from '../live-loc.js';
-import { aiPillHTML, mountAi } from '../my-move-ai.js';
+import { aiPillHTML, mountAi, mountBookingAi } from '../my-move-ai.js';
+import { detailAiButtonHTML, ensureTripChatStyle } from '../trip-chat.js';
 import { reviewsHTML, reviewOneHTML, bindReviews, reviewsAvailable } from '../pref.js';
 import { nightNow, nearOf, courseHTML, nightHTML, nowHTML, receiptHTML, cancelBy, openBigQr, closeBigQr, mountNightMap, refineLegs } from '../my-night.js';
 import { parseMyRoute, bookingById, liveLineText, ticketListHTML } from '../my-list.js';
@@ -103,6 +104,7 @@ export async function render(root, { params }) {
   let alive = true;
   let mode = 'detail'; // 'detail' | 'walk' | 'preview' (단건 상세에서 길 안내를 열었을 때만 walk/preview)
   let walk = null;
+  let detailAi = { dispose() {} };
   let passMap = () => {};
   let perks = () => {}; // 가는 길 혜택 칸(#686): 1분 타이머를 다시 그릴 때·떠날 때 뗀다
   let current = null; // 단건 상세에서 현재 보고 있는 예약
@@ -189,6 +191,15 @@ export async function render(root, { params }) {
     const review = reviewsOn && target.status === 'completed' ? reviewOneHTML(target) : '';
     shell.classList.add('is-detail');
     hero.innerHTML = nightHTML(target, { guide: guideAttr(target), warn, now, back: true, review });
+    const aiBtnHtml = detailAiButtonHTML(target);
+    const topBox = hero.querySelector('.mn-top');
+    if (aiBtnHtml && topBox) {
+      ensureTripChatStyle();
+      const anchor = topBox.querySelector('.mn-qr-inline, .mn-btns, .pz-review');
+      if (anchor) anchor.insertAdjacentHTML('beforebegin', aiBtnHtml);
+      else topBox.insertAdjacentHTML('beforeend', aiBtnHtml);
+      detailAi = mountBookingAi(hero, target);
+    }
     mountTicketQRs(hero);
     passMap = mountNightMap(hero, target);
     // 가는 길 혜택(#686): 결제와 관리 바로 위. 오래 걷는 구간 킥보드 + 집 가는 길 픽업(시연 예시)
@@ -204,6 +215,7 @@ export async function render(root, { params }) {
   function draw(bookings) {
     passMap(); passMap = () => {};
     perks(); perks = () => {};
+    detailAi.dispose(); detailAi = { dispose() {} };
     if (walk) { walk.dispose(); walk = null; }
     if (isDetail) drawDetail(bookings);
     else drawList(bookings);
@@ -369,6 +381,7 @@ export async function render(root, { params }) {
     if (isDetail) locStop();
     clearInterval(timer);
     clearInterval(tick);
+    detailAi.dispose();
     if (walk) walk.dispose();
     closeBigQr();
     document.body.classList.remove('my-ticket', 'my-walk');
