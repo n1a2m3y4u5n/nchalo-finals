@@ -132,7 +132,7 @@ function card(p, ctx) {
   const th = p.theme || {};
   const vars = `--pa-bg:${th.bg || '#f2f4f6'};--pa-ink:${th.ink || '#191f28'};--pa-accent:${th.accent || '#3182f6'};--pa-btn:${th.btn || '#191f28'};--pa-btn-ink:${th.btnInk || '#fff'}`;
   return `<aside class="pa${still ? ' pa-still' : ''}"${p === PARTNERS.taxi ? ' data-pa="taxi"' : ''} style="${esc(vars)}" aria-label="${esc(tt(`광고: ${p.brand}`, `Ad: ${p.brand}`))}">
-    <div class="pa-top"><span class="pa-brand">${esc(p.brand)}</span><span class="pa-ad">${esc(tt('광고', 'Ad'))}</span><span class="pa-demo">${esc(tt('시연 예시 · 실제 사용 불가', 'Demo · not redeemable'))}</span></div>
+    <div class="pa-top"><span class="pa-brand">${esc(p.brand)}</span><span class="pa-ad">${esc(tt('광고', 'Ad'))}</span></div>
     ${p.img ? `<img class="pa-img" src="${esc(imgUrl(p.img))}" alt="" width="104" height="78" loading="lazy" decoding="async">` : ''}
     <p class="pa-offer">${p.offer(ctx)}</p>
     ${sub ? `<p class="pa-sub">${esc(sub)}</p>` : ''}
