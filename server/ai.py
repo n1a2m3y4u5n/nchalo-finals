@@ -288,24 +288,33 @@ class AiService:
         return resp
 
     # ------------------------------------------------------------------ 컨시어지
-    def concierge_key(self, body: ConciergeRequest, demo_sig: str = "") -> str:
+    def concierge_key(self, body: ConciergeRequest, demo_sig: str = "", party: str | None = None) -> str:
         # demo_sig: 시연 행사가 초기화·시간 당기기로 바뀌면 지난 응답(옛 시각의 패키지)을 다시 쓰지 않는다(#83)
         raw = json.dumps({"m": [[m.role, m.content] for m in body.messages], "a": body.area, "l": body.lang,
                           "model": self.model, "effort": self.effort, "e": body.event_id, "d": demo_sig,
                           "h": body.home.model_dump() if body.home else None, "hn": body.home_name,
-                          "ab": body.arrive_by, "c": body.center.model_dump() if body.center else None},
+                          "ab": body.arrive_by, "c": body.center.model_dump() if body.center else None,
+                          "p": party},  # 취향 순서는 일행마다 다르다
                          ensure_ascii=False, separators=(",", ":"))
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
     def concierge(self, deps: ServerDeps, external: ExternalService, body: ConciergeRequest,
-                  client: str | tuple[str, str], trip: Any = None) -> dict:
+                  client: str | tuple[str, str], trip: Any = None, party: str | None = None) -> dict:
+        """party: 세션 id(취향 모델 일행). 있으면 /api/plan 과 같이 후보 순서를 취향으로 바꾼다(#127)."""
         ctx = ToolCtx(deps=deps, external=external, lang=body.lang, area=body.area, event_id=body.event_id, trip=trip,
-                      center=body.center.model_dump() if body.center else None)
+                      center=body.center.model_dump() if body.center else None, party=party)
+        out = self._concierge(ctx, deps, external, body, client, trip)
+        if isinstance(out, dict) and ctx.ranked is not None and "_ranked" not in out:
+            out = {**out, "_ranked": ctx.ranked}  # 라우트가 plan_id 를 정한 뒤 노출을 기록하고 지운다
+        return out
+
+    def _concierge(self, ctx: ToolCtx, deps: ServerDeps, external: ExternalService, body: ConciergeRequest,
+                   client: str | tuple[str, str], trip: Any) -> dict:
         if body.area and body.area != AUTO_AREA:  # "auto" = 핵심 3개 지역 밖 공연(#309): 동선 때 center 로 지역을 정한다
             deps.ensure_area(body.area)
         if not self.enabled():
             return rule_concierge(ctx, body, "no_key")
-        ckey = self.concierge_key(body, demo_signature(deps.st, deps.booking_store))
+        ckey = self.concierge_key(body, demo_signature(deps.st, deps.booking_store), ctx.party)
         use_cache = self.concierge_ttl > 0 and trip is None   # 여행 중 답은 위치·시각에 따라 달라 캐시하지 않는다
         if use_cache:
             hit, cached = self.concierge_cache.get(ckey, self.clock)
@@ -382,7 +391,7 @@ class AiService:
             return rule_concierge(ctx, body, f"no_text:{stop_reason}", tool_calls=tool_calls,
                                   sources=(found_src, cited_src))
         out = {"reply": text, "packages": ctx.packages, "request": ctx.plan_request, "tool_calls": tool_calls,
-               "model": served, "fallback": False, "lang": body.lang, "stop_reason": stop_reason,
+               "model": served, "fallback": False, "lang": body.lang, "stop_reason": stop_reason, "_ranked": ctx.ranked,
                "cards": ([card] if card else []) + ctx.cards + _src_cards(found_src, cited_src)}
         if state is not None and state.missing:  # 아직 묻는 중: 확인 카드가 뜨지 않게 계획을 싣지 않는다
             out.update({"packages": None, "request": None, "ask": ask_of(state, body.lang, starters)})
@@ -505,6 +514,8 @@ class ToolCtx:
     cards: list = field(default_factory=list)  # 도구 결과에서 만든 화면 카드(plan 카드는 라우트가 최종 packages 로 만든다)
     trip: Any = None                   # 여행 중 도움(#276): 내 예약 맥락(server.trip.Trip). 없으면 기존 동작
     center: dict | None = None         # area="auto"(핵심 3개 지역 밖 공연, #309)일 때 동선 중심 {lat,lng,name?}
+    party: str | None = None           # 세션 id. 취향 모델이 후보 순서를 바꿀 때 쓴다(#127)
+    ranked: Any = None                 # preference.Ranked: 마지막 plan_packages 결과의 취향 순서(노출 기록용)
 
 
 @dataclass
@@ -643,6 +654,21 @@ def resolve_auto(ctx: ToolCtx, req: dict) -> dict:
         raise ToolInputError(e.error) from None
 
 
+def rank_for_party(ctx: ToolCtx, req: dict, packages: Any, k: int) -> Any:
+    """/api/plan 과 같은 취향 순서(preference.rank_packages). 후보를 더하거나 빼지 않고 순서만 바꾼다.
+    서비스가 없거나 실패하면 엔진 순서 그대로."""
+    svc = getattr(ctx.deps, "preference", None)
+    if svc is None or not isinstance(packages, list):
+        return packages
+    try:
+        ranked = svc.rank_packages(ctx.party, req, packages, k)
+    except Exception as e:  # 취향 순서가 계획을 막으면 안 된다
+        log.warning("컨시어지 취향 순서 실패: %s", e)
+        return packages
+    ctx.ranked = ranked
+    return ranked.packages
+
+
 # ---- 도구 실행 함수 -------------------------------------------------------------
 def _t_parse(ctx: ToolCtx, inp: dict) -> Any:
     text = str(inp.get("text") or "").strip()
@@ -669,6 +695,7 @@ def _t_plan(ctx: ToolCtx, inp: dict) -> Any:
     packages, _ = plan_with_demo(ctx.deps.st, ctx.deps.booking_store, req, k)  # 시연 행사는 기준 행사로 계산·시각 이동
     if not isinstance(packages, list):
         raise ToolInputError("엔진이 패키지 목록을 돌려주지 않았습니다.")
+    packages = rank_for_party(ctx, req, packages, k)  # 모델도 화면과 같은 순서를 본다
     ctx.packages, ctx.plan_request = packages, req
     return {"request": {k2: req.get(k2) for k2 in ("area", "mode", "event_id", "start", "duration_min", "party_size",
                                                      "budget_per_person", "prefs", "home_name", "kopis_event")},
@@ -1207,6 +1234,7 @@ def rule_concierge(ctx: ToolCtx, body: ConciergeRequest, reason: str, tool_calls
                 req.setdefault("start", default_start(ctx, req))
             t0 = time.monotonic()
             packages, _ = plan_with_demo(deps.st, deps.booking_store, req, 3)
+            packages = rank_for_party(ctx, req, packages, 3)  # 답 문장의 번호도 취향 순서를 따른다
             calls.append({"name": "plan_packages", "input_summary": summarize_input(
                 {k: req.get(k) for k in ("area", "mode", "event_id", "party_size", "budget_per_person")}),
                 "ok": True, "ms": int((time.monotonic() - t0) * 1000)})
@@ -1507,14 +1535,28 @@ def register_ai_routes(app: FastAPI, deps: ServerDeps, service: AiService | None
     @app.post(CONCIERGE_PATH)
     def concierge(body: ConciergeRequest, request: Request):
         extra = {"trip": trip_mod.load_trip(deps, request, body)} if body.booking_id else {}  # 내 예약만(아니면 401/404)
+        store = getattr(app.state, "booking_store", None)  # 본선: 컨시어지 패키지도 바로 예약할 수 있게 plan_id
+        pref = getattr(app.state, "preference", None)
+        if store is not None and pref is not None:  # 세션이 있으면 /api/plan 과 같이 취향 순서(#127)
+            from .booking import session_id
+            extra["party"] = session_id(store, request)
         out = app.state.ai.concierge(deps, app.state.external, body, request_client(request.scope), **extra)
+        ranked = out.pop("_ranked", None) if isinstance(out, dict) else None
         if isinstance(out, dict):  # 옛 화면은 cards 를 무시한다. 항상 리스트로 둔다(없으면 [])
             out = {**out, "cards": list(out.get("cards") or [])}
-        store = getattr(app.state, "booking_store", None)  # 본선: 컨시어지 패키지도 바로 예약할 수 있게 plan_id
         if store is not None and isinstance(out, dict) and out.get("packages"):
             from .booking import remember_plan, virtualize_names
             out = {**out, "packages": virtualize_names(out["packages"], "ko" if body.lang == "ko" else "en")}
             out = {**out, "plan_id": remember_plan(store, request, out.get("request") or {}, out["packages"])}
+            info = None
+            if pref is not None and ranked is not None:  # 노출 기록: 예약 확정 때 선택 학습(preference.on_confirmed)
+                from .preference import Ranked
+                ranked = Ranked(ranked.packages, dict(ranked.info) if ranked.info else None, ranked.record)  # 캐시와 나눠 쓰지 않게
+                pref.record_exposure(ranked, out["plan_id"])
+                info = ranked.info
+            # /api/plan 과 같은 preference(없으면 null). 패키지마다도 실어 확인 -> 목록·자세히 화면이 같은 한 줄을 그린다
+            out = {**out, "preference": info,
+                   "packages": [{**p, "preference": info} if isinstance(p, dict) else p for p in out["packages"]]}
             from .places import attach_real_places
             out = {**out, "packages": attach_real_places(out["packages"])}  # 저장 뒤에 붙인다: 예약에는 가지 않음
         if isinstance(out, dict) and out.get("packages"):  # 화면에 나가는 최종 이름(가상 가게명)으로 plan 카드

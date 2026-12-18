@@ -313,7 +313,7 @@ export async function mount(el, ctx = {}) {
     charts.push(lineChart(box.querySelector('canvas'), {
       labels: pts.map((p) => hm(p.t)),
       series: [{ label: L('대기 인원 (관객 전원 이 역 가정)', 'People waiting (all attendees, this station)'), data: pts.map((p) => p.queue_people), color, width: 2.5 }],
-      band: band ? { lo: pts.map((p) => p.p10), hi: pts.map((p) => p.p90), color, label: L('p10~p90', 'p10–p90') } : null,
+      band: band ? { lo: pts.map((p) => p.p10), hi: pts.map((p) => p.p90), color, label: L('도착 ±30% 가정 범위', 'Arrivals ±30% (assumed)') } : null,
       yFmt: (v) => num(v), tipFmt: (v) => `${num(Math.round(v))}${L('명', '')}`,
     }));
   }
@@ -321,6 +321,13 @@ export async function mount(el, ctx = {}) {
   let last = null;
   const isNumber = (n) => typeof n === 'number' && Number.isFinite(n);
   const asOf = (d) => Date.parse(d.server_time || '') || Date.now();
+  // 귀가 예측은 행사 끝나는 날짜(xf.date, KST) 값이다. 오늘이면 "오늘 밤", 아니면 그 날짜로 말한다.
+  const xfWhen = (date, nowMs, lang) => {
+    const today = new Date(nowMs + 9 * 3600e3).toISOString().slice(0, 10);
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date || '');
+    if (!m || date === today) return lang === 'ko' ? '오늘 밤' : 'tonight';
+    return lang === 'ko' ? `${+m[2]}월 ${+m[3]}일 밤` : `on the night of ${date}`;
+  };
 
   /** 단계 선: 공연 끝 -> 퇴장 -> 역 정점(예측 최대 대기 시각). 지난 단계는 체크, 지금 단계는 파란 숫자. */
   function drawSteps(d, peak, waves, assigned) {
@@ -389,8 +396,8 @@ export async function mount(el, ctx = {}) {
     const okXf = xf && isNumber(xf.total);
     xfEl.hidden = !okXf;
     xfEl.innerHTML = okXf
-      ? L(`내일 밤 귀가 예상 <b class="num">${esc(num(Math.round(xf.total)))}명</b>${isNumber(xf.lo80) && isNumber(xf.hi80) ? ` <span class="num">(80% 범위 ${esc(num(Math.round(xf.lo80)))}~${esc(num(Math.round(xf.hi80)))}명)</span>` : ''}`,
-        `Expected riders tomorrow night <b class="num">${esc(num(Math.round(xf.total)))}</b>${isNumber(xf.lo80) && isNumber(xf.hi80) ? ` <span class="num">(80% range ${esc(num(Math.round(xf.lo80)))}–${esc(num(Math.round(xf.hi80)))})</span>` : ''}`)
+      ? L(`${esc(xfWhen(xf.date, asOf(d), 'ko'))} 귀가 예상 <b class="num">${esc(num(Math.round(xf.total)))}명</b>${isNumber(xf.lo80) && isNumber(xf.hi80) ? ` <span class="num">(80% 범위 ${esc(num(Math.round(xf.lo80)))}~${esc(num(Math.round(xf.hi80)))}명)</span>` : ''}`,
+        `Expected riders ${esc(xfWhen(xf.date, asOf(d), 'en'))} <b class="num">${esc(num(Math.round(xf.total)))}</b>${isNumber(xf.lo80) && isNumber(xf.hi80) ? ` <span class="num">(80% range ${esc(num(Math.round(xf.lo80)))}–${esc(num(Math.round(xf.hi80)))})</span>` : ''}`)
       : '';
     if (okXf && xf.note) xfEl.title = xf.note; else xfEl.removeAttribute('title');
     const go = $('[data-act="depart"]');
