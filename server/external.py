@@ -12,12 +12,14 @@
 ② 기상청 단기예보(공공데이터포털 15084084)          DATA_GO_KR_KEY       → /api/external/weather
 ③ 한국관광공사 관광지 집중률 예측                   DATA_GO_KR_KEY       → /api/external/crowd
 ④ 서울시 지하철 실시간 도착정보                     SEOUL_SUBWAY_API_KEY → /api/external/subway (30초 캐시)
+⑤ 서울특별시_버스도착정보조회 서비스(공공데이터포털 15000314) DATA_GO_KR_KEY → /api/bus/arrival (25초 캐시, #321)
 그리고 키 없이 저장 데이터로 계산하는 야간 모멘텀 지수(OA-15572 전년 동분기 대비) → /api/external/buzz
 (네이버 데이터랩은 키를 받을 수 없어 쓰지 않는다.)
 """
 from __future__ import annotations
 
 import datetime as dt
+import json as json_mod
 import logging
 import math
 import os
@@ -49,6 +51,18 @@ SUBWAY_LINES = {"1001": "1호선", "1002": "2호선", "1003": "3호선", "1004":
                 "1065": "공항철도", "1067": "경춘선", "1075": "수인분당선", "1077": "신분당선", "1092": "우이신설선",
                 "1093": "서해선", "1081": "경강선", "1032": "GTX-A", "1094": "신림선"}
 
+BUS_URL = "http://ws.bus.go.kr/api/rest/arrive/getArrInfoByRouteAll"   # 노선 전체 정류소 도착정보(busRouteId)
+BUS_TTL = 25.0
+BUS_SERVICE = "서울특별시_버스도착정보조회 서비스"
+BUS_DATASET = "공공데이터포털 15000314"
+ATTR_BUS = f"출처: {BUS_SERVICE} ({BUS_DATASET})"
+BUS_TRIP_AFTER = 3          # 시간초과·연결 실패가 연달아 이만큼이면 회로를 연다
+BUS_OPEN_SEC = 120.0        # 연결 실패로 연 회로를 닫기까지
+BUS_NOT_APPROVED_SEC = 600.0  # 키 미승인이면 10분 동안 다시 부르지 않는다
+# 서비스 키가 이 서비스에 승인되지 않았을 때의 응답 표지(포털 게이트웨이 returnReasonCode 30·20, ws.bus.go.kr headerCd 7)
+NOT_APPROVED_MARKS = ("SERVICE KEY IS NOT REGISTERED", "SERVICE_KEY_IS_NOT_REGISTERED", "SERVICE ACCESS DENIED",
+                      "SERVICE_ACCESS_DENIED", "등록되지 않은", "인증실패", "인증 실패")
+
 KOPIS_BASE = "http://www.kopis.or.kr/openApi/restful"          # KOPIS 문서의 기본 주소(HTTP)
 KMA_BASE = "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0"   # getVilageFcst(단기예보)·getUltraSrtNcst(초단기실황)
 KTO_URL = "https://apis.data.go.kr/B551011/TatsCnctrRateService/tatsCnctrRatedList"
@@ -59,13 +73,16 @@ ATTR_KTO = "출처: 한국관광공사 관광지 집중률 방문자 추이 예�
 
 # 캐시 키 첫 요소 → 상태 화면의 어댑터 이름
 ADAPTER_OF = {"kma": "kma", "kopis_list": "kopis", "kopis_box": "kopis", "kopis_detail": "kopis",
-              "kopis_facility": "kopis", "kto": "kto", "subway": "subway"}
+              "kopis_facility": "kopis", "kto": "kto", "subway": "subway", "bus": "bus"}
 
 # 실패 이유 → 화면용 한국어 설명
 REASON_KO = {
     "no_key": "키가 설정되지 않았어요.",
     "key_not_registered": "공공데이터포털 키가 아직 등록·활성화되지 않았어요. 새 키는 활용 승인 뒤 반영까지 시간이 걸릴 수 있어요"
                           "(서비스별로 활용신청도 따로 필요해요).",
+    "not_approved": f"DATA_GO_KR_KEY 가 '{BUS_SERVICE}'({BUS_DATASET})에 활용 승인되지 않았어요. "
+                    "공공데이터포털에서 이 서비스를 활용신청해 주세요.",
+    "circuit_open": "최근 연달아 실패해 잠시 외부 호출을 쉬고 있어요.",
     "timeout": "외부 서버 응답이 늦어요.",
     "network": "외부 서버에 연결하지 못했어요.",
     "api_error": "외부 API 가 오류를 돌려줬어요.",
@@ -361,6 +378,7 @@ class ExternalService:
         self.last: dict[str, dict] = {}   # 어댑터별 마지막 실제 호출 결과(상태 화면에 이유 표시)
         self.kopis_detail_limit = int(_env_float("KOPIS_DETAIL_LIMIT", 20))  # events() 1회당 상세 조회 상한
         self.kopis_events: dict[str, dict] = {}  # 최근 만든 KOPIS 회차(id → 행사). 컨시어지 계획에 쓴다
+        self.bus_breaker = {"fails": 0, "open_until": 0.0, "reason": None}  # 버스 도착 회로 차단기(#321)
 
     # ------------------------------------------------------------------ 키·상태
     def key(self, name: str) -> str | None:
@@ -386,6 +404,7 @@ class ExternalService:
                                    "source": "OA-15572 전년 동분기 대비 (키 불필요)"},
                 "subway": {"enabled": has["SEOUL_SUBWAY_API_KEY"], "key": "SEOUL_SUBWAY_API_KEY",
                            "used_by": "/api/external/subway", "cache_ttl_sec": SUBWAY_TTL},
+                "bus": self._bus_status(has["DATA_GO_KR_KEY"]),
                 "citydata": {"enabled": has["SEOUL_API_KEY"], "key": "SEOUL_API_KEY", "used_by": "/api/realtime/{code}"},
                 "odsay": {**_odsay_status(), "key": "ODSAY_API_KEY", "used_by": "/api/plan 귀가 경로"},
             },
@@ -735,6 +754,157 @@ class ExternalService:
         if not trains:
             out["note"] = "지금 도착 예정 열차 정보가 없어요(운행 종료 또는 역 이름 확인 필요)."
         return out
+
+
+    # ------------------------------------------------------------------ ⑥ 서울 버스 실시간 도착정보(#321)
+    def _bus_status(self, has_key: bool) -> dict:
+        """state: ok(마지막 호출 성공) · fail(실패) · not_approved(키가 이 서비스에 미승인) · unknown(아직 안 부름) · no_key."""
+        last = self.last.get("bus")
+        if not has_key:
+            state = "no_key"
+        elif not last:
+            state = "unknown"
+        elif last.get("ok"):
+            state = "ok"
+        else:
+            state = "not_approved" if last.get("reason") == "not_approved" else "fail"
+        out = {"enabled": has_key, "key": "DATA_GO_KR_KEY", "used_by": "/api/bus/arrival", "cache_ttl_sec": BUS_TTL,
+               "dataset": f"{BUS_DATASET} {BUS_SERVICE}", "operation": "getArrInfoByRouteAll", "state": state,
+               "breaker_open": self.bus_breaker["open_until"] > self.clock()}
+        if last and not last.get("ok"):
+            out["reason"] = last.get("reason")
+            out["message"] = last.get("message")
+        if state == "not_approved":
+            out["action"] = f"공공데이터포털(data.go.kr)에서 '{BUS_SERVICE}'({BUS_DATASET}) 활용신청"
+        return out
+
+    def _bus_items(self, route_id: str) -> list[dict]:
+        """getArrInfoByRouteAll(busRouteId) → 정류소별 itemList(dict). headerCd 0 정상, 4 결과 없음(빈 목록).
+        키가 이 서비스에 승인되지 않았으면 not_approved. 키가 URL 에 들어가므로 URL 은 로그·오류에 넣지 않는다."""
+        key = self.key("DATA_GO_KR_KEY")
+        if not key:
+            raise ExternalError("no_key", "DATA_GO_KR_KEY 없음")
+        r = self._request("bus", "GET", self._data_go_kr_url(BUS_URL, key, {"busRouteId": route_id}),
+                          check_status=False)
+        return parse_bus_items(r.status_code, r.text)
+
+    def bus_arrival(self, route_id: str, ars_id: str | None = None, station_id: str | None = None,
+                    route_name: str | None = None) -> dict:
+        """노선ID + 정류소(arsId 5자리 또는 stId) → 다음 버스 2대(분·몇 정류장 전·막차). 실패하면 fallback 과 이유만."""
+        rid, ars, sid = _digits_only(route_id), _digits_only(ars_id), _digits_only(station_id)
+        if not rid or len(rid) > 12 or not (ars or sid) or len(ars or "") > 8 or len(sid or "") > 12:
+            raise ApiError(422, "노선ID(route)와 정류소 번호(ars_id 또는 station_id)가 필요해요.", {"field": "route"})
+        name = (route_name or "").strip()[:16] or None
+        base = {"route_id": rid, "ars_id": ars, "station_id": sid, "route_name": name,
+                "night_bus": is_night_bus(name), "source": "seoul-bus", "attribution": ATTR_BUS, "fallback": False}
+        br = self.bus_breaker
+        try:
+            if br["open_until"] > self.clock():
+                raise ExternalError(br["reason"] or "circuit_open", "bus: 회로 열림")
+            items = self._cached(("bus", rid), lambda: self._bus_items(rid), ttl=BUS_TTL)
+        except ExternalError as e:
+            self._bus_trip(e)
+            return {**base, "fallback": True, "fallback_reason": e.reason, "fallback_message": _reason_ko(e.reason),
+                    "found": False, "arrivals": []}
+        br["fails"] = 0
+        row = next((x for x in items if (ars and _digits_only(x.get("arsId")) == ars)
+                    or (sid and _digits_only(x.get("stId")) == sid)), None)
+        if row is None:
+            return {**base, "found": False, "arrivals": [], "note": "이 노선에서 해당 정류소의 도착정보를 찾지 못했어요."}
+        return {**base, **compact_bus(row, name)}
+
+    def _bus_trip(self, e: ExternalError) -> None:
+        br = self.bus_breaker
+        if br["open_until"] > self.clock():
+            return
+        if e.reason == "not_approved":
+            br.update(open_until=self.clock() + BUS_NOT_APPROVED_SEC, reason="not_approved", fails=0)
+        elif e.reason in ("timeout", "network") or e.reason.startswith("http_5"):
+            br["fails"] += 1
+            if br["fails"] >= BUS_TRIP_AFTER:
+                br.update(open_until=self.clock() + BUS_OPEN_SEC, reason="circuit_open", fails=0)
+
+
+# =========================================================================== 버스 도우미
+BUS_LEFT_RE = re.compile(r"\[\s*(\d+)\s*번째\s*전\s*\]")
+BUS_MS_RE = re.compile(r"(?:(\d+)\s*분)?\s*(?:(\d+)\s*초)?\s*후")
+
+
+def _digits_only(v: Any) -> str | None:
+    s = re.sub(r"\D", "", str(v if v is not None else ""))
+    return s or None
+
+
+def is_night_bus(name: str | None) -> bool:
+    """심야 N버스(N13, N26, 서울 N62 등)."""
+    return bool(re.match(r"^\s*(서울\s*)?N\d", str(name or ""), re.I))
+
+
+def _not_approved(text: str) -> bool:
+    up = text.upper()
+    return any(m.upper() in up for m in NOT_APPROVED_MARKS) or bool(re.search(r"returnReasonCode>\s*(30|20)\s*<", text))
+
+
+def parse_bus_items(status: int, text: str) -> list[dict]:
+    """ws.bus.go.kr 응답(XML, resultType=json 도 허용) → itemList. 키 미승인은 not_approved."""
+    text = (text or "").strip()
+    if _not_approved(text):
+        raise ExternalError("not_approved", "bus: SERVICE KEY IS NOT REGISTERED")
+    if status >= 400:
+        raise ExternalError(f"http_{status}", f"bus: HTTP {status}")
+    if text.startswith("{"):
+        try:
+            j = json_mod.loads(text)
+        except ValueError:
+            raise ExternalError("bad_format", "bus: JSON 아님") from None
+        head = j.get("msgHeader") or {}
+        code, msg = str(head.get("headerCd", "")), str(head.get("headerMsg") or "")
+        rows = (j.get("msgBody") or {}).get("itemList") or []
+        rows = rows if isinstance(rows, list) else [rows]
+    else:
+        try:
+            root = ET.fromstring(text.encode("utf-8"))
+        except ET.ParseError:
+            raise ExternalError("bad_format", "bus: XML 아님") from None
+        code = (root.findtext(".//msgHeader/headerCd") or root.findtext(".//headerCd") or "").strip()
+        msg = (root.findtext(".//msgHeader/headerMsg") or root.findtext(".//headerMsg") or "").strip()
+        rows = [{c.tag: (c.text or "").strip() for c in it} for it in root.iter("itemList")]
+    if code in ("7", "30") or _not_approved(msg):
+        raise ExternalError("not_approved", f"bus: headerCd={code}")
+    if code == "4":
+        return []
+    if code != "0":
+        raise ExternalError("api_error", f"bus: headerCd={code} {msg[:60]}".strip())
+    return [x for x in rows if isinstance(x, dict)]
+
+
+def bus_one(row: dict, i: int) -> dict | None:
+    """arrmsg{i}('3분12초후[2번째 전]', '곧 도착', '출발대기', '운행종료')·exps{i}(초)·isLast{i}(1=막차) → 한 대."""
+    msg = str(row.get(f"arrmsg{i}") or "").strip()
+    if not msg or "운행종료" in msg or "운행 종료" in msg:
+        return None
+    left = BUS_LEFT_RE.search(msg)
+    secs = _int(row.get(f"exps{i}"))
+    if not secs or secs <= 0:
+        m = BUS_MS_RE.search(msg)
+        secs = (int(m.group(1) or 0) * 60 + int(m.group(2) or 0)) if m and (m.group(1) or m.group(2)) else None
+    if "곧 도착" in msg:
+        status, minutes = "arriving", 0
+    elif "출발대기" in msg:
+        status, minutes = "waiting", (round(secs / 60) if secs else None)
+    else:
+        status, minutes = "running", (max(1, round(secs / 60)) if secs else None)
+    return {"minutes": minutes, "seconds": secs, "stops_away": int(left.group(1)) if left else None,
+            "is_last": str(row.get(f"isLast{i}") or "").strip() == "1", "status": status, "message": msg}
+
+
+def compact_bus(row: dict, route_name: str | None = None) -> dict:
+    name = route_name or row.get("busRouteAbrv") or row.get("rtNm") or None
+    arr = [a for a in (bus_one(row, 1), bus_one(row, 2)) if a]
+    ended = "운행종료" in str(row.get("arrmsg1") or "")
+    return {"found": True, "route_name": name, "night_bus": is_night_bus(name), "stop_name": row.get("stNm") or None,
+            "arrivals": arr[:2], "last_bus": any(a["is_last"] for a in arr), "service_ended": ended and not arr,
+            "route_type": row.get("routeType") or None}
 
 
 # =========================================================================== KOPIS 도우미
@@ -1148,6 +1318,14 @@ def register_external_routes(app: FastAPI, deps: ServerDeps, service: ExternalSe
     @app.get("/api/external/subway")
     def external_subway(station: str = Query(..., min_length=1, max_length=24)):
         return ok(svc().subway(station, st.store.get("transit", None)))
+
+    @app.get("/api/bus/arrival")
+    def bus_arrival(route: str = Query(..., min_length=1, max_length=12, description="서울 노선ID(busRouteId, ODsay busLocalBlID)"),
+                    ars_id: str | None = Query(None, max_length=8, description="정류소 번호 5자리(ODsay startArsID)"),
+                    station_id: str | None = Query(None, max_length=12, description="정류소 고유ID(stId)"),
+                    name: str | None = Query(None, max_length=16, description="노선 이름(예: N13, 3216)")):
+        """귀가 경로 버스 구간의 다음 버스 2대(#321). 25초 캐시. 실패하면 fallback: true 와 이유만 준다."""
+        return ok(svc().bus_arrival(route, ars_id, station_id, name))
 
     @app.get("/api/external/buzz")
     def external_buzz(area: str = Query("jamsil", max_length=32), limit: int = Query(30, ge=1, le=100)):

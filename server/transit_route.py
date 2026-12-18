@@ -238,6 +238,12 @@ def _error(j) -> str | None:
     return "error"
 
 
+def _digits(v) -> str | None:
+    """'24-123' → '24123'. 숫자가 없으면 None."""
+    s = re.sub(r"\D", "", str(v if v is not None else ""))
+    return s or None
+
+
 def _section(sp: dict) -> dict | None:
     tt = int(_num(sp.get("trafficType")) or 0)
     kind = {1: "subway", 2: "bus", 3: "walk", **INTERCITY}.get(tt)
@@ -260,6 +266,11 @@ def _section(sp: dict) -> dict | None:
                 "subway_code": lanes[0].get("subwayCode") if lanes and kind == "subway" else None})
     if kind == "bus" and lanes and _num(lanes[0].get("type")) is not None:
         out["bus_type"] = int(_num(lanes[0].get("type")))   # 11 간선·12 지선·14 광역 등(노선 색, #296)
+    if kind == "bus":                                        # 실시간 도착 조회용 ID(#321): 서울 노선ID·정류소 고유번호
+        ids = {"bus_route_id": _digits(lanes[0].get("busLocalBlID")) if lanes else None,
+               "bus_city": _digits(lanes[0].get("busCityCode")) if lanes else None,
+               "ars_id": _digits(sp.get("startArsID")), "station_id": _digits(sp.get("startLocalStationID"))}
+        out.update({k: v for k, v in ids.items() if v})
     pts = []
     for s in ((sp.get("passStopList") or {}).get("stations") or []):
         x, y = _num((s or {}).get("x")), _num((s or {}).get("y"))

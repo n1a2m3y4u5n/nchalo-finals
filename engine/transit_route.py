@@ -127,6 +127,9 @@ def route_sections(p: dict) -> list[dict]:
                         "path": [[round(float(a), 5), round(float(b), 5)] for a, b in (s.get("path") or [])]})
             if s.get("bus_type") is not None:
                 sec["bus_type"] = s.get("bus_type")
+            for k in ("bus_route_id", "ars_id", "station_id", "bus_city"):   # 버스 실시간 도착 조회용(#321)
+                if s.get(k):
+                    sec[k] = str(s[k])
         out.append(sec)
     return out
 
