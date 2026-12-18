@@ -262,3 +262,57 @@ test('localStorage 접근이 막혀도(예외) 크래시 없이 동작한다', (
     globalThis.localStorage = orig;
   }
 });
+
+test('스와이프 오프셋은 가운데 카드에서 1:1, 양 끝에서는 부드러운 저항을 준다', () => {
+  assert.equal(tour.calcSwipeOffset(-100, 1, 3, 360), -100);
+  assert.equal(tour.calcSwipeOffset(120, 1, 3, 360), 120);
+  assert.equal(tour.calcSwipeOffset(-500, 1, 3, 360), -360);
+  // 첫 카드 오른쪽 / 마지막 카드 왼쪽 저항
+  assert.equal(tour.calcSwipeOffset(100, 0, 3, 360), 28);
+  assert.equal(tour.calcSwipeOffset(-100, 2, 3, 360), -28);
+  assert.equal(tour.calcSwipeOffset(500, 0, 3, 360), 90);
+});
+
+test('스와이프 방향·임계값·빠른 플릭·세로 제스처 판정이 정확하다', () => {
+  // 거리 임계값 초과 → 다음 / 이전
+  assert.equal(tour.resolveSwipe({ dx: -90, dy: 5, dtMs: 300, width: 360, index: 0, total: 3 }), 1);
+  assert.equal(tour.resolveSwipe({ dx: 90, dy: -4, dtMs: 300, width: 360, index: 1, total: 3 }), -1);
+  // 짧은 느린 드래그 → 제자리
+  assert.equal(tour.resolveSwipe({ dx: -30, dy: 0, dtMs: 400, width: 360, index: 0, total: 3 }), 0);
+  // 짧은 빠른 플릭 → 이동
+  assert.equal(tour.resolveSwipe({ dx: -30, dy: 2, dtMs: 50, width: 360, index: 0, total: 3 }), 1);
+  // 세로 스크롤 우세 → 무시
+  assert.equal(tour.resolveSwipe({ dx: -60, dy: 80, dtMs: 100, width: 360, index: 0, total: 3 }), 0);
+  // 경계 밖 → 제자리
+  assert.equal(tour.resolveSwipe({ dx: 120, dy: 0, dtMs: 100, width: 360, index: 0, total: 3 }), 0);
+  assert.equal(tour.resolveSwipe({ dx: -120, dy: 0, dtMs: 100, width: 360, index: 2, total: 3 }), 0);
+});
+
+test('드래그 진행도에 따른 크로스페이드 투명도와 스크롤 필요 판정', () => {
+  assert.deepEqual(tour.swipeOpacity(0, 360), { current: 1, neighbor: 0.25 });
+  assert.deepEqual(tour.swipeOpacity(-360, 360), { current: 0.4, neighbor: 1 });
+  assert.equal(tour.needsScrollIntoView({ top: 180, bottom: 420 }, { height: 844 }), false);
+  assert.equal(tour.needsScrollIntoView({ top: 20, bottom: 200 }, { height: 844 }), true);
+  assert.equal(tour.needsScrollIntoView({ top: 700, bottom: 820 }, { height: 844 }), true);
+});
+
+test('말풍선 배치는 대상을 가리지 않고 뷰포트 안에 머문다', () => {
+  const tipSize = { width: 336, height: 120 };
+  // 아래 공간 충분 → bottom
+  const b = tour.computeTooltipLayout({ left: 16, top: 100, width: 358, height: 180 }, tipSize, { width: 390, height: 844 });
+  assert.equal(b.tip.place, 'bottom');
+  assert.ok(b.tip.top >= b.spot.top + b.spot.height);
+  assert.ok(b.tip.left >= 12 && b.tip.left + tipSize.width <= 390 - 12);
+
+  // 아래 공간 부족, 위 공간 충분 → top
+  const t = tour.computeTooltipLayout({ left: 16, top: 420, width: 358, height: 340 }, tipSize, { width: 390, height: 844 });
+  assert.equal(t.tip.place, 'top');
+  assert.ok(t.tip.top + tipSize.height <= t.spot.top);
+  assert.ok(t.tip.top >= 12);
+
+  // PC 넓은 화면에서 위아래가 좁고 왼쪽이 넓음 → left
+  const l = tour.computeTooltipLayout({ left: 900, top: 80, width: 480, height: 740 }, tipSize, { width: 1440, height: 900 });
+  assert.equal(l.tip.place, 'left');
+  assert.ok(l.tip.left + tipSize.width <= l.spot.left);
+  assert.ok(l.tip.left >= 12);
+});

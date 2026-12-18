@@ -14,16 +14,21 @@ dialog.tour-intro {
   color: var(--nc-text);
   box-shadow: var(--nc-shadow-1);
   overflow: hidden;
-  animation: tour-fade-in 220ms var(--nc-ease-standard) both;
+  transform-origin: center center;
+  animation: tour-intro-in 280ms var(--nc-ease-out) both;
 }
 
 dialog.tour-intro::backdrop {
   background: var(--nc-scrim);
-  animation: tour-backdrop-in 220ms var(--nc-ease-standard) both;
+  animation: tour-backdrop-in 240ms var(--nc-ease-out) both;
 }
 
 dialog.tour-intro.is-closing {
-  animation: tour-fade-out 200ms var(--nc-ease-in) both;
+  animation: tour-intro-out 180ms var(--nc-ease-out) both;
+}
+
+dialog.tour-intro.is-closing::backdrop {
+  animation: tour-backdrop-out 180ms var(--nc-ease-out) both;
 }
 
 .tour-intro-shell {
@@ -75,13 +80,20 @@ dialog.tour-intro.is-closing {
 .tour-intro-stage {
   overflow: hidden;
   touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .tour-intro-track {
   display: flex;
+  align-items: stretch;
   width: 100%;
-  transition: transform 230ms var(--nc-ease-standard);
+  transition: transform 260ms var(--nc-ease-out);
   will-change: transform;
+}
+
+.tour-intro-track.is-dragging {
+  transition: none;
 }
 
 .tour-slide {
@@ -92,6 +104,17 @@ dialog.tour-intro.is-closing {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  opacity: 0;
+  transition: opacity 260ms var(--nc-ease-out);
+  will-change: opacity;
+}
+
+.tour-slide.is-active {
+  opacity: 1;
+}
+
+.tour-intro-track.is-dragging .tour-slide {
+  transition: none;
 }
 
 .tour-slide-title {
@@ -358,7 +381,7 @@ dialog.tour-intro.is-closing {
   border-radius: 999px;
   background: var(--nc-border);
   cursor: pointer;
-  transition: width 220ms var(--nc-ease-standard), background-color 220ms var(--nc-ease-standard);
+  transition: width 260ms var(--nc-ease-out), background-color 260ms var(--nc-ease-out);
 }
 
 .tour-dot::after {
@@ -408,16 +431,25 @@ dialog.tour-intro.is-closing {
   inset: 0;
   z-index: 950;
   pointer-events: auto;
-  animation: tour-fade-in 220ms var(--nc-ease-standard) both;
+}
+
+.tour-layer.is-closing {
+  pointer-events: none;
 }
 
 .tour-spot {
   position: fixed;
   border-radius: var(--nc-radius-m);
   background: transparent;
-  box-shadow: 0 0 0 2px var(--nc-surface), 0 0 0 9999px rgba(25, 31, 40, 0.56);
+  box-shadow: 0 0 0 2px var(--nc-surface), 0 0 0 9999px var(--nc-scrim);
   pointer-events: none;
-  transition: left 220ms var(--nc-ease-standard), top 220ms var(--nc-ease-standard), width 220ms var(--nc-ease-standard), height 220ms var(--nc-ease-standard);
+  transform-origin: center center;
+  will-change: transform, opacity;
+  animation: tour-spot-in 240ms var(--nc-ease-out) both;
+}
+
+.tour-layer.is-closing .tour-spot {
+  animation: tour-spot-out 160ms var(--nc-ease-out) both;
 }
 
 .tour-tip {
@@ -431,7 +463,34 @@ dialog.tour-intro.is-closing {
   background: var(--nc-surface);
   color: var(--nc-text);
   box-shadow: var(--nc-shadow-1);
-  transition: left 220ms var(--nc-ease-standard), top 220ms var(--nc-ease-standard);
+  --tour-tip-dx: 0px;
+  --tour-tip-dy: -8px;
+  will-change: transform, opacity;
+  animation: tour-tip-in 220ms var(--nc-ease-out) 40ms both;
+}
+
+.tour-tip[data-place="bottom"] {
+  --tour-tip-dx: 0px;
+  --tour-tip-dy: -8px;
+}
+
+.tour-tip[data-place="top"] {
+  --tour-tip-dx: 0px;
+  --tour-tip-dy: 8px;
+}
+
+.tour-tip[data-place="right"] {
+  --tour-tip-dx: -8px;
+  --tour-tip-dy: 0px;
+}
+
+.tour-tip[data-place="left"] {
+  --tour-tip-dx: 8px;
+  --tour-tip-dy: 0px;
+}
+
+.tour-layer.is-closing .tour-tip {
+  animation: tour-tip-out 160ms var(--nc-ease-out) both;
 }
 
 .tour-tip:focus {
@@ -527,14 +586,14 @@ dialog.tour-intro.is-closing {
 }
 
 /* ------------------------------------------------------------------ 애니메이션 */
-@keyframes tour-fade-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+@keyframes tour-intro-in {
+  from { opacity: 0; transform: translate3d(0, var(--nc-rise, 12px), 0) scale(0.98); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
-@keyframes tour-fade-out {
-  from { opacity: 1; transform: translateY(0); }
-  to { opacity: 0; transform: translateY(6px); }
+@keyframes tour-intro-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.96); }
 }
 
 @keyframes tour-backdrop-in {
@@ -542,20 +601,64 @@ dialog.tour-intro.is-closing {
   to { opacity: 1; }
 }
 
+@keyframes tour-backdrop-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes tour-spot-in {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes tour-spot-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes tour-tip-in {
+  from { opacity: 0; transform: translate3d(var(--tour-tip-dx, 0px), var(--tour-tip-dy, -8px), 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes tour-tip-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes tour-opacity-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tour-opacity-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   dialog.tour-intro,
   dialog.tour-intro::backdrop,
+  .tour-spot,
+  .tour-tip {
+    animation: tour-opacity-in 120ms linear both;
+  }
+
   dialog.tour-intro.is-closing,
-  .tour-layer {
-    animation: none;
+  dialog.tour-intro.is-closing::backdrop,
+  .tour-layer.is-closing .tour-spot,
+  .tour-layer.is-closing .tour-tip {
+    animation: tour-opacity-out 100ms linear both;
   }
 
   .tour-intro-track,
   .tour-dot,
-  .tour-spot,
-  .tour-tip,
   .tour-intro-skip,
   .tour-tip-stop {
     transition: none;
+  }
+
+  .tour-slide {
+    transition: opacity 120ms linear;
   }
 }

@@ -237,15 +237,170 @@ function hasBlockingDialog(ignoreEl) {
   return false;
 }
 
+// ------------------------------------------------------------------ 순수 모션/배치 계산 도우미
+/**
+ * 카드 스와이프 드래그 중 시각적 오프셋(px)을 계산한다.
+ * 첫/끝 카드 바깥쪽으로는 부드러운 저항(0.28배)을 적용한다.
+ */
+export function calcSwipeOffset(dx, index, total, width = 360) {
+  const w = Math.max(1, Number(width) || 360);
+  const atEdge = (index <= 0 && dx > 0) || (index >= total - 1 && dx < 0);
+  if (atEdge) {
+    const cap = w * 0.25;
+    return Math.round(Math.max(-cap, Math.min(cap, dx * 0.28)) * 100) / 100;
+  }
+  return Math.max(-w, Math.min(w, dx));
+}
+
+/**
+ * 스와이프 종료 시 이동 방향(-1: 이전, 0: 제자리, +1: 다음)을 판정한다.
+ * 거리 임계값(max(44px, width*22%)) 또는 빠른 플릭(>=24px, 속도>=0.35px/ms)을 인정한다.
+ */
+export function resolveSwipe({ dx = 0, dy = 0, dtMs = 0, width = 360, index = 0, total = INTRO_SLIDES.length } = {}) {
+  const absX = Math.abs(dx);
+  const absY = Math.abs(dy);
+  if (absX <= absY * 1.1) return 0;
+  const w = Math.max(1, Number(width) || 360);
+  const distThreshold = Math.max(44, w * 0.22);
+  const velocity = dtMs > 0 ? absX / dtMs : 0;
+  const committed = absX >= distThreshold || (absX >= 24 && velocity >= 0.35);
+  if (!committed) return 0;
+  const dir = dx < 0 ? 1 : -1;
+  const next = index + dir;
+  if (next < 0 || next >= total) return 0;
+  return dir;
+}
+
+/** 드래그 진행도에 따른 현재/인접 카드 투명도를 계산한다. */
+export function swipeOpacity(offset, width = 360) {
+  const w = Math.max(1, Number(width) || 360);
+  const progress = Math.min(1, Math.abs(offset) / w);
+  return {
+    current: Math.round((1 - progress * 0.6) * 1000) / 1000,
+    neighbor: Math.round((0.25 + progress * 0.75) * 1000) / 1000,
+  };
+}
+
+/** 대상이 안전한 뷰포트 영역 바깥에 있어 스크롤이 필요한지 판정한다. */
+export function needsScrollIntoView(rect, viewport = { height: 844 }) {
+  if (!rect) return false;
+  const vh = Math.max(1, Number(viewport && viewport.height) || 844);
+  const safeTop = Math.min(64, vh * 0.12);
+  const safeBottom = Math.max(safeTop + 40, vh - Math.min(72, vh * 0.14));
+  return rect.top < safeTop || rect.bottom > safeBottom;
+}
+
+/** 스포트라이트와 말풍선의 화면 내 좌표를 계산한다(대상 가림·화면 이탈 방지). */
+export function computeTooltipLayout(targetRect, tipSize, viewport) {
+  const vw = Math.max(1, Number(viewport && viewport.width) || 390);
+  const vh = Math.max(1, Number(viewport && viewport.height) || 844);
+  const padX = 6;
+  const padY = 4;
+  const sx = Math.max(4, Math.min(vw - 4, targetRect.left - padX));
+  const sy = Math.max(4, Math.min(vh - 4, targetRect.top - padY));
+  const sw = Math.max(0, Math.min(vw - sx - 4, targetRect.width + padX * 2));
+  const sh = Math.max(0, Math.min(vh - sy - 4, targetRect.height + padY * 2));
+
+  const margin = 12;
+  const tw = (tipSize && tipSize.width) || Math.min(336, vw - margin * 2);
+  const th = (tipSize && tipSize.height) || 136;
+
+  const spaceBelow = vh - (sy + sh) - margin;
+  const spaceAbove = sy - margin;
+  const spaceLeft = sx - margin;
+  const spaceRight = vw - (sx + sw) - margin;
+
+  let left = sx + (sw - tw) / 2;
+  let top = sy + sh + 14;
+  let place = 'bottom';
+
+  let placed = false;
+  for (const gap of [14, 8]) {
+    if (spaceBelow >= th + gap) {
+      top = sy + sh + gap;
+      left = sx + (sw - tw) / 2;
+      place = 'bottom';
+      placed = true;
+      break;
+    }
+    if (spaceAbove >= th + gap) {
+      top = sy - th - gap;
+      left = sx + (sw - tw) / 2;
+      place = 'top';
+      placed = true;
+      break;
+    }
+    if (spaceLeft >= tw + gap) {
+      left = sx - tw - gap;
+      top = sy + (sh - th) / 2;
+      place = 'left';
+      placed = true;
+      break;
+    }
+    if (spaceRight >= tw + gap) {
+      left = sx + sw + gap;
+      top = sy + (sh - th) / 2;
+      place = 'right';
+      placed = true;
+      break;
+    }
+  }
+
+  if (!placed) {
+    if (spaceAbove >= spaceBelow) {
+      top = margin;
+      place = 'top';
+    } else {
+      top = Math.max(margin, vh - th - margin);
+      place = 'bottom';
+    }
+  }
+
+  left = Math.max(margin, Math.min(vw - tw - margin, left));
+  top = Math.max(margin, Math.min(vh - th - margin, top));
+
+  return {
+    spot: {
+      left: Math.round(sx),
+      top: Math.round(sy),
+      width: Math.round(sw),
+      height: Math.round(sh),
+    },
+    tip: {
+      left: Math.round(left),
+      top: Math.round(top),
+      place,
+    },
+  };
+}
+
 // ------------------------------------------------------------------ 활성 UI 관리
 let activeIntro = null;
 let activeTip = null;
+let pendingStep = null;
+const closingTips = new Set();
 
-export function dismissTip() {
+function cancelPendingStep() {
+  if (!pendingStep) return;
+  const cur = pendingStep;
+  pendingStep = null;
+  cur.cancel();
+}
+
+export function dismissTip({ immediate = false } = {}) {
+  cancelPendingStep();
+  if (immediate && closingTips.size) {
+    for (const c of [...closingTips]) c.finishNow();
+    closingTips.clear();
+  }
   if (!activeTip) return;
   const cur = activeTip;
   activeTip = null;
-  cur.cleanup();
+  if (immediate || prefersReducedMotion() || typeof cur.close !== 'function') {
+    cur.cleanup();
+  } else {
+    cur.close();
+  }
 }
 
 export function dismissIntro() {
@@ -256,7 +411,7 @@ export function dismissIntro() {
 }
 
 export function dismissAll() {
-  dismissTip();
+  dismissTip({ immediate: true });
   dismissIntro();
 }
 
@@ -279,7 +434,6 @@ export function openIntro({ onStart, onSkip } = {}) {
 
   let index = 0;
   let closed = false;
-  let pointerStart = null;
 
   dlg.innerHTML = `
     <div class="tour-intro-shell">
@@ -290,7 +444,7 @@ export function openIntro({ onStart, onSkip } = {}) {
       <div class="tour-intro-stage" data-role="stage">
         <div class="tour-intro-track" data-role="track">
           ${INTRO_SLIDES.map((s, i) => `
-            <section class="tour-slide" data-slide="${i}" aria-hidden="${i === 0 ? 'false' : 'true'}">
+            <section class="tour-slide${i === 0 ? ' is-active' : ''}" data-slide="${i}" aria-hidden="${i === 0 ? 'false' : 'true'}">
               ${s.visual}
               <h2 id="tour-intro-title-${i}" class="tour-slide-title" tabindex="-1">${esc(s.title)}</h2>
               <p class="tour-slide-body">${esc(s.body)}</p>
@@ -320,10 +474,17 @@ export function openIntro({ onStart, onSkip } = {}) {
   function go(nextIdx) {
     index = Math.max(0, Math.min(INTRO_SLIDES.length - 1, nextIdx));
     const isLast = index === INTRO_SLIDES.length - 1;
-    if (track) track.style.transform = `translate3d(-${index * 100}%, 0, 0)`;
+    if (track) {
+      track.classList.remove('is-dragging');
+      track.style.transform = `translate3d(-${index * 100}%, 0, 0)`;
+    }
     if (countEl) countEl.textContent = `${index + 1} / ${INTRO_SLIDES.length}`;
     dlg.setAttribute('aria-labelledby', `tour-intro-title-${index}`);
-    slides.forEach((el, i) => el.setAttribute('aria-hidden', i === index ? 'false' : 'true'));
+    slides.forEach((el, i) => {
+      el.style.opacity = '';
+      el.classList.toggle('is-active', i === index);
+      el.setAttribute('aria-hidden', i === index ? 'false' : 'true');
+    });
     dots.forEach((d, i) => {
       d.classList.toggle('is-on', i === index);
       d.setAttribute('aria-selected', i === index ? 'true' : 'false');
@@ -345,17 +506,23 @@ export function openIntro({ onStart, onSkip } = {}) {
       if (document.documentElement && document.documentElement.style && !document.querySelector('dialog[open]')) {
         document.documentElement.style.overflow = '';
       }
-      if (opener && opener.isConnected && typeof opener.focus === 'function') {
-        opener.focus({ preventScroll: true });
+      if (started && typeof onStart === 'function') {
+        const opened = onStart();
+        if (!opened && opener && opener.isConnected && typeof opener.focus === 'function') {
+          opener.focus({ preventScroll: true });
+        }
+      } else {
+        if (opener && opener.isConnected && typeof opener.focus === 'function') {
+          opener.focus({ preventScroll: true });
+        }
+        if (!started && markSeen && typeof onSkip === 'function') onSkip();
       }
-      if (started && typeof onStart === 'function') onStart();
-      else if (!started && markSeen && typeof onSkip === 'function') onSkip();
     };
     if (prefersReducedMotion() || !markSeen) {
       finalize();
     } else {
       dlg.classList.add('is-closing');
-      setTimeout(finalize, 200);
+      setTimeout(finalize, 180);
     }
   }
 
@@ -404,20 +571,74 @@ export function openIntro({ onStart, onSkip } = {}) {
   });
 
   if (stage) {
-    stage.addEventListener('pointerdown', (e) => {
-      pointerStart = { x: e.clientX, y: e.clientY };
-    });
-    stage.addEventListener('pointerup', (e) => {
-      if (!pointerStart) return;
-      const dx = e.clientX - pointerStart.x;
-      const dy = e.clientY - pointerStart.y;
-      pointerStart = null;
-      if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-        if (dx < 0) go(index + 1);
-        else go(index - 1);
+    let drag = null;
+    const clearDragStyles = () => {
+      track?.classList.remove('is-dragging');
+      slides.forEach((s) => { s.style.opacity = ''; });
+    };
+    const endDrag = (e, cancelled = false) => {
+      if (!drag) return;
+      const d = drag;
+      drag = null;
+      if (d.captured && typeof stage.releasePointerCapture === 'function') {
+        try { stage.releasePointerCapture(d.pointerId); } catch (_) { /* ignore */ }
       }
+      clearDragStyles();
+      if (cancelled || !e) {
+        go(index);
+        return;
+      }
+      const dx = e.clientX - d.x;
+      const dy = e.clientY - d.y;
+      const dtMs = Date.now() - d.t;
+      const step = resolveSwipe({ dx, dy, dtMs, width: d.width, index, total: INTRO_SLIDES.length });
+      go(index + step);
+    };
+
+    stage.addEventListener('pointerdown', (e) => {
+      if (e.button && e.button !== 0) return;
+      const rect = typeof stage.getBoundingClientRect === 'function' ? stage.getBoundingClientRect() : null;
+      drag = {
+        pointerId: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        t: Date.now(),
+        width: (rect && rect.width) || 360,
+        locked: false,
+        captured: false,
+      };
     });
-    stage.addEventListener('pointercancel', () => { pointerStart = null; });
+
+    stage.addEventListener('pointermove', (e) => {
+      if (!drag || (drag.pointerId !== undefined && e.pointerId !== undefined && e.pointerId !== drag.pointerId)) return;
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+      if (!drag.locked) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+          drag = null;
+          return;
+        }
+        if (Math.abs(dx) < 8) return;
+        drag.locked = true;
+        if (!prefersReducedMotion()) track?.classList.add('is-dragging');
+        if (e.pointerId !== undefined && typeof stage.setPointerCapture === 'function') {
+          try { stage.setPointerCapture(e.pointerId); drag.captured = true; } catch (_) { /* ignore */ }
+        }
+      }
+      if (prefersReducedMotion()) return;
+      const offset = calcSwipeOffset(dx, index, INTRO_SLIDES.length, drag.width);
+      if (track) track.style.transform = `translate3d(${-index * drag.width + offset}px, 0, 0)`;
+      const { current, neighbor } = swipeOpacity(offset, drag.width);
+      const neighborIdx = offset < 0 ? index + 1 : index - 1;
+      slides.forEach((s, i) => {
+        if (i === index) s.style.opacity = String(current);
+        else if (i === neighborIdx) s.style.opacity = String(neighbor);
+        else s.style.opacity = '0';
+      });
+    });
+
+    stage.addEventListener('pointerup', (e) => endDrag(e, false));
+    stage.addEventListener('pointercancel', (e) => endDrag(e, true));
   }
 
   document.body.appendChild(dlg);
@@ -433,80 +654,104 @@ export function openIntro({ onStart, onSkip } = {}) {
 }
 
 // ------------------------------------------------------------------ 단계별 안내 말풍선 (화면당 1개)
-function positionTooltip(target, spotEl, tipEl) {
-  if (!target || typeof target.getBoundingClientRect !== 'function') return;
+function positionTooltip(target, spotEl, tipEl, lastKey) {
+  if (!target || typeof target.getBoundingClientRect !== 'function') return lastKey;
   const r = target.getBoundingClientRect();
   const vw = typeof window !== 'undefined' && window.innerWidth ? window.innerWidth : 390;
   const vh = typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 844;
-  const padX = 6;
-  const padY = 4;
-  const sx = Math.max(4, r.left - padX);
-  const sy = Math.max(4, r.top - padY);
-  const sw = Math.min(vw - sx - 4, r.width + padX * 2);
-  const sh = Math.min(vh - sy - 4, r.height + padY * 2);
-
-  spotEl.style.left = `${Math.round(sx)}px`;
-  spotEl.style.top = `${Math.round(sy)}px`;
-  spotEl.style.width = `${Math.round(Math.max(0, sw))}px`;
-  spotEl.style.height = `${Math.round(Math.max(0, sh))}px`;
-
-  const margin = 12;
-  const gap = 14;
   const tipRect = typeof tipEl.getBoundingClientRect === 'function'
     ? tipEl.getBoundingClientRect()
-    : { width: Math.min(340, vw - margin * 2), height: 136 };
-  const tw = tipRect.width || Math.min(340, vw - margin * 2);
-  const th = tipRect.height || 136;
+    : { width: Math.min(336, vw - 24), height: 136 };
+  const layout = computeTooltipLayout(r, tipRect, { width: vw, height: vh });
+  const key = `${layout.spot.left},${layout.spot.top},${layout.spot.width},${layout.spot.height},${layout.tip.left},${layout.tip.top},${layout.tip.place}`;
+  if (key === lastKey) return lastKey;
 
-  let top = sy + sh + gap;
-  let left = sx + (sw - tw) / 2;
-  let place = 'bottom';
+  spotEl.style.left = `${layout.spot.left}px`;
+  spotEl.style.top = `${layout.spot.top}px`;
+  spotEl.style.width = `${layout.spot.width}px`;
+  spotEl.style.height = `${layout.spot.height}px`;
 
-  const spaceBelow = vh - (sy + sh) - margin;
-  const spaceAbove = sy - margin;
-  const spaceLeft = sx - margin;
-  const spaceRight = vw - (sx + sw) - margin;
-
-  if (spaceBelow >= th + gap) {
-    top = sy + sh + gap;
-    place = 'bottom';
-  } else if (spaceAbove >= th + gap) {
-    top = sy - th - gap;
-    place = 'top';
-  } else if (vw >= 900 && spaceLeft >= tw + gap) {
-    left = sx - tw - gap;
-    top = sy + (sh - th) / 2;
-    place = 'left';
-  } else if (vw >= 900 && spaceRight >= tw + gap) {
-    left = sx + sw + gap;
-    top = sy + (sh - th) / 2;
-    place = 'right';
-  } else {
-    top = Math.max(margin, vh - th - margin);
-    place = 'bottom';
-  }
-
-  left = Math.max(margin, Math.min(vw - tw - margin, left));
-  top = Math.max(margin, Math.min(vh - th - margin, top));
-
-  tipEl.dataset.place = place;
-  tipEl.style.left = `${Math.round(left)}px`;
-  tipEl.style.top = `${Math.round(top)}px`;
+  tipEl.dataset.place = layout.tip.place;
+  tipEl.style.left = `${layout.tip.left}px`;
+  tipEl.style.top = `${layout.tip.top}px`;
+  return key;
 }
 
-export function showStep(step, target) {
-  if (!step || !target || typeof document === 'undefined' || !document.body) return false;
-  dismissTip();
+function nextAsyncFrame(fn) {
+  if (typeof requestAnimationFrame !== 'function') return { id: 0, sync: true };
+  let inCall = true;
+  let sync = false;
+  const id = requestAnimationFrame(() => {
+    if (inCall) { sync = true; return; }
+    fn();
+  });
+  inCall = false;
+  return { id: sync ? 0 : id, sync };
+}
 
-  if (typeof target.scrollIntoView === 'function' && typeof target.getBoundingClientRect === 'function') {
-    const r = target.getBoundingClientRect();
-    const vh = (typeof window !== 'undefined' && window.innerHeight) || 844;
-    if (r.top < 0 || r.bottom > vh) {
-      try { target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (_) { /* ignore */ }
+/** 스크롤 완료까지 scrollend + rAF 안정성 검사(+ 타임아웃)로 기다린다. */
+function waitForScrollEnd(target, onDone, { timeoutMs = 650 } = {}) {
+  let done = false;
+  let raf = 0;
+  let frames = 0;
+  let stable = 0;
+  let moved = false;
+  let ended = false;
+  let lastY = typeof window !== 'undefined' ? (window.scrollY || 0) : 0;
+  let lastTop = target && typeof target.getBoundingClientRect === 'function' ? target.getBoundingClientRect().top : 0;
+
+  const cleanup = () => {
+    if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+    clearTimeout(timer);
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('scrollend', onScrollEnd, { capture: true });
     }
-  }
+  };
+  const finish = () => {
+    if (done) return;
+    done = true;
+    cleanup();
+    onDone();
+  };
+  const onScrollEnd = () => { ended = true; if (frames >= 2) finish(); };
 
-  const opener = document.activeElement;
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('scrollend', onScrollEnd, { passive: true, capture: true });
+  }
+  const timer = setTimeout(finish, timeoutMs);
+
+  const tick = () => {
+    if (done) return;
+    frames += 1;
+    const curY = typeof window !== 'undefined' ? (window.scrollY || 0) : 0;
+    const curTop = target && typeof target.getBoundingClientRect === 'function' ? target.getBoundingClientRect().top : lastTop;
+    if (Math.abs(curY - lastY) + Math.abs(curTop - lastTop) >= 0.5) {
+      moved = true;
+      stable = 0;
+    } else {
+      stable += 1;
+    }
+    lastY = curY;
+    lastTop = curTop;
+    if ((ended && stable >= 1) || (moved && stable >= 3) || (!moved && frames >= 6)) {
+      finish();
+      return;
+    }
+    const next = nextAsyncFrame(tick);
+    raf = next.id;
+    if (next.sync) finish();
+  };
+
+  const first = nextAsyncFrame(tick);
+  raf = first.id;
+  if (first.sync) finish();
+
+  return { cancel() { if (!done) { done = true; cleanup(); } } };
+}
+
+function mountStep(step, target, opener) {
+  if (!target.isConnected || hasBlockingDialog(null)) return false;
+
   const layer = document.createElement('div');
   layer.className = 'tour-layer';
   layer.dataset.tourStep = step.key;
@@ -527,20 +772,34 @@ export function showStep(step, target) {
   const stopBtn = layer.querySelector('[data-role="stop"]');
 
   let raf = 0;
+  let closeTimer = 0;
+  let closed = false;
+  let lastKey = '';
+  let ro = null;
+
   const sync = () => {
-    raf = 0;
     if (!layer.isConnected || !target.isConnected) {
-      dismissTip();
+      dismissTip({ immediate: true });
       return;
     }
-    positionTooltip(target, spotEl, tipEl);
+    lastKey = positionTooltip(target, spotEl, tipEl, lastKey);
   };
-  const scheduleSync = () => {
-    if (raf || typeof requestAnimationFrame !== 'function') return;
-    raf = requestAnimationFrame(sync);
+  const trackFrame = () => {
+    if (closed) return;
+    const next = nextAsyncFrame(() => {
+      raf = 0;
+      if (closed) return;
+      sync();
+      trackFrame();
+    });
+    raf = next.id;
   };
 
   sync();
+  trackFrame();
+  if (typeof ResizeObserver === 'function') {
+    try { ro = new ResizeObserver(sync); ro.observe(target); } catch (_) { ro = null; }
+  }
 
   const onKey = (e) => {
     if (e.key === 'Escape') {
@@ -553,27 +812,43 @@ export function showStep(step, target) {
   };
 
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-    window.addEventListener('resize', scheduleSync, { passive: true });
-    window.addEventListener('scroll', scheduleSync, { passive: true, capture: true });
+    window.addEventListener('resize', sync, { passive: true });
+    window.addEventListener('scroll', sync, { passive: true, capture: true });
   }
   if (typeof document.addEventListener === 'function') {
     document.addEventListener('keydown', onKey);
   }
   layer.addEventListener('click', onBackdrop);
 
+  function detachInput() {
+    if (typeof document.removeEventListener === 'function') document.removeEventListener('keydown', onKey);
+    layer.removeEventListener('click', onBackdrop);
+  }
+
   function cleanup() {
-    if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+    if (closed && !layer.isConnected) return;
+    closed = true;
+    if (closeTimer) { clearTimeout(closeTimer); closeTimer = 0; }
+    if (raf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(raf); raf = 0; }
+    if (ro) { try { ro.disconnect(); } catch (_) { /* ignore */ } ro = null; }
     if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
-      window.removeEventListener('resize', scheduleSync);
-      window.removeEventListener('scroll', scheduleSync, { capture: true });
+      window.removeEventListener('resize', sync);
+      window.removeEventListener('scroll', sync, { capture: true });
     }
-    if (typeof document.removeEventListener === 'function') {
-      document.removeEventListener('keydown', onKey);
-    }
+    detachInput();
     if (typeof layer.remove === 'function') layer.remove();
     if (opener && opener.isConnected && typeof opener.focus === 'function') {
       opener.focus({ preventScroll: true });
     }
+  }
+
+  function close() {
+    if (closed) return;
+    detachInput();
+    layer.classList.add('is-closing');
+    const handle = { finishNow() { closingTips.delete(handle); cleanup(); } };
+    closingTips.add(handle);
+    closeTimer = setTimeout(() => { closingTips.delete(handle); cleanup(); }, 160);
   }
 
   function finishStep(stopAll) {
@@ -586,8 +861,35 @@ export function showStep(step, target) {
   stopBtn?.addEventListener('click', () => finishStep(true));
 
   tipEl?.focus?.({ preventScroll: true });
-  activeTip = { el: layer, key: step.key, cleanup, sync };
+  activeTip = { el: layer, key: step.key, cleanup, close, sync };
   return true;
+}
+
+export function showStep(step, target) {
+  if (!step || !target || typeof document === 'undefined' || !document.body) return false;
+  dismissTip({ immediate: true });
+
+  const opener = document.activeElement;
+  const reduced = prefersReducedMotion();
+  if (typeof target.scrollIntoView === 'function' && typeof target.getBoundingClientRect === 'function') {
+    const r = target.getBoundingClientRect();
+    const vh = (typeof window !== 'undefined' && window.innerHeight) || 844;
+    if (needsScrollIntoView(r, { height: vh })) {
+      try {
+        target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center', inline: 'nearest' });
+      } catch (_) {
+        try { target.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (__) { /* ignore */ }
+      }
+      if (!reduced && typeof requestAnimationFrame === 'function') {
+        pendingStep = waitForScrollEnd(target, () => {
+          pendingStep = null;
+          mountStep(step, target, opener);
+        });
+        return true;
+      }
+    }
+  }
+  return mountStep(step, target, opener);
 }
 
 // ------------------------------------------------------------------ 공개 진입점
@@ -596,7 +898,7 @@ export function showStep(step, target) {
  * 대상 요소가 없거나 이미 보았거나 ?tour=0 / 시연 계정이면 조용히 건너뛴다.
  */
 export function maybeShow(route, { force = false, root = (typeof document !== 'undefined' ? document : null) } = {}) {
-  dismissTip();
+  dismissTip({ immediate: true });
   const key = normalizeRoute(route);
   if (!key) return false;
 
@@ -629,9 +931,7 @@ export function replay(route = (typeof location !== 'undefined' ? location.hash 
   writeState({ introDone: false, stopped: false, guided: true, steps: {} });
   const key = normalizeRoute(route);
   return openIntro({
-    onStart: () => {
-      if (key && key !== 'login') maybeShow(key, { force: true });
-    },
+    onStart: () => (key && key !== 'login' ? maybeShow(key, { force: true }) : false),
   });
 }
 
