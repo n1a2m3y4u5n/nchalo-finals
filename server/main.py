@@ -49,7 +49,7 @@ from .demo_event import plan_with_demo, prefer_demo_event  # noqa: E402  (시연
 from .preference import register_preference_routes  # noqa: E402  (취향 모델 연결, #127)
 from .jsonutil import KoreanJSONResponse, ok  # noqa: E402
 from .realtime import CODE_RE, RealtimeService  # noqa: E402
-from .v2 import (add_people_scale, extra_models, install_walknet, merge_sources_v2,  # noqa: E402  (SPEC-v2 §3)
+from .v2 import (TEMP_AREA_RE, add_people_scale, extra_models, install_walknet, merge_sources_v2,  # noqa: E402  (SPEC-v2 §3)
                  normalize_models, register_v2_routes, warm_walknet)
 from .schemas import (KST, GroupsRequest, ParseRequest, PlanRequest,  # noqa: E402
                       SimulateRequest, normalize_iso)
@@ -514,7 +514,14 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
         req = anyvenue.prepare_plan(st, getattr(app.state, "external", None), body.model_dump())  # 서울 공연: 끝 시각·공연장 좌표(#309)
         sid_for_taste = session_id(booking_store, request)
         req = taste_mod.apply_to_request(req, preference.get_survey(sid_for_taste))  # 설문의 고른 보기·주관식 키워드를 엔진에(#471)
-        if body.area == "auto":  # 서울 어디서나(#226): 3개 지역 안이면 그 지역, 밖이면 임시 지역 기본 모드
+        temp_area = bool(body.area) and TEMP_AREA_RE.match(body.area) is not None
+        if body.area == "auto" or temp_area:  # 서울 어디서나(#226): 3개 지역 안이면 그 지역, 밖이면 임시 지역 기본 모드
+            if temp_area:  # 앞 응답의 request 가 돌려준 임시 지역(g_…)을 그대로 다시 보낸 것(인원·성별·취향 다시 계산): center 로 같은 지역을 다시 만든다
+                c = req.get("center") if isinstance(req.get("center"), dict) else None
+                if not c or c.get("lat") is None or c.get("lng") is None:
+                    _, la, ln = body.area.split("_")
+                    c = {"lat": int(la) / 1000.0, "lng": int(ln) / 1000.0}
+                req = {**req, "area": "auto", "center": c}
             req = st.engine.call("anywhere", "resolve", req)
         else:
             ensure_area(st, body.area)

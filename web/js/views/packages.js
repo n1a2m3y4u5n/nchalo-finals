@@ -417,8 +417,9 @@ function openParty(ages, onApply) {
   bindParty(dlg, next);
   dlg.querySelector('[data-role="apply"]').addEventListener('click', async (e) => {
     if (['adult', 'teen', 'child'].every((k) => next[k] === ages[k])) { closeSheet('party'); return; }
-    e.currentTarget.disabled = true;
-    try { await onApply(next); closeSheet('party'); } catch (err) { e.currentTarget.disabled = false; errorBlock(dlg.querySelector('[data-role="err"]'), err, () => dlg.querySelector('[data-role="apply"]').click()); }
+    const btn = e.currentTarget; // await 뒤에는 currentTarget이 null이라 먼저 잡아 둔다
+    btn.disabled = true;
+    try { await onApply(next); closeSheet('party'); } catch (err) { btn.disabled = false; errorBlock(dlg.querySelector('[data-role="err"]'), err, () => btn.click()); }
   });
 }
 
