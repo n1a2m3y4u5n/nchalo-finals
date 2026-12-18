@@ -9,7 +9,7 @@ globalThis.addEventListener = () => {};
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
 globalThis.sessionStorage = globalThis.localStorage;
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
-globalThis.navigator = { language: 'ko' };
+Object.defineProperty(globalThis, 'navigator', { value: { language: 'ko' }, configurable: true, writable: true });   // Node 21+ 는 navigator 가 읽기 전용 getter
 globalThis.document = { documentElement: { lang: 'ko', dataset: {} }, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], getElementById: () => ({}), createElement: () => ({ style: {}, setAttribute() {}, appendChild() {} }), head: { appendChild() {} }, body: { appendChild() {}, classList: { add() {}, remove() {}, toggle() {} } }, visibilityState: 'visible' };
 const R = await import('../web/js/route-perks.js');
 
