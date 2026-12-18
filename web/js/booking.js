@@ -39,6 +39,7 @@ export const newIdempotencyKey = () => (globalThis.crypto && crypto.randomUUID ?
 export const createBooking = (body, key) => call('POST', '/api/bookings', body, key ? { 'Idempotency-Key': key } : undefined);
 export const payBooking = (id) => call('POST', `/api/bookings/${encodeURIComponent(id)}/pay`, { method: 'virtual' });
 export const myBookings = () => call('GET', '/api/bookings/me');
+export const planSeats = (planId, party) => call('GET', `/api/plans/${encodeURIComponent(planId)}/seats?party_size=${encodeURIComponent(party)}`);
 export const lookupBooking = (code) => call('GET', `/api/bookings/lookup?code=${encodeURIComponent(code)}`);
 export const cancelBooking = (id) => call('POST', `/api/bookings/${encodeURIComponent(id)}/cancel`);
 

@@ -202,3 +202,20 @@ def test_concurrent_same_key_creates_one_booking(app):
     [t.join() for t in ts]
     assert sorted(s for s, _ in out).count(201) == 1 and all(s in (200, 201) for s, _ in out), out
     assert len({b for _, b in out}) == 1
+
+
+def test_plan_seats_marks_packages_short_of_seats(app):
+    """#649: 409 뒤 '다른 동선 보기'는 같은 인원이 그대로 예약되는 코스만 가려 낸다."""
+    _, eid = fresh_event(app)
+    plan_id, pkg_id = new_plan(app, eid)
+    seed_shops(app, eid, plan_id, pkg_id)
+    set_capacity(app, eid, 4)                       # 남은 자리 3
+    c = TestClient(app)
+    c.post("/api/session", json={})
+    got = c.get(f"/api/plans/{plan_id}/seats?party_size=4").json()
+    row = next(x for x in got["packages"] if x["package_id"] == pkg_id)
+    assert got["party_size"] == 4 and row["bookable"] is False
+    assert row["short"] and row["short"][0]["remaining"] == 3
+    ok3 = c.get(f"/api/plans/{plan_id}/seats?party_size=3").json()
+    assert next(x for x in ok3["packages"] if x["package_id"] == pkg_id)["bookable"] is True
+    assert c.get("/api/plans/p_nope/seats?party_size=2").status_code == 404

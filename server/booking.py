@@ -20,7 +20,7 @@ import threading
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from pydantic import BaseModel, Field
 
 from .errors import ApiError
@@ -1031,6 +1031,33 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         from .places import attach_real_places  # 상세 화면 새로고침용: 참고용 실제 가게 정보를 붙인다
         return ok({"plan_id": p["id"], "request": json.loads(p["request_json"]),
                    "packages": attach_real_places(json.loads(p["packages_json"])), "expires_at": p["expires_at"]})
+
+    @app.get("/api/plans/{plan_id}/seats")
+    def plan_seats(plan_id: str, party_size: int = Query(2, ge=1, le=12)):
+        """이 인원이 그대로 예약되는 패키지만 가려 준다(#649). 409 뒤 '다른 동선 보기'가 자리가 모자란 같은 코스를 다시 고르게 하지 않는다.
+        읽기 전용: 예약 잡기와 같은 정원 계산(reserved_seats)으로, 모자라거나 마감한 가게와 남은 자리를 알려 준다."""
+        p = store.one("SELECT * FROM plans WHERE id=?", (plan_id,))
+        if not p:
+            raise err(404, "not_found", "패키지 목록을 찾을 수 없습니다.")
+        if parse_t(p["expires_at"]) < now():
+            raise err(410, "plan_expired", "패키지 목록이 만료되었습니다. 다시 검색해 주세요.")
+        req = json.loads(p["request_json"])
+        event_id = req.get("event_id") or f"free-{req.get('area')}-{(req.get('start') or '')[:10]}"
+        t_now, rows = now(), []
+        snaps = [(pkg, snapshot_package(store, event_id, pkg, party_size, req)[0]) for pkg in json.loads(p["packages_json"])]
+        with store.lock:
+            for pkg, snap in snaps:
+                short = []
+                for sh in sorted({x["shop_id"] for x in snap["stops"]}):
+                    shop = store.db.execute("SELECT * FROM shops WHERE id=?", (sh,)).fetchone()
+                    if shop["closed_at"]:
+                        short.append({"shop_id": sh, "name": shop["name"], "remaining": 0, "closed": True})
+                    elif shop["capacity"] is not None:
+                        left = max(int(shop["capacity"]) - reserved_seats(store.db, event_id, sh, t_now), 0)
+                        if party_size > left:
+                            short.append({"shop_id": sh, "name": shop["name"], "remaining": left, "closed": False})
+                rows.append({"package_id": pkg.get("id"), "bookable": not short, "short": short})
+        return ok({"plan_id": plan_id, "party_size": party_size, "packages": rows})
 
     @app.post("/api/plans/{plan_id}/packages/{package_id}/home-route")
     def upgrade_home_route(plan_id: str, package_id: str):

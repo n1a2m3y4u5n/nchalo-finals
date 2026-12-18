@@ -4,10 +4,10 @@
 // 예약은 결제하기를 누를 때 만들어 바로 결제한다(같은 멱등 키라 두 번 눌러도 한 건). 결제 대기 예약을 다시 열면(#/book/…/pay/…) 그 예약으로 이어서 결제한다.
 // 인원은 확인 20 · A안의 나이대 표(party.js)를 쓴다.
 import { getLang, tt } from '../i18n.js';
-import { findPackage, getState, HOMES } from '../state.js';
+import { findPackage, getState, HOMES, setState } from '../state.js';
 import { esc, won, people, hm, diffMin, fmtDur, priceHTML } from '../format.js';
 import { emptyBlock, errorBlock, ICON, toast } from '../ui.js';
-import { createBooking, newIdempotencyKey, payBooking, myBookings, isLocal, localNoteHTML } from '../booking.js';
+import { createBooking, newIdempotencyKey, payBooking, myBookings, planSeats, isLocal, localNoteHTML } from '../booking.js';
 import { wave, HOLD } from '../wave.js';
 import { api } from '../api.js';
 import { tasteToast } from '../taste.js';
@@ -276,6 +276,30 @@ async function renderBook(root, pkgId, bookingId) {
     const left = Math.ceil(ms / 60000);
     el.innerHTML = `${ICON.clock}<span>${esc(tt(`${hm(new Date(holdEnd).toISOString())}까지 자리를 잡아 뒀어요 · ${fmtDur(left)} 남음`, `Seats held until ${hm(new Date(holdEnd).toISOString())} · ${fmtDur(left)} left`))}</span>`;
   };
+  // 자리가 모자라 409 가 난 뒤 '다른 동선 보기': 같은 인원이 그대로 예약되는 코스만 보여 준다(#649). 모자란 코스는 목록에서 뺀다
+  $('[data-role="fail"]').addEventListener('click', async (e) => {
+    const a = e.target.closest('.bx-fail-link');
+    if (!a || !failStop || !src.plan_id) return;
+    e.preventDefault();
+    const n = totalOf(ages);
+    try {
+      const seats = await planSeats(src.plan_id, n);
+      const rows = (seats && seats.packages) || [];
+      const ok = new Set(rows.filter((x) => x.bookable).map((x) => x.package_id));
+      const mine = getState().packages || [];
+      const keep = mine.filter((p) => ok.has(p.id));
+      if (rows.length && !keep.length) {
+        const f = $('[data-role="fail"]').querySelector('p');
+        if (f) f.textContent = tt(`지금은 ${n}명이 한 번에 예약되는 동선이 없어요. 인원을 줄여서 다시 해 주세요.`, `No route has seats for ${n} right now. Lower the party and try again.`);
+        return;
+      }
+      if (keep.length && keep.length < mine.length) {
+        setState({ packages: keep, pick: 0 });
+        toast(tt(`${n}명 자리가 모자란 동선 ${mine.length - keep.length}개는 뺐어요`, `Hid ${mine.length - keep.length} route(s) without seats for ${n}`));
+      }
+    } catch (_) { /* 확인이 안 되면 예전처럼 목록으로 */ }
+    location.hash = '#/packages';
+  });
   bindParty($('[data-role="party"]'), ages, () => { failStop = null; $('[data-role="err"]').innerHTML = ''; paint(); tick(); });
   paint();
   tick();
