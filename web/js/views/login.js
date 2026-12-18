@@ -28,7 +28,7 @@ export async function render(root) {
         <div class="lg-btns">
           <button type="button" class="lg-sns lg-kakao" data-sns="kakao">${KAKAO}<span>${tt('카카오로 시작하기', 'Continue with Kakao')}</span></button>
           <button type="button" class="lg-sns lg-naver" data-sns="naver">${NAVER}<span>${tt('네이버로 시작하기', 'Continue with Naver')}</span></button>
-          <button type="button" class="lg-sns lg-google" data-sns="google">${GOOGLE}<span>${tt('Google로 시작하기', 'Continue with Google')}</span></button>
+          <button type="button" class="lg-sns lg-google" data-sns="google">${GOOGLE}<span>${tt('구글로 시작하기', 'Continue with Google')}</span></button>
           <button type="button" class="btn btn-primary btn-block lg-demo" data-demo>${tt('데모로 둘러보기', 'Explore the demo')}</button>
         </div>
         <p class="lg-note">${tt('시연판이라 실제 계정은 연결하지 않았어요.<br>데모 계정으로 둘러볼 수 있어요.', 'This is a demo build, so no real account is linked.<br>You can look around with a demo account.')}</p>

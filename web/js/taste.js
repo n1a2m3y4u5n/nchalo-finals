@@ -218,7 +218,7 @@ export function reactionText(t) {
   if (conflict(t)) return { text: tt('조금만 걸으면 루프탑·야외는 뒤로 밀려요', 'With little walking, rooftop and outdoor places move down'), warn: true };
   if (t.budgetBad) return { text: tt('예산은 5,000원 단위로 5,000~300,000원이에요', 'Budget: 5,000 to 300,000 won in steps of 5,000'), warn: true };
   const n = pickedCount(t);
-  if (!n) return { text: tt('취향과 피하고 싶은 것은 후보를 고르고 순서를 정할 때, 예산과 이동은 조건으로 써요', 'Tastes and things to avoid shape the options and order; budget and getting around are conditions'), warn: false };
+  if (!n) return { text: '', warn: false }; // 안내는 위 설명 문구가 이미 한다. 같은 말을 한 번 더 보이지 않는다
   return { text: tt(`좋아요, 고른 ${n}개를 추천에 쓸게요`, `Got it, we will use your ${n} picks`), warn: false };
 }
 

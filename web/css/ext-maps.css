@@ -2,7 +2,7 @@
 .xm { margin: 12px 0 0; }
 .xm-note { margin: 0 0 4px; font-size: 15px; line-height: 1.6; color: var(--nc-text-sub, #4e5968); }
 .xm-links { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0; }
-.xm-links a { display: inline-block; padding: 8px 0; font-size: 15px; line-height: 1.5; font-weight: 500; color: var(--nc-accent-ink, #1747d1); text-decoration: underline; text-underline-offset: 3px; }
+.xm-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0; font-size: 15px; line-height: 1.5; font-weight: 500; color: var(--nc-accent-ink, #1747d1); text-decoration: underline; text-underline-offset: 3px; }
 .xm-links a:focus-visible { outline: 2px solid var(--nc-accent, #1f5bff); outline-offset: 2px; border-radius: 2px; }
 .hm .xm { margin-top: 8px; }
 .tr-note + .xm, .tr-legs + .xm { margin-top: 8px; }

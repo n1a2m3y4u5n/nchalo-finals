@@ -152,11 +152,11 @@ function menuBody() {
   return `
     <ul class="rows rows-flush">
       <li><button type="button" class="row row-taste" data-role="taste"><span class="row-ico">${ICON.chat}</span><span class="row-text"><span class="row-title">${esc(en ? 'Change my taste' : '내 취향 바꾸기')}</span></span>${tasteSummary() ? `<span class="row-val">${esc(tasteSummary())}</span>` : ''}${ICON.chevR}</button></li>
-      <li class="menu-phone"><a class="row" href="#/dashboard" data-go><span class="row-ico">${ICON.db}</span><span class="row-text"><span class="row-title">${esc(t('nav.console'))}</span><span class="row-sub">${esc(en ? 'For organizers: demand and policy' : '주최사용: 수요와 정책 보기')}</span></span>${ICON.chevR}</a></li>
-      <li><a class="row" href="#/shop" data-go><span class="row-ico">${ICON.store}</span><span class="row-text"><span class="row-title">${esc(en ? 'Shop check-in' : '거점 체크인')}</span><span class="row-sub">${esc(en ? 'For shop staff: sign in and scan QR' : '가게 직원용: 로그인하고 QR 스캔')}</span></span>${ICON.chevR}</a></li>
-      <li><a class="row" href="#/sources" data-go><span class="row-ico">${ICON.db}</span><span class="row-text"><span class="row-title">${esc(t('nav.sources'))}</span><span class="row-sub">${esc(t('menu.sourcesSub'))}</span></span>${ICON.chevR}</a></li>
+      <li class="menu-phone"><a class="row" href="#/dashboard" data-go><span class="row-ico">${ICON.grid}</span><span class="row-text"><span class="row-title">${esc(t('nav.console'))}</span></span>${ICON.chevR}</a></li>
+      <li><a class="row" href="#/shop" data-go><span class="row-ico">${ICON.store}</span><span class="row-text"><span class="row-title">${esc(en ? 'Shop check-in' : '거점 체크인')}</span></span>${ICON.chevR}</a></li>
+      <li><a class="row" href="#/sources" data-go><span class="row-ico">${ICON.db}</span><span class="row-text"><span class="row-title">${esc(t('nav.sources'))}</span></span>${ICON.chevR}</a></li>
     </ul>
-    ${getAuth() ? `<ul class="rows rows-flush"><li><button type="button" class="row" data-logout><span class="row-ico">${ICON.group}</span><span class="row-text"><span class="row-title">${esc(tt('로그아웃', 'Log out'))}</span></span>${ICON.chevR}</button></li></ul>` : ''}`;
+    ${getAuth() ? `<ul class="rows rows-flush"><li><button type="button" class="row" data-logout><span class="row-ico">${ICON.logout}</span><span class="row-text"><span class="row-title">${esc(tt('로그아웃', 'Log out'))}</span></span>${ICON.chevR}</button></li></ul>` : ''}`;
 }
 // PC 왼쪽 메뉴 아래 묶음: 시트와 같은 항목(≡ 버튼은 PC에서 없앴다)
 function sideRow(href, ico, label, attr = '') {

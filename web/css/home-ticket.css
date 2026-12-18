@@ -14,6 +14,7 @@
     height: clamp(160px, calc(100dvh - 435px), 620px);
     min-height: 0; max-height: none;
   }
+  .scr-bp .stage-home .leaflet-control-attribution { margin-bottom: 80px !important; } /* 탑승권이 지도 아래 70px를 덮으니 출처 글자는 그 위로 */
 }
 @media (min-width: 640px) and (max-width: 1023px) {
   .scr-bp > .stage.stage-home { height: clamp(200px, calc(100vh - 415px), 760px); height: clamp(200px, calc(100dvh - 415px), 760px); }

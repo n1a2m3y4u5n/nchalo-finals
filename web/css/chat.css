@@ -95,7 +95,7 @@ ol.ac-md-l { list-style: decimal outside; }
 
 /* 알약 빠른 답 */
 .ac-pills { display: flex; flex-wrap: wrap; gap: 11px 8px; padding-bottom: 3px; }
-.ac-pill { min-height: 44px; padding: 10px 16px; border: 1px solid transparent; border-radius: 22px; background: var(--ac-gray); color: var(--ac-ink); font: inherit; font-size: 16px; line-height: 22px; font-weight: 500; cursor: pointer; white-space: nowrap;
+.ac-pill { min-height: 44px; padding: 10px 16px; border: 1px solid transparent; border-radius: 12px; background: var(--ac-gray); color: var(--ac-ink); font: inherit; font-size: 16px; line-height: 22px; font-weight: 500; cursor: pointer; white-space: nowrap;
   box-shadow: var(--ac-lift), 0 3px 0 var(--ac-gray-ledge); transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.15s; }
 .ac-pill:hover { background: #e9ecf1; }
 .ac-pill:active { transform: translateY(2px); box-shadow: 0 1px 2px rgba(17, 24, 39, 0.08), 0 1px 0 var(--ac-gray-ledge); }
