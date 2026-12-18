@@ -333,6 +333,10 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
         if (n === 0) break;
       }
       if (best.n && !force) { epLayer.removeLayer(m); return; }
+      // 보이는 지도(시트 위, 오른쪽 확대 단추 왼쪽) 안으로 밀어 넣는다: 어느 자리도 안에 안 들어가거나 앵커가 화면 밖이어도 잘리지 않게
+      const cx = Math.max(4, Math.min(best.rect.x, size.x - 56 - w));
+      const cy = Math.max(4, Math.min(best.rect.y, size.y - bottom - h));
+      best.dx += cx - best.rect.x; best.dy += cy - best.rect.y; best.rect.x = cx; best.rect.y = cy;
       el.style.transform = `translate(${best.dx}px, ${best.dy}px)`;
       taken.push(best.rect);
       others.forEach((o) => { if (hit(best.rect, o.rect)) { o.e.style.visibility = 'hidden'; o.e.dataset.epHid = '1'; } }); // 우선순위: 도착·출발 이름표가 가게 이름표보다 위, 겹치면 낮은 쪽을 숨긴다
