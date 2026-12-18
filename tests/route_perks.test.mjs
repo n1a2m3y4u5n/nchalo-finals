@@ -36,8 +36,8 @@ test('준비 시각: 예정이면 나서는 시각+걷기, 예정이 지나면 �
   const out = Date.parse('2026-12-19T23:00:00+09:00');
   const night = () => ({ stops: [{ s: { index: 0 }, out: out - 3600000 }, { s: { index: 1 }, out }] });
   const pk = { store: { name: '배스킨라빈스', walk: 6 } };
-  const before = R.readyAt(B(), pk, out - 600000, night);
-  assert.equal(before.at, out + 6 * 60000); assert.equal(before.shifted, false);
+  const before = R.readyAt(B(), pk, out - 20 * 60000, night);
+  assert.equal(before.at, out - 5 * 60000); assert.equal(before.shifted, false); // 마지막 가게를 6+5분 일찍 나서 원래 시각에 픽업을 마친다
   const late = R.readyAt(B(), pk, out + 20 * 60000, night);
   assert.equal(late.at, out + 26 * 60000); assert.equal(late.shifted, true);
   const left = R.readyAt(B(), { ...pk, leftAt: out + 5 * 60000 }, out + 30 * 60000, night);
@@ -46,9 +46,9 @@ test('준비 시각: 예정이면 나서는 시각+걷기, 예정이 지나면 �
 
 test('칸: 광고·시연 예시 표시, 픽업 저장·취소', () => {
   const h = R.perksHTML(B(), { walks: [{ k: 0, from: '공연장', to: '1차', walk: 40, ride: 12 }], store: { name: '배스킨라빈스 가까운점', walk: 2 } });
-  assert.match(h, /광고/); assert.match(h, /시연 예시\(제휴 전\)/); assert.match(h, /킥보드로 약 12분/); assert.match(h, /픽업 예약하기/);
-  R.savePickup('b1', { store: { name: '배스킨라빈스 가까운점', walk: 2 }, item: 'quarter' });
-  assert.equal(R.loadPickup('b1').item, 'quarter');
+  assert.match(h, /광고/); assert.match(h, /시연 예시\(제휴 전\)/); assert.match(h, /킥보드로 약 12분/); assert.match(h, /픽업 요청/); assert.doesNotMatch(h, /파인트|쿼터/);
+  R.savePickup('b1', { store: { name: '배스킨라빈스 가까운점', walk: 2 } });
+  assert.equal(R.loadPickup('b1').store.name, '배스킨라빈스 가까운점');
   R.savePickup('b1', null);
   assert.equal(R.loadPickup('b1'), null);
 });
@@ -58,4 +58,21 @@ test('?ads=0 이면 이동 중 줄도 없다', () => {
   assert.equal(R.walkSheetPerksHTML(B(), { walking: true, walkCur: 30, next: B().package.stops[0] }), '');
   globalThis.location.search = '';
   assert.match(R.walkSheetPerksHTML(B(), { walking: true, walkCur: 30, next: B().package.stops[0] }), /킥보드로 약/);
+});
+
+test('픽업을 요청하면 마지막 가게 뒤 정거장으로 들어가고, 취소하면 빠진다', () => {
+  const b = B();
+  assert.equal(R.withPickup(b), b);
+  R.savePickup('b1', { store: { name: '배스킨라빈스 가까운점', lat: 37.5165, lng: 127.1115, walk: 2 } });
+  const v = R.withPickup(b, Date.parse('2026-12-19T22:00:00+09:00'));
+  const names = v.package.stops.map((s) => s.name);
+  assert.deepEqual(names, ['1차', '2차', '배스킨라빈스 가까운점', '집']);
+  const p = v.package.stops[2];
+  assert.ok(p.pickup && !p.shop_id && p.lat === 37.5165);
+  assert.ok(Date.parse(p.depart) > Date.parse(p.eta));
+  assert.equal(R.lastShopOf(v).name, '2차');          // 픽업 정거장은 가게로 세지 않는다
+  assert.equal(R.bare(v).package.stops.length, 3);
+  assert.equal(R.withPickup(v).package.stops.filter((s) => s.pickup).length, 1); // 두 번 넣지 않는다
+  R.savePickup('b1', null);
+  assert.equal(R.withPickup(b).package.stops.length, 3);
 });

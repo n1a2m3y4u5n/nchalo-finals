@@ -15,7 +15,7 @@ import { parseMyRoute, bookingById, liveLineText, ticketListHTML } from '../my-l
 import { mountTicketQRs } from '../ticket.js';
 import { runOnboarding } from './onboard.js';
 import { mountChangeReq } from '../change-req.js';
-import { mountRoutePerks } from '../route-perks.js';
+import { mountRoutePerks, withPickup } from '../route-perks.js';
 
 const POLL_MS = 15000;
 const BACK_ICO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
@@ -167,7 +167,8 @@ export async function render(root, { params }) {
     document.body.classList.remove('my-walk');
     findFold.hidden = true;
     current = null;
-    const target = bookingById(bookings, targetId);
+    const found = bookingById(bookings, targetId);
+    const target = found && withPickup(found); // 픽업을 요청했으면 마지막 가게 뒤에 픽업 정거장을 넣어 보인다(#697)
     if (!target) {
       shell.classList.add('is-empty');
       hero.innerHTML = notFoundHTML();
@@ -204,7 +205,7 @@ export async function render(root, { params }) {
     passMap = mountNightMap(hero, target);
     // 가는 길 혜택(#686): 결제와 관리 바로 위. 오래 걷는 구간 킥보드 + 집 가는 길 픽업(시연 예시)
     const paySec0 = hero.querySelector('.mn-pay-sec');
-    if (paySec0) { const box = document.createElement('div'); paySec0.before(box); perks = mountRoutePerks(box, target); }
+    if (paySec0) { const box = document.createElement('div'); paySec0.before(box); perks = mountRoutePerks(box, target, { onChange: () => { if (alive && known) draw([...known.values()]); } }); }
     refineLegs(target, () => { if (alive && known) draw([...known.values()]); });
     bindCommon();
     // 시간 변경 요청 칸(#670): 결제와 관리 바로 위
