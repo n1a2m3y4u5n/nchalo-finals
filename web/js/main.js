@@ -2,6 +2,7 @@
 // loaded only for the routes that draw maps or charts. #/dashboard stays the policy console (W2).
 // v3 shell: one top bar (phone 56px, desktop 64px with the four sections inline), a 4-tab bar on phones,
 // and a menu sheet for data sources, language and mock mode.
+import './version-check.js';
 import { t, tt, getLang, setLang, onLang, applyI18n } from './i18n.js';
 import { MOCK, mockHref, api } from './api.js';
 import { errorBlock, ensureLibs, loadStyle, openSheet, ICON } from './ui.js';
