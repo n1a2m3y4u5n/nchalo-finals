@@ -909,3 +909,10 @@ details.cx-twin[open] > summary { margin-bottom: var(--nc-space-2); }
   .cxai-x { display: inline-flex; position: absolute; top: 12px; right: 16px; z-index: 1; min-height: 44px; padding: 0 12px; align-items: center; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 600; color: var(--cx-sub); cursor: pointer; }
 }
 @media (min-width: 1024px) and (max-width: 1279px) { .cx.cx-app { grid-template-columns: 240px minmax(0, 1fr); } }
+
+/* 오른쪽에 AI 상담 칸이 열로 붙는 1280~1599px에서는 본문이 820px 안팎이라, 막대 목록과 상세·두 열 목록을 한 줄로 쌓는다 */
+@media (max-width: 1599px) {
+  .c29-two { grid-template-columns: minmax(0, 1fr); }
+  .c29-live { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .c29-live-r { max-width: none; }
+}
