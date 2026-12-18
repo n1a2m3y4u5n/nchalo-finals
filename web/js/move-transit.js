@@ -46,7 +46,18 @@ export function homeRoute(b, hp) {
   const stops = (b.package.stops || []).filter((s) => typeof s.lat === 'number');
   const last = stops[stops.length - 1];
   const real = secs.some((s) => s.mode !== 'walk' && Array.isArray(s.path) && s.path.length);
-  return { real, sections: real ? secs : [], from: ll(last), to: ll(b.package.home), name: (b.package.home && b.package.home.name) || '' };
+  return { real, sections: real ? secs : [], from: ll(last), to: ll(b.package.home), name: (b.package.home && b.package.home.name) || '', lastMile: hp.last_mile || null };
+}
+
+/** 내린 역 → 집 문 앞 한 줄(#375). last_mile 이 없으면 ''. */
+function lastMileRow(lm) {
+  if (!lm || !lm.mode) return '';
+  const from = lm.from ? tt(`${lm.from}에서 집 앞까지`, `from ${lm.from} to your door`) : tt('내린 곳에서 집 앞까지', 'to your door');
+  if (lm.mode === 'walk') {
+    return `<li class="tr-leg walk"><span class="tr-rail" aria-hidden="true"><i class="tr-walk"></i></span><div class="tr-body"><p class="tr-w"><b>${esc(tt(`도보 ${mins(lm.minutes)}분`, `Walk ${mins(lm.minutes)} min`))}</b><span>${esc(from)}</span></p></div></li>`;
+  }
+  const fare = typeof lm.fare_won === 'number' ? tt(` · 약 ${lm.fare_won.toLocaleString('ko-KR')}원`, ` · about ₩${lm.fare_won.toLocaleString('en-US')}`) : '';
+  return `<li class="tr-leg ride"><span class="tr-rail" aria-hidden="true"><i class="tr-bar" style="--c:${GRAY}"></i></span><div class="tr-body"><p class="tr-t"><b>${esc(tt('택시', 'Taxi'))}</b><span class="num">${esc(tt(`약 ${mins(lm.minutes)}분`, `~${mins(lm.minutes)} min`))}</span></p><p class="tr-s">${esc(from + fare)}</p>${lm.note ? `<p class="tr-s">${esc(lm.note)}</p>` : ''}</div></li>`;
 }
 
 /** 시트 구간 목록(세로 레일). approx: {walk, ride} 분(알 때만). */
@@ -57,12 +68,16 @@ export function legsHTML(hr, approx = {}) {
   if (!hr.real) {
     out.push(walk(Number.isFinite(approx.walk) ? tt(`도보 약 ${mins(approx.walk)}분`, `Walk ~${mins(approx.walk)} min`) : tt('도보', 'Walk'), tt('가까운 역까지', 'to the nearest station'), true));
     out.push(row('<i class="tr-bar" style="--c:#C3C8D0"></i>', `<p class="tr-t"><b>${esc(Number.isFinite(approx.ride) ? tt(`지하철 약 ${mins(approx.ride)}분`, `Subway ~${mins(approx.ride)} min`) : tt('지하철', 'Subway'))}</b></p><p class="tr-s">${esc(tt('타는 역과 환승은 아직 몰라요', 'Boarding station and transfers are not known yet'))}</p>`, ' ride'));
-    out.push(walk(tt('도보', 'Walk'), tt('내린 역에서 집까지', 'from the station to home'), true));
+    out.push(lastMileRow(hr.lastMile) || walk(tt('도보', 'Walk'), tt('내린 역에서 집까지', 'from the station to home'), true));
     return `<ol class="tr-legs approx">${out.join('')}</ol>
       <div class="tr-note">${ICON.info}<p>${esc(tt('실시간 경로를 못 받아 거리로 계산했어요', 'Live route unavailable, estimated by distance'))}<span>${esc(tt('잠시 뒤 다시 받아 볼게요', 'We will try again shortly'))}</span></p></div>`;
   }
   const secs = hr.sections;
   secs.forEach((s, i) => {
+    if (s.mode === 'taxi') { // 내린 역 → 집 문 앞이 멀면 택시 근사(#375)
+      out.push(lastMileRow({ ...(hr.lastMile || {}), mode: 'taxi', from: s.start, minutes: s.minutes, fare_won: s.fare_won ?? (hr.lastMile || {}).fare_won }));
+      return;
+    }
     if (s.mode === 'walk') {
       const prev = secs.slice(0, i).reverse().find((x) => x.mode !== 'walk');
       const next = secs.slice(i + 1).find((x) => x.mode !== 'walk');
@@ -189,7 +204,7 @@ export function drawHome(L, layer, hr, map) {
       edge.push(label([(hr.from[0] + p[0]) / 2, (hr.from[1] + p[1]) / 2], tt('대략 계산', 'Estimate'), null, ' quiet'));
       return;
     }
-    const lastRide = [...hr.sections].reverse().find((s) => s.mode !== 'walk' && s.path && s.path.length > 1);
+    const lastRide = [...hr.sections].reverse().find((s) => s.mode !== 'walk' && s.mode !== 'taxi' && s.path && s.path.length > 1);
     if (!lastRide) return;
     const z = lastRide.path[lastRide.path.length - 1];
     const p = lastInside(map, lastRide.path);
@@ -217,6 +232,7 @@ export function drawHome(L, layer, hr, map) {
       return;
     }
     if (s.path.length < 2) return;
+    if (s.mode === 'taxi') { add(L.polyline(s.path, { ...pane, color: GRAY, weight: 5, opacity: 1, dashArray: '10 8', lineCap: 'butt' })); return; }
     rides.push(s);
   });
   rides.forEach((s) => add(L.polyline(s.path, { ...pane, color: '#fff', weight: 12, opacity: 1, lineCap: 'round', lineJoin: 'round' })));

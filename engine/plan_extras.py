@@ -8,7 +8,7 @@ apply(packages, q): 완성된 패키지에 선택 기능 결과(실내 택시 �
 """
 from __future__ import annotations
 
-from . import carplan, farhome, leg_geometry, live_transit, transit_route, weather_pref
+from . import carplan, farhome, lastmile, leg_geometry, live_transit, transit_route, weather_pref
 
 
 def route_ok(q: dict, route: list[dict], legs: list[dict]) -> bool:
@@ -25,5 +25,6 @@ def apply(packages: list[dict], q: dict) -> list[dict]:
             p.setdefault("meta", {}).update({"indoor": True, "walk_cap_m": weather_pref.WALK_CAP_M})
             weather_pref.ride_short_hops(p)
     packages = transit_route.apply([carplan.apply(p, q) for p in packages], q)   # ODsay 실제 경로(#258)
+    packages = [lastmile.apply(p, q) for p in packages]   # 내린 역 → 집 문 앞(도보·택시, #375)
     packages = [farhome.finalize(live_transit.apply(p, q), q) for p in packages]   # 서울 밖 집(#318)
     return [leg_geometry.apply(p) for p in packages]   # 지도 선을 길 따라(walknet·ODsay), 없으면 approx(#302)
