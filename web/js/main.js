@@ -28,6 +28,7 @@ const ROUTES = [
   { re: /^\/(?:concierge|chat)$/, load: () => import('./views/concierge.js'), nav: 'concierge', css: ['css/chat.css'] }, // AI 대화(#282): 홈 'AI와 오늘 밤 정하기'도 여기로. 지도(leaflet)는 화면이 답에 필요할 때 스스로 불러 와 입장을 막지 않는다
   { re: /^\/dashboard(?:\/(.*))?$/, load: () => import('./views/dashboard.js'), nav: 'dashboard', libs: ['leaflet', 'chart'], css: ['css/console.css'], wide: true },
   { re: /^\/sources$/, load: () => import('./views/sources.js'), nav: 'sources' },
+  { re: /^\/partners$/, load: () => import('./views/partners.js'), nav: 'partners', back: () => ({ href: '#/start', label: tt('홈으로', 'Back to home'), history: true }) }, // 제휴·혜택(#615)
 ];
 
 const view = document.getElementById('view');
@@ -204,6 +205,7 @@ function menuBody() {
     <ul class="rows rows-flush">
       <li><button type="button" class="row row-taste" data-role="taste"><span class="row-ico">${ICON.chat}</span><span class="row-text"><span class="row-title">${esc(en ? 'Change my taste' : '내 취향 바꾸기')}</span></span>${tasteSummary() ? `<span class="row-val">${esc(tasteSummary())}</span>` : ''}${ICON.chevR}</button></li>
       <li class="menu-phone"><a class="row" href="#/dashboard" data-go><span class="row-ico">${ICON.grid}</span><span class="row-text"><span class="row-title">${esc(t('nav.console'))}</span></span>${ICON.chevR}</a></li>
+      <li><a class="row" href="#/partners" data-go><span class="row-ico">${ICON.ticket}</span><span class="row-text"><span class="row-title">${esc(en ? 'Partners & perks' : '제휴·혜택')}</span></span>${ICON.chevR}</a></li>
       <li><a class="row" href="#/shop" data-go><span class="row-ico">${ICON.store}</span><span class="row-text"><span class="row-title">${esc(en ? 'Shop check-in' : '거점 체크인')}</span></span>${ICON.chevR}</a></li>
       <li><a class="row" href="#/sources" data-go><span class="row-ico">${ICON.db}</span><span class="row-text"><span class="row-title">${esc(t('nav.sources'))}</span></span>${ICON.chevR}</a></li>
     </ul>
@@ -218,6 +220,7 @@ function renderSide() {
   if (!host) return;
   const en = getLang() === 'en';
   host.innerHTML = sideRow('', ICON.chat, en ? 'Change my taste' : '내 취향 바꾸기', 'data-side="taste"')
+    + sideRow('#/partners', ICON.ticket, en ? 'Partners & perks' : '제휴·혜택')
     + sideRow('#/shop', ICON.store, en ? 'Shop check-in' : '거점 체크인')
     + sideRow('#/sources', ICON.db, t('nav.sources'))
     + sideRow('#/dashboard', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>', t('nav.console'))
