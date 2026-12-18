@@ -2,8 +2,7 @@
 // 가게 사이 이동 분, 귀가. 값은 모두 /api/plan 패키지의 실제 필드(stops[].arrive·name·poi_kind·item, legs[].minutes, home_plan)다.
 // 줄 모양은 코스 비교(packages.js)의 순서 목록(.st)과 같다.
 import { tt, getLang } from './i18n.js';
-import { esc, hm, won, fmtDur, priceHTML } from './format.js';
-import { perPerson } from './routes-map.js';
+import { esc, hm, fmtDur, priceHTML } from './format.js';
 import { homeLine } from './views/packages.js';
 
 const KIND_WORD = { restaurant: ['식당', 'Restaurant'], food: ['식당', 'Restaurant'], meat: ['고기', 'BBQ'], bar: ['술집', 'Bar'], pub: ['술집', 'Pub'], izakaya: ['이자카야', 'Izakaya'], cafe: ['카페', 'Cafe'], dessert: ['디저트', 'Dessert'], bakery: ['빵집', 'Bakery'] };
@@ -80,9 +79,7 @@ export function trendDetailHTML(route) {
     const hl = homeLine(p);
     if (hl) rows.push(mv(hl.text, hl.warn));
   }
-  const per = perPerson(p, 2);
   const keys = [
-    per != null ? `<span>${esc(tt('1인', 'Each'))} <b>${esc(won(per))}</b></span>` : '',
     homeAt(p) ? `<span>${esc(tt('귀가', 'Home'))} <b class="at">${esc(hm(homeAt(p)))}</b></span>` : '',
     mg.min == null
       ? `<span><b${mg.bad ? ' class="bad"' : ''}>${esc(p.after_last_train ? tt('막차 이후 귀가', 'After the last train') : tt('택시로 귀가', 'Home by taxi'))}</b></span>`
