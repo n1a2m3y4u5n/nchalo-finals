@@ -4,6 +4,7 @@
 import { t, tt, getLang, setLang } from '../i18n.js';
 import { api, goodRoute } from '../api.js';
 import { stepSummary } from '../flow.js';
+import { planEmptyHTML, fillPlanSoon } from '../plan-empty.js';
 import { getState, setState, nearestHome } from '../state.js';
 import { esc, won, hm, dateLabel, matchChance } from '../format.js';
 import { drawPackage } from '../map.js';
@@ -486,7 +487,9 @@ export async function render(root) {
       root.querySelector('.stage').hidden = true;
       root.querySelector('[data-role="said"]').hidden = true;
       // 탭이 아니라 흐름의 한 단계라서, 계획 없이 열면(딥링크) 자동으로 만들지 않고, 홈으로 가는 단추만 둔다
-      body.innerHTML = `<div class="ps-empty"><div class="state-empty"><h1 class="hs-h" tabindex="-1" data-role="h1">${esc(tt('아직 만든 코스가 없어요', 'No route yet'))}</h1><div class="se-act"><a class="btn btn-primary btn-cta btn-block" href="#/start">${esc(tt('공연 고르고 코스 만들기', 'Pick a show and plan'))}</a></div></div></div>`;
+      scr.classList.add('is-empty');
+      body.innerHTML = planEmptyHTML();
+      fillPlanSoon(body);
       return;
     }
     if (sel >= packages.length) sel = 0;
