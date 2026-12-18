@@ -30,27 +30,31 @@ export function drawExits(L, layer, doc, { assigned = null, departAt = null, wal
   const exits = (doc && doc.exits) || [];
   const mine = assigned && (exits.find((e) => e.id === assigned.id) || assigned);
   const dots = L.layerGroup().addTo(layer);
-  // 지도 축척에서 32px 안에 겹치면 공연장 중심에서 바깥쪽으로 밀어 모두 보이게 한다(방향은 그대로). 확대·축소 때 다시 놓는다.
+  // 지도 축척에서 출구끼리 가까워 겹치면(공연장이 작게 보이는 낮은 확대) 점을 작게 줄이고, 그래도 겹치는 것만 공연장 중심에서
+  // 바깥쪽으로 조금(최대 24px) 민다. 예전에는 34px 점을 96px까지 밀어 출구가 건물에서 멀리 떨어져 보였다(#376). 확대·축소 때 다시 놓는다.
   const place = () => {
     dots.clearLayers();
     const m = map || layer._map;
+    const real = m ? exits.map((e) => m.latLngToLayerPoint([e.lat, e.lng])) : [];
+    const tight = real.some((a, i) => real.some((b, j) => j > i && a.distanceTo(b) < 36));
+    const gap = tight ? 28 : 34;
     const taken = mine && m ? [m.latLngToLayerPoint([mine.lat, mine.lng])] : [];
     // 공연장 핀(점과 그 위 알약)과 겹치지 않게 그 자리도 피한다
     if (m && avoid) { const a = m.latLngToLayerPoint(avoid); taken.push(a, a.subtract(window.L.point(0, 30))); }
     const c = m && exits.length ? m.latLngToLayerPoint([exits.reduce((a, e) => a + e.lat, 0) / exits.length, exits.reduce((a, e) => a + e.lng, 0) / exits.length]) : null;
-    exits.forEach((e) => {
+    exits.forEach((e, idx) => {
       if (mine && e.id === mine.id) return;
       let ll = [e.lat, e.lng];
       if (m) {
-        let pt = m.latLngToLayerPoint(ll);
+        let pt = real[idx];
         const d = pt.subtract(c);
         const len = Math.hypot(d.x, d.y) || 1;
         const u = len > 0.5 ? d.divideBy(len) : window.L.point(0, -1);
-        for (let k = 0; k < 16 && taken.some((q) => q.distanceTo(pt) < 34); k += 1) pt = pt.add(u.multiplyBy(6));
+        for (let k = 0; k < 4 && taken.some((q) => q.distanceTo(pt) < gap); k += 1) pt = pt.add(u.multiplyBy(6));
         taken.push(pt);
         ll = m.layerPointToLatLng(pt);
       }
-      const html = `<span class="vx-dot" title="${esc(e.name)}">${esc(shortOf(e))}</span>`;
+      const html = `<span class="vx-dot${tight ? ' sm' : ''}" title="${esc(e.name)}">${esc(shortOf(e))}</span>`;
       L.marker(ll, { icon: L.divIcon({ className: 'vx-wrap', html, iconSize: [0, 0], iconAnchor: [0, 0] }), interactive: false, keyboard: false, zIndexOffset: 300, alt: e.name }).addTo(dots);
     });
   };
