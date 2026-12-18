@@ -2,7 +2,7 @@
 // (last-train plan, shared ride, inline gender choice) -> folded details (price breakdown with who funds it
 // and the off-peak reward, crowd spreading, reasons, data) -> sticky "N명 X원 예약하기" -> booking (views/book.js).
 import { homeModesHTML, bindHomeModes, homePickOf } from '../home-modes.js';
-import { withHomePick } from '../course-b.js';
+import { withHomePick, homeChoiceOf } from '../course-b.js';
 import { extMapsHTML, estimateNote } from '../ext-maps.js';
 import { t, tt, getLang } from '../i18n.js';
 import { api, MOCK } from '../api.js';
@@ -95,18 +95,16 @@ export function realNoteHTML(pkg) {
 export function withHomeLeg(pkg, { map = false } = {}) {
   const ch = pkg && pkg.home_choice;
   if (!ch || ch.mode === 'transit') return pkg;
-  const hp = pkg.home_plan || (pkg.ride_home && pkg.ride_home.home_plan) || {};
-  const o = (hp.home_options || []).find((x) => x && x.default);
+  const hc = homeChoiceOf(pkg);
   const home = (pkg.stops || []).find((s) => s.kind === 'home');
-  if (!o || !home) return pkg;
-  const src = (ch.mode === 'car' ? hp.car : hp.taxi) || {};
-  const path = Array.isArray(o.path) && o.path.length >= 2 ? o.path : null;
+  if (!hc || hc.mode === 'transit' || !home) return pkg;
+  const path = hc.path;
   const legs = [];
   (pkg.legs || []).forEach((l) => {
     if (l.to !== home.order) { legs.push(l); return; }
     if (map && !path) return;
-    legs.push({ from: l.from, to: l.to, mode: ch.mode, minutes: Number.isFinite(o.total_min) ? Math.round(o.total_min) : l.minutes,
-      distance_km: Number.isFinite(src.distance_km) ? src.distance_km : null, ...(path ? { line: path, line_approx: false } : {}) });
+    legs.push({ from: l.from, to: l.to, mode: hc.mode, minutes: hc.minutes != null ? hc.minutes : l.minutes,
+      distance_km: hc.km, ...(path ? { line: path, line_approx: false } : {}) });
   });
   const out = { ...pkg, legs };
   if (map) { out.home_plan = null; if (pkg.ride_home) out.ride_home = { ...pkg.ride_home, home_plan: null }; }
@@ -172,6 +170,19 @@ function drawDetailMap(map, layer, pkg) {
 export function rideHTML(pkg) {
   const r = pkg.ride_home;
   const en = getLang() === 'en';
+  // 택시·자차를 골랐으면 막차·귀가 지하철 대신 그 수단 한 값(homeChoiceOf)으로: 수단·출발·집 도착·따로 내는 돈
+  const hc = homeChoiceOf(pkg);
+  if (hc && hc.mode !== 'transit') {
+    const car = hc.mode === 'car';
+    const what = [hc.label, hc.minutes != null ? `${hc.costApprox ? tt('약 ', 'about ') : ''}${fmtDur(hc.minutes)}` : '', hc.km != null ? km(hc.km) : ''].filter(Boolean).join(' · ');
+    const cost = typeof hc.cost === 'number' && hc.cost > 0 ? `${hc.costApprox ? tt('약 ', 'about ') : ''}${won(hc.cost)} · ${tt('따로 내요', 'paid separately')}` : tt('따로 내요', 'paid separately');
+    return `<dl class="ride-figs confirm">
+      <div><dt>${esc(tt('수단', 'By'))}</dt><dd class="txt">${esc(what)}</dd></div>
+      <div><dt>${esc(tt('출발', 'Leave'))}</dt><dd class="num">${esc(hm(hc.depart))}</dd></div>
+      <div><dt>${esc(tt('집 도착', 'Home'))}</dt><dd class="num">${esc(hm(hc.arrive))}</dd></div>
+      <div><dt>${esc(car ? tt('유류·통행료', 'Fuel and tolls') : tt('택시 요금', 'Taxi fare'))}</dt><dd class="txt">${esc(cost)}</dd></div>
+    </dl>`;
+  }
   const plan = homePlanHTML(pkg);
   if (!r) {
     const last = (pkg.legs || [])[pkg.legs.length - 1];
@@ -337,6 +348,8 @@ export async function render(root, { params }) {
     if (ride) ride.innerHTML = `${rideHTML(v)}${homeModesHTML(base)}`;
     const tl = root.querySelector('[data-role="tl"]');
     if (tl) tl.innerHTML = timelineHTML(v);
+    const tb = root.querySelector('.timebar');
+    if (tb) { const h = timeBarHTML(v); if (h) tb.outerHTML = h; }
     if (map && layer) drawDetailMap(map, layer, v);
     const dp = root.querySelector('.dt-price');
     if (dp) dp.innerHTML = priceHTML({ list: vp.list_total, pay: vp.package_total, per: tt('1인', 'each'), big: true, save: true, cls: 'dt-pv' });

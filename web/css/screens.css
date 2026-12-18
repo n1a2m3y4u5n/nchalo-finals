@@ -200,3 +200,8 @@
 @media (min-width: 600px) { .scr-dt .tl-row { flex-wrap: nowrap; } } /* 넓으면 가격을 이름 옆 한 줄에, 좁으면 가격 줄 전체가 다음 줄로(끊지 않는다) */
 .scr-dt .tl-link { margin-top: 4px; }
 .scr-dt .tl-body { padding-bottom: 16px; }
+
+/* 귀가 상자(사장님 12-18): 상자 안 상자 대신 나눔선 줄 */
+.ride-card .ride-figs.confirm { width: 100%; padding: 0; border: 0; border-radius: 0; background: none; gap: 0; border-top: 1px solid var(--nc-border); }
+.ride-card .ride-figs.confirm dd { font-size: var(--nc-fs-s); font-weight: 600; letter-spacing: 0; }
+.ride-card .ride-figs.confirm dd.accent { font-size: var(--nc-fs-l); }

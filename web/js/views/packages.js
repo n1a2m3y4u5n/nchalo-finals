@@ -12,7 +12,7 @@ import { stageMap, chip, frame } from '../stage.js';
 import { routeArrows } from '../route-arrows.js';
 import { routeOf, refineLegs, drawRoutes, venuePin, pointsOf, stopKind } from '../routes-map.js';
 import { routeTags, placeLabels } from '../route-tags.js';
-import { routeLineHTML, switcherHTML, timelineHTML, homeChooserHTML, priceSummaryHTML, payListHTML, homeMapOf, pickedIndex, homeOptions } from '../course-b.js';
+import { routeLineHTML, switcherHTML, timelineHTML, homeChooserHTML, priceSummaryHTML, payListHTML, homeMapOf, pickedIndex, homeOptions, withHomePick } from '../course-b.js';
 import { partnerPickHTML } from '../partner-ads.js';
 import { sectionMarks, addMarks } from '../mode-marks.js';
 import { lineColor } from '../line-color.js';
@@ -111,7 +111,8 @@ export function timeBarHTML(p) {
   }).join('');
   const hp = p.home_plan || (p.ride_home && p.ride_home.home_plan) || null;
   let tick = '';
-  if (hp && hp.last_train && /^\d{1,2}:\d{2}$/.test(hp.last_train)) {
+  const noTrain = p.home_choice && p.home_choice.mode !== 'transit'; // 택시·자차로 고른 귀가는 막차 표시 없음
+  if (!noTrain && hp && hp.last_train && /^\d{1,2}:\d{2}$/.test(hp.last_train)) {
     const [hh, mm] = hp.last_train.split(':').map(Number);
     const base = new Date(t0);
     const kst = new Date(base.getTime() + 9 * 3600e3);
@@ -505,7 +506,8 @@ export async function render(root) {
     const ages = agesOf(req);
     const shown = packages.slice(0, 3);
     if (sel >= shown.length) sel = 0;
-    const cur = shown[sel];
+    const cur0 = shown[sel];
+    const cur = withHomePick(cur0, choices[cur0.id] != null ? choices[cur0.id] : null); // 고른 귀가로 결제·집 도착(코스 시트 = 예약과 같은 값)
     const placeStop = placeAt != null ? shopsOf(cur).slice(1).find((x) => x.order === placeAt) : null;
     if (!placeStop) placeAt = null;
     const pr = priceOf(cur, party);

@@ -400,6 +400,31 @@ export function withHomePick(p, index) {
   return { ...out, price: pr };
 }
 
+/**
+ * 고른 귀가 한 값(화면 공용 getter): { index, mode: transit|taxi|car, label, minutes, km, depart, arrive, cost, costApprox, path }.
+ * 상세 동선·귀가 상자·시간 막대·지도·예약이 모두 이 값을 쓴다. choice 를 안 주면 default(withHomePick 이 옮긴 것).
+ */
+export function homeChoiceOf(p, choice = null) {
+  if (!p) return null;
+  const opts = homeOptions(p);
+  const i = pickedIndex(p, choice);
+  const o = opts[i];
+  if (!o) return null;
+  const mode = modeOfOption(o);
+  const hp = p.home_plan || (p.ride_home && p.ride_home.home_plan) || {};
+  const sec = (o.sections || []).find((s) => s.mode === mode);
+  const src = mode === 'car' ? hp.car : mode === 'taxi' ? hp.taxi : null;
+  const kmv = src && isNum(src.distance_km) ? src.distance_km : sec && isNum(sec.distance_m) ? sec.distance_m / 1000 : null;
+  const okp = Array.isArray(o.path) && o.path.length >= 2 && o.path.every((q) => Array.isArray(q) && isNum(q[0]) && isNum(q[1]));
+  return {
+    index: i, mode, label: mode === 'car' ? tt('자차', 'Car') : mode === 'taxi' ? tt('택시', 'Taxi') : tt('대중교통', 'Transit'),
+    minutes: isNum(o.total_min) ? Math.round(o.total_min) : null, km: mode === 'transit' ? null : kmv,
+    depart: o.depart_at || null, arrive: o.arrive_at || null,
+    cost: mode === 'car' ? (isNum(o.cost_won) ? o.cost_won : null) : (isNum(o.fare_won) ? o.fare_won : null),
+    costApprox: mode === 'car' || o.source !== 'kakao_navi', path: mode !== 'transit' && okp ? o.path : null,
+  };
+}
+
 /** 따로 내는 귀가 줄의 글: '약 18,400원 · 따로 내요', '약 50분 · 유류·통행료 약 3,200원 · 따로 내요'. */
 export function apartText(r) {
   if (r.kind === 'car') {

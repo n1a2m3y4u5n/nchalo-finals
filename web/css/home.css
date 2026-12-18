@@ -543,3 +543,4 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 .hm-d { display: block; margin: 0; color: #4b5563; }
 .hm-r.is-off .hm-b { cursor: default; }
 .hm-r.is-off .hm-radio { visibility: hidden; }
+@media (min-width: 1024px) { .panel-pk2 { scroll-padding-bottom: 120px; } .scr-pk2 .ps-extra { padding-bottom: 16px; } } /* 붙어 있는 정하기 단추가 마지막 줄·포커스를 가리지 않게 */
