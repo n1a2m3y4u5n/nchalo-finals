@@ -22,6 +22,7 @@ import re
 import threading
 
 from . import data, geo
+from .textutil import fmt_dur
 
 TYPE_LIST = ["골목상권", "발달상권", "전통시장", "관광특구"]
 MODEL_FILE = "alley_model.joblib"
@@ -426,9 +427,9 @@ def score_alleys(alleys: list[dict], places: list[dict]) -> list[dict]:
                               else ""))
         if best:
             if walk_min <= 15:
-                reasons.append(f"{best.get('name')}에서 도보 {walk_min:.0f}분")
+                reasons.append(f"{best.get('name')}에서 도보 {fmt_dur(walk_min)}")
             else:
-                reasons.append(f"{best.get('name')}에서 따릉이 {bike_min:.0f}분 (도보 {walk_min:.0f}분, "
+                reasons.append(f"{best.get('name')}에서 따릉이 {fmt_dur(bike_min)} (도보 {fmt_dur(walk_min)}, "
                                f"{best_d:.1f}km)")
         if ns_n:
             share = f" (전체 {int(stores)}곳의 {ns_n/stores*100:.0f}%)" if stores else ""

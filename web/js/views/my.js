@@ -1,7 +1,7 @@
 // 내 예약(#/my, #/my/find): 상태, 출발 안내, QR과 예약 번호, 거점 체크인, 귀가, 예약 번호로 찾기.
 // 15초마다 GET /api/bookings/me를 다시 부르고, 예약의 updated_at이 바뀌면 알림을 띄운다.
 import { t, tt } from '../i18n.js';
-import { esc, wonHTML, hm, dateLabel, people } from '../format.js';
+import { esc, wonHTML, hm, dateLabel, people, fmtDur } from '../format.js';
 import { errorBlock, ICON, toast, openSheet, closeSheet, homePlan, homePlanHTML } from '../ui.js';
 import { fixJosa } from '../format.js';
 import { myBookings, lookupBooking, cancelBooking, statusOf, localNoteHTML } from '../booking.js';
@@ -129,8 +129,8 @@ function fillWalk(root, b) {
   api.route(b.package.area || 'jamsil', s[0], s[1], 'walk').then((r) => {
     if (!r || !el.isConnected || !Number.isFinite(r.minutes)) return;
     const tr = r.transit && r.transit.recommended && Number.isFinite(r.transit.minutes) ? r.transit : null; // 걸어서 30분 초과면 대중교통 추정(#203)
-    el.innerHTML = tr ? `${ICON.train}${esc(tt(`대중교통 약 ${Math.round(tr.minutes)}분 (추정)`, `Transit ~${Math.round(tr.minutes)} min (est.)`))}`
-      : `${ICON.walk}${esc(tt(`걸어서 ${Math.round(r.minutes)}분`, `${Math.round(r.minutes)} min walk`))}`;
+    el.innerHTML = tr ? `${ICON.train}${esc(tt(`대중교통 약 ${fmtDur(Math.round(tr.minutes))} (추정)`, `Transit ~${fmtDur(Math.round(tr.minutes))} (est.)`))}`
+      : `${ICON.walk}${esc(tt(`걸어서 ${fmtDur(Math.round(r.minutes))}`, `${fmtDur(Math.round(r.minutes))} walk`))}`;
   }).catch(() => {});
 }
 

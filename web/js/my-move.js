@@ -2,7 +2,7 @@
 // 손님 쪽 체크인 API는 없다(체크인은 가게가 QR로 한다). "도착했어요/출발해요"는 이 기기의 localStorage에만 남긴다.
 // AI가 제안한 일정을 "바꾸기"로 고르면 그 안도 여기에 남기고 화면만 바꿔 보인다(예약·할인·체크인은 그대로).
 import { tt } from './i18n.js';
-import { esc, hm, dayKey } from './format.js';
+import { esc, hm, dayKey, fmtDur } from './format.js';
 import { homePlanOf, lastTrainAt, destOf, ordinal } from './my-ticket.js';
 
 const MIN = 60000;
@@ -157,8 +157,8 @@ export function nightModel(v, phase, walkCur, legs, now) {
   return { segs, start, end, now, stops, train, dest, hp, leaveLast, phase };
 }
 
-const minLabel = (m) => tt(`${m}분`, `${m} min`);
-export const spanText = (a, b) => { const m = Math.round((b - a) / MIN); if (m <= 0) return ''; return m >= 60 ? tt(`${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}`, `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`) : minLabel(m); };
+const minLabel = (m) => fmtDur(m);
+export const spanText = (a, b) => { const m = Math.round((b - a) / MIN); return m <= 0 ? '' : fmtDur(m); };
 const textW = (s) => [...s].reduce((n, c) => n + (/[ㄱ-힣]/.test(c) ? 15 : 9), 0) + 14;
 
 /** 시간 비례 한 줄. 위치는 %로 두고(크기가 바뀌어도 맞음), 글자를 넣을지만 실제 폭 W로 판단한다. */

@@ -16,6 +16,7 @@ from datetime import timedelta
 from typing import Callable
 
 from . import geo, pricing
+from .textutil import fmt_dur
 
 HOME_MODES = ("transit", "car", "taxi")
 ROAD_FACTOR = 1.35
@@ -186,7 +187,7 @@ def apply(pkg: dict, q: dict) -> dict:
                 line = {"name": "대리운전" if not en else "Designated driver", "list": each, "package": each,
                         "funded_by": ""}
             _add_home(pkg, q, t, {"mode": "car", "driver": "designated" if designated else "self", **dv})
-        ex.append((f"자차 귀가: {last.get('name_ko') or last['name']}에서 차까지 도보 {walk_min:.0f}분"
+        ex.append((f"자차 귀가: {last.get('name_ko') or last['name']}에서 차까지 도보 {fmt_dur(walk_min)}"
                    + (f", 대리운전 약 {hp['designated']['won']:,}원({hp['designated']['km']:.1f}km)"
                       if hp.get("designated") else "") + ". 막차 시간에 맞추지 않아요")
                   if not en else f"By car: {walk_min:.0f} min walk to your car"
@@ -197,7 +198,7 @@ def apply(pkg: dict, q: dict) -> dict:
         each = int(math.ceil(dv["fare_taxi_won"] / party / 100.0) * 100)
         line = {"name": "귀가 택시" if not en else "Taxi home", "list": each, "package": each, "funded_by": ""}
         _add_home(pkg, q, t, {"mode": "taxi", **dv})
-        ex.append(f"택시 귀가: 약 {dv['fare_taxi_won']:,}원, {dv['minutes']:.0f}분. 막차 시간에 맞추지 않아요"
+        ex.append(f"택시 귀가: 약 {dv['fare_taxi_won']:,}원, {fmt_dur(dv['minutes'])}. 막차 시간에 맞추지 않아요"
                   if not en else f"Taxi home: about {dv['fare_taxi_won']:,} KRW, {dv['minutes']:.0f} min.")
     pkg["home_plan"] = hp
     if isinstance(pkg.get("ride_home"), dict):

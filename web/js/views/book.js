@@ -5,7 +5,7 @@
 // 인원은 확인 20 · A안의 나이대 표(party.js)를 쓴다.
 import { getLang, tt } from '../i18n.js';
 import { findPackage, getState, HOMES } from '../state.js';
-import { esc, won, people, hm, diffMin } from '../format.js';
+import { esc, won, people, hm, diffMin, fmtDur } from '../format.js';
 import { emptyBlock, errorBlock, ICON, toast } from '../ui.js';
 import { createBooking, newIdempotencyKey, payBooking, myBookings, isLocal, localNoteHTML } from '../booking.js';
 import { wave } from '../wave.js';
@@ -76,7 +76,7 @@ function ticketModel(src) {
   inner.forEach((s, i) => rows.push({ t: hm(when(s)), text: tt(`${nth(i)} · ${s.name}`, `${nth(i)} · ${s.name}`), stop: s }));
   if (train) {
     const margin = train.at && hp.leave_by ? diffMin(hp.leave_by, train.at) : null;
-    rows.push({ t: train.time, accent: true, text: `${tt(`${train.station}역 막차`, `${train.station} Stn last train`)}${margin != null && margin > 0 ? tt(` · ${margin}분 여유`, ` · ${margin} min spare`) : ''}` });
+    rows.push({ t: train.time, accent: true, text: `${tt(`${train.station}역 막차`, `${train.station} Stn last train`)}${margin != null && margin > 0 ? tt(` · ${fmtDur(margin)} 여유`, ` · ${fmtDur(margin)} spare`) : ''}` });
   } else if (homeAt) rows.push({ t: hm(homeAt), accent: true, text: tt(homeStop.name && !/^(집|home)$/i.test(homeStop.name) ? `${homeStop.name} 도착` : '집 도착', 'Home') });
   return {
     from: stem(first.alley_name) || stem(first.name) || tt('출발', 'Start'),
@@ -274,7 +274,7 @@ async function renderBook(root, pkgId, bookingId) {
     const ms = holdEnd - (Date.now() + skew);
     if (ms <= 0) { el.innerHTML = `${ICON.clock}<span>${esc(tt('자리를 잡아 둔 30분이 지났어요. 서둘러 결제해 주세요.', 'The 30-minute hold has run out. Please pay soon.'))}</span>`; return; }
     const left = Math.ceil(ms / 60000);
-    el.innerHTML = `${ICON.clock}<span>${esc(tt(`${hm(new Date(holdEnd).toISOString())}까지 자리를 잡아 뒀어요 · ${left}분 남음`, `Seats held until ${hm(new Date(holdEnd).toISOString())} · ${left} min left`))}</span>`;
+    el.innerHTML = `${ICON.clock}<span>${esc(tt(`${hm(new Date(holdEnd).toISOString())}까지 자리를 잡아 뒀어요 · ${fmtDur(left)} 남음`, `Seats held until ${hm(new Date(holdEnd).toISOString())} · ${fmtDur(left)} left`))}</span>`;
   };
   bindParty($('[data-role="party"]'), ages, () => { failStop = null; $('[data-role="err"]').innerHTML = ''; paint(); tick(); });
   paint();

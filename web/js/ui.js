@@ -1,6 +1,6 @@
 // Shared view helpers: icons, pills, honesty tags, loading / error / empty states, toasts, lazy libraries.
 import { t, tt, getLang } from './i18n.js';
-import { esc, hm, won } from './format.js';
+import { esc, hm, won, fmtDur } from './format.js';
 import { MOCK, mockHref } from './api.js';
 import { reduced, dur } from './motion.js';
 
@@ -232,7 +232,7 @@ export function homePlan(pkg) {
     : '');
   const trainSub = (p) => [p.direction ? tt(`${p.direction} 방면`, `towards ${p.direction}`) : null,
     p.schedule ? tt(`${p.schedule} 시간표`, `${SCHEDULE_EN[p.schedule] || p.schedule} timetable`) : null,
-    typeof p.walk_min === 'number' ? tt(`역까지 걸어서 ${Math.round(p.walk_min)}분`, `${Math.round(p.walk_min)} min walk to the station`) : null].filter(Boolean).join(' · ');
+    typeof p.walk_min === 'number' ? tt(`역까지 걸어서 ${fmtDur(Math.round(p.walk_min))}`, `${fmtDur(Math.round(p.walk_min))} walk to the station`) : null].filter(Boolean).join(' · ');
   const alts = (hp.alternatives || []).map((a) => a.desc + (typeof a.fare_won === 'number' ? ` ${won(a.fare_won)}` : '')).filter(Boolean);
   if (hp.mode === 'long_haul') { // 지방 출발·먼 집(#375): 귀가 구간 없이 안내만
     return { mode: 'long_haul', icon: 'train', v: tt('장거리 귀가 · 막차는 앱에서 확인', 'Long trip home · check the last departure'),
@@ -259,8 +259,8 @@ export function homePlan(pkg) {
   }
   if (hp.mode === 'subway') {
     const lm = hp.last_mile; // 내린 역 → 집 문 앞(#375)
-    const door = lm && lm.mode === 'walk' ? tt(`내려서 집 앞까지 도보 ${Math.max(1, Math.round(lm.minutes))}분`, `${Math.max(1, Math.round(lm.minutes))} min walk to your door`)
-      : lm && lm.mode === 'taxi' ? tt(`내려서 집 앞까지 택시 약 ${Math.max(1, Math.round(lm.minutes))}분${typeof lm.fare_won === 'number' ? ` · 약 ${won(lm.fare_won)}` : ''}`, `Taxi ~${Math.max(1, Math.round(lm.minutes))} min to your door`) : '';
+    const door = lm && lm.mode === 'walk' ? tt(`내려서 집 앞까지 도보 ${fmtDur(Math.max(1, Math.round(lm.minutes)))}`, `${fmtDur(Math.max(1, Math.round(lm.minutes)))} walk to your door`)
+      : lm && lm.mode === 'taxi' ? tt(`내려서 집 앞까지 택시 약 ${fmtDur(Math.max(1, Math.round(lm.minutes)))}${typeof lm.fare_won === 'number' ? ` · 약 ${won(lm.fare_won)}` : ''}`, `Taxi ~${fmtDur(Math.max(1, Math.round(lm.minutes)))} to your door`) : '';
     return { mode: 'subway', icon: 'train', v: train(hp), sub: [trainSub(hp), door].filter(Boolean).join(' · '), alts: [] };
   }
   if (hp.mode === 'taxi_share') {

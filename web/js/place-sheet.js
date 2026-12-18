@@ -5,7 +5,7 @@
 //     anchor: 시트를 넣을 요소(안을 바꿔 채운다). pkg: 그 가게가 든 패키지(다음 곳 걷기·정하기 링크에 쓴다).
 //   placeSheetHTML(pkg, stop, idx, party) + bindPlaceSheet(root, stop, { onClose, onNext }) 는 이미 그리는 화면 안에 끼워 넣을 때.
 import { tt, getLang } from './i18n.js';
-import { esc, hm, won } from './format.js';
+import { esc, hm, won, fmtDur } from './format.js';
 import { ICON, toast } from './ui.js';
 
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
@@ -52,8 +52,8 @@ export function placeSheetHTML(p, s, idx, party, { pick = true } = {}) {
   const legMin = l ? Math.max(1, Math.round(Number(l.minutes) || 0)) : 0;
   const legKm = l && isNum(l.distance_km) ? ` · ${KM(l.distance_km)}` : '';
   const rows = [
-    s.arrive ? ['clock', `<b>${esc(hm(s.arrive))}</b> ${esc(tt(`도착${stay > 0 ? ` · ${stay}분 머물러요` : ''}`, `arrive${stay > 0 ? ` · stay ${stay} min` : ''}`))}`] : null,
-    nx && l ? ['walk', esc(tt(`다음 곳 ${stopName(nx)}까지 ${l.mode === 'walk' ? '걸어서' : (MODE_WORD[l.mode] || ['이동'])[0]} ${legMin}분${legKm}`, `To ${stopName(nx)}: ${legMin} min${legKm}`))] : null,
+    s.arrive ? ['clock', `<b>${esc(hm(s.arrive))}</b> ${esc(tt(`도착${stay > 0 ? ` · ${fmtDur(stay)} 머물러요` : ''}`, `arrive${stay > 0 ? ` · stay ${fmtDur(stay)}` : ''}`))}`] : null,
+    nx && l ? ['walk', esc(tt(`다음 곳 ${stopName(nx)}까지 ${l.mode === 'walk' ? '걸어서' : (MODE_WORD[l.mode] || ['이동'])[0]} ${fmtDur(legMin)}${legKm}`, `To ${stopName(nx)}: ${fmtDur(legMin)}${legKm}`))] : null,
     s.congestion && s.congestion.level ? ['group', esc(tt(`${hm(s.arrive)} 이 골목 혼잡 ${s.congestion.level}`, `Crowd at ${hm(s.arrive)}: ${s.congestion.level}`))] : null,
   ].filter(Boolean);
   const review = isHttp(s.review_url) ? s.review_url : isHttp(s.real_place && s.real_place.place_url) ? s.real_place.place_url : null;

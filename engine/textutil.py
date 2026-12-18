@@ -68,3 +68,13 @@ def to_english(name: str) -> str:
                 break
         parts.append(hit or romanize_word(tok))
     return " ".join(parts).replace(" · ", " · ")
+
+
+def fmt_dur(minutes) -> str:
+    """분 -> 길이 표기(사용자에게 보이는 글). 59 -> '59분', 64 -> '1시간 4분', 120 -> '2시간'. 시각에는 쓰지 않는다."""
+    t = int(round(float(minutes)))
+    sign, a = ("-", -t) if t < 0 else ("", t)
+    h, m = divmod(a, 60)
+    if not h:
+        return f"{sign}{m}분"
+    return f"{sign}{h}시간" + (f" {m}분" if m else "")

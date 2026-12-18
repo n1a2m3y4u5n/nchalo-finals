@@ -5,7 +5,7 @@
 import { tt, getLang } from '../i18n.js';
 import { api, MOCK, isDemoEvent } from '../api.js';
 import { getState, setState, HOMES, nearestHome } from '../state.js';
-import { esc, hm, dayKey, dateLabel } from '../format.js';
+import { esc, hm, dayKey, dateLabel, fmtDur } from '../format.js';
 import { stageMap, frame, distM, KSPO, STATIONS } from '../stage.js';
 import { venuePin, drawRoutes, loadSampleRoutes, pointsOf } from '../routes-map.js';
 import { openPlaceSheet } from '../place-sheet.js';
@@ -56,11 +56,7 @@ function askPosition() {
 const KST_HM = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const minOf = (iso) => { const d = new Date(iso); if (Number.isNaN(d.getTime())) return null; const [h, m] = KST_HM.format(d).split(':').map(Number); return h * 60 + m; };
 const hhmm = (min) => { const m = ((min % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
-const spanText = (min) => {
-  const h = Math.floor(min / 60);
-  const m = min % 60;
-  return getLang() === 'en' ? `about ${h ? `${h} h ` : ''}${m ? `${m} min` : ''}`.trim() : `${h ? `${h}시간` : ''}${h && m ? ' ' : ''}${m ? `${m}분` : ''}`;
-};
+const spanText = (min) => (getLang() === 'en' ? `about ${fmtDur(min)}` : fmtDur(min));
 
 // ------------------------------------------------------------------ 지금 뜨는 동선
 const KIND_KO = { restaurant: '식당', food: '식당', meat: '고기', bar: '술집', pub: '술집', izakaya: '이자카야', cafe: '카페', dessert: '디저트', bakery: '디저트', alley: '골목', walk: '산책' };

@@ -220,7 +220,7 @@ class ToolTests(TripBase):
         hp = res["home_plan"]
         self.assertEqual((hp["last_train"], hp["leave_by"], hp["buffer_min"], hp["walk_min"]), ("00:54", "00:05", 30, 3.0))
         self.assertEqual(hp["minutes_until_leave_by"], 95)
-        self.assertIn("막차 00:54 − 역 도착 여유 30분 − 환승 여유 15분 − 역까지 도보 3.0분 = 00:05", hp["why_leave_by"])
+        self.assertIn("막차 00:54 − 역 도착 여유 30분 − 환승 여유 15분 − 역까지 도보 3분 = 00:05", hp["why_leave_by"])
         self.assertEqual(res["position"]["source"], "client")
 
     def test_replan_card_and_last_train_margin(self):

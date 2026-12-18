@@ -7,7 +7,7 @@
 import { tt, getLang } from '../i18n.js';
 import { api } from '../api.js';
 import { getState, setState, HOMES, nearestHome } from '../state.js';
-import { esc, hm, dateLabel, dayKey } from '../format.js';
+import { esc, hm, dateLabel, dayKey, fmtDur } from '../format.js';
 import { stageMap, distM } from '../stage.js';
 import { loadSampleRoutes } from '../routes-map.js';
 import { shortTitle } from './packages.js';
@@ -97,7 +97,7 @@ function manText(n) {
 const KST_HM = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const minOf = (iso) => { const d = new Date(iso); if (Number.isNaN(d.getTime())) return null; const [h, m] = KST_HM.format(d).split(':').map(Number); return h * 60 + m; };
 const hhmm = (min) => { const m = ((min % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
-const spanText = (min) => { const h = Math.floor(min / 60); const m = min % 60; return getLang() === 'en' ? `about ${h ? `${h} h ` : ''}${m ? `${m} min` : ''}`.trim() : `약 ${h ? `${h}시간` : ''}${h && m ? ' ' : ''}${m ? `${m}분` : ''}`; };
+const spanText = (min) => (getLang() === 'en' ? `about ${fmtDur(min)}` : `약 ${fmtDur(min)}`);
 
 // ------------------------------------------------------------------ 공연 자세히: 서버 값으로만 채운다
 const detailCache = new Map();
@@ -211,7 +211,7 @@ async function fillDetail(box, ev, alive) {
     const row = (k, text) => { const r = box.querySelector(`[data-row="${k}"]`); if (r && text) { r.querySelector('dd').textContent = text; r.hidden = false; } };
     if (d.attendance) row('att', tt(`약 ${manText(d.attendance)} 명 퇴장 예상`, `About ${manText(d.attendance)} people`));
     if (d.exits) row('exits', d.exits.length > 4 ? tt(`${d.exits.slice(0, 4).join(', ')} 외 ${d.exits.length - 4}곳`, `${d.exits.slice(0, 4).join(', ')} +${d.exits.length - 4}`) : d.exits.join(', '));
-    if (d.station) row('station', tt(`${d.station.name}역${d.station.walk ? ` · 걸어서 ${d.station.rough ? '약 ' : ''}${d.station.walk}분` : ''}`, `${d.station.name}${d.station.walk ? ` · ${d.station.walk} min walk` : ''}`));
+    if (d.station) row('station', tt(`${d.station.name}역${d.station.walk ? ` · 걸어서 ${d.station.rough ? '약 ' : ''}${fmtDur(d.station.walk)}` : ''}`, `${d.station.name}${d.station.walk ? ` · ${fmtDur(d.station.walk)} walk` : ''}`));
     if (d.last) row('last', tt(`${d.last.station}역${d.last.to ? ` ${d.last.to} 방향` : ''} ${d.last.time}`, `${d.last.station}${d.last.to ? ` to ${d.last.to}` : ''} ${d.last.time}`));
     if (d.flow) {
       const max = Math.max(...d.flow.map((b) => b.n)) || 1;
