@@ -16,6 +16,7 @@ import { venueNowForEvent, fillWhenReady } from '../venue-now.js';
 import { DEFAULT_FORM, FALLBACK_EVENT, NO_SHOW, evTitle, isNoShow, dailyStartText, openConditions } from '../conditions.js';
 import { savedHome, saveHome, onboardNeeds, runOnboarding, nearestStation } from './onboard.js';
 import { homeLabel, placeLabel } from '../place-label.js';
+import { kakaoWanted, kakaoHomeMap } from '../kakao-map.js';
 import { loadExits, drawExits } from '../venue-exits.js';
 import { myBookings } from '../booking.js';
 import { stagger } from '../motion.js';
@@ -362,11 +363,19 @@ export async function render(root) {
   } else applyHome(home);
 
   // ---------------------------------------------------------------- 지도: 공연장 핀 + 동선 여러 개
-  const map = stageMap($('[data-role="map"]'), { zoom: 15 });
+  // ?map=kakao: 카카오 지도(시험). 키가 없거나 4초 안에 안 뜨면 조용히 Leaflet 으로
+  const mapEl = $('[data-role="map"]');
+  let kmap = null;
+  let map = kakaoWanted() ? null : stageMap(mapEl, { zoom: 15 });
+  const mapReady = map ? Promise.resolve() : kakaoHomeMap(mapEl, { zoom: 15 }).then((k) => {
+    if (gone) { if (k) k.remove(); return; }
+    kmap = k;
+    if (!k) map = stageMap(mapEl, { zoom: 15 });
+  });
   // 휴대폰·태블릿: 탑승권 전체가 탭 바 위 첫 화면에 들어오도록 탑승권 높이를 재서 지도 높이 계산에 넘긴다
   const scr = $('.scr-home');
   const tk = $('.bp');
-  const fit = () => { scr.style.setProperty('--home-bp-h', `${Math.ceil(tk.getBoundingClientRect().height)}px`); if (map) map.invalidateSize(); };
+  const fit = () => { scr.style.setProperty('--home-bp-h', `${Math.ceil(tk.getBoundingClientRect().height)}px`); if (map) map.invalidateSize(); if (kmap) kmap.relayout(); };
   const ro = window.ResizeObserver ? new ResizeObserver(fit) : null;
   if (ro) ro.observe(tk); else fit();
   let ctl = null;
@@ -405,7 +414,8 @@ export async function render(root) {
     const mine = ev && !MOCK ? await myBookings().then((r) => (r.bookings || []).find((b) => b.event_id === ev.id && b.departure && (b.status === 'confirmed' || b.status === 'in_progress'))).catch(() => null) : null;
     const ex = mine && mine.departure.exit;
     const doc = await loadExits(ex ? ex.lat : v.lat, ex ? ex.lng : v.lng, ev ? (ev.hall || ev.venue_name) : null);
-    if (gone || !doc || !map || currentEvent() !== ev) return;
+    if (gone || !doc || !(map || kmap) || currentEvent() !== ev) return;
+    if (kmap) { exitLayer = kmap.exits(doc, { assigned: ex }); return; }
     exitLayer = window.L.layerGroup().addTo(map);
     const s0 = mine && (mine.package.stops || []).find((s) => typeof s.lat === 'number');
     drawExits(window.L, exitLayer, doc, { assigned: ex, departAt: mine && mine.departure.depart_at, walkTo: s0 ? [s0.lat, s0.lng] : null, avoid: [v.lat, v.lng] });
@@ -434,15 +444,17 @@ export async function render(root) {
   root.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeHomePlace(); });
   async function drawStage() {
     closeHomePlace();
+    await mapReady;
     const ev = currentEvent();
     if (gone) return;
     const sp = !ev && isNoShow(form) && form.startPlace && typeof form.startPlace.lat === 'number' ? form.startPlace : null; // #375
     const v = ev && typeof ev.lat === 'number' ? { lat: ev.lat, lng: ev.lng } : sp ? { lat: sp.lat, lng: sp.lng } : KSPO;
-    if (map) {
+    const m = kmap || map;
+    if (m) {
       if (ctl) ctl.remove();
       if (venuePinMarker) venuePinMarker.remove();
-      venuePinMarker = venuePin(map, [v.lat, v.lng]);
-      map.setView([v.lat, v.lng], 15);
+      venuePinMarker = kmap ? kmap.venuePin([v.lat, v.lng]) : venuePin(map, [v.lat, v.lng]);
+      m.setView([v.lat, v.lng], 15);
       drawVenueExits(ev, v);
     }
     ctl = null; routes = []; picked = -1;
@@ -456,11 +468,13 @@ export async function render(root) {
       routes = rs;
       drawLast(v, rs);
       drawTrend();
-      if (!map) return;
-      map.invalidateSize();
-      frame(map, [[v.lat, v.lng], ...pointsOf(rs)], opts); // 그리기 전에 틀을 맞춰 두면 그리는 중 확대가 없다
-      ctl = drawRoutes(map, rs, { labels: true, onPin: openHomePlace, start: { ll: [v.lat, v.lng], name: ev ? shortPlace(ev.venue_name || ev.hall) : sp ? shortPlace(sp.name) : '' } });
-      const refit = () => frame(map, [[v.lat, v.lng], ...(ctl ? ctl.points() : [])], opts);
+      if (!map && !kmap) return;
+      const startAt = { ll: [v.lat, v.lng], name: ev ? shortPlace(ev.venue_name || ev.hall) : sp ? shortPlace(sp.name) : '' };
+      const fr = (pts) => (kmap ? kmap.frame(pts, opts) : frame(map, pts, opts));
+      if (map) map.invalidateSize();
+      fr([[v.lat, v.lng], ...pointsOf(rs)]); // 그리기 전에 틀을 맞춰 두면 그리는 중 확대가 없다
+      ctl = kmap ? kmap.drawRoutes(rs, { onPin: openHomePlace, start: startAt }) : drawRoutes(map, rs, { labels: true, onPin: openHomePlace, start: startAt });
+      const refit = () => fr([[v.lat, v.lng], ...(ctl ? ctl.points() : [])]);
       refit();
       rs.done?.then(() => { if (my === routeSeq) { ctl.sync(); refit(); } });
     } catch (_) { routes = []; drawLast(v, []); drawTrend(); }
@@ -538,5 +552,5 @@ export async function render(root) {
   });
   drawTicket();
 
-  return () => { gone = true; if (ro) ro.disconnect(); routeSeq += 1; closeSheet(); closeSheet('hype'); if (map) map.remove(); };
+  return () => { gone = true; if (ro) ro.disconnect(); routeSeq += 1; closeSheet(); closeSheet('hype'); if (map) map.remove(); if (kmap) kmap.remove(); };
 }

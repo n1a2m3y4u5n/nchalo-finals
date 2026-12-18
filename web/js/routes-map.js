@@ -538,3 +538,6 @@ export async function loadSampleRoutes(ev, { max = 8, onChange, home: at, alive 
   Promise.all(refined.map((p) => p.all)).then(settle);
   return routes;
 }
+
+// 카카오 홈 지도(kakao-map.js, ?map=kakao)가 같은 모양·같은 글을 쓰도록 내보낸다. Leaflet 쪽 동작은 그대로다.
+export { PIN_ICON, APPROX_W, APPROX_O, flat, solidOf, roughOf, kindOf, looksAddress, shortName, endOf, startText };
