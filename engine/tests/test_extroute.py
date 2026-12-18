@@ -83,7 +83,7 @@ class FootRoute(Base):
         with mock.patch.object(extroute, "_http_get", boom):
             self.assertIsNone(extroute.foot_route(A, B))
             self.assertIsNone(extroute.foot_route(A, B))
-        self.assertEqual(len(self.calls), 2)       # 두 서버에 한 번씩, 두 번째 호출은 캐시
+        self.assertEqual(len(self.calls), 3)       # 두 서버에 한 번씩 + 마지막 서버 재시도 한 번, 두 번째 호출은 캐시
 
     def test_no_route_answer_is_none(self):
         with mock.patch.object(extroute, "_http_get", lambda u, t: {"code": "NoRoute", "routes": []}):
@@ -130,6 +130,21 @@ class FootRoute(Base):
         self.assertAlmostEqual(r["distance_km"], 0.55)
         self.assertEqual(len(self.calls), 2)
         self.assertIn("pedestrian", self.calls[1])
+
+    def test_same_spot_needs_no_network(self):
+        r = extroute.foot_route(A, (A[0] + 0.00001, A[1]))
+        self.assertEqual(len(r["line"]), 2)
+        self.assertEqual(self.calls, [])
+
+    def test_concurrent_same_pair_asks_once(self):
+        import threading
+        out = []
+        ts = [threading.Thread(target=lambda: out.append(extroute.foot_route(A, B))) for _ in range(6)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        self.assertEqual(len(out), 6)
+        self.assertTrue(all(out))
+        self.assertEqual(len(self.calls), 1)
 
     def test_too_far_and_disabled_skip_network(self):
         self.assertIsNone(extroute.foot_route(A, (37.30, 127.0)))

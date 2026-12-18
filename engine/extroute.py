@@ -7,8 +7,8 @@ walknet 은 잠실·마포·여의도 3개 지역 그래프만 갖고 있다. �
 
 FOSSGIS 가 막히거나 느리면 같은 곳의 Valhalla 보행 라우팅(https://valhalla1.openstreetmap.de/route, costing=pedestrian)으로 한 번 더 시도한다.
 공개 서버라 가볍게만 쓴다.
-  - 호출당 3초 제한(서버마다), 한 번에 동시 8건까지, 연속 3번 실패하면 60초 쉰다(서버 보호·지연 방지).
-  - 좌표를 소수 5자리로 맞춰 결과를 메모리에 캐시한다(성공 24시간, 실패 90초, 최대 2,048건).
+  - 호출당 3초 제한(서버마다), 한 번에 동시 4건까지(같은 두 점을 동시에 물으면 한 번만 묻는다), 연속 3번 실패하면 60초 쉰다(서버 보호·지연 방지).
+  - 좌표를 소수 5자리로 맞춰 결과를 메모리에 캐시한다(성공 24시간, 실패 30초, 최대 2,048건).
   - User-Agent 에 앱 이름과 저장소 주소를 적는다(개인 연락처 없음).
   - NCHALO_EXTROUTE_DISABLE=1 이면 아예 부르지 않는다(테스트는 기본으로 끈다).
 어느 경우든 실패하면 None 을 돌려주고, 부르는 쪽이 직선 근사로 이어 간다. 테스트는 `_http_get` 을 바꿔 끼운다.
@@ -33,9 +33,9 @@ USER_AGENT = "nchalo-finals/1.0 (post-concert night walking route fallback; http
 ATTRIBUTION = "경로: OpenStreetMap contributors (ODbL), routing.openstreetmap.de · valhalla1.openstreetmap.de"
 TIMEOUT_S = 3.0
 OK_TTL_S = 24 * 3600
-FAIL_TTL_S = 90
+FAIL_TTL_S = 30
 CACHE_MAX = 2048
-MAX_CONCURRENT = 8
+MAX_CONCURRENT = 4
 BREAK_AFTER = 3
 BREAK_S = 60.0
 MAX_KM = 6.0                  # 이보다 먼 두 점은 걸어갈 구간이 아니다(대중교통 구간)
@@ -43,6 +43,7 @@ MAX_KM = 6.0                  # 이보다 먼 두 점은 걸어갈 구간이 아
 _lock = threading.Lock()
 _cache: OrderedDict = OrderedDict()      # key -> (expires, result|None)
 _slots = threading.BoundedSemaphore(MAX_CONCURRENT)
+_inflight: dict = {}         # key -> Event (같은 두 점을 동시에 묻는 호출을 하나로 모은다)
 _fails: dict = {}            # 백엔드 이름 -> 연속 실패 횟수
 _broken_until: dict = {}     # 백엔드 이름 -> 쉬는 시각(monotonic)
 
@@ -54,6 +55,7 @@ def disabled() -> bool:
 def clear_cache() -> None:
     with _lock:
         _cache.clear()
+        _inflight.clear()
         _fails.clear()
         _broken_until.clear()
 
@@ -143,12 +145,12 @@ def _ask(name: str, url_of, parse, la, lb) -> tuple[dict | None, bool]:
     with _lock:
         if _broken_until.get(name, 0.0) > time.monotonic():
             return None, False
-    if not _slots.acquire(timeout=2 * TIMEOUT_S):
+    if not _slots.acquire(timeout=3 * TIMEOUT_S):
         return None, False
     try:
         out, failed = parse(_http_get(url_of(la, lb), TIMEOUT_S), la, lb), False   # 길 없음 응답은 서버 탓이 아니다
     except Exception as e:  # noqa: BLE001 - 네트워크·JSON 오류는 모두 다음 백엔드·직선 근사로
-        log.info("외부 도보 경로 실패(%s): %s", name, type(e).__name__)
+        log.info("외부 도보 경로 실패(%s): %s %s", name, type(e).__name__, str(e)[:80])
         out, failed = None, True
     finally:
         _slots.release()
@@ -165,24 +167,46 @@ def foot_route(a, b) -> dict | None:
         return None
     la = (float(a["lat"]), float(a["lng"])) if isinstance(a, dict) else (float(a[0]), float(a[1]))
     lb = (float(b["lat"]), float(b["lng"])) if isinstance(b, dict) else (float(b[0]), float(b[1]))
-    if _dist_km(la, lb) > MAX_KM:
+    d = _dist_km(la, lb)
+    if d > MAX_KM:
         return None
+    if d < 0.005:                                    # 같은 자리(5m 안): 물을 필요 없다
+        return _finish([[round(la[0], 5), round(la[1], 5)], [round(lb[0], 5), round(lb[1], 5)]], d, la, lb, "osm-foot")
     key = (round(la[0], 5), round(la[1], 5), round(lb[0], 5), round(lb[1], 5))
-    with _lock:
-        hit = _cache.get(key)
-        if hit is not None and hit[0] > time.monotonic():
+    while True:
+        with _lock:
+            hit = _cache.get(key)
+            if hit is not None and hit[0] > time.monotonic():
+                _cache.move_to_end(key)
+                return dict(hit[1]) if hit[1] else None
+            waiting = _inflight.get(key)
+            if waiting is None:
+                _inflight[key] = done = threading.Event()
+                break
+        if not waiting.wait(timeout=4 * TIMEOUT_S):
+            return None
+    try:
+        out = _lookup(la, lb)
+        with _lock:
+            _cache[key] = (time.monotonic() + (OK_TTL_S if out else FAIL_TTL_S), out)
             _cache.move_to_end(key)
-            return dict(hit[1]) if hit[1] else None
-    out = None
+            while len(_cache) > CACHE_MAX:
+                _cache.popitem(last=False)
+    finally:
+        with _lock:
+            _inflight.pop(key, None)
+        done.set()
+    return dict(out) if out else None
+
+
+def _lookup(la, lb) -> dict | None:
     with _lock:
         order = sorted(BACKENDS, key=lambda b: _fails.get(b[0], 0))   # 최근 실패가 적은 서버부터(안 되는 서버가 매번 3초를 먹지 않게)
+    out, last_failed = None, False
     for name, url_of, parse in order:
-        out, _failed = _ask(name, url_of, parse, la, lb)
+        out, last_failed = _ask(name, url_of, parse, la, lb)
         if out:
             break
-    with _lock:
-        _cache[key] = (time.monotonic() + (OK_TTL_S if out else FAIL_TTL_S), out)
-        _cache.move_to_end(key)
-        while len(_cache) > CACHE_MAX:
-            _cache.popitem(last=False)
-    return dict(out) if out else None
+    if out is None and last_failed:                  # 공개 서버는 가끔 3초를 넘기는 응답이 있다: 마지막 서버에 한 번 더
+        out, _ = _ask(*order[-1], la, lb)
+    return out

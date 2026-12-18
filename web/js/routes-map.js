@@ -84,11 +84,21 @@ export function routeOf(pkg) {
   };
 }
 
+const realLine = (r) => r && Array.isArray(r.line) && r.line.length >= 2 && r.fallback !== true && r.approximate !== true;
+/** 길 따라 받은 선. 첫 시도가 비면(외부 라우터가 느릴 때) 잠시 뒤 한 번 더 묻는다(api.route 는 빈 결과도 기억해서 두 번째는 직접 부른다). */
+async function legRoute(area, a, b, mode) {
+  const r = await api.route(area, a, b, mode);
+  if (realLine(r)) return r;
+  await new Promise((ok) => setTimeout(ok, 1500));
+  const again = await api.optional('POST', '/api/route', { area, a: { lat: a.lat, lng: a.lng }, b: { lat: b.lat, lng: b.lng }, mode }).catch(() => null);
+  return realLine(again) ? again : null;
+}
+
 /** 대충 그어 둔 구간(점 4개 이하)을 길 따라 다시 받아 온다. 하나 받을 때마다 onChange. 서버가 직선 근사(fallback)로 답하면 받지 않는다. */
 export function refineLegs(route, onChange) {
   return Promise.all(route.legs.filter((l) => l.rough && ON_FOOT[l.mode]).map(async (l) => {
-    const r = await api.route(route.area, l.a, l.b, ON_FOOT[l.mode]);
-    if (r && Array.isArray(r.line) && r.line.length >= 2 && r.fallback !== true && r.approximate !== true) { l.line = r.line; l.rough = false; if (onChange) onChange(route); }
+    const r = await legRoute(route.area, l.a, l.b, ON_FOOT[l.mode]);
+    if (r) { l.line = r.line; l.rough = false; if (onChange) onChange(route); }
   }));
 }
 
