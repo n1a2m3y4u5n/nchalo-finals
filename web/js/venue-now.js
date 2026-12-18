@@ -139,7 +139,7 @@ function predRows(pr) {
 
 /** 월간 통계(월별 밤 승차 하루 평균, 전년 같은 달 대비). */
 function monthRows(mo) {
-  const where = mo.nearby ? `인근 ${withYeok(mo.name)} ` : '';
+  const where = mo.nearby ? `인근 ${esc(withYeok(mo.name))} ` : '';
   const rows = [[`${where}${Number(mo.month.slice(5))}월 밤 하루 평균`, num(`${n0(mo.mean)}명`)]];
   if (mo.yoy != null) rows.push(['1년 전보다', `${num(`${Math.abs(mo.yoy).toFixed(Math.abs(mo.yoy) < 10 ? 1 : 0)}%`)} ${mo.yoy < 0 ? '적어요' : '많아요'}`]);
   return rows;
