@@ -19,6 +19,7 @@ import { pickerHTML, sideHTML, wirePicker } from '../place-picker.js';
 import { josaEul, josaRo, placeLabel, homeLabel, fitBig } from '../place-label.js';
 import { tasteAsked, savedTaste, surveyHTML, readSurvey, settleSurvey, formatMoneyInput, reactionText, submitTaste, skipTaste, formPatch, rememberRows, icon, NOTE_MAX } from '../taste.js';
 import { ACT_KO, ACT_WORD } from '../activity-kinds.js';
+import { activeDate, dateRowHTML, wireDateRow, eventsOn, searchOn, whenText, nightText, defaultTime, clampTime, startIso, todayKey, dateOptions } from '../date-pick.js';
 const ACT_EN = Object.fromEntries(Object.entries(ACT_WORD).map(([k, v]) => [k, v[1]]));
 
 const HOME_KEY = 'nchalo.home.v1';
@@ -49,7 +50,7 @@ export function tonightEvents(all, isDemo = (e) => !!e && (e.is_demo === true ||
 const isStreet = (e) => /거리|버스킹|busk/i.test(`${e.title || ''} ${e.kind || ''} ${e.venue_name || ''}`);
 /** 끝 시각을 믿을 수 있나. 공연 목록(KOPIS 등)이 날짜만 준 공연은 아니다. 샘플 행사는 홈 탑승권처럼 끝 시각을 쓴다. */
 const hasTime = (e) => !!(e && e.end) && !(e.times_known === false && e.source !== 'sample' && e.source !== 'demo' && !e.is_demo);
-const shortDay = (iso) => dateLabel(iso).replace(/\s*\(.*\)$/, '').replace(/^(\d+)월 (\d+)일$/, '$1.$2');
+const shortDay = (iso) => (getLang() === 'en' ? dateLabel(iso) : dateLabel(iso).replace(/\s*\(.*\)$/, ''));   // 12월 20일
 const venueOf = (e) => e.venue_name || e.hall || '';
 const evSub = (e) => [venueOf(e), e.gu].filter(Boolean).join(' · ');
 const isToday = (iso) => dayKey(iso) === dayKey(new Date().toISOString());
@@ -78,7 +79,8 @@ export async function nearestStation(p, maxM = 2000) {
   for (const s of rows) { const d = distM(p, s); if (d <= maxM && (!best || d < best.d)) best = { ...s, d }; }
   return best;
 }
-const weekendNight = () => [0, 6].includes(new Date().getDay());
+/** 그날 밤(04시 전은 전날)이 토·일인가. 날짜를 모르면 오늘 밤. */
+const weekendNight = (iso) => { const t = iso ? new Date(iso).getTime() : Date.now(); return [0, 6].includes(new Date((Number.isFinite(t) ? t : Date.now()) + 5 * 3600000).getUTCDay()); };
 /** "00:20" 같은 막차 시각을 밤 기준 분으로(새벽 4시 전은 다음 날). */
 const nightMin = (s) => { const [h, m] = String(s).split(':').map(Number); return (h < 4 ? h + 24 : h) * 60 + m; };
 
@@ -128,7 +130,7 @@ function eventDetail(ev) {
       const s = await nearestStation(ev, 1500);
       if (s) {
         out.station = { name: s.name, walk: Math.max(1, Math.round((s.d * 1.3) / 75)), lines: s.lines, rough: true };
-        const t = weekendNight() && s.lastWe ? s.lastWe : s.last;
+        const t = weekendNight(ev.end) && s.lastWe ? s.lastWe : s.last;
         if (t) out.last = { station: s.name, time: t, to: null };
       }
     }
@@ -191,7 +193,7 @@ function detailHTML(ev, hid) {
       <div data-row="att" hidden><dt>${esc(tt('퇴장 인원', 'Leaving'))}</dt><dd></dd></div>
       <div data-row="exits" hidden><dt>${esc(tt('출구', 'Exits'))}</dt><dd></dd></div>
       <div data-row="station" hidden><dt>${esc(tt('가까운 역', 'Nearest stn.'))}</dt><dd></dd></div>
-      <div data-row="last" hidden><dt>${esc(tt('오늘 막차', 'Last train'))}</dt><dd class="num"></dd></div>
+      <div data-row="last" hidden><dt>${esc(isToday(ev.end) ? tt('오늘 막차', 'Last train tonight') : tt('막차', 'Last train'))}</dt><dd class="num"></dd></div>
     </dl>
     <section class="od-flow" data-role="od-flow" hidden aria-label="${esc(tt('퇴장 흐름, 10분마다', 'Exit flow, every 10 minutes'))}">
       <div class="od-sec-h"><h3>${esc(tt('퇴장 흐름', 'Exit flow'))}</h3><span class="od-peak num" data-role="od-peak"></span></div>
@@ -273,6 +275,7 @@ export function runOnboarding(need, { single = false } = {}) {
     let pcMap = null;
     let pcPin = null;
     let homeQuery = ''; // 집 검색칸에 쓴 글(다시 고르기에서 되살린다)
+    let date = activeDate(getState().form); // 고른 날짜(#633, 'YYYY-MM-DD'). 처음엔 오늘
     const dlg = document.createElement('dialog');
     dlg.className = 'onb';
     dlg.setAttribute('aria-labelledby', 'onb-h');
@@ -318,10 +321,11 @@ export function runOnboarding(need, { single = false } = {}) {
       dlg.innerHTML = `<div class="onb-page onb-page-event">
         <div class="onb-col">
           ${headHTML({ n, total, back: false })}
-          <h1 id="onb-h" class="onb-h" tabindex="-1">${esc(tt('오늘 어떤 공연 보세요?', 'Which show are you seeing tonight?'))}</h1>
-          <p class="onb-lead"><span class="onb-lead-a">${esc(tt('끝나는 시각에 맞춰 막차와 동선을 짜 드려요', 'We plan your route and last train around the end time'))}</span><span class="onb-lead-b">${esc(tt('카드를 누르면 오른쪽 지도에서 위치와 자세한 내용을 보여 줘요', 'Pick a card to see where it is and more on the map'))}</span></p>
+          <h1 id="onb-h" class="onb-h" tabindex="-1">${esc(tt('언제 어떤 공연 보세요?', 'When and which show?'))}</h1>
+          <p class="onb-lead"><span class="onb-lead-a">${esc(tt('날짜를 고르면 그날 끝나는 공연의 막차와 동선을 짜 드려요', 'Pick a date and we plan the route and last train for shows ending that day'))}</span><span class="onb-lead-b">${esc(tt('카드를 누르면 오른쪽 지도에서 위치와 자세한 내용을 보여 줘요', 'Pick a card to see where it is and more on the map'))}</span></p>
+          ${dateRowHTML(date, { name: 'onb-date' })}
           <div class="onb-search"><label class="onb-search-in">${ICO('search', 22)}<input type="search" data-role="ev-q" placeholder="${esc(tt('공연 이름이나 공연장 찾기', 'Search shows or venues'))}" aria-label="${esc(tt('공연 이름이나 공연장 찾기', 'Search shows or venues'))}" autocomplete="off" enterkeyhint="search"></label></div>
-          <h2 class="onb-sec" data-role="ev-sec">${esc(tt('오늘 밤 서울 공연', 'Tonight in Seoul'))}</h2>
+          <h2 class="onb-sec" data-role="ev-sec"></h2>
           <ul class="onb-events" data-role="ev-list" aria-busy="true">${'<li><span class="onb-ev onb-ev-sk"><span class="sk"></span></span></li>'.repeat(4)}</ul>
           <p class="onb-empty" data-role="ev-empty" role="status" hidden></p>
           <div class="onb-foot"><button type="button" class="onb-btn2" data-role="no-show">${esc(tt('공연 없이 놀아요', 'No show tonight'))}</button></div>
@@ -334,11 +338,13 @@ export function runOnboarding(need, { single = false } = {}) {
       const list = dlg.querySelector('[data-role="ev-list"]');
       const q = dlg.querySelector('[data-role="ev-q"]');
       let selected = null;
+      const isDemoEv = (e) => !!e && (e.is_demo === true || e.source === 'demo');
       const draw = () => {
         const s = q.value.trim().toLowerCase();
-        const rows = s ? events.filter((e) => `${evTitle(e)} ${e.title || ''} ${venueOf(e)} ${e.gu || ''}`.toLowerCase().includes(s)).slice(0, 8) : tonightEvents(events);
-        const tonight = rows.some((e) => e.end && isToday(e.end));
-        dlg.querySelector('[data-role="ev-sec"]').textContent = s ? tt(`찾은 공연 ${rows.length}개`, `${rows.length} found`) : tonight ? tt('오늘 밤 서울 공연', 'Tonight in Seoul') : tt('곧 열리는 서울 공연', 'Coming up in Seoul');
+        const text = (e) => `${evTitle(e)} ${e.title || ''} ${venueOf(e)} ${e.gu || ''}`;
+        const rows = [...searchOn(events, date, s, text)].sort((a, b) => Number(isDemoEv(b)) - Number(isDemoEv(a))).slice(0, 30);
+        const today = date === todayKey();
+        dlg.querySelector('[data-role="ev-sec"]').textContent = s ? tt(`${nightText(date)} 찾은 공연 ${rows.length}개`, `${rows.length} found`) : today ? tt('오늘 밤 서울 공연', 'Tonight in Seoul') : tt(`${whenText(date)} 서울 공연`, `Seoul shows on ${whenText(date)}`);
         list.removeAttribute('aria-busy');
         list.innerHTML = rows.map((e) => {
           const end = hasTime(e) ? hm(e.end) : '';
@@ -351,11 +357,18 @@ export function runOnboarding(need, { single = false } = {}) {
         if (!listIn) { listIn = true; stagger(list.children); } // 확인 12: 처음 그릴 때만 12px, 40ms 간격(찾기로 다시 그릴 때는 그대로)
         const empty = dlg.querySelector('[data-role="ev-empty"]');
         empty.hidden = rows.length > 0;
-        empty.textContent = rows.length ? '' : (s ? tt('찾는 공연이 없어요. 이름을 줄여서 찾아보세요.', 'No match. Try a shorter name.') : tt('오늘 밤 공연을 불러오지 못했어요. 공연 없이 시작할 수 있어요.', 'Could not load tonight\'s shows. You can start without one.'));
+        if (rows.length) { empty.textContent = ''; return; }
+        if (!events.length) { empty.textContent = tt('공연을 불러오지 못했어요. 공연 없이 날짜와 시작 시각을 정할 수 있어요.', 'Could not load shows. You can pick a date and start time without one.'); return; }
+        const span = new Set(dateOptions().map((o) => o.key));
+        const other = s ? events.filter((e) => e.end && span.has(dayKey(e.end)) && dayKey(e.end) !== date && text(e).toLowerCase().includes(s)).length : 0;
+        empty.textContent = s
+          ? (other ? tt(`${nightText(date)}에는 찾는 공연이 없어요. 다른 날짜에 ${other}개가 있어요.`, `No match on this date. ${other} on other dates.`) : tt('찾는 공연이 없어요. 이름을 줄여서 찾아보세요.', 'No match. Try a shorter name.'))
+          : tt(`${nightText(date)}에 끝나는 공연이 없어요. 다른 날짜를 고르거나 공연 없이 정해요.`, 'No shows end on this date. Pick another date or start without one.');
       };
       loaded.then(() => { if (!gone && dlg.dataset.step === 'event') draw(); });
       q.addEventListener('input', draw);
-      dlg.querySelector('[data-role="no-show"]').addEventListener('click', () => pickEvent(null));
+      wireDateRow(dlg, (key) => { date = key; selected = null; draw(); });
+      dlg.querySelector('[data-role="no-show"]').addEventListener('click', openNoShow);
       list.addEventListener('click', (e) => {
         const b = e.target.closest('[data-ev]');
         if (!b) return;
@@ -432,10 +445,48 @@ export function runOnboarding(need, { single = false } = {}) {
     }
     function closeSheet() { if (sheet && sheet.open) { sheet._go = true; sheet.close(); } }
 
+    // ①-c 공연 없이: 날짜와 시작 시각을 묻는다(#633). 날짜는 위 날짜 줄과 같은 값이다.
+    let noShowTime = null;
+    function openNoShow() {
+      closeSheet();
+      const sh = document.createElement('dialog');
+      sh.className = 'onb-sheet';
+      sh.setAttribute('aria-labelledby', 'ns-h');
+      let t = clampTime(date, noShowTime || defaultTime(date));
+      const sum = () => tt(`${nightText(date)} ${t}에 시작해요`, `Starts ${nightText(date)} at ${t}`);
+      sh.innerHTML = `<div class="onb-sheet-scroll"><div class="onb-grip" aria-hidden="true"></div>
+        <div class="od-head"><div class="od-title"><h2 id="ns-h">${esc(tt('공연 없이 놀아요', 'No show'))}</h2></div>
+          <button type="button" class="od-close" data-role="od-close" aria-label="${esc(tt('닫기', 'Close'))}">${ICO('close')}</button></div>
+        ${dateRowHTML(date, { name: 'ns-date' })}
+        <div class="dp-time"><label for="ns-time">${esc(tt('시작 시각', 'Start time'))}</label><input id="ns-time" type="time" step="600" value="${esc(t)}"></div>
+        <p class="dp-sum" data-role="ns-sum" role="status">${esc(sum())}</p></div>
+        <div class="od-dock"><button type="button" class="onb-btn1" data-role="ns-ok">${esc(tt('이 날짜와 시각으로 시작', 'Start with this'))}</button></div>`;
+      document.body.appendChild(sh);
+      sheet = sh;
+      const upd = () => { sh.querySelector('[data-role="ns-sum"]').textContent = sum(); };
+      const inp = sh.querySelector('#ns-time');
+      let touched = !!noShowTime;
+      inp.addEventListener('change', () => { touched = true; t = clampTime(date, inp.value || t); inp.value = t; upd(); });
+      wireDateRow(sh, (key) => {
+        date = key;
+        t = clampTime(date, touched ? t : defaultTime(date));
+        inp.value = t;
+        upd();
+        dlg.querySelectorAll('.dp .dp-d').forEach((b) => { const on = b.dataset.date === key; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
+      });
+      const close = () => { if (sh.open) sh.close(); };
+      sh.addEventListener('close', () => { sh.remove(); if (sheet === sh) sheet = null; });
+      sh.addEventListener('click', (e) => { if (e.target === sh) close(); });
+      sh.querySelector('[data-role="od-close"]').addEventListener('click', close);
+      sh.querySelector('[data-role="ns-ok"]').addEventListener('click', () => { noShowTime = clampTime(date, inp.value || t); sh._go = true; close(); pickEvent(null); });
+      sh.showModal();
+      sh.querySelector('[data-role="od-close"]').focus();
+    }
+
     function pickEvent(ev) {
       picked = ev;
-      if (ev) patchForm({ mode: 'event', event_id: ev.id, picked: true, startPlace: null });
-      else patchForm({ mode: 'daily', event_id: null, picked: true });
+      if (ev) patchForm({ mode: 'event', event_id: ev.id, picked: true, startPlace: null, date: ev.end ? dayKey(ev.end) : date, startTime: null });
+      else patchForm({ mode: 'daily', event_id: null, picked: true, date, startTime: noShowTime });
       if (pcMap) { pcMap.remove(); pcMap = null; pcPin = null; }
       // 공연 없이: 어디서 시작할지 묻는다(전국, #375). 공연을 고르면 그 단계를 뺀다.
       const si = steps.indexOf('start');

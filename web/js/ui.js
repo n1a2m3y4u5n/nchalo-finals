@@ -221,7 +221,7 @@ export function homeArrivalText(pkg) {
  *   taxi_solo / night_bus (after_last_train) a warning with the alternatives.
  * Returns null when the package has no home plan (older payloads, no home given).
  */
-const SCHEDULE_EN = { 평일: 'weekday', '주말·공휴일': 'weekend/holiday' }; // engine/homeplan.py 가 주는 두 값
+const SCHEDULE_EN = { 평일: 'weekday', '주말·공휴일': 'weekend/holiday', 토요일: 'Saturday', 일요일: 'Sunday', 공휴일: 'holiday' }; // engine/homeplan.py 가 주는 두 값
 
 export function homePlan(pkg) {
   const hp = pkg && (pkg.home_plan || (pkg.ride_home && pkg.ride_home.home_plan));
@@ -234,7 +234,7 @@ export function homePlan(pkg) {
       : tt(`${stn(p.station)} 막차 ${p.last_train}`, `Last train ${p.last_train} from ${stn(p.station)}`))
     : '');
   const trainSub = (p) => [p.direction ? tt(`${p.direction} 방면`, `towards ${p.direction}`) : null,
-    p.schedule ? tt(`${p.schedule} 시간표`, `${SCHEDULE_EN[p.schedule] || p.schedule} timetable`) : null,
+    p.schedule ? tt(`${p.schedule_day || p.schedule} 시간표`, `${SCHEDULE_EN[p.schedule_day || p.schedule] || p.schedule} timetable`) : null,
     typeof p.walk_min === 'number' ? tt(`역까지 걸어서 ${fmtDur(Math.round(p.walk_min))}`, `${fmtDur(Math.round(p.walk_min))} walk to the station`) : null].filter(Boolean).join(' · ');
   const alts = (hp.alternatives || []).map((a) => a.desc + (typeof a.fare_won === 'number' ? ` ${won(a.fare_won)}` : '')).filter(Boolean);
   if (hp.mode === 'long_haul') { // 지방 출발·먼 집(#375): 귀가 구간 없이 안내만

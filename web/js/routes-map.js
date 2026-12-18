@@ -520,12 +520,12 @@ const unstash = (k) => { try { return JSON.parse(sessionStorage.getItem(k)); } c
  * 서로 다른 골목 조합만 모은다. 결과는 10분간 이 브라우저 세션에 저장한다. 하나도 못 받으면 [].
  * onChange(route)는 길 따라 다시 그린 구간이 생길 때마다 불린다.
  */
-export async function loadSampleRoutes(ev, { max = 8, onChange, home: at, alive, start: sp } = {}) {
+export async function loadSampleRoutes(ev, { max = 8, onChange, home: at, alive, start: sp, when: whenAt } = {}) {  // whenAt: 공연 없이 고른 날짜·시각(ISO, #633)
   // 공연 없이(ev 없음): 고른 출발지(sp, 전국 #375)면 area:'auto'+좌표, 없으면 잠실에서 daily로 돌린다(코스 고르기 requestFromForm 과 같은 규칙)
   const from = !ev && sp && typeof sp.lat === 'number' && typeof sp.lng === 'number' ? sp : null;
   // 귀가지: 홈이 정한 집(저장·현재 위치), 없으면 마곡 기준 예시
   const home = at && typeof at.lat === 'number' ? at : HOMES.find((h) => h.id === 'magok');
-  const who = ev ? ev.id : `daily@${from ? `${from.lat.toFixed(3)},${from.lng.toFixed(3)}` : 'jamsil'}`;
+  const who = ev ? ev.id : `daily@${from ? `${from.lat.toFixed(3)},${from.lng.toFixed(3)}` : 'jamsil'}${whenAt ? `@${whenAt}` : ''}`;
   const key = `nchalo.home.routes.v3:${who}:${home ? `${home.lat.toFixed(3)},${home.lng.toFixed(3)}` : '-'}:${getLang()}`;
   const hit = unstash(key);
   if (hit && Date.now() - hit.t < TTL && Array.isArray(hit.routes)) return hit.routes;
@@ -533,7 +533,7 @@ export async function loadSampleRoutes(ev, { max = 8, onChange, home: at, alive,
   const evArea = ev && eventArea(ev); // 3개 지역 밖 공연은 area:'auto' + 공연장 좌표(서버 #309)
   const base = ev
     ? { ...(evArea || { area: ev.area || 'jamsil' }), mode: 'event', event_id: ev.id, start: ev.end || undefined, ...common }
-    : { ...(from ? { area: 'auto', center: { lat: from.lat, lng: from.lng, ...(from.name ? { name: from.name } : {}) } } : { area: 'jamsil' }), mode: 'daily', event_id: null, ...common }; // 시작 시각은 비워 엔진 규칙(21시 전 21:00, 뒤면 지금)
+    : { ...(from ? { area: 'auto', center: { lat: from.lat, lng: from.lng, ...(from.name ? { name: from.name } : {}) } } : { area: 'jamsil' }), mode: 'daily', event_id: null, ...(whenAt ? { start: whenAt } : {}), ...common }; // 시작 시각은 비워 엔진 규칙(21시 전 21:00, 뒤면 지금)
   // 서버가 잠깐 안 받을 때(배포 중 502, 시간 초과) 세 요청이 다 실패하면 2·5·10초 뒤 다시 묻는다. 빈 결과(그 동네에 동선 없음)는 다시 묻지 않는다.
   let plans = [];
   for (const wait of [0, 2000, 5000, 10000]) {

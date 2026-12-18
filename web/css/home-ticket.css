@@ -38,7 +38,9 @@
 .bp-brand { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .bp-brand img { flex: none; display: block; width: 28px; height: 20px; }
 .bp-brand b { font-size: 15px; line-height: 20px; font-weight: 700; color: var(--nc-text); white-space: nowrap; }
-.bp-date { flex: none; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--nc-text-sub); }
+.bp-date { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin: -12px -8px -12px 0; padding: 0 8px; border: 0; background: none; font: inherit; font-size: 15px; line-height: 20px; font-weight: 600; color: var(--nc-text); cursor: pointer; }
+.bp-date:hover { color: var(--nc-accent-ink); }
+.bp-date:focus-visible { outline: 3px solid var(--nc-focus); outline-offset: 2px; border-radius: 6px; }
 
 .bp-route { display: flex; align-items: flex-start; gap: 12px; }
 .bp-end {

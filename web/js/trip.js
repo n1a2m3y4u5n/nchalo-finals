@@ -1,7 +1,7 @@
 // 한 예약이 화면마다 같은 말을 하게 하는 공용 값: 차수, 출발지 이름, 출발·귀가 시각, 소요 시간, 결제 전 탑승권용 예약 모양.
 // 탑승권(결제 전)·결제 완료·내 예약·지난 예약이 모두 이 파일의 값을 쓴다. 화면 파일에서 따로 셈하지 않는다.
 import { tt } from './i18n.js';
-import { diffMin, fmtDur } from './format.js';
+import { diffMin, fmtDur, dayKey } from './format.js';
 import { ACT_KO, actLabel } from './activity-kinds.js';
 
 /**
@@ -220,6 +220,13 @@ export function departOf(b) {
   if (d && okT(d.depart_at)) return d.depart_at;
   if (okT(p.leave_at)) return p.leave_at;
   return first && okT(first.eta) ? first.eta : null;
+}
+
+/** 예약한 코스의 날짜(YYYY-MM-DD, #633): 서버가 남긴 course_date, 없으면(예전·이 기기 예약) 출발 시각의 날짜. */
+export function courseDateOf(b) {
+  if (b && /^\d{4}-\d{2}-\d{2}$/.test(b.course_date || '')) return b.course_date;
+  const d = departOf(b);
+  return d ? dayKey(d) : null;
 }
 
 /** 집 도착 시각(ISO): 고른 귀가 구간의 도착 시각(없으면 집 정거장 도착). 없으면 null. */

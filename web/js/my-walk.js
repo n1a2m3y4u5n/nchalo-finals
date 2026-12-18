@@ -18,6 +18,8 @@ import { loadExits, drawExits } from './venue-exits.js';
 import { openQrSheet } from './my-pass.js';
 import { ACT_PIN, isActivity } from './activity-kinds.js';
 import { partnerSlotHTML, partnerPinHTML, dismissPin } from './partner-ads.js';
+import { isCourseNight } from './date-pick.js';
+import { courseDateOf } from './trip.js';
 
 const MIN = 60000;
 const ms = (iso) => (iso ? new Date(iso).getTime() : NaN);
@@ -27,6 +29,7 @@ export function nextStop(b) { const p = phaseOf(b); return p ? p.stop : null; }
 /** 진행 중이거나, 확정이어도 출발 시각이 지났으면 이동 중 화면이다(가게에 머무는 중도 포함). */
 export function isWalking(b) {
   if ((b.status !== 'in_progress' && b.status !== 'confirmed') || !phaseOf(b)) return false;
+  if (!isCourseNight(courseDateOf(b))) return false; // 예약한 날이 오기 전에는 이동 중 화면을 켜지 않는다(#633)
   return b.status === 'in_progress' || (b.checkins || []).length > 0 || !!(b.departure && Date.now() >= ms(b.departure.depart_at));
 }
 /** 길 안내를 열 수 있는 예약: 진행 중이거나 확정이고 가 볼 가게가 있다. */
