@@ -130,5 +130,5 @@ def ride_short_hops(pkg: dict, depart_iso: str | None = None) -> None:
         lg.update({"mode": "taxi", "minutes": round(mins, 1), "distance_km": round(km, 2), "approx": True,
                    "replaced": walked, "fare_taxi_won": pricing.taxi_fare(km, mins, a.get("depart") or depart_iso),
                    "line": [[a["lat"], a["lng"]], [b["lat"], b["lng"]]]})
-        for k in ("bike_from", "bike_to", "bike_from_id", "bike_to_id", "routed"):
+        for k in ("bike_from", "bike_to", "bike_from_id", "bike_to_id", "bike_from_avail", "as_of", "routed"):
             lg.pop(k, None)

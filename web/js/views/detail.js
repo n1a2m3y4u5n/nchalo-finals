@@ -7,7 +7,7 @@ import { extMapsHTML, estimateNote } from '../ext-maps.js';
 import { t, tt, getLang } from '../i18n.js';
 import { api, MOCK } from '../api.js';
 import { getState, setState, findPackage } from '../state.js';
-import { esc, won, wonHTML, hm, dateLabel, mins, km, pct, people, matchChance, fmtDur, priceHTML } from '../format.js';
+import { esc, won, wonHTML, hm, dateLabel, mins, km, pct, people, matchChance, fmtDur, priceHTML, bikeDockText } from '../format.js';
 import { levelFromIndex, levelLabel, tag, emptyBlock, errorBlock, skeleton, toast, ICON, MODE_ICON, legLabel, tipHTML, homePlan, homePlanHTML, spanText, soldOutHTML, seatsLeftText, closeSheet } from '../ui.js';
 import { receiptHTML, fundBarHTML, offPeak, OFFPEAK_TIP, offPeakNone, OFFPEAK_NONE, funderText } from '../price.js';
 import { stageMap, chip, frame } from '../stage.js';
@@ -102,7 +102,7 @@ export function timelineHTML(pkg) {
         ${stopRows(pkg, s)}
         ${placeLinkHTML(s)}
       </div></li>`;
-    const bikeNote = leg && leg.mode === 'bike' && leg.bike_from ? tt(`${leg.bike_from} 대여소 → ${leg.bike_to}`, `dock ${leg.bike_from} → ${leg.bike_to}`) : '';
+    const bikeNote = leg && leg.mode === 'bike' && leg.bike_from ? `${bikeDockText(leg)} → ${leg.bike_to}` : '';
     const legRow = leg ? `<li class="tl-leg m-${esc(leg.mode)}"><span class="tl-time"></span><span class="tl-bar" aria-hidden="true"></span>
       <p class="tl-legtxt">${MODE_ICON[leg.mode] || ''}<b>${esc(legLabel(leg.mode))}</b> <span class="num">${esc(mins(leg.minutes))} · ${esc(km(leg.distance_km))}</span>${bikeNote ? `<span>${esc(bikeNote)}</span>` : ''}</p></li>` : '';
     // 경로를 못 받은 버스 구간(가게 사이): 외부 지도 대중교통 길 링크(#433). 귀가 구간은 아래 "집까지 가는 방법"이 맡는다.

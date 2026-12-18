@@ -7,6 +7,7 @@ alley_code 가 맞지 않아도 거리로 다시 연결하는 등 방어적으�
 from __future__ import annotations
 
 import json
+import math
 import os
 import threading
 import time
@@ -313,7 +314,59 @@ def subway(area_id: str | None = None, margin_km: float = 0.8) -> list[dict]:
             or geo.in_bbox(float(s["lat"]), float(s["lng"]), [b[0] - m, b[1] + m, b[2] - m, b[3] + m])]
 
 
+def bike_docks() -> list[dict]:
+    """서울 전역 따릉이 대여소(bike_docks.json: id·name·lat·lng·racks, 약 2,700곳). tools/fetch_bike_docks.py 로 만든다. 없으면 []."""
+    return [b for b in (load_or("bike_docks", []) or []) if _has_ll(b)]
+
+
+_BIKE_CELL = 0.01                      # 격자 한 칸(도). 위도 약 1.1km, 경도 약 0.9km
+_bike_grid_cache: tuple[str, dict] | None = None
+
+
+def _bike_grid() -> dict:
+    """대여소 공간 격자 {(i, j): [대여소…]}. 파일이 바뀌면 다시 만든다."""
+    global _bike_grid_cache
+    fp = fingerprint("bike_docks")
+    hit = _bike_grid_cache
+    if hit is not None and hit[0] == fp:
+        return hit[1]
+    grid: dict[tuple[int, int], list[dict]] = {}
+    for b in bike_docks():
+        grid.setdefault((int(float(b["lat"]) // _BIKE_CELL), int(float(b["lng"]) // _BIKE_CELL)), []).append(b)
+    _bike_grid_cache = (fp, grid)
+    return grid
+
+
+def bike_docks_near(p, radius_km: float, limit: int = 8) -> list[tuple[float, dict]]:
+    """서울 전역 대여소 중 p 에서 radius_km 안의 것을 가까운 순으로 [(거리 km, 대여소)] (격자 색인)."""
+    lat, lng = geo.latlng(p)
+    dlat = radius_km / 111.0
+    dlng = radius_km / (111.0 * max(0.2, math.cos(math.radians(lat))))
+    grid = _bike_grid()
+    out: list[tuple[float, dict]] = []
+    for i in range(int((lat - dlat) // _BIKE_CELL), int((lat + dlat) // _BIKE_CELL) + 1):
+        for j in range(int((lng - dlng) // _BIKE_CELL), int((lng + dlng) // _BIKE_CELL) + 1):
+            for b in grid.get((i, j), ()):
+                d = geo.dist_km(p, b)
+                if d <= radius_km:
+                    out.append((d, b))
+    out.sort(key=lambda x: (x[0], str(x[1].get("id"))))
+    return out[:limit]
+
+
+def bikes_near(area_id: str | None, p, radius_km: float, limit: int = 8) -> list[tuple[float, dict]]:
+    """p 근처 대여소를 가까운 순으로. 임시 지역(g_…)은 서울 전역, 핵심 3개 지역은 그 지역 대여소만."""
+    if area_id is None or is_temp(area_id):
+        return bike_docks_near(p, radius_km, limit)
+    out = [(geo.dist_km(p, b), b) for b in bikes(area_id)]
+    out = sorted((x for x in out if x[0] <= radius_km), key=lambda x: (x[0], str(x[1].get("id"))))
+    return out[:limit]
+
+
 def bikes(area_id: str | None = None) -> list[dict]:
+    if area_id is not None and is_temp(area_id):     # 임시 지역: 서울 전역 대여소 중 지역 안의 것
+        b = area(area_id)["bbox"]
+        return [s for s in bike_docks() if geo.in_bbox(float(s["lat"]), float(s["lng"]), b)]
     rows = transit()["bike"]
     if area_id is None:
         return rows
