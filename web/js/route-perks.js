@@ -159,6 +159,10 @@ const CSS = `
 .rp-acts{grid-column:1/-1;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
 .rp-acts .btn{grid-column:auto}
 .rp-cost{margin:10px 0 0;font-size:15px;word-break:keep-all}
+.rp-float{position:absolute;left:16px;top:16px;z-index:950;width:min(400px,calc(100% - 32px));display:grid;gap:8px;filter:drop-shadow(0 6px 18px rgba(25,31,40,.18))}
+.rp-float .rp-list{margin:0}
+.rp-float-x{position:absolute;right:8px;top:8px;z-index:1;width:32px;height:32px;border:0;border-radius:16px;background:rgba(255,255,255,.8);font-size:18px;line-height:1;color:#4e5968;cursor:pointer}
+@media (min-width:1024px){.scr-my:not(.no-map) .mn-panel .rp-row-sc{display:none}.scr-my:not(.no-map) .mn-panel .rp:not(:has(.rp-row:not(.rp-row-sc))){display:none}}
 .rp-form{display:grid;gap:14px}
 .rp-form fieldset{border:0;margin:0;padding:0}
 .rp-form legend{font-size:15px;font-weight:700;margin-bottom:8px}
@@ -182,7 +186,7 @@ export function scooterRowHTML(w, party = 1, { live = false } = {}) {
     : tt(`지쿠 타면 ${save}분 단축`, `Save ${save} min with GCOO`);
   const sub = tt(`${w.to}까지 걸어서 ${w.walk}분 → 킥보드 ${w.ride}분 · 예상 ${won(fare)}${n > 1 ? `(${n}대)` : ''}`, `${w.walk} → ${w.ride} min to ${w.to} · about ${won(fare)}`);
   const btn = live ? '' : `<button type="button" class="btn ${w.on ? 'btn-secondary' : 'btn-primary'}" data-rp-ride="${w.k}">${esc(w.on ? tt('걸어갈게요', 'I will walk') : tt('킥보드 탈게요', 'I will ride'))}</button>`;
-  return `<li class="rp-row" style="--rp-bg:${esc(th.bg)}"><img src="${esc(imgUrl(PARTNERS.scooter.img))}" alt="" width="52" height="39">
+  return `<li class="rp-row rp-row-sc" style="--rp-bg:${esc(th.bg)}"><img src="${esc(imgUrl(PARTNERS.scooter.img))}" alt="" width="52" height="39">
     <span class="rp-t"><b>${esc(head)}</b><span>${esc(sub)}</span></span>
     <span class="rp-acts">${btn}<a class="btn btn-secondary" href="https://gcoo.io" target="_blank" rel="noopener noreferrer sponsored">${esc(tt('지쿠 앱 열기', 'Open GCOO'))}</a></span></li>`;
 }
@@ -286,6 +290,33 @@ const redraw = (id) => { try { window.dispatchEvent(new CustomEvent('nchalo:move
  * 지도 위 말풍선(#720): 오래 걷는 구간의 출발점에 "지쿠 타면 N분 단축", 마지막 가게 근처 배라에 "픽업 요청".
  * 누르면 바로 적용(킥보드 탈게요 / 픽업 요청)하고 화면을 다시 그린다. 반환: 떼는 함수.
  */
+/**
+ * 지도 위에 떠서 묻는 지쿠 카드(PC 내 예약 상세): 패널 아래로 스크롤해야 보이던 "지쿠 타면 N분 단축"을 지도 왼쪽 위에 띄운다.
+ * host = 지도를 담은 칸(position 있는 곳). 닫으면 이 화면에서만 숨긴다. 반환: 떼는 함수.
+ */
+export function mountPerkFloat(host, b0) {
+  if (!host || !b0 || adsOff() || !['confirmed', 'in_progress'].includes(b0.status)) return () => {};
+  const b = bare(b0);
+  const walks = longWalks(b);
+  if (!walks.length) return () => {};
+  ensureStyle();
+  const box = document.createElement('div');
+  box.className = 'rp-float';
+  box.innerHTML = `<button type="button" class="rp-float-x" aria-label="${esc(tt('닫기', 'Close'))}">×</button><ul class="rp-list">${walks.map((w) => scooterRowHTML(w, b.party_size)).join('')}</ul>`;
+  const onClick = (e) => {
+    if (e.target.closest('.rp-float-x')) { box.remove(); return; }
+    const rd = e.target.closest('[data-rp-ride]');
+    if (!rd) return;
+    const on = toggleRide(b.booking_id, Number(rd.dataset.rpRide));
+    toast(on ? tt('킥보드로 바꿨어요. 코스 시간이 줄었어요.', 'Switched to scooter. Your course got shorter.') : tt('다시 걸어가는 것으로 바꿨어요', 'Back to walking'));
+    redraw(b.booking_id);
+  };
+  box.addEventListener('click', onClick);
+  ['mousedown', 'dblclick', 'wheel', 'touchstart'].forEach((t) => box.addEventListener(t, (e) => e.stopPropagation()));
+  host.appendChild(box);
+  return () => box.remove();
+}
+
 export function mountPerkPins(map, b0) {
   const L = typeof window !== 'undefined' && window.L;
   if (!map || !L || !b0 || adsOff() || !['confirmed', 'in_progress'].includes(b0.status)) return () => {};
