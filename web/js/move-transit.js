@@ -311,8 +311,9 @@ export function drawHome(L, layer, hr, map, { home = true, avoid = [], labels = 
         const solidWalk = { ...pane, opacity: 1, lineCap: 'round', lineJoin: 'round' };
         // 도보 = 파란 점선, 환승(탈것 사이 걷기) = 회색 점선(12-19 사장님)
         const xfer = i > 0 && i < secs.length - 1;
-        const cas = add(L.polyline([a, z], { ...solidWalk, color: '#fff', weight: 8, opacity: 0.9, dashArray: '1 10' }));
-        const ln = add(L.polyline([a, z], { ...solidWalk, color: xfer ? GRAY : WALK_BLUE, weight: 5, opacity: 1, dashArray: '1 10' }));
+        const dash = xfer ? null : '1 10';   // 환승 = 회색 실선
+        const cas = add(L.polyline([a, z], { ...solidWalk, color: '#fff', weight: xfer ? 9 : 8, opacity: 0.9, dashArray: dash }));
+        const ln = add(L.polyline([a, z], { ...solidWalk, color: xfer ? GRAY : WALK_BLUE, weight: 5, opacity: 1, dashArray: dash }));
         follow([cas, ln], a, z, 'walk');
       }
       return;
