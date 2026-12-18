@@ -57,6 +57,13 @@ export function perPerson(pkg, party = 2) {
   return p.per_person === false ? Math.round(p.package_total / Math.max(1, party)) : p.package_total;
 }
 
+/** 1인 정가(따로 샀을 때). perPerson 과 같은 규칙이고, 서버가 정가를 안 주면 null. */
+export function listPerPerson(pkg, party = 2) {
+  const p = pkg && pkg.price;
+  if (!p || typeof p.list_total !== 'number') return null;
+  return p.per_person === false ? Math.round(p.list_total / Math.max(1, party)) : p.list_total;
+}
+
 /** 패키지 하나 -> 지도에 그릴 동선. 걸어서·자전거로 가는 구간만 잇는다(귀가 구간은 지도 밖이라 뺀다). */
 export function routeOf(pkg) {
   const stops = pkg.stops || [];
@@ -75,7 +82,7 @@ export function routeOf(pkg) {
   if (!legs.length && origin && pins[0]) legs.push({ a: origin, b: pins[0], mode: 'walk', line: [[origin.lat, origin.lng], [pins[0].lat, pins[0].lng]], rough: true });
   const alleys = stops.filter((s, i) => i > 0 && s.kind !== 'home');
   return {
-    id: pkg.id, pkg, req: null, area: pkg.area || 'jamsil', origin, legs, pins, price: perPerson(pkg), names: { title: pkg.title, title_ko: pkg.title_ko, title_en: pkg.title_en },
+    id: pkg.id, pkg, req: null, area: pkg.area || 'jamsil', origin, legs, pins, price: perPerson(pkg), listPrice: listPerPerson(pkg), names: { title: pkg.title, title_ko: pkg.title_ko, title_en: pkg.title_en },
     // 홈 "지금 뜨는 동선"·탑승권이 쓰는 값: 골목 이름, 가게 종류 순서, 귀가 막차, 할인율
     alley: (alleys.find((s) => s.alley_name) || {}).alley_name || null,
     kinds: alleys.map((s) => s.poi_kind || s.kind).filter(Boolean),

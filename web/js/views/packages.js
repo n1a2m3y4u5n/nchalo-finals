@@ -4,7 +4,7 @@
 import { t, tt, getLang, setLang } from '../i18n.js';
 import { api, MOCK } from '../api.js';
 import { getState, setState, nearestHome } from '../state.js';
-import { esc, won, hm, dateLabel, matchChance, fmtDur } from '../format.js';
+import { esc, won, hm, dateLabel, matchChance, fmtDur, priceHTML } from '../format.js';
 import { drawPackage } from '../map.js';
 import { stageMap, chip, frame } from '../stage.js';
 import { perPerson, routeOf, refineLegs, drawRoutes, venuePin, pointsOf } from '../routes-map.js';
@@ -323,7 +323,7 @@ function stepsHTML(p, party) {
     rows.push(`<li class="st st-stop" data-place="${esc(String(s.ref || s.order))}"><b class="st-t num">${esc(hm(first ? (s.depart || s.arrive) : s.arrive))}</b>
       <span class="st-mk"><img src="assets/icons/${first ? 'step-start' : 'step-stop'}.svg" alt="" width="${first ? 22 : 24}" height="${first ? 22 : 24}"></span>
       <span class="st-nm"><b class="st-name">${esc(s.name_ko && getLang() !== 'en' ? s.name_ko : s.name)}</b><span class="st-kind">${esc(first ? tt('출발', 'Start') : kindWord(s))}</span></span>
-      ${price ? `<span class="st-val num">${typeof price.list === 'number' && price.list > price.package ? `<s class="st-was">${esc(won(price.list))}</s>` : ''}<b class="st-pay">${esc(won(price.package))}</b></span>` : ''}</li>`);
+      ${price ? `<span class="st-val st-pr">${priceHTML({ list: price.list, pay: price.package, off: false })}</span>` : ''}</li>`);
     const stay = Math.round(Number(s.dwell_min) || (msOf(s.depart) - msOf(s.arrive)) / 60000);
     if (!first && stay > 0) rows.push(mv('stay', tt(`${fmtDur(stay)} 머물러요`, `Stay ${fmtDur(stay)}`)));
   });
@@ -384,11 +384,11 @@ function keyValsHTML(p) {
   return `<p class="ps-keys num"><span>${esc(tt('귀가', 'Home'))} <b class="at">${esc(hm(homeAt(p)))}</b></span><span>${esc(tt('막차 여유', 'Margin'))} <b${mg.bad ? ' class="bad"' : ''}>${esc(mg.text)}</b></span></p>`;
 }
 
-/** 아껴요 한 줄: "10,300원 아껴요 · 정가보다 23% 싸요". 정가보다 싸지 않으면 ''. */
+/** 고른 코스의 할인 한 줄(priceHTML): "1인 23% 31,650원 42,000원 10,350원 할인". 정가보다 싸지 않으면 ''. */
 function saveLineHTML(p, party) {
   const pr = priceOf(p, party);
   if (!pr || pr.save == null) return '';
-  return `<p class="ps-save num"><b>${esc(tt(`${won(pr.save)} 아껴요`, `Save ${won(pr.save)}`))}</b><span> · ${esc(tt(`정가보다 ${pr.rate}% 싸요`, `${pr.rate}% below list price`))}</span></p>`;
+  return `<p class="ps-save">${priceHTML({ list: pr.list, pay: pr.pay, per: tt('1인', 'each') })}</p>`;
 }
 
 /** "왜" 줄: 코스가 정가보다 싼 이유가 있으면 그것, 없으면 세 코스를 견준 한 줄. */

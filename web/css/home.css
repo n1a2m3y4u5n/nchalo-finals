@@ -255,7 +255,6 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 .ps-keys span + span::before { content: "·"; margin-right: 6px; }
 .ps-keys b { font-size: var(--nc-fs-s); font-weight: 700; color: var(--nc-text); }
 .ps-save { margin: 0; font-size: var(--nc-fs-m); line-height: 25px; font-weight: 500; color: var(--nc-text-sub); }
-.ps-save b { font-weight: 700; color: var(--nc-accent-ink); }
 .ps-why { margin: 0; font-size: var(--nc-fs-cap); line-height: 22px; font-weight: 500; color: var(--nc-text-sub); }
 .ps-why b { font-weight: 700; color: var(--nc-accent-ink); }
 .ps-head2 .soldout { margin: 0; }
@@ -274,6 +273,8 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 .st-name { font-size: var(--nc-fs-s); font-weight: 700; color: var(--nc-text); overflow-wrap: anywhere; }
 .st-kind { font-size: var(--nc-fs-cap); font-weight: 500; color: var(--nc-text-muted); }
 .st-val { flex: none; display: flex; align-items: baseline; gap: 6px; font-size: var(--nc-fs-cap); line-height: 1.4; font-weight: 500; color: var(--nc-text); white-space: nowrap; }
+.st-stop:has(.st-pr) { flex-wrap: wrap; }
+.st-val.st-pr { flex-basis: 100%; display: block; margin-top: -2px; padding-left: 88px; white-space: normal; }   /* 가격은 이름 아래 줄: 할인율·결제가·정가가 한 줄에 들어가게 (시각 48 + 표시 24 + 간격 16) */
 .st-was { font-size: var(--nc-fs-cap); font-weight: 500; color: var(--nc-text-muted); text-decoration: line-through; }
 .st-pay { font-size: var(--nc-fs-s); font-weight: 700; color: var(--nc-text); }
 .st-lastt { font-size: var(--nc-fs-cap); font-weight: 500; color: var(--nc-accent-ink); }
@@ -320,11 +321,9 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 .pp-acts svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .pp-acts > *:focus-visible, .pp-x:focus-visible, .pp-link:focus-visible { outline: 3px solid var(--nc-focus); outline-offset: -3px; }
 .pp-price { display: grid; gap: 6px; padding: 16px var(--pk-x) 14px; border-bottom: 1px solid var(--nc-border); }
-.pp-pr { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.pp-pr { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
 .pp-set { font-size: var(--nc-fs-m); line-height: 25px; font-weight: 700; color: var(--nc-text); }
-.pp-amt { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
-.pp-amt s { font-size: var(--nc-fs-s); font-weight: 500; color: var(--nc-text-muted); }
-.pp-amt b { font-size: 22px; line-height: 32px; font-weight: 700; color: var(--nc-text); }
+.pp-amt { max-width: 100%; }
 .pp-why { margin: 0; font-size: var(--nc-fs-cap); line-height: 22px; font-weight: 500; color: var(--nc-text-sub); }
 .pp-why b { font-weight: 700; color: var(--nc-accent-ink); }
 .pp-rows { display: grid; gap: 12px; margin: 0; padding: 14px var(--pk-x) 8px; list-style: none; }

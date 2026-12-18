@@ -143,10 +143,7 @@ ol.ac-md-l { list-style: decimal outside; }
   box-shadow: var(--ac-lift), 0 3px 0 var(--ac-out-ledge); transition: transform 0.08s ease, box-shadow 0.08s ease; }
 .ac-pkg:active { transform: translateY(2px); box-shadow: 0 1px 2px rgba(17, 24, 39, 0.08), 0 1px 0 var(--ac-out-ledge); }
 .ac-pkg-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 17px; font-weight: 700; }
-.ac-pkg-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 15px; }
-.ac-pkg-price b { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
-.ac-pkg-price s { color: var(--ac-sub); }
-.ac-pkg-save { color: var(--ac-blue-ink); font-weight: 700; }
+.ac-pkg-price { display: block; }
 .ac-pkg-sub { font-size: 15px; color: var(--ac-sub2); }
 .ac-revs { list-style: none; margin: 6px 0 0; padding: 0 4px; display: grid; gap: 0; }
 .ac-revs li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; font-size: 15px; color: var(--ac-sub2); }
@@ -210,11 +207,13 @@ ol.ac-md-l { list-style: decimal outside; }
 .ci-stats dd { margin: 0; font-size: 20px; line-height: 27px; font-weight: 700; white-space: nowrap; }
 .ci-stats dd.is-accent { color: var(--nc-accent-ink); }
 .ci-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.ci-stop-b { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 10px; }
+.ci-stop-b { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; row-gap: 0; width: 100%; padding: 8px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 10px; }
 .ci-n { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 12px; background: var(--nc-accent); color: #fff; font-size: 15px; line-height: 18px; font-weight: 700; }
 .ci-name { flex: 1; min-width: 0; font-size: 17px; line-height: 24px; font-weight: 700; word-break: keep-all; }
 .ci-kind { margin-left: 8px; font-weight: 400; color: var(--nc-text-muted); }
 .ci-time { flex: none; font-size: 17px; line-height: 24px; font-weight: 700; color: var(--nc-accent-ink); }
+.ci-stop-pr { flex-basis: 100%; margin: -4px 0 0 36px; }
+.ci-price { margin: 0; padding: 12px 0 2px; }
 .ci-time.is-plain { color: var(--nc-text); }
 .ci-leg { display: flex; align-items: center; gap: 6px; min-height: 26px; padding-left: 36px; font-size: 15px; line-height: 20px; color: var(--nc-text-muted); }
 .ci .ci-leg .ico { width: 16px; height: 16px; }

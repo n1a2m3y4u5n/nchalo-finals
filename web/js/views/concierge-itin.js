@@ -5,10 +5,10 @@
 // 서버가 준 패키지 값만 쓴다. 사진·별점·리뷰 수·영업시간은 서버에 없으니 그리지 않는다(없는 칸은 줄째 뺀다).
 import { homeModesHTML } from '../home-modes.js';
 import { tt } from '../i18n.js';
-import { esc, hm, won, fmtDur } from '../format.js';
+import { esc, hm, won, fmtDur, priceHTML } from '../format.js';
 import { ICON, homePlan, openSheet, closeSheet, toast } from '../ui.js';
 import { createMap, fit } from '../map.js';
-import { routeOf, drawRoutes, pointsOf, perPerson } from '../routes-map.js';
+import { routeOf, drawRoutes, pointsOf, perPerson, listPerPerson } from '../routes-map.js';
 
 const svg = (d) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${d}</svg>`;
 const IC = {
@@ -119,13 +119,21 @@ function statsRow(cells) {
   return `<dl class="ci-stats">${c.map(([k, v, cls]) => `<div><dt>${esc(k)}</dt><dd class="num ${cls || ''}">${esc(v)}</dd></div>`).join('')}</dl>`;
 }
 
+/** 1인 정가보다 싸면 그 줄(priceHTML), 아니면 ''. 서버가 준 정가·결제가만 쓴다. */
+function dealLine(pkg, party) {
+  const pp = perPerson(pkg, party);
+  const list = listPerPerson(pkg, party);
+  return pp != null && list != null && list > pp ? `<p class="ci-price">${priceHTML({ list, pay: pp, per: tt('1인', 'each') })}</p>` : '';
+}
+
 function mainStats(pkg, r, party) {
   const pp = perPerson(pkg, party);
+  const deal = dealLine(pkg, party);
   return statsRow([
     r.home && r.home.arrive ? [tt(`${homeLabel(r)} 도착`, 'Home by'), hm(r.home.arrive)] : null,
-    pp != null ? [tt('1인', 'Per person'), won(pp)] : null,
+    pp != null && !deal ? [tt('1인', 'Per person'), won(pp)] : null,
     r.margin != null ? [tt('막차 여유', 'Last train'), span(r.margin), 'is-accent'] : null,
-  ]);
+  ]) + deal;
 }
 
 function walkLine(leg) {
@@ -134,6 +142,10 @@ function walkLine(leg) {
   const t = leg.mode === 'walk' ? tt(`걸어서 ${fmtDur(m)}`, `${fmtDur(m)} walk`) : tt(`${modeName(leg.mode)} ${fmtDur(m)}`, `${modeName(leg.mode)} ${fmtDur(m)}`);
   return `<li class="ci-leg">${ico(MODE_IC[leg.mode] || 'walk')}<span>${esc(t)}</span></li>`;
 }
+
+/** 가게 하나의 정가→결제가(할인이 있을 때만). */
+const stopDeal = (s) => (s.item && isNum(s.item.list) && isNum(s.item.package) && s.item.list > s.item.package
+  ? `<span class="ci-stop-pr">${priceHTML({ list: s.item.list, pay: s.item.package, off: false })}</span>` : '');
 
 /** 답 카드(B2차-1 285:206): 지도 + 결론 + 숫자 셋 + 들르는 곳 + 자료 · 길 단계 보기. i = 대화 속 메시지 번호. */
 export function itinHTML(pkg, i, { more = '', party = null, sources = 0 } = {}) {
@@ -148,7 +160,7 @@ export function itinHTML(pkg, i, { more = '', party = null, sources = 0 } = {}) 
     rows.push(`<li class="ci-stop"><button type="button" class="ci-stop-b" data-itin-place="${i}:${s.order}" aria-haspopup="dialog">
       <span class="ci-n num" aria-hidden="true">${k + 1}</span>
       <span class="ci-name">${esc(placeName(s))}${kind ? `<span class="ci-kind">${esc(kind)}</span>` : ''}</span>
-      <b class="ci-time num">${esc(hm(s.arrive))}</b></button></li>`);
+      <b class="ci-time num">${esc(hm(s.arrive))}</b>${stopDeal(s)}</button></li>`);
   });
   if (r.station) {
     const dir = r.hp && r.hp.direction ? tt(`${r.hp.direction} 방면`, `towards ${r.hp.direction}`) : (r.line || '');
@@ -250,13 +262,20 @@ function infoRow(icon, k, v, cls = '') {
   return v ? `<div class="ci-row ${cls}">${icon ? ico(icon) : ''}<dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>` : '';
 }
 
+/** 장소 시트 개요의 가격 줄: 정가보다 싸면 "1인 20% 15,200원 19,000원 3,800원 할인", 아니면 ''. */
+function shopDeal(s) {
+  const it = s.item;
+  return it && isNum(it.list) && isNum(it.package) && it.list > it.package
+    ? `<p class="ci-price">${priceHTML({ list: it.list, pay: it.package, per: tt('1인', 'each') })}</p>` : '';
+}
+
 function overviewTab(pkg, s) {
   const rp = s.real_place || {};
   const next = legFrom(pkg, s.order);
   const nextStop = next ? stopsOf(pkg).find((x) => x.order === next.to) : null;
   const why = reasonOf(s);
   const rows = [
-    infoRow('coin', tt('1인 가격', 'Per person'), priceOf(s) != null ? won(priceOf(s)) : ''),
+    shopDeal(s) ? '' : infoRow('coin', tt('1인 가격', 'Per person'), priceOf(s) != null ? won(priceOf(s)) : ''),
     infoRow('group', tt('이 시간 혼잡', 'Crowd'), s.congestion && s.congestion.level),
     infoRow('pin', tt('위치', 'Location'), rp.address || (s.alley_name ? tt(`${noVirtual(s.alley_name)} 골목`, noVirtual(s.alley_name)) : '')),
     infoRow('clock', tt('마무리', 'Wrap up'), s.close_by ? tt(`${s.close_by} 전`, `by ${s.close_by}`) : ''),
@@ -265,9 +284,10 @@ function overviewTab(pkg, s) {
   ].join('');
   return `${statsRow([
       [tt('도착', 'Arrive'), hm(s.arrive), 'is-accent'],
-      priceOf(s) != null ? [tt('1인', 'Per person'), won(priceOf(s))] : null,
+      priceOf(s) != null && !shopDeal(s) ? [tt('1인', 'Per person'), won(priceOf(s))] : null,
       dwellOf(s) != null ? [tt('머무는 시간', 'Stay'), minText(dwellOf(s))] : null,
     ])}
+    ${shopDeal(s)}
     ${why ? `<p class="ci-why"><b>${esc(tt('고른 이유', 'Why'))}</b>${esc(why)}</p>` : ''}
     ${rows ? `<dl class="ci-rows">${rows}</dl>` : ''}`;
 }

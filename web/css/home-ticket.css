@@ -113,7 +113,7 @@
 
 /* 줄 하나 (휴대폰 기본): [순위] [이름 / 종류 · 가격] [하입 92 ▲18 / 그래프] */
 .trd {
-  display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; grid-template-areas: "rank name hype" "rank sub spark";
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; grid-template-areas: "rank name hype" "rank sub spark" "rank pr pr";
   column-gap: 0; row-gap: 6px; align-items: center; width: 100%; min-height: 84px; padding: 15px 0 14px 2px; border: 0; border-radius: var(--nc-radius-sm);
   background: none; color: var(--nc-text); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--nc-dur-1);
 }
@@ -124,7 +124,8 @@
 .trd-name { grid-area: name; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; line-height: 22px; font-weight: 700; }
 .trd-name .trd-k { display: none; }
 .trd-sub { grid-area: sub; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--nc-text); }
-.trd-sub-d, .trd-foot { display: none; }
+.trd-foot { display: none; }
+.trd-sub-d { grid-area: pr; overflow: visible; white-space: normal; }   /* 가격 줄: 정가·할인액까지 보이게 휴대폰에선 자기 줄 */
 .trd-hype { grid-area: hype; justify-self: end; display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
 .trd-hl { font-size: 15px; font-weight: 500; color: var(--nc-text-sub); }
 .trd-score { font-size: 22px; line-height: 26px; font-weight: 700; color: var(--nc-text); }
@@ -153,9 +154,6 @@
 .trd-keys b.at { color: var(--nc-accent-ink); }
 .trd-keys b.bad { color: var(--nc-bad); }
 .trd-steps { padding: 0 0 6px; }
-.trd-steps .st-val.st-pr { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.3; }
-.trd-steps .st-pr s { font-weight: 500; color: var(--nc-text-muted); }
-.trd-steps .st-pr b { font-size: var(--nc-fs-s); font-weight: 700; color: var(--nc-accent-ink); }
 .trd-open { margin-top: 12px; }
 @media (min-width: 640px) {
   .trend-list > li.is-open { grid-column: 1 / -1; }
@@ -189,13 +187,13 @@
   .trd-name { padding-top: 4px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; min-height: 44px; }
   .trd-name .trd-k { display: block; }
   .trd-name .trd-k::before { content: none; }
-  .trd-sub-p { display: none; }
+  .trd-sub-p, .trd-sub-d { display: none; }
   .trd-hype { grid-area: hype; justify-self: start; display: grid; grid-template-columns: auto auto; grid-template-areas: "hl hl" "score up"; column-gap: 8px; align-items: baseline; margin-top: 26px; }
   .trd-hl { grid-area: hl; font-size: 15px; }
   .trd-score { grid-area: score; font-size: 36px; line-height: 44px; }
   .trd-up { grid-area: up; margin: 0; font-size: 15px; }
   .trd-spark { grid-area: hype; justify-self: end; align-self: end; width: 102px; height: 48px; margin: 0 0 4px; }
-  .trd-foot { grid-area: foot; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #e3e6ea; white-space: nowrap; }
+  .trd-foot { grid-area: foot; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #e3e6ea; }
   .trd-team { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 15px; font-weight: 500; }
   .trd-team svg { flex: none; }
   .trd-price { flex: none; font-size: 18px; font-weight: 700; }

@@ -5,7 +5,7 @@
 // 인원은 확인 20 · A안의 나이대 표(party.js)를 쓴다.
 import { getLang, tt } from '../i18n.js';
 import { findPackage, getState, HOMES } from '../state.js';
-import { esc, won, people, hm, diffMin, fmtDur } from '../format.js';
+import { esc, won, people, hm, diffMin, fmtDur, priceHTML } from '../format.js';
 import { emptyBlock, errorBlock, ICON, toast } from '../ui.js';
 import { createBooking, newIdempotencyKey, payBooking, myBookings, isLocal, localNoteHTML } from '../booking.js';
 import { wave } from '../wave.js';
@@ -145,9 +145,9 @@ function feeHTML(pr, n, price, open) {
   const fold = count > 6;
   const line = (l) => {
     const free = l.pay === 0;
-    const strike = l.list > 0 && l.list > l.pay ? `<s class="bx-fee-was num">${esc(won(l.list))}</s>` : '';
+    const deal = l.list > 0 && l.list > l.pay && l.pay > 0;
     const val = l.pay < 0 ? `−${won(-l.pay)}` : free ? tt('무료', 'Free') : won(l.pay);
-    return `<li class="bx-fee-row${l.pay < 0 ? ' is-save' : ''}"><span class="bx-fee-nm">${esc(l.name)}</span><span class="bx-fee-v">${strike}<b class="num">${esc(val)}</b></span></li>`;
+    return `<li class="bx-fee-row${l.pay < 0 ? ' is-save' : ''}"><span class="bx-fee-nm">${esc(l.name)}</span><span class="bx-fee-v">${deal ? priceHTML({ list: l.list, pay: l.pay, off: false }) : `<b class="num">${esc(val)}</b>`}</span></li>`;
   };
   const body = groups.map((g) => `<div class="bx-fee-grp">${g.title ? `<h3>${esc(g.title)}</h3>` : ''}<ul>${g.lines.map(line).join('')}</ul></div>`).join('');
   return `<div class="bx-fee-hd"><h2 id="bx-h-fee">${esc(tt('요금', 'Price'))}<span class="bx-fee-unit">${esc(tt(' · 1인 기준', ' · per person'))}</span></h2>${fold ? `<button type="button" class="bx-fee-tg" aria-expanded="${open}" aria-controls="bx-fee-body">${esc(open ? tt('접기', 'Hide') : tt('자세히', 'Details'))}</button>` : ''}</div>

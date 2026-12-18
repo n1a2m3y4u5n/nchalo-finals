@@ -10,7 +10,7 @@ import { t, tt, getLang } from '../i18n.js';
 import { api, hasEndpoint } from '../api.js';
 import { getState, setState, HOMES } from '../state.js';
 import { venueNowForRequest, fillWhenReady } from '../venue-now.js';
-import { esc, won, wonHTML, fmtDur } from '../format.js';
+import { esc, won, wonHTML, fmtDur, priceHTML } from '../format.js';
 import { errorBlock, ICON, rideSummary, spanText, toast } from '../ui.js';
 import { shortTitle } from './packages.js';
 import { createMap, fit } from '../map.js';
@@ -74,10 +74,9 @@ const label = (o) => (typeof o === 'string' ? o : (o && (o.label || o.text || o.
 const sendText = (o) => (typeof o === 'string' ? o : (o && (o.text || o.value || o.label || o.title)) || '');
 
 function pkgCard(p, msgIndex) {
-  const saving = (p.price && Number(p.price.saving)) || 0;
   return `<li><a class="ac-pkg" href="#/package/${encodeURIComponent(p.id)}" data-open="${esc(p.id)}" data-msg="${msgIndex}">
       <span class="ac-pkg-top"><span class="ac-pkg-t">${esc(noVirtual(shortTitle(p)))}</span>${img('chev-gray', 18)}</span>
-      <span class="ac-pkg-price"><b class="num">${wonHTML(p.price.package_total)}</b><s class="num"><span class="sr-only">${esc(t('pkg.list'))} </span>${esc(won(p.price.list_total))}</s>${saving > 0 ? `<span class="ac-pkg-save num">${esc(tt(`${won(saving)} 아껴요`, `${won(saving)} less`))}</span>` : ''}</span>
+      <span class="ac-pkg-price">${priceHTML({ list: p.price.list_total, pay: p.price.package_total, per: tt('1인', 'each'), big: true })}</span>
       <span class="ac-pkg-sub">${esc(noVirtual([spanText(p), rideSummary(p.ride_home)].filter(Boolean).join(' · ')))}</span>
     </a>${reviewLinks(p.stops)}</li>`;
 }

@@ -6,7 +6,7 @@ import { extMapsHTML, estimateNote } from '../ext-maps.js';
 import { t, tt, getLang } from '../i18n.js';
 import { api, MOCK } from '../api.js';
 import { getState, setState, findPackage } from '../state.js';
-import { esc, won, wonHTML, hm, dateLabel, mins, km, pct, people, matchChance, fmtDur } from '../format.js';
+import { esc, won, wonHTML, hm, dateLabel, mins, km, pct, people, matchChance, fmtDur, priceHTML } from '../format.js';
 import { levelFromIndex, levelLabel, tag, emptyBlock, errorBlock, skeleton, toast, ICON, MODE_ICON, legLabel, tipHTML, homePlan, homePlanHTML, spanText, soldOutHTML, seatsLeftText, closeSheet } from '../ui.js';
 import { receiptHTML, fundBarHTML, offPeak, OFFPEAK_TIP, offPeakNone, OFFPEAK_NONE, funderText } from '../price.js';
 import { stageMap, chip, frame } from '../stage.js';
@@ -61,7 +61,7 @@ function stopRows(pkg, s) {
   if (level) rows.push(rowHTML(ICON.group, tt('혼잡', 'Crowd'), esc(levelLabel(level))));
   const it = s.item;
   if (it) {
-    const price = it.package ? `${it.list && it.list > it.package ? `<s>${esc(won(it.list))}</s> ` : ''}<b>${esc(won(it.package))}</b>` : `<b>${esc(tt('포함', 'included'))}</b>`;
+    const price = it.package ? priceHTML({ list: it.list, pay: it.package, off: false }) : `<b>${esc(tt('포함', 'included'))}</b>`;
     rows.push(rowHTML(ICON.coin, `${it.name}`, price));
   }
   const seats = s.kind === 'alley' ? seatsLeftText(pkg, s) : '';
@@ -227,7 +227,6 @@ export async function render(root, { params }) {
   const hasFarHome = stops.some((s) => s.kind === 'home');
   const why = pkg.dispersion ? (getLang() === 'en' ? (pkg.dispersion.why_en || pkg.dispersion.why) : pkg.dispersion.why) : '';
   const price = pkg.price || {};
-  const saving = Number(price.saving) || 0;
   const r = pkg.ride_home;
   const rideTitle = homePlan(pkg) && !(r && r.matched && r.group_size > 1) ? tt('귀가', 'Getting home') : t('detail.ride');
   const disc = ((price.breakdown || []).reduce((s, x) => s + Math.max(0, (Number(x.list) || 0) - (Number(x.package) || 0)), 0));
@@ -247,8 +246,7 @@ export async function render(root, { params }) {
         ${first ? `<p class="dt-when">${head.where ? `${esc(head.where)} · ` : ''}<span class="num">${esc(`${dateLabel(first.depart || first.arrive)} ${spanText(pkg)}`)}</span></p>` : ''}
         <p class="sr-only" id="map-alt">${esc(tt('지도에 그린 동선은 아래 동선 목록에 같은 순서와 번호로 적혀 있어요.', 'The route on the map is listed below with the same numbers.'))}</p>
         <div class="dt-price">
-          <p class="dt-now num"><span>${wonHTML(price.package_total)}</span><span class="dt-unit">${esc(tt('1인', 'each'))}</span></p>
-          ${saving > 0 ? `<p class="dt-save num">${esc(tt(`${won(saving)} 아껴요 (${pct(price.saving_rate)})`, `${won(saving)} less (${pct(price.saving_rate)})`))}<s><span class="sr-only">${esc(t('pkg.list'))} </span>${esc(won(price.list_total))}</s></p>` : ''}
+          ${priceHTML({ list: price.list_total, pay: price.package_total, per: tt('1인', 'each'), big: true, cls: 'dt-pv' })}
         </div>
         ${soldOutHTML(pkg)}
         ${timeBarHTML(pkg)}
