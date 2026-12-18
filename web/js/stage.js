@@ -41,8 +41,9 @@ export function stageMap(el, { center = [KSPO.lat, KSPO.lng], zoom = 15 } = {}) 
   if (!leafletReady()) { mapOff(el); return null; }
   const L = window.L;
   const map = L.map(el, {
-    zoomControl: false, attributionControl: true, dragging: false, touchZoom: false, scrollWheelZoom: false,
-    doubleClickZoom: false, boxZoom: false, keyboard: false, tap: false, zoomSnap: 0.25,
+    // 확대·이동: PC는 끌기·휠, 휴대폰은 두 손가락 확대만(한 손가락은 화면 스크롤에 양보) + 아래 +/− 버튼
+    zoomControl: false, attributionControl: true, dragging: !L.Browser.mobile, touchZoom: true, scrollWheelZoom: !L.Browser.mobile,
+    doubleClickZoom: true, boxZoom: false, keyboard: true, tap: false, zoomSnap: 0.25,
     zoomAnimation: false, markerZoomAnimation: false, // a view that leaves mid-zoom must not throw (_leaflet_pos)
   });
   const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -52,6 +53,7 @@ export function stageMap(el, { center = [KSPO.lat, KSPO.lng], zoom = 15 } = {}) 
   watchTiles(map, tiles, el);
   map.on('moveend zoomend', () => declutter(map));
   map.attributionControl.setPrefix(false);
+  L.control.zoom({ position: 'topright', zoomInTitle: '확대', zoomOutTitle: '축소' }).addTo(map);
   map.setView(center, zoom);
   el.setAttribute('role', 'img');
   const boot = setTimeout(() => { if (map._mapPane) map.invalidateSize(); }, 80); // 그 사이 화면이 지도를 지웠으면 건너뛴다
