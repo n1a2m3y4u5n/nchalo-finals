@@ -232,12 +232,12 @@ async function findStore(b) {
   const shop = lastShopOf(b);
   if (!shop) return null;
   const hp = (b.package && (b.package.home_plan || (b.package.ride_home && b.package.ride_home.home_plan))) || {};
-  const qs = [];
-  if (hp.station) qs.push(`${String(hp.station).replace(/역$/, '')}역 배스킨라빈스`);
-  if (shop.name) qs.push(`${shop.name} 근처 배스킨라빈스`);
-  for (const q of qs) {
+  // 먼저 마지막 가게 좌표 반경 900m 안에서(#717), 안 되면(예전 서버) 이름으로
+  const qs = [`/api/geo/search?q=${encodeURIComponent('배스킨라빈스')}&lat=${shop.lat}&lng=${shop.lng}&radius=${PICKUP_MAX_M}`];
+  if (hp.station) qs.push(`/api/geo/search?q=${encodeURIComponent(`${String(hp.station).replace(/역$/, '')}역 배스킨라빈스`)}`);
+  for (const url of qs) {
     try {
-      const d = await api.get(`/api/geo/search?q=${encodeURIComponent(q)}`);
+      const d = await api.get(url);
       const hit = nearestStore((d && (d.results || d.items || d.places)) || (Array.isArray(d) ? d : []), shop);
       if (hit) return hit;
     } catch (_) { /* 검색이 안 되면 픽업 줄 없이 */ }

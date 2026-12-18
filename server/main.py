@@ -447,8 +447,11 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
                   headers={"Cache-Control": "no-store"})
 
     @app.get("/api/geo/search")
-    def geo_search_api(q: str = Query("", max_length=200)):  # 전국 장소·주소 검색(#375), 실패는 빈 목록
-        return ok({"q": geo_search.normalize(q), "items": geo_search.search(q)})
+    def geo_search_api(q: str = Query("", max_length=200), lat: float | None = Query(None, ge=-90, le=90),
+                       lng: float | None = Query(None, ge=-180, le=180), radius: int = Query(1000, ge=50, le=20000)):
+        # 전국 장소·주소 검색(#375), 실패는 빈 목록. lat·lng 를 주면 반경(m) 안에서 가까운 순(#717)
+        near = (lat, lng, radius) if lat is not None and lng is not None else None
+        return ok({"q": geo_search.normalize(q), "items": geo_search.search(q, near=near)})
 
     @app.get("/api/places")
     def places(area: str | None = Query(None, max_length=32), when: str | None = Query(None, max_length=40),
