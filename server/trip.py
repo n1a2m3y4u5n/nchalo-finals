@@ -168,7 +168,8 @@ def itinerary(trip: Trip) -> dict:
            "progress": {"done": len(done), "total": len(stops), "next_index": nxt},
            "stops": stops,
            "venue_leave_at": _hm(pkg.get("leave_at")),
-           "departure": {"depart_at": _hm(dep.get("depart_at")), "gate": dep.get("gate"), "message": dep.get("message")}
+           "departure": {"depart_at": _hm(dep.get("depart_at")), "gate": dep.get("gate"), "exit": dep.get("exit"),
+                         "message": dep.get("message")}
            if dep else None,
            "home": pkg.get("home"), "home_plan": _home_plan_view(trip),
            "late_for_last_train": bool(pkg.get("late_for_last_train")),

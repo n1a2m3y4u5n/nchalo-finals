@@ -29,7 +29,7 @@ import json
 import math
 from datetime import timedelta
 
-from . import alley_score, capacity, data, geo
+from . import alley_score, capacity, data, geo, venue_exits
 
 # ---------------------------------------------------------------- 가정치 (문서화)
 PER_CAR = 160                 # 1량 정원(좌석+표준 입석, 명) — 가정
@@ -247,7 +247,9 @@ def queue_sim(arrivals, capacity) -> dict:
 
 
 # ---------------------------------------------------------------- 구역·도착 유량
-def _sections(center, station, attendance: int, n_sec: int, shares=None) -> list[dict]:
+def _sections(center, station, attendance: int, n_sec: int, shares=None, exits=None) -> list[dict]:
+    """구역 n_sec 개. exits(data/venue_exits.json 의 실제 출구)가 있으면 구역마다 역 쪽으로 가까운 출구를 인원 균형을 보며
+    고르고(venue_exits.assign) gate·walk_min 을 그 출구 기준으로 둔다. 없으면 행사장 둘레의 가상 출구(예전과 같다)."""
     r_km = geo.clamp(0.06 + attendance / 200000.0, 0.08, 0.30)
     b0 = geo.bearing_deg(center, station)
     if shares:
@@ -265,6 +267,13 @@ def _sections(center, station, attendance: int, n_sec: int, shares=None) -> list
         la, ln = geo.destination(center[0], center[1], b, r_km)
         out.append({"id": f"S{i + 1}", "size": sizes[i], "gate": [round(la, 6), round(ln, 6)],
                     "bearing_deg": round(b, 1), "walk_min": round(geo.walk_minutes((la, ln), station), 1)})
+    if exits:
+        dest = geo.latlng(station)
+        picks = venue_exits.assign(exits, [{"size": s["size"], "dest": dest} for s in out])
+        for s, e in zip(out, picks):
+            g = (float(e["lat"]), float(e["lng"]))
+            s.update({"gate": [round(g[0], 6), round(g[1], 6)], "bearing_deg": round(geo.bearing_deg(center, g), 1),
+                      "walk_min": round(geo.walk_minutes(g, station), 1), "exit": venue_exits.public_exit(e)})
     return out
 
 
@@ -563,18 +572,21 @@ def alt_capacity_profile(alt: dict, main: dict, start, minutes: int, mode: str =
     return net
 
 
-def _split(secs: list[dict], x: float, alt: dict) -> tuple[list[dict], list[dict]]:
-    """구역을 행사장 역 몫(1−x)과 보조 역 몫(x)으로 나눈다. 보조 역 몫의 walk_min 은 출구→보조 역."""
+def _split(secs: list[dict], x: float, alt: dict, exits=None) -> tuple[list[dict], list[dict]]:
+    """구역을 행사장 역 몫(1−x)과 보조 역 몫(x)으로 나눈다. 보조 역 몫의 walk_min 은 출구→보조 역.
+    실제 출구(exits)가 있으면 보조 역으로 가는 몫은 그 역에 가장 가까운 출구로 나간다고 본다(#348)."""
     main_s, alt_s = [], []
+    alt_walk = min((geo.walk_minutes((e["lat"], e["lng"]), alt) for e in exits), default=None) if exits else None
     for s in secs:
         n_alt = int(round(s["size"] * x))
         main_s.append({**s, "size": s["size"] - n_alt})
-        alt_s.append({**s, "size": n_alt, "walk_min": round(geo.walk_minutes(s["gate"], alt), 1)})
+        w = alt_walk if alt_walk is not None else geo.walk_minutes(s["gate"], alt)
+        alt_s.append({**s, "size": n_alt, "walk_min": round(w, 1)})
     return main_s, alt_s
 
 
-def _alt_eval(secs, x, alt, net_main, net_alt, T, egress) -> dict:
-    main_s, alt_s = _split(secs, x, alt)
+def _alt_eval(secs, x, alt, net_main, net_alt, T, egress, exits=None) -> dict:
+    main_s, alt_s = _split(secs, x, alt, exits)
     sm = queue_sim(_arrivals(main_s, [0.0] * len(secs), T, egress), net_main)
     sa = queue_sim(_arrivals(alt_s, [0.0] * len(secs), T, egress), net_alt)
     extra = sum(a["size"] * max(0.0, a["walk_min"] - m["walk_min"]) for a, m in zip(alt_s, secs))
@@ -608,7 +620,8 @@ def _joint_search(main_s, alt_s, net_main, net_alt, T, grid, egress, init) -> tu
     return taus, bm, ba
 
 
-def _alt_lever(secs, st, center, t_end, T, egress, net, grid, share_max, alt_name, mode, attendance, horizon) -> dict:
+def _alt_lever(secs, st, center, t_end, T, egress, net, grid, share_max, alt_name, mode, attendance, horizon,
+               exits=None) -> dict:
     """보조 역 레버: 후보 역·몫 x 를 고르고, 행사장 역 몫은 퇴장 파동으로 다시 짠다."""
     if alt_name:
         alt = next((s for s in data.subway() if s.get("name") == alt_name), None)
@@ -616,13 +629,13 @@ def _alt_lever(secs, st, center, t_end, T, egress, net, grid, share_max, alt_nam
             raise KeyError(f"알 수 없는 역: {alt_name}")
         cands = [alt]
     else:
-        cands = alt_station_candidates([sec["gate"] for sec in secs], st)
+        cands = alt_station_candidates([sec["gate"] for sec in secs] + [(e["lat"], e["lng"]) for e in exits or []], st)
     cap = float(geo.clamp(share_max, 0.0, ALT_SHARE_CAP))
     xs = [round(i * ALT_SHARE_STEP, 2) for i in range(int(round(cap / ALT_SHARE_STEP)) + 1)]
     best, rows = None, []
     for c in cands:
         na = alt_capacity_profile(c, st, t_end, T, mode)
-        evs = [_alt_eval(secs, x, c, net, na, T, egress) for x in xs]
+        evs = [_alt_eval(secs, x, c, net, na, T, egress, exits) for x in xs]
         e = min(evs, key=lambda r: (r["objective"], r["x"]))
         rows.append({"name": c.get("name"), "lines": c.get("lines"), "dist_km_center": round(geo.dist_km(center, c), 2),
                      "capacity_per_min": round(sum(na[:horizon]) / max(1, horizon), 1), "best_share": e["x"],
@@ -735,7 +748,8 @@ def plan_exit_waves(venue_code: str = "POI109", attendance: int | None = None, e
             raise KeyError(f"알 수 없는 역: {station}")
     else:
         st = min((s for s in stations if _lines(s)), key=lambda s: geo.dist_km(center, s))
-    secs = _sections(center, st, attendance, n_sec, shares)
+    vex = venue_exits.find_venue(center[0], center[1], venue_name)
+    secs = _sections(center, st, attendance, n_sec, shares, exits=(vex or {}).get("exits"))
     cap0 = sum(line_capacity_per_min(l, t_end) for l in _lines(st))
     max_walk = max(s["walk_min"] for s in secs)
     T = int(max_hold + egress + max_walk + attendance / max(30.0, 0.6 * cap0) + 45)
@@ -822,6 +836,8 @@ def plan_exit_waves(venue_code: str = "POI109", attendance: int | None = None, e
         "area": area, "attendance": attendance, "end_time": geo.iso(t_end), "n_sections": n_sec,
         "station": {**station_summary(st, t_end), "walk_min_from_venue": round(geo.walk_minutes(center, st), 1)},
         "sections": out_secs,
+        # 실제 출구(OSM·공식 안내, data/venue_exits.json). 없으면 None 이고 구역 gate 는 가상 출구다.
+        "venue_exits": venue_exits.venue_doc(vex),
         "all_at_once": {**bs, "label": f"스트레스 시험 입력(관객 전원이 {egress:g}분 안에 한 역)",
                         "label_en": f"Stress-test input (the whole audience reaches one station within {egress:g} minutes)"},
         "waves": {**ws, "compliance": "full (관리형 규제 퇴장, 전원 준수 가정)"},
@@ -878,7 +894,7 @@ def plan_exit_waves(venue_code: str = "POI109", attendance: int | None = None, e
         horizon = max(1, int(max_hold + egress + max_walk))
         lever = _alt_lever(secs, st, center, t_end, T, egress, net, grid,
                            ALT_SHARE_CAP if (alt_station and not alt_share_max) else alt_share_max,
-                           alt_station, alt_capacity_mode, attendance, horizon)
+                           alt_station, alt_capacity_mode, attendance, horizon, exits=(vex or {}).get("exits"))
         lever["without_lever"] = {"all_at_once_clear_min": bs["clear_min"], "waves_clear_min": ws["clear_min"],
                                   "all_at_once_queue_max": bs["queue_max"], "waves_queue_max": ws["queue_max"],
                                   "min_clear_min_at_capacity": round(min_clear, 1)}
