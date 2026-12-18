@@ -834,12 +834,6 @@ path.leg-approx { stroke-dasharray: 3 7; stroke-width: 3; }
 .leaflet-tooltip { border-radius: var(--nc-radius-sm); border: 0; background: var(--nc-text); color: var(--nc-surface); font-size: var(--nc-fs-cap); font-weight: 600; box-shadow: var(--nc-shadow-1); padding: 6px 10px; }
 .leaflet-tooltip::before { display: none; }
 
-/* ------------------------------------------------------------------ run */
-.run-ctl { display: grid; gap: 12px; padding: 16px 20px 0; }
-.run-ctl-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
-.run-course { padding: 0; overflow: hidden; }
-.run-course .map { border-radius: 0; margin-top: 16px; }
-.run-course .map-foot { padding: 12px 20px 0; }
 .kpi-wrap { padding: 16px 20px 20px; }
 .kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: var(--nc-radius-m); background: var(--nc-surface-2); }
 .kpis > div { padding: 12px 14px; min-width: 0; }
@@ -869,18 +863,7 @@ path.leg-approx { stroke-dasharray: 3 7; stroke-width: 3; }
 .vr-reward { font-size: var(--nc-fs-figure); font-weight: 700; color: var(--nc-accent-ink); }
 .meter { height: 10px; border-radius: 5px; background: var(--nc-surface); overflow: hidden; margin-top: 6px; }
 .meter span { display: block; height: 100%; background: var(--nc-accent); border-radius: 5px; }
-.run-cta { display: grid; gap: 6px; }
-.run-cta p { font-size: var(--nc-fs-s); color: var(--nc-text-sub); }
-.run-cta .btn { margin-top: 14px; }
-.run-grid { display: flex; flex-direction: column; gap: 12px; }
-.run-side { display: contents; }
 @media (min-width: 1024px) {
-  .run-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; align-items: start; }
-  .run-course { position: sticky; top: calc(var(--app-top) + 24px); }
-  .run-side { display: flex; flex-direction: column; gap: 12px; }
-  .run-ctl { padding: 20px 24px 0; }
-  .run-course .map { height: max(380px, calc(100dvh - var(--app-top) - 420px)); }
-  .run-course .map-foot { padding: 14px 24px 0; }
   .kpi-wrap { padding: 16px 24px 24px; }
   .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .kpis > div:nth-child(n + 2) { box-shadow: inset 1px 0 0 var(--nc-border); border-top: 0; }

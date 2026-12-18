@@ -200,7 +200,7 @@ class ModelsSourcesTests(V2Base):
         self.assertEqual(ids[0], "alley_potential")  # B(가짜) 목록이 먼저, 그대로
         for mid in ("linger-eli-v1", "linger-detect-v1", "linger-forecast-v1", "frontier-qgbm-v1",
                     "pigouvian-mec-v1", "exitwave-lp-v1", "walknet-astar-v1", "gfbr-bench-v1",
-                    "claude-concierge-v1", "claude-vision-verify-v1", "night-momentum-v1"):
+                    "claude-concierge-v1", "night-momentum-v1"):
             self.assertIn(mid, ids)
         self.assertEqual(len(ids), len(set(ids)))
         by = {r["id"]: r for r in rows}

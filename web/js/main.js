@@ -20,7 +20,6 @@ const ROUTES = [
   { re: /^\/shop(?:\/(scan))?$/, load: () => import('./views/shop.js'), nav: 'shop' },
   { re: /^\/checkin\/(.+)$/, load: () => import('./views/shop.js').then((m) => ({ render: m.renderCheckin })), nav: 'shop' },
   { re: /^\/(?:concierge|chat)$/, load: () => import('./views/concierge.js'), nav: 'concierge', libs: ['leaflet'], css: ['css/chat.css'] }, // AI 대화(#282): 홈 'AI와 오늘 밤 정하기'도 여기로
-  { re: /^\/run$/, load: () => import('./views/run.js'), nav: 'run', libs: ['leaflet'] },
   { re: /^\/dashboard(?:\/(.*))?$/, load: () => import('./views/dashboard.js'), nav: 'dashboard', libs: ['leaflet', 'chart'], css: ['css/console.css'], wide: true },
   { re: /^\/sources$/, load: () => import('./views/sources.js'), nav: 'sources' },
 ];
@@ -153,13 +152,15 @@ function menuBody() {
     <ul class="rows rows-flush">
       <li><button type="button" class="row row-taste" data-role="taste"><span class="row-ico">${ICON.chat}</span><span class="row-text"><span class="row-title">${esc(en ? 'Change my taste' : '내 취향 바꾸기')}</span></span>${tasteSummary() ? `<span class="row-val">${esc(tasteSummary())}</span>` : ''}${ICON.chevR}</button></li>
       <li class="menu-phone"><a class="row" href="#/dashboard" data-go><span class="row-ico">${ICON.db}</span><span class="row-text"><span class="row-title">${esc(t('nav.console'))}</span><span class="row-sub">${esc(en ? 'For organizers: demand and policy' : '주최사용: 수요와 정책 보기')}</span></span>${ICON.chevR}</a></li>
-      <li><a class="row" href="#/run" data-go><span class="row-ico">${ICON.run}</span><span class="row-text"><span class="row-title">${esc(t('nav.run'))}</span><span class="row-sub">${esc(en ? 'Night running courses and plogging' : '밤 러닝 코스와 플로깅 인증')}</span></span>${ICON.chevR}</a></li>
       <li><a class="row" href="#/shop" data-go><span class="row-ico">${ICON.store}</span><span class="row-text"><span class="row-title">${esc(en ? 'Shop check-in' : '거점 체크인')}</span><span class="row-sub">${esc(en ? 'For shop staff: sign in and scan QR' : '가게 직원용: 로그인하고 QR 스캔')}</span></span>${ICON.chevR}</a></li>
       <li><a class="row" href="#/sources" data-go><span class="row-ico">${ICON.db}</span><span class="row-text"><span class="row-title">${esc(t('nav.sources'))}</span><span class="row-sub">${esc(t('menu.sourcesSub'))}</span></span>${ICON.chevR}</a></li>
-      <li><a class="row" href="${esc(mockHref(!MOCK))}"><span class="row-ico">${ICON.refresh}</span><span class="row-text"><span class="row-title">${esc(MOCK ? t('common.useReal') : t('common.useMock'))}</span><span class="row-sub">${esc(MOCK ? t('menu.realSub') : t('menu.mockSub'))}</span></span>${ICON.chevR}</a></li>
     </ul>
-    ${getAuth() ? `<ul class="rows rows-flush"><li><button type="button" class="row" data-logout><span class="row-ico">${ICON.group}</span><span class="row-text"><span class="row-title">${esc(tt('로그아웃', 'Log out'))}</span></span>${ICON.chevR}</button></li></ul>` : ''}
-    <p class="caption">${esc(t('common.mapCredit'))}</p>`;
+    ${getAuth() ? `<ul class="rows rows-flush"><li><button type="button" class="row" data-logout><span class="row-ico">${ICON.group}</span><span class="row-text"><span class="row-title">${esc(tt('로그아웃', 'Log out'))}</span></span>${ICON.chevR}</button></li></ul>` : ''}`;
+}
+async function openTaste() {
+  const { runOnboarding } = await import('./views/onboard.js');
+  const r = await runOnboarding({ taste: true }, { single: true });
+  if (r && r.done && r.taste) window.dispatchEvent(new CustomEvent('nchalo:taste'));
 }
 function wireMenu(dlg) {
   dlg.querySelectorAll('input[name="m-lang"]').forEach((r) => r.addEventListener('change', () => setLang(r.value)));
@@ -168,9 +169,7 @@ function wireMenu(dlg) {
   // 내 취향 바꾸기(249:71): 설문만 1/1로 연다. 바꾸면 지금 목록 화면이 같은 요청으로 다시 찾는다(packages.js 가 nchalo:taste 를 듣는다)
   dlg.querySelector('[data-role="taste"]')?.addEventListener('click', async () => {
     dlg._noReturn = true; dlg.close();
-    const { runOnboarding } = await import('./views/onboard.js');
-    const r = await runOnboarding({ taste: true }, { single: true });
-    if (r && r.done && r.taste) window.dispatchEvent(new CustomEvent('nchalo:taste'));
+    await openTaste();
   });
 }
 function openMenu() {

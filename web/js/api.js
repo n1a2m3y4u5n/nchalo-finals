@@ -1,5 +1,5 @@
 // Same-origin API client. `?mock=1` swaps every call for web/mock/*.json (SPEC §6).
-// Optional endpoints (/api/route, /api/concierge, /api/plogging/verify-ai, /api/external/*) are detected
+// Optional endpoints (/api/route, /api/concierge, /api/external/*) are detected
 // once from /openapi.json so a missing one is skipped quietly instead of logging 404s.
 import { t } from './i18n.js';
 import { recentViews } from './recent.js';
@@ -56,7 +56,7 @@ async function http(method, path, { body, form, headers, timeout = 30000 } = {})
 let capsPromise = null;
 /** Set of API paths the server exposes (from /openapi.json), or null when unknown. */
 export function capabilities() {
-  if (MOCK) return Promise.resolve(new Set(['/api/concierge', '/api/plogging/verify-ai', '/api/external/weather', '/api/external/subway', '/api/external/events']));
+  if (MOCK) return Promise.resolve(new Set(['/api/concierge', '/api/external/weather', '/api/external/subway', '/api/external/events']));
   if (!capsPromise) {
     capsPromise = fetch('/openapi.json', { headers: { Accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : null))
@@ -88,9 +88,6 @@ const MOCK_FILES = [
   ['POST', /^\/api\/parse$/, 'parse-examples.json'],
   ['POST', /^\/api\/plan$/, 'plan'],
   ['POST', /^\/api\/simulate$/, 'simulate.json'],
-  ['POST', /^\/api\/run-course$/, 'run-course.json'],
-  ['POST', /^\/api\/plogging\/verify$/, 'plogging-verify.json'],
-  ['POST', /^\/api\/plogging\/verify-ai$/, 'plogging-verify.json'],
   ['POST', /^\/api\/concierge$/, 'concierge.json'],
 ];
 
@@ -146,10 +143,6 @@ async function mockCall(method, fullPath, body) {
       return mockConcierge(body, await getMock(file));
     case 'simulate.json':
       return mockSimulate(body, await getMock(file));
-    case 'plogging-verify.json': {
-      const data = await getMock(file);
-      return path.endsWith('verify-ai') ? { ...data, fallback: true, fallback_reason: 'no_key', agreement: 'rule_only' } : data;
-    }
     default:
       return getMock(file);
   }
@@ -161,8 +154,7 @@ function mockParse(text, examples) {
   if (examples[s]) return JSON.parse(JSON.stringify(examples[s]));
   const base = JSON.parse(JSON.stringify(Object.values(examples)[0]));
   const req = { ...base, parsed: { parser: 'mock-keywords', llm: false } };
-  if (/플로깅|러닝|달리|조깅|\brun/i.test(s)) req.mode = 'running';
-  else if (/외국인|foreign|tourist|visitor/i.test(s)) req.mode = 'foreign';
+  if (/외국인|foreign|tourist|visitor/i.test(s)) req.mode = 'foreign';
   else if (/콘서트|공연|경기|야구|축구|concert|game/i.test(s)) req.mode = 'event';
   else req.mode = 'daily';
   const words = { 혼자: 1, 둘이: 2, 셋이: 3, 넷이: 4 };
@@ -181,9 +173,9 @@ function mockParse(text, examples) {
 
 async function mockPlan(body) {
   const req = body || {};
-  const mode = ['event', 'running', 'foreign', 'daily'].includes(req.mode) ? req.mode : 'event';
+  const mode = ['event', 'foreign', 'daily'].includes(req.mode) ? req.mode : 'event';
   const g = req.gender === 'F' ? '-f' : req.gender === 'M' ? '-m' : '';
-  const hasGender = mode === 'event' || mode === 'running';
+  const hasGender = mode === 'event';
   let data;
   try { data = await getMock(`plan-${mode}${hasGender ? g : ''}.json`); } catch (_) { data = await getMock(`plan-${mode}.json`); }
   return { plan_id: 'p_mock', request: { ...data.request, ...req }, packages: data.packages };

@@ -61,7 +61,7 @@ const SAMPLE_PKG_EN = {
 const CALLOUTS = [
   ['중간은 흩어져요', '같은 패키지를 산 사람도 출발 시각(+0·+10·+25분)과 가게 순서가 달라서 역과 가게가 한꺼번에 붐비지 않아요.',
     'The middle spreads out', 'People on one package start at different times (+0, +10, +25 min) and take the stops in a different order, so stations and shops never fill at once.'],
-  ['한산한 골목 가게가 20% 안팎을 내요', 'A·B는 행사장에서 1~3km 떨어진 골목 가게예요. 빈 시간대에 새 손님을 받는 대가로 할인하고, 따릉이나 러닝으로 이어요.',
+  ['한산한 골목 가게가 20% 안팎을 내요', 'A·B는 행사장에서 1~3km 떨어진 골목 가게예요. 빈 시간대에 새 손님을 받는 대가로 할인하고, 따릉이나 도보로 이어요.',
     'Quiet alley shops fund about 20%', 'A and B are alley shops 1–3 km from the venue. They discount in return for guests in empty hours; you get there by bike or on foot.'],
   ['끝은 모여서 같이 가요', '같은 방향·같은 성별 2~4명이 마지막 골목에서 만나 택시를 나눠 타요. 동승이 안 잡히면 막차 시간에 맞춰 끝내요.',
     'The end comes together', '2–4 people heading the same way (same gender) meet at the last alley and share a taxi. If no group forms, the night ends in time for the last train.'],

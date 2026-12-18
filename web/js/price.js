@@ -12,7 +12,7 @@ function category(line) {
   const s = `${line.funded_by || ''} ${line.name || ''}`;
   if (/분산 보상|역혼잡|off-peak|pigou/i.test(s)) return 'disperse';
   if (/동승|요금 분담|택시|share|ride|taxi/i.test(s)) return 'ride';
-  if (/ESG|스폰서|sponsor|플로깅/i.test(s)) return 'sponsor';
+  if (/ESG|스폰서|sponsor/i.test(s)) return 'sponsor';
   if (/가게|상품권|달빛야장|store|shop/i.test(s)) return 'shop';
   if (/제휴|정책|partner|policy|보관함|따릉이/i.test(s)) return 'partner';
   return 'other';

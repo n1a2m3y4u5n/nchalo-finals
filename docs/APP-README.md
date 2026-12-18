@@ -28,7 +28,7 @@ python -m uvicorn server.main:app --port 8765 --reload # 개발 중 자동 재�
 | `NCHALO_CLIENT_SECRET` | 없음(프로세스별 임시 키) | 클라이언트 쿠키 HMAC 서명 키. 머신이 여러 대면 같은 값을 넣는다 |
 | `CORS_ORIGINS` | 없음 | 추가 허용 출처(쉼표 구분). localhost·127.0.0.1 은 항상 허용 |
 | `APP_VERSION` | 0.1.0 | `/api/health` 의 version |
-| `ANTHROPIC_API_KEY` | 없음 | O8 Claude 기능(컨시어지·비전 플로깅·골목 소개). 없으면 규칙 기반·템플릿으로 대체(`"fallback": true`). 주의: 이 키가 있으면 `engine.nlp` 의 LLM 보강 훅도 `/api/parse` 에서 켜진다 |
+| `ANTHROPIC_API_KEY` | 없음 | O8 Claude 기능(컨시어지·골목 소개). 없으면 규칙 기반·템플릿으로 대체(`"fallback": true`). 주의: 이 키가 있으면 `engine.nlp` 의 LLM 보강 훅도 `/api/parse` 에서 켜진다 |
 | `NCHALO_MODEL` / `NCHALO_LIGHT_MODEL` / `NCHALO_VISION_MODEL` | claude-sonnet-5-5 / claude-haiku-5-5 / (NCHALO_MODEL) | 컨시어지 / 골목 소개 / 비전 판정 모델 |
 | `NCHALO_EFFORT` / `NCHALO_MAX_TOKENS` | medium / 8000 | 컨시어지 호출 1회의 effort 와 max_tokens(생각 포함) |
 | `NCHALO_AI_TIMEOUT_SEC` / `NCHALO_CONCIERGE_DEADLINE_SEC` | 30 / 60 | Claude 호출 1회 타임아웃 / 컨시어지 전체 마감 |
