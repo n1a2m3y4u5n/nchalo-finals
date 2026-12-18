@@ -302,9 +302,10 @@ export function drawHome(L, layer, hr, map, { home = true, avoid = [], labels = 
     }
     rides.push(s);
   });
-  rides.forEach((s) => add(L.polyline(s.path, { ...pane, color: '#fff', weight: 11, opacity: 1, lineCap: 'round', lineJoin: 'round' })));
+  const rideW = (s) => (s.mode === 'bus' ? 8 : 6.5);   // 버스는 더 굵게(12-19)
+  rides.forEach((s) => add(L.polyline(s.path, { ...pane, color: '#fff', weight: rideW(s) + 4.5, opacity: 1, lineCap: 'round', lineJoin: 'round' })));
   rides.forEach((s) => {
-    add(L.polyline(s.path, { ...pane, color: lineColor(s), weight: 6.5, opacity: 1, lineCap: 'round', lineJoin: 'round' }));
+    add(L.polyline(s.path, { ...pane, color: lineColor(s), weight: rideW(s), opacity: 1, lineCap: 'round', lineJoin: 'round' }));
   });
   // 타는 곳 · 환승 · 내리는 곳: 내리는 곳은 흰 원 + 노선색 테두리, 타는 곳은 아래 이동수단 표지가 덮는다. 역 이름 15px
   rides.forEach((s, k) => {

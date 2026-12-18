@@ -243,3 +243,12 @@
 .timeline .tl-leg.m-taxi, .timeline .tl-leg.m-taxi_share, .timeline .tl-leg.m-car { --rail: #111827; }
 .timeline .tl-leg.tl-step.m-ride { --rail: var(--c); }
 .timeline .tl-leg.tl-step.m-xfer .tl-bar { width: 6px; background: radial-gradient(circle at 50% 50%, #1f5bff 2.6px, transparent 3px) center 3px / 6px 9px repeat-y; }
+/* 귀갓길 탈것 구간 앞뒤에 타는 곳·내리는 곳 점(12-19): 노선색 테두리 흰 원. 환승·도보 사이가 끊김 없이 선만 이어지던 것 */
+.timeline .tl-leg.tl-step.m-ride .tl-bar, .timeline .tl-leg.tl-step.m-taxi .tl-bar { position: relative; overflow: visible; }
+.timeline .tl-leg.tl-step.m-ride .tl-bar::before, .timeline .tl-leg.tl-step.m-ride .tl-bar::after,
+.timeline .tl-leg.tl-step.m-taxi .tl-bar::before {
+  content: ''; position: absolute; left: 50%; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%;
+  background: #fff; border: 3.5px solid var(--rail, var(--c)); transform: translateX(-50%); z-index: 1;
+}
+.timeline .tl-leg.tl-step.m-ride .tl-bar::before, .timeline .tl-leg.tl-step.m-taxi .tl-bar::before { top: -7px; }
+.timeline .tl-leg.tl-step.m-ride .tl-bar::after { bottom: -7px; }
