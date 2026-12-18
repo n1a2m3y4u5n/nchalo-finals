@@ -136,6 +136,21 @@ function reloadWhenUp() {
   tick();
 }
 
+// 흰 화면 막기(#752): 화면 코드가 데이터를 기다리는 동안 내용이 비어 있으면(예: 결제 이어 하기가 예약 목록을 받는 동안)
+// 0.4초 뒤 불러오는 중 표시를 얹고, 그리기가 끝나고 1.5초 뒤에도 비어 있으면 다시 시도 안내를 보인다.
+function viewBlank() {
+  if (view.querySelector('img, svg, canvas, iframe, video, .sk, .leaflet-container, [data-role="map"], .route-wait')) return false;
+  return !(view.innerText || '').trim();
+}
+function showWait() {
+  if (!viewBlank()) return;
+  const w = document.createElement('div');
+  w.className = 'route-wait state-empty';
+  w.setAttribute('role', 'status');
+  w.innerHTML = `<span class="sk sk-line" style="width:60%" aria-hidden="true"></span><span class="sk sk-line" style="width:40%" aria-hidden="true"></span><span class="sr-only">${esc(tt('불러오는 중', 'Loading'))}</span>`;
+  view.appendChild(w);
+}
+
 async function route({ keepFocus = false } = {}) {
   // 청중 첫 화면(#/start, 맨 처음 /)만 로그인을 거친다. 딥링크·콘솔·체크인은 막지 않는다.
   if (/^#?\/?(?:start)?$/.test(location.hash) && needsLogin()) { location.replace('#/login'); return; }
@@ -165,8 +180,16 @@ async function route({ keepFocus = false } = {}) {
     if (my !== token) return;
     leave();
     if (r.step) { stepNow = () => r.step(); markStep(stepNow()); }
-    const c = await mod.render(view, { params: r.params });
+    const waitT = setTimeout(() => { if (my === token) showWait(); }, 400);
+    let c;
+    try { c = await mod.render(view, { params: r.params }); } finally { clearTimeout(waitT); view.querySelectorAll('.route-wait').forEach((x) => x.remove()); }
     if (my === token) cleanup = c; else if (typeof c === 'function') c();
+    if (my === token) {
+      setTimeout(() => {
+        if (my !== token) return;
+        if (viewBlank()) errorBlock(view, new Error(tt('화면을 불러오지 못했어요.', 'Could not load this screen.')), route);
+      }, 1500);
+    }
   } catch (err) {
     console.error(err);
     if (my === token && STALE_BUILD.test(String(err && err.message))) { leave(); reloadWhenUp(); return; }
