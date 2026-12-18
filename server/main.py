@@ -38,6 +38,7 @@ from .errors import ApiError, EngineUnavailable, install_handlers  # noqa: E402
 from .guards import (UPLOAD_BODY_LIMIT, UPLOAD_MAX_BYTES, UPLOAD_PATH, GuardMiddleware,  # noqa: E402
                      HeadersMiddleware, RateLimitConfig, TokenBucketLimiter)
 from .ai import AI_UPLOAD_PATH, register_ai_routes  # noqa: E402  (O8, SPEC-v2)
+from . import anyvenue  # noqa: E402  (#309 서울 어디서나 공연 동선)
 from .external import ServerDeps, register_external_routes  # noqa: E402  (O9, SPEC-v2)
 from .dissolve import register_dissolve_routes  # noqa: E402  (콘솔 해산 시뮬레이션 #283)
 from .history import register_history_routes  # noqa: E402  (수집 이력·예측 성적, collector/)
@@ -440,7 +441,9 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
     @app.get("/api/events")
     def events(area: str | None = Query(None, max_length=32), when: str | None = Query(None, pattern="^tonight$")):
         """행사 목록. when=tonight 이면 '내 공연' 고르기용: 오늘 밤(새벽 4시 기준) 끝나는 행사, 없으면 가장 가까운
-        다음 밤의 행사(tonight_basis=nearest_upcoming). 시연 행사 먼저, 그다음 종료 시각·id 순(#95)."""
+        다음 밤의 행사(tonight_basis=nearest_upcoming). 시연 행사 먼저, 그다음 종료 시각·id 순(#95).
+        area 가 없거나 all 이면 지역 구분 없이 전체(서울 전체 공연은 /api/external/events, #309)."""
+        area = None if area == "all" else area
         ensure_area(st, area)
         if when == "tonight":
             return ok(multi_event.tonight(st, booking_store, area, app_now()))
@@ -519,7 +522,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
 
     @app.post("/api/plan")
     def plan(body: PlanRequest, request: Request, k: int = Query(3, ge=1, le=5)):
-        req = body.model_dump()
+        req = anyvenue.prepare_plan(st, getattr(app.state, "external", None), body.model_dump())  # 서울 공연: 끝 시각·공연장 좌표(#309)
         if body.area == "auto":  # 서울 어디서나(#226): 3개 지역 안이면 그 지역, 밖이면 임시 지역 기본 모드
             req = st.engine.call("anywhere", "resolve", req)
         else:

@@ -556,12 +556,16 @@ class ExternalService:
         """KOPIS 를 실시간 출처로 쓰는지. 키가 있어도 KOPIS_LIVE=1 이 아니면 서울시 문화행사 정보(culture.py)를 쓴다."""
         return (self.key("KOPIS_LIVE") or "").lower() in ("1", "true", "yes") and self.key("KOPIS_API_KEY") is not None
 
-    def events(self, area: str, sample_events: list[dict], now: dt.datetime | None = None, days: int = 14,
+    def events(self, area: str | None, sample_events: list[dict], now: dt.datetime | None = None, days: int = 14,
                places: list[dict] | None = None) -> dict:
         now = (now or now_kst()).astimezone(KST)
         if not self.kopis_live():
             from . import culture  # culture 가 이 모듈을 import 하므로 여기서 늦게 부른다
             return culture.events(self, area, sample_events, now, places)
+        if area in (None, "", "all"):   # KOPIS 경로: 핵심 3개 지역을 각각 받아 합친다(서울 전체 확장은 서울시 문화행사 경로만, #309)
+            parts = [self.events(a, sample_events, now, days, places) for a in AREA_META]
+            return {**parts[0], "area": "all", "events": sorted([e for p in parts for e in p["events"]], key=lambda e: str(e.get("start") or "")),
+                    "kopis_events": [e for p in parts for e in p["kopis_events"]], "fallback": all(p["fallback"] for p in parts)}
         days = max(1, min(days, KOPIS_MAX_DAYS))
         sample = [e for e in sample_events if isinstance(e, dict) and e.get("area") == area]
         base = {"area": area, "events": sample, "sample_count": len(sample), "kopis": [], "kopis_events": [],
@@ -1128,8 +1132,12 @@ def register_external_routes(app: FastAPI, deps: ServerDeps, service: ExternalSe
         return ok(svc().weather(area, deps.area_center(area)))
 
     @app.get("/api/external/events")
-    def external_events(area: str = Query("jamsil", max_length=32)):
-        need_area(area)
+    def external_events(area: str | None = Query(None, max_length=32)):
+        """공연 목록. area 가 없거나 all 이면 서울 전체(핵심 3개 지역 밖은 area="auto" + lat/lng, #309)."""
+        if area in (None, "", "all"):
+            area = None
+        else:
+            need_area(area)
         return ok(svc().events(area, st.store.get("events", []) or [], places=st.store.get("places", None) or []))
 
     @app.get("/api/external/crowd")

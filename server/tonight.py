@@ -101,7 +101,7 @@ def hhmm(v: Any) -> str | None:
     return t.astimezone(KST).strftime("%H:%M") if t else None
 
 
-def find_event(deps: Any, event_id: str | None, mode: str | None) -> dict | None:
+def find_event(deps: Any, event_id: str | None, mode: str | None, external: Any = None) -> dict | None:
     st = deps.st
     events = [e for e in (st.store.get("events") or []) if isinstance(e, dict)]
     store = getattr(deps, "booking_store", None)
@@ -113,7 +113,10 @@ def find_event(deps: Any, event_id: str | None, mode: str | None) -> dict | None
         except Exception as e:  # noqa: BLE001 — 시연 행사는 있으면 쓰는 것
             log.info("tonight: 시연 행사 조회 실패 (%s)", type(e).__name__)
     if event_id:
-        return next((e for e in demos + events if e.get("id") == event_id), None)
+        hit = next((e for e in demos + events if e.get("id") == event_id), None)
+        if hit is None and external is not None:   # 서울시 문화행사·KOPIS 회차(서울 어디서나, #309)
+            hit = (getattr(external, "kopis_events", None) or {}).get(event_id)
+        return hit
     if mode == "event" and demos:
         return demos[0]  # 가장 늦게 끝나는 시연 행사(#62)
     return None
@@ -128,13 +131,21 @@ def home_of(body: Any, state: SlotState) -> tuple[dict | None, str | None]:
     return None, name
 
 
-def _event_of(deps: Any, body: Any, state: SlotState) -> dict | None:
-    return find_event(deps, body.event_id or state.req.get("event_id"), state.req.get("mode") or body.mode)
+def _event_of(deps: Any, body: Any, state: SlotState, external: Any = None) -> dict | None:
+    return find_event(deps, body.event_id or state.req.get("event_id"), state.req.get("mode") or body.mode, external)
 
 
 def _last_train(deps: Any, area: str | None, venue: dict | None, home: dict | None, t_ref: dt.datetime) -> dict | None:
     if not home or not area:
         return None
+    if area == "auto":   # 핵심 3개 지역 밖 공연장(#309): 공연장 둘레 임시 지역을 쓴다(동선 계획이 같은 지역을 다시 쓴다). 못 만들면 막차 칸만 뺀다
+        if not venue:
+            return None
+        try:
+            area = deps.st.engine.call("anywhere", "ensure_temp_area", venue["lat"], venue["lng"])
+        except Exception as e:  # noqa: BLE001
+            log.info("tonight: 임시 지역 건너뜀 (%s)", type(e).__name__)
+            return None
     point = venue if venue else (deps.area_center(area) if hasattr(deps, "area_center") else None)
     if not point:
         return None
@@ -172,15 +183,18 @@ def _weather(alert: dict | None, lang: str) -> dict | None:
             "temp_c": alert.get("tmp"), "feels_c": alert.get("feels")}
 
 
-def tonight_card(deps: Any, body: Any, state: SlotState) -> dict | None:
+def tonight_card(deps: Any, body: Any, state: SlotState, external: Any = None) -> dict | None:
     """오프닝 턴의 "오늘 밤" 카드. 아는 것이 하나도 없으면 None."""
     lang = body.lang
-    ev = _event_of(deps, body, state)
+    ev = _event_of(deps, body, state, external)
     area = (ev or {}).get("area") or state.req.get("area") or body.area
     end = _parse((ev or {}).get("end"))
     event = {"name": ev.get("title"), "end": _iso(end)} if ev and end else None
     venue = {"lat": ev["lat"], "lng": ev["lng"]} if ev and isinstance(ev.get("lat"), (int, float)) \
         and isinstance(ev.get("lng"), (int, float)) else None
+    c = getattr(body, "center", None)
+    if venue is None and c is not None:   # 앱이 공연장 좌표를 직접 보낸 경우(서울 어디서나, #309)
+        venue = {"lat": c.lat, "lng": c.lng}
     when = end or now_kst()
     home, _name = home_of(body, state)
     card = {"type": "tonight", "event": event, "weather": _weather(state.weather, lang),
@@ -208,8 +222,8 @@ def starter_suggestions(card: dict | None, state: SlotState, body: Any) -> list[
 
 
 # ---------------------------------------------------------------- 규칙 경로 문장
-def venue_name(deps: Any, body: Any, state: SlotState) -> str | None:
-    return (_event_of(deps, body, state) or {}).get("venue_name")
+def venue_name(deps: Any, body: Any, state: SlotState, external: Any = None) -> str | None:
+    return (_event_of(deps, body, state, external) or {}).get("venue_name")
 
 
 def opener_text(card: dict | None, state: SlotState, body: Any, question: str, note: str = "",

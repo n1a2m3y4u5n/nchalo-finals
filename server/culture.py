@@ -40,6 +40,12 @@ VENUE_SEATS: list[tuple[tuple[str, ...], int]] = [
     (("KSPO돔", "KSPODOME", "케이스포돔", "체조경기장"), 14595), (("잠실실내체육관",), 11044), (("핸드볼경기장",), 6858), (("학생체육관",), 5400),
     (("롯데콘서트홀",), 2036), (("잠실보조경기장",), 1809), (("샤롯데",), 1241), (("우리금융아트홀",), 1184)]
 
+# 서울시 25개 자치구. 3개 핵심 지역 밖 공연도 area="auto" 로 목록에 올린다(#309).
+SEOUL_GU = ("종로구", "중구", "용산구", "성동구", "광진구", "동대문구", "중랑구", "성북구", "강북구", "도봉구", "노원구", "은평구", "서대문구",
+            "마포구", "양천구", "강서구", "구로구", "금천구", "영등포구", "동작구", "관악구", "서초구", "강남구", "송파구", "강동구")
+AUTO = "auto"
+ALL_AREAS = (None, "", "all")
+
 _lock = threading.Lock()
 _cache: dict[Any, tuple[float, Any]] = {}
 _clock = time.monotonic         # 테스트에서 바꿔 끼운다
@@ -183,7 +189,7 @@ def row_events(r: dict, day: dt.date, area: str, places: list[dict]) -> list[dic
     ll = (la, lo) if la is not None and lo is not None and 33 <= la <= 39 and 124 <= lo <= 132 else None
     code = _venue_code(area, place)
     if code is None and ll:
-        code, _ = nearest_place(ll, [p for p in places if isinstance(p, dict) and p.get("area") == area])
+        code, _ = nearest_place(ll, [p for p in places if isinstance(p, dict) and (area == AUTO or p.get("area") == area)])
     seats = next((n for names, n in VENUE_SEATS if any(_squash(a) in _squash(place) for a in names)), None)
     sid = "scl-" + hashlib.md5(f"{title}|{place}|{r.get('STRTDATE')}".encode()).hexdigest()[:8]
     out = []
@@ -222,9 +228,21 @@ def merge_rank(static: list[dict], live: list[dict]) -> tuple[list[dict], int]:
     return rows, len(live) - len(kept)
 
 
-def events(svc: Any, area: str, sample_events: list[dict], now: dt.datetime, places: list[dict] | None = None) -> dict:
-    sample = [e for e in sample_events if isinstance(e, dict) and e.get("area") == area]
-    base = {"area": area, "events": sample, "sample_count": len(sample), "kopis": [], "kopis_events": [], "culture_events": [],
+def area_of_gu(gu: Any) -> str | None:
+    """자치구 이름 → 핵심 지역 id(잠실·마포·여의도), 서울 다른 구는 "auto", 서울 밖·모르면 None."""
+    g = str(gu or "").strip()
+    for aid, meta in AREA_META.items():
+        if any(g == n for n, _ in meta.get("gu", [])):
+            return aid
+    return AUTO if g in SEOUL_GU else None
+
+
+def events(svc: Any, area: str | None, sample_events: list[dict], now: dt.datetime, places: list[dict] | None = None) -> dict:
+    """area 가 핵심 지역 id 면 그 구의 공연만(예전과 같음). area 가 없거나 "all" 이면 서울 25개 구 전체: 핵심 3개 구는 그 지역 id,
+    나머지 구는 area="auto"(좌표가 있는 공연만. 동선은 /api/plan area=auto + center 로 만든다)."""
+    every = area in ALL_AREAS
+    sample = [e for e in sample_events if isinstance(e, dict) and (every or e.get("area") == area)]
+    base = {"area": "all" if every else area, "events": sample, "sample_count": len(sample), "kopis": [], "kopis_events": [], "culture_events": [],
             "culture_count": 0, "fallback": False, "sources": ["events.json(sample)"], "attribution": None}
     key, day = svc.key("SEOUL_API_KEY"), now.astimezone(KST).date()
     try:
@@ -236,9 +254,18 @@ def events(svc: Any, area: str, sample_events: list[dict], now: dt.datetime, pla
         if e.reason != "no_key":
             svc._note("culture", e)
         return {**base, "fallback": True, "fallback_reason": e.reason, "fallback_message": _reason_ko(e.reason)}
-    ap = [p for p in places or [] if isinstance(p, dict) and p.get("area") == area]
-    live = [e for r in got["rows"] if any(str(r.get("GUNAME") or "").strip() == n for n, _ in AREA_META.get(area, {}).get("gu", []))
-            for e in row_events(r, day, area, ap) if dt.datetime.fromisoformat(e["end"]) >= now - dt.timedelta(hours=RECENT_END_H)]
+    cutoff = now - dt.timedelta(hours=RECENT_END_H)
+    live: list[dict] = []
+    for r in got["rows"]:
+        a = area_of_gu(r.get("GUNAME")) if every else (area if any(str(r.get("GUNAME") or "").strip() == n for n, _ in AREA_META.get(area, {}).get("gu", [])) else None)
+        if a is None:
+            continue
+        ap = [p for p in places or [] if isinstance(p, dict) and (a == AUTO or p.get("area") == a)]
+        for e in row_events(r, day, a, ap):
+            if a == AUTO and e.get("lat") is None:
+                continue                                  # 좌표 없는 핵심 지역 밖 공연은 동선을 만들 수 없다
+            if dt.datetime.fromisoformat(e["end"]) >= cutoff:
+                live.append(e)
     merged, dropped = merge_rank(sample, live)
     svc.kopis_events.update({e["id"]: e for e in live})     # id 로 다시 찾는 곳(컨시어지)을 위해 KOPIS 회차 사전에 함께 둔다
     return {**base, "events": merged, "culture_events": live, "culture_count": len(live),

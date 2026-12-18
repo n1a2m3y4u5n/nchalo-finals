@@ -285,5 +285,6 @@ def resolve(req: dict) -> dict:
         raise PlanUnavailable("outside_seoul", "서울 안의 위치만 동선을 만들 수 있어요.")
     aid = ensure_temp_area(lat, lng, name=name)
     r.update(area=aid, center={"lat": lat, "lng": lng, "name": name or data.area(aid)["name"]},
-             analysis_scope="basic", mode="daily", event_id=None)
+             analysis_scope="basic", mode="daily", event_id=None,
+             source_event_id=r.get("source_event_id") or r.get("event_id"))   # 공연 동선이면 어느 공연에서 왔는지 남긴다(#309)
     return r
