@@ -359,8 +359,15 @@ select.input { appearance: none; padding-right: 44px; cursor: pointer; }
 /* 말랑이(마스코트): 빈 화면 120, 오류 64. 장식용 */
 .malang-empty { display: block; width: 120px; height: 120px; margin-left: -8px; }
 .state-error .malang-oops { flex: none; width: 64px; height: 64px; margin: -6px 0 -6px -4px; }
-.sk { display: block; border-radius: var(--nc-radius-sm); background: linear-gradient(90deg, #e9ecef 0%, #f4f6f8 50%, #e9ecef 100%) 0 0 / 200% 100%; animation: sk-shimmer 1.4s linear infinite; }
-@keyframes sk-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+/* 불러오는 블록(확인 12): 반짝임 대신 #edf2ff 위로 옅은 #e1e9ff 물결 띠가 1.6초마다 흐른다(transform만). */
+.sk { display: block; border-radius: var(--nc-radius-sm); background: #edf2ff; position: relative; overflow: hidden; }
+.sk-card { background: #edf2ff; position: relative; overflow: hidden; }
+.sk::after, .sk-card::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: calc(100% + 160px);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='18' viewBox='0 0 160 18' preserveAspectRatio='none'%3E%3Cpath d='M0 9 Q20 3 40 9 T80 9 T120 9 T160 9 V18 H0Z' fill='%23e1e9ff'/%3E%3C/svg%3E") repeat-x 0 0 / 160px 100%;
+  animation: sk-drift 1600ms linear infinite;
+}
+@keyframes sk-drift { to { transform: translateX(-160px); } }
 .sk-line { height: 14px; margin: 10px 0; }
 .sk-box { height: 220px; border-radius: var(--nc-radius-m); }
 .sk-fig { height: 32px; width: 40%; margin: 6px 0 10px; }
@@ -370,9 +377,9 @@ select.input { appearance: none; padding-right: 44px; cursor: pointer; }
 .toast {
   position: fixed; left: 50%; bottom: calc(var(--nc-tabbar-h) + 16px + env(safe-area-inset-bottom)); z-index: 80; width: max-content; max-width: calc(100vw - 32px);
   padding: 14px 20px; border-radius: var(--nc-radius-m); background: var(--nc-text); color: var(--nc-surface); font-size: var(--nc-fs-s); font-weight: 600; line-height: 1.5;
-  box-shadow: var(--nc-shadow-1); transform: translate(-50%, 8px); opacity: 0; transition: transform 0.22s var(--nc-ease), opacity 0.22s;
+  box-shadow: var(--nc-shadow-1); transform: translate(-50%, 16px); opacity: 0; transition: transform var(--nc-dur-1) var(--nc-ease-standard), opacity var(--nc-dur-1) var(--nc-ease-standard);
 }
-.toast.show { transform: translate(-50%, 0); opacity: 1; }
+.toast.show { transform: translate(-50%, 0); opacity: 1; transition-duration: var(--nc-dur-2); } /* 확인 12: 아래 16px에서 200ms 입장, 120ms 퇴장 */
 body.has-buybar .toast { bottom: calc(96px + env(safe-area-inset-bottom)); }
 @media (min-width: 1024px) { .toast, body.has-buybar .toast { bottom: 32px; } }
 
@@ -1000,9 +1007,38 @@ dialog.sheet.is-closing::backdrop { animation: fade-out var(--nc-dur-2) var(--nc
 @keyframes fade-out { to { opacity: 0; } }
 
 /* 화면 전환(main.js route): 200ms 페이드 + 4px 올라옴. 줄 차례 등장(.m-rise)은 js/motion.js stagger()가 지연만 준다. */
-.view-in { animation: view-in var(--nc-dur-2) var(--nc-ease-out); }
-@keyframes view-in { from { opacity: 0; transform: translateY(4px); } }
-.m-rise { animation: m-rise var(--nc-dur-2) var(--nc-ease-out) var(--m-delay, 0ms) backwards; }
+.view-in { animation: view-in var(--nc-dur-3) var(--nc-ease-standard); }
+@keyframes view-in { from { opacity: 0; transform: translateY(8px); } } /* 확인 12: 내용이 8px 아래에서 떠오름 */
+.m-rise { animation: m-rise var(--nc-dur-3) var(--nc-ease-standard) var(--m-delay, 0ms) backwards; } /* 카드 목록: 12px, 320ms, 40ms 간격 */
+
+/* ------------------------------------------------------------------ 파도 로딩(확인 12, js/wave.js) */
+.wave { position: fixed; inset: 0; z-index: 200; background: #ffffff; overflow: hidden; pointer-events: none; opacity: 0; visibility: hidden; contain: strict; }
+.wave.on { opacity: 1; visibility: visible; pointer-events: auto; }
+.wave.out { background: transparent; pointer-events: none; }
+.wave.gone { opacity: 0; transition: opacity var(--nc-dur-2) var(--nc-ease-standard); pointer-events: none; }
+.wave-msg { position: absolute; left: 0; right: 0; top: 0; padding: 0 16px; text-align: center; font-size: 17px; font-weight: 500; line-height: 1.5; color: #1b2333; will-change: transform; }
+.wave-msg span { display: inline-block; transition: opacity var(--nc-dur-2) var(--nc-ease-standard), transform var(--nc-dur-2) var(--nc-ease-standard); }
+.wave-msg span.swap { opacity: 0; transform: translateY(-6px); }
+.wave-sea { position: absolute; left: 0; right: 0; top: 0; height: 100%; will-change: transform; }
+.wave-svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.wave-layer { will-change: transform; }
+.wave-malang { position: absolute; left: 50%; top: 0; width: 76px; height: 76px; margin-left: -38px; will-change: transform; }
+.wave-malang svg { width: 100%; height: 100%; display: block; }
+.wave-brand {
+  position: absolute; left: 0; right: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 12px;
+  color: #ffffff; opacity: 0; transform: translate3d(0, var(--logo-y, 0px), 0) scale(0.92);
+  transition: opacity var(--nc-dur-3) var(--nc-ease-emph), transform var(--nc-dur-3) var(--nc-ease-emph); will-change: transform, opacity; pointer-events: none;
+}
+.wave-brand.on { opacity: 1; transform: translate3d(0, var(--logo-y, 0px), 0) scale(1); }
+.wave-brand.leave { transition: transform var(--nc-dur-4) var(--nc-ease-emph), opacity var(--nc-dur-2) var(--nc-ease-standard); transform: translate3d(0, calc(var(--logo-y, 0px) - 120%), 0); }
+.wave-brand svg { width: 60px; height: 40px; display: block; }
+.wave-brand b { font-size: 34px; line-height: 1; font-weight: 800; letter-spacing: -0.03em; }
+@media (min-width: 1024px) {
+  .wave-msg { font-size: 19px; }
+  .wave-brand svg { width: 84px; height: 56px; }
+  .wave-brand b { font-size: 48px; }
+}
+body.wave-open { overflow: hidden; }
 @keyframes m-rise { from { opacity: 0; transform: translateY(var(--nc-rise)); } }
 @media (min-width: 720px) {
   dialog.sheet { width: min(520px, calc(100vw - 48px)); max-height: 84dvh; inset: 0; margin: auto; border-radius: var(--nc-radius-lg); }
@@ -1016,6 +1052,8 @@ dialog.sheet.is-closing::backdrop { animation: fade-out var(--nc-dur-2) var(--nc
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
   .lanes.animate .ln.draw { stroke-dasharray: none; stroke-dashoffset: 0; animation: none; }
   .btn.is-busy::after { animation: none; border-right-color: var(--nc-on-accent); opacity: 0.6; }
+  .sk::after, .sk-card::after { display: none; }
+  .wave-brand, .wave-msg span { transition: none; }
 }
 @media (hover: none) {
   .chip:hover { color: var(--nc-text-sub); background: var(--nc-surface); }

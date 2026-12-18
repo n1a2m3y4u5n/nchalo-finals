@@ -120,10 +120,13 @@
   --nc-dur-1: 120ms;    /* press */
   --nc-dur-2: 200ms;    /* small enter, value tick */
   --nc-dur-3: 320ms;    /* sheet, transition, ticket */
-  --nc-dur-4: 640ms;    /* count-up */
-  --nc-dur-draw: 900ms; /* map lines */
+  --nc-dur-4: 600ms;    /* count-up, loader exit (확인 12) */
+  --nc-dur-draw: 600ms; /* map lines (확인 12: 경로 그리기 600ms) */
   --nc-stagger: 40ms;   /* per row, 6 rows at most */
-  --nc-rise: 8px;
+  --nc-rise: 12px;      /* 카드 목록 등장 12px (확인 12) */
+  --nc-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --nc-ease-emph: cubic-bezier(0.3, 0, 0, 1);
+  --nc-ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
   --nc-ease-out: cubic-bezier(0.2, 0, 0, 1);
   --nc-ease-in: cubic-bezier(0.4, 0, 1, 1);
   --nc-ease-inout: cubic-bezier(0.65, 0, 0.35, 1);

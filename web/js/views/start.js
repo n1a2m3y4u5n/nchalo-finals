@@ -14,6 +14,7 @@ import { DEFAULT_FORM, FALLBACK_EVENT, NO_SHOW, evTitle, isNoShow, dailyStartTex
 import { savedHome, saveHome, onboardNeeds, runOnboarding } from './onboard.js';
 import { loadExits, drawExits } from '../venue-exits.js';
 import { myBookings } from '../booking.js';
+import { stagger } from '../motion.js';
 
 const evName = (e) => evTitle(e);
 
@@ -346,6 +347,7 @@ export async function render(root) {
     const items = trendItems(routes, buzz);
     box.hidden = !items.length;
     list.innerHTML = items.map(trendHTML).join('');
+    stagger(list.children); // 확인 12: 카드 목록 12px, 40ms 간격
     syncPicked();
   }
   function syncPicked() {

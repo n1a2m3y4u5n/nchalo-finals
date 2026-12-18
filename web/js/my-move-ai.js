@@ -7,6 +7,7 @@ import { tt, getLang } from './i18n.js';
 import { esc, hm } from './format.js';
 import { ICON, toast } from './ui.js';
 import { api, hasEndpoint } from './api.js';
+import { wave } from './wave.js';
 import { barHTML, endsText, updateMove } from './my-move.js';
 import { packageArea } from './conditions.js';
 
@@ -230,8 +231,8 @@ export function mountAi(el, b, getModel) {
       const messages = chat.filter((c) => !c.pending && (c.role === 'user' || c.content)).map((c) => ({ role: c.role, content: c.sent || c.content })).slice(-12);
       const pos = await position();
       const at = packageArea(b.package);
-      res = await Promise.race([api.post('/api/concierge', { messages, area: (at && at.area) || 'jamsil', ...(at && at.center ? { center: at.center } : {}), lang: getLang(), booking_id: b.booking_id, ...(pos ? { position: pos } : {}) }),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), TIMEOUT_MS))]);
+      res = await wave(Promise.race([api.post('/api/concierge', { messages, area: (at && at.area) || 'jamsil', ...(at && at.center ? { center: at.center } : {}), lang: getLang(), booking_id: b.booking_id, ...(pos ? { position: pos } : {}) }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), TIMEOUT_MS))]), 'replan');
     } catch (e) { err = e; }
     busy = false;
     if (!alive) return;
