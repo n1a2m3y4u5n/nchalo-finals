@@ -162,7 +162,11 @@ export function mountWalk(el, b) {
   const ph = phaseOf(b);
   if (!ph) return { refresh() {}, model: () => null, preview: false, watch: () => false, dispose() {} };
   const preview = isPreview(b); // 출발 시각 전: 같은 화면을 읽기 전용으로 보인다(도착·출발 버튼 없음)
-  const depMs = b.departure ? ms(b.departure.depart_at) : NaN;
+  // 출발 시각이 아직 안 정해진 미리보기는 '첫 가게 도착 - 첫 구간 시간'에 나선다고 본다(12-19: 새벽 3시부터 걸어서 15시간 49분으로 보였다)
+  const firstStop = ((b.package && b.package.stops) || []).find((s) => typeof s.lat === 'number' && s.eta);
+  const firstLeg = ((b.package && b.package.legs) || [])[0];
+  const planDep = firstStop ? ms(firstStop.eta) - Math.max(1, Number(firstLeg && firstLeg.minutes) || 10) * 60000 : NaN;
+  const depMs = b.departure && Number.isFinite(ms(b.departure.depart_at)) ? ms(b.departure.depart_at) : planDep;
   const clock = () => (preview && Number.isFinite(depMs) ? Math.max(Date.now(), depMs) : Date.now()); // 미리보기는 출발 시각에 나선다고 보고 센다
   const next = ph.stop;
   const start = startPoint(b, ph);
