@@ -78,7 +78,7 @@ export function compareLive(rt, usual) {
   const kind = wd === 0 || wd === 6 ? 'we' : 'wd';
   const cell = usual && usual[kind] && usual[kind][String(+m[4])];
   const ts = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) - 9 * 3600 * 1000;   // 서울(+09:00) 시각을 절대 시각으로
-  return { now, min: b.min, max: b.max, ts, time: `${m[4]}:${m[5]}`, usual: cell ? cell.s30 : null, n: cell ? cell.n : 0, ratio: cell && cell.s30 > 0 ? now / cell.s30 : null };
+  return { now, min: b.min, max: b.max, ts, time: `${m[4]}:${m[5]}`, hour: +m[4], cells: usual && usual[kind] ? usual[kind] : null, usual: cell ? cell.s30 : null, n: cell ? cell.n : 0, ratio: cell && cell.s30 > 0 ? now / cell.s30 : null };
 }
 
 const x = (v) => `${v >= 10 ? Math.round(v) : v.toFixed(1)}배`;
@@ -97,17 +97,41 @@ export function ageMin(lv, nowMs = Date.now()) {
   return lv && lv.ts != null ? Math.max(0, Math.round((nowMs - lv.ts) / 60000)) : null;
 }
 
-/** 실시간: 머리글 한 줄(평소 대비) + 받쳐 주는 한 줄. 오래된 값은 과거형으로. */
-function liveBlock(lv, stale) {
+const HOT = 1.3;      // 이 배수부터 붉게
+const CHART_H = 8;    // 막대 개수(시간)
+
+/** 머리글 한 줄: 평소 대비. 오래된 값은 과거형으로. */
+function liveHead(lv, stale) {
   const r = lv.ratio;
   let head;
-  if (r == null) head = `최근 30분 승차 약 ${num(`${n0(lv.now)}명`)}`;
+  if (r == null) head = `승차 약 ${num(`${n0(lv.now)}명`)}`;
   else if (r >= 1.15) head = `평소보다 ${num(x(r))} ${stale ? '붐볐어요' : '붐벼요'}`;
   else if (r < 0.85) head = `평소보다 ${stale ? '한산했어요' : '한산해요'}`;
   else head = `평소와 ${stale ? '비슷했어요' : '비슷해요'}`;
-  const sub = r == null ? '' : `최근 30분 승차 약 ${num(`${n0(lv.now)}명`)}${lv.usual != null ? ` · 평소 이 시간 ${num(`${n0(lv.usual)}명`)}` : ''}`;
-  return `<p class="vn-v${r != null && r >= 1.5 ? ' is-hot' : ''}">${head}</p>${sub ? `<p class="vn-s">${sub}</p>` : ''}`;
+  return `<p class="vn-v${r != null && r >= HOT ? ' is-hot' : ''}">${head}</p>`;
 }
+
+/** 평소 시간대 막대(회색) 위에 지금 값(파랑)을 겹쳐 그린다. 눈금은 세 곳만. 평소 표가 없으면 ''. */
+function liveChart(lv, stale) {
+  const cells = lv.cells;
+  if (!cells) return '';
+  const s0 = Math.min(24 - CHART_H, Math.max(0, 2 * Math.floor((lv.hour - 3) / 2)));
+  const hrs = Array.from({ length: CHART_H }, (_, i) => s0 + i);
+  const us = hrs.map((h) => (cells[String(h)] ? cells[String(h)].s30 : 0));
+  const top = Math.max(1, ...us, lv.now);
+  const cols = hrs.map((h, i) => {
+    const on = h === lv.hour;
+    const u = us[i];
+    return `<span class="vn-c">${u ? `<i class="vn-u" style="height:${Math.max(3, (u / top) * 100)}%"></i>` : ''}${on ? `<i class="vn-l" style="height:${Math.max(3, (lv.now / top) * 100)}%"></i>` : ''}</span>`;
+  }).join('');
+  const lab = stale ? '그때' : '지금';
+  const alt = `${lab} 최근 30분 승차 약 ${n0(lv.now)}명${lv.usual != null ? `, 평소 이 시간 ${n0(lv.usual)}명` : ''}. 막대는 평소 시간대별 승차`;
+  return `<div class="vn-chart" role="img" aria-label="${esc(alt)}"><div class="vn-bars">${cols}</div>
+    <div class="vn-ticks"><span>${s0}시</span><span>${s0 + CHART_H / 2}시</span><span>${s0 + CHART_H}시</span></div></div>`;
+}
+
+/** 제목 줄 오른쪽 범례: 파랑 = 지금, 회색 = 평소. */
+const legend = (stale, hasUsual) => `<span class="vn-lg"><span class="vn-kl">${stale ? '그때' : '지금'}</span>${hasUsual ? ' <span class="vn-ku">평소</span>' : ''}</span>`;
 
 /** 예측(2025 역 승하차 판정): 같은 요일·달 붐빈 밤 비율을 말로, 행사 밤 승차 배수. */
 function predRows(pr) {
@@ -136,16 +160,18 @@ function recentRow(s) {
   return `${span} 밤 평소 승차 ${num(`${n0(r.usual)}명`)}, 1년 전보다 ${num(`${pct}%`)} ${r.vs_prev < 1 ? '적어요' : '많아요'}`;
 }
 
-/** 조용한 출처 한 줄. */
-function sourceLine(lv, stale, pr, mo) {
+/** 조용한 출처. 실시간은 짧게, 예측·월간 자료의 출처는 '자세히' 안에서만. */
+function sourceText(lv, stale, pr, mo, detail) {
   const s = [];
-  if (lv) s.push(`서울시 실시간 도시데이터 ${num(lv.time)}${stale ? ' 자료' : ''}`);
-  if (pr) {
-    const a = pr.period[0].slice(0, 4);
-    const b = pr.period[1].slice(0, 4);
-    s.push(`역별 승하차 ${num(a === b ? a : `${a}~${b}`)}`);
-  } else if (mo) s.push('서울 열린데이터 월별 승하차');
-  return s.length ? `<p class="vn-src">${s.join(' · ')}</p>` : '';
+  if (lv && !detail) s.push(`서울시 실시간 ${num(lv.time)}${stale ? ' 자료' : ''}`);
+  if (detail) {
+    if (pr) {
+      const a = pr.period[0].slice(0, 4);
+      const b = pr.period[1].slice(0, 4);
+      s.push(`역별 승하차 ${num(a === b ? a : `${a}~${b}`)}`);
+    } else if (mo) s.push('서울 열린데이터 월별 승하차');
+  }
+  return s.join(' · ');
 }
 
 /** el 안에 카드를 그린다. at = {lat, lng, name?, code?}, day = Date. 하나도 못 그리면 비워 둔다. */
@@ -172,11 +198,17 @@ export async function renderVenueNow(el, at, day = new Date()) {
   if (pr) rows.push(...predRows(pr));
   if (mo) rows.push(monthRow(mo));
   else if (pr) { const r = recentRow(pr.stations.find((s) => s.recent)); if (r) rows.push(r); }
-  el.innerHTML = `<section class="vn" aria-label="${esc(title)}">
-    <h2 class="vn-h">${esc(title)}</h2>
-    ${lv ? `<div class="vn-live">${liveBlock(lv, stale)}</div>` : ''}
-    ${rows.length ? `<div class="vn-rows">${rows.map((t) => `<p class="vn-row">${t}</p>`).join('')}</div>` : ''}
-    ${sourceLine(lv, stale, pr, mo)}</section>`;
+  if (lv && lv.ratio != null) rows.unshift(`최근 30분 승차 약 ${num(`${n0(lv.now)}명`)}${lv.usual != null ? `, 평소 이 시간 ${num(`${n0(lv.usual)}명`)}` : ''}`);
+  const more = rows.length ? `<div class="vn-rows">${rows.map((t) => `<p class="vn-row">${t}</p>`).join('')}</div><p class="vn-src">${sourceText(null, false, pr, mo, true)}</p>` : '';
+  if (!lv) {   // 실시간이 없으면 말이 본문이다
+    el.innerHTML = `<section class="vn" aria-label="${esc(title)}"><h2 class="vn-h">${esc(title)}</h2>${more}</section>`;
+    return;
+  }
+  const src = sourceText(lv, stale, pr, mo, false);
+  const foot = more
+    ? `<details class="vn-more"><summary><span class="vn-src">${src}</span><span class="vn-tog"><b class="vn-to">자세히</b><b class="vn-tc">접기</b></span></summary>${more}</details>`
+    : `<p class="vn-src vn-solo">${src}</p>`;
+  el.innerHTML = `<section class="vn" aria-label="${esc(title)}"><div class="vn-top"><h2 class="vn-h">${esc(title)}</h2>${lv.cells ? legend(stale, lv.usual != null) : ''}</div>${liveHead(lv, stale)}${liveChart(lv, stale)}${foot}</section>`;
 }
 
 // ---- 화면 여러 곳에서 같은 카드(#403): 홈(고른 공연), AI 상담(추천 코스 위), 결과 화면.
