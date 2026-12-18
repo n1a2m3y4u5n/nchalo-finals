@@ -305,13 +305,15 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
     if (!base) return;
     const box = map.getContainer().getBoundingClientRect();
     const size = map.getSize();
+    const bot = Math.max(44, typeof bottom === 'function' ? bottom() : bottom); // 44px 이상: 지도 저작권 표시 위 // 지도 아래를 덮는 카드(탑승권·시트) 높이
     const taken = [];
     items.forEach((it) => it && it.pins.forEach((m) => { const c = map.latLngToContainerPoint(m.getLatLng()); taken.push({ x: c.x - 22, y: c.y - 22, w: 44, h: 44 }); const cp = m.getElement() && m.getElement().querySelector('.rcap'); if (cp) { const q = cp.getBoundingClientRect(); if (q.width > 60) taken.push({ x: q.left - box.left, y: q.top - box.top, w: q.width, h: q.height }); } }));
     // 이동수단 표지(mode-marks)의 점과 이름표도 피할 자리로 센다. 같은 자리 역 이름표는 아래에서 하나로 합친다.
     const rel = (el) => { const q = el.getBoundingClientRect(); return { x: q.left - box.left, y: q.top - box.top, w: q.width, h: q.height }; };
     const cont = map.getContainer();
-    cont.querySelectorAll('[data-ep-hid]').forEach((e) => { e.style.visibility = ''; delete e.dataset.epHid; });
-    const others = [...cont.querySelectorAll('.plab, .rtag')].filter((e) => e.offsetParent !== null).map((e) => ({ e, rect: rel(e) })); // 다른 코드가 놓은 가게 이름표·코스 꼬리표
+    cont.querySelectorAll('[data-ep-hid]').forEach((e) => { e.style.visibility = ''; e.classList.remove('is-ep-hide'); delete e.dataset.epHid; });
+    const hideEl = (e) => { if (e.classList.contains('rcap')) e.classList.add('is-ep-hide'); else e.style.visibility = 'hidden'; e.dataset.epHid = '1'; };
+    const others = [...cont.querySelectorAll('.plab, .rtag, .rcap')].filter((e) => e.offsetParent !== null && (!e.classList.contains('rcap') || e.offsetWidth > 60)).map((e) => ({ e, rect: rel(e) })); // 다른 코드가 놓은 가게 이름표·코스 꼬리표
     others.forEach((o) => taken.push(o.rect));
     const marks = [...cont.querySelectorAll('.mm')];
     marks.forEach((m) => m.classList.remove('mm-merged'));
@@ -330,7 +332,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
       let best = null;
       for (const [dx, dy] of spots) {
         const rect = { x: c.x + dx, y: c.y + dy, w, h };
-        const out = rect.x < 4 || rect.x + w > size.x - 56 || rect.y < 4 || rect.y + h > size.y - bottom;
+        const out = rect.x < 4 || rect.x + w > size.x - 56 || rect.y < 4 || rect.y + h > size.y - bot;
         const n = (out ? 1000 : 0) + taken.filter((q) => hit(rect, q)).length;
         if (!best || n < best.n) best = { dx, dy, rect, n };
         if (n === 0) break;
@@ -338,11 +340,11 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
       if (best.n && !force) { epLayer.removeLayer(m); return; }
       // 보이는 지도(시트 위, 오른쪽 확대 단추 왼쪽) 안으로 밀어 넣는다: 어느 자리도 안에 안 들어가거나 앵커가 화면 밖이어도 잘리지 않게
       const cx = Math.max(4, Math.min(best.rect.x, size.x - 56 - w));
-      const cy = Math.max(4, Math.min(best.rect.y, size.y - bottom - h));
+      const cy = Math.max(4, Math.min(best.rect.y, size.y - bot - h));
       best.dx += cx - best.rect.x; best.dy += cy - best.rect.y; best.rect.x = cx; best.rect.y = cy;
       el.style.transform = `translate(${best.dx}px, ${best.dy}px)`;
       taken.push(best.rect);
-      others.forEach((o) => { if (hit(best.rect, o.rect)) { o.e.style.visibility = 'hidden'; o.e.dataset.epHid = '1'; } }); // 우선순위: 도착·출발 이름표가 가게 이름표보다 위, 겹치면 낮은 쪽을 숨긴다
+      others.forEach((o) => { if (hit(best.rect, o.rect)) { hideEl(o.e); } }); // 우선순위: 도착·출발 이름표가 가게 이름표보다 위, 겹치면 낮은 쪽을 숨긴다
     };
     // 우선순위: 도착(막차) > 출발 > 역 이름표 > 가게 핀 > 그 밖. 같은 역의 이름표는 검은 알약 하나로 합친다.
     const ends = items.map((it) => (it ? endOf(it.r) : null));
@@ -352,7 +354,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
       const ec = map.latLngToContainerPoint(curEnd.ll);
       others.forEach((o) => {
         if (!o.e.textContent.includes(curEnd.name) || Math.hypot(o.rect.x + o.rect.w / 2 - ec.x, o.rect.y + o.rect.h / 2 - ec.y) > 140) return;
-        o.e.style.visibility = 'hidden'; o.e.dataset.epHid = '1';
+        hideEl(o.e);
         const k = taken.indexOf(o.rect); if (k >= 0) taken.splice(k, 1);
       });
     }
