@@ -32,6 +32,8 @@ FAIL_BREAK_S = 600
 FAIL_TRIPS = 3
 MAX_PATHS = 3
 MAX_POINTS = 240
+PER_REQUEST = 4            # plan 한 번에 카카오에 물을 수 있는 서로 다른 귀가 구간 수(캐시에 있는 것은 세지 않는다)
+GUARD_RATIO = 0.7          # 오늘 호출이 한도의 70%를 넘으면 plan 당 1번으로 줄인다
 KST = timezone(timedelta(hours=9))
 BUS_TYPE = {"간선": 11, "지선": 12, "순환": 13, "광역": 14, "급행": 15, "마을": 3, "직행": 4, "공항": 5}
 
@@ -237,8 +239,21 @@ def _http_get(params: dict) -> dict:
         raise RuntimeError(f"http_{e.code}") from None
 
 
+def _daily_limit(limit: int | None = None) -> int:
+    return limit if limit is not None else int(os.environ.get("KAKAO_TRANSIT_DAILY_LIMIT", "900"))
+
+
+def request_budget(limit: int | None = None) -> int:
+    """이번 plan 요청에서 카카오에 새로 물을 수 있는 횟수. 오늘 호출이 한도의 70%를 넘으면 1번."""
+    lim = _daily_limit(limit)
+    day = datetime.fromtimestamp(time.time(), KST).strftime("%Y-%m-%d")
+    with _lock:
+        calls = _state["calls"] if _state["day"] == day else 0
+    return 1 if calls >= GUARD_RATIO * lim else PER_REQUEST
+
+
 def make_search(get_json: Callable[[dict], dict] = _http_get, limit: int | None = None) -> Callable:
-    lim = limit if limit is not None else int(os.environ.get("KAKAO_TRANSIT_DAILY_LIMIT", "900"))
+    lim = _daily_limit(limit)
 
     def search(origin, dest, depart=None) -> dict | None:
         now = time.time()
@@ -278,4 +293,14 @@ def make_search(get_json: Callable[[dict], dict] = _http_get, limit: int | None 
             _state.update(fails=0, reason=None)
             _cache[ck] = (now + TTL_S, val)
         return val
+
+    def peek(origin, dest, depart=None):
+        """캐시에 있는 결과만(호출 없음, 횟수에도 안 셈)."""
+        ck = (round(float(origin[0]), 3), round(float(origin[1]), 3), round(float(dest[0]), 3), round(float(dest[1]), 3))
+        with _lock:
+            hit = _cache.get(ck)
+        return hit[1] if hit and hit[0] > time.time() else None
+
+    search.budget = lambda: request_budget(lim)   # engine/transit_route.apply 가 읽는다
+    search.peek = peek
     return search

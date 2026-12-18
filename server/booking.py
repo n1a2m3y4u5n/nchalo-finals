@@ -1003,6 +1003,21 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         return ok({"plan_id": p["id"], "request": json.loads(p["request_json"]),
                    "packages": attach_real_places(json.loads(p["packages_json"])), "expires_at": p["expires_at"]})
 
+    @app.post("/api/plans/{plan_id}/packages/{package_id}/home-route")
+    def upgrade_home_route(plan_id: str, package_id: str):
+        """상세를 열 때: 귀가 구간이 자체 라우터·근사면 카카오 실제 경로로 올려 그 패키지를 돌려준다(home_upgrade.py)."""
+        p = store.one("SELECT * FROM plans WHERE id=?", (plan_id,))
+        if not p:
+            raise err(404, "not_found", "패키지 목록을 찾을 수 없습니다.")
+        if parse_t(p["expires_at"]) < now():
+            raise err(410, "plan_expired", "패키지 목록이 만료되었습니다. 다시 검색해 주세요.")
+        from .home_upgrade import upgrade_package
+        from .places import attach_real_places
+        pkg = upgrade_package(store, plan_id, package_id)
+        if pkg is None:
+            raise err(404, "not_found", "그 패키지를 찾을 수 없습니다.")
+        return ok({"plan_id": plan_id, "package": attach_real_places([pkg])[0]})
+
     @app.post("/api/bookings", status_code=201)
     def create_booking(body: BookingBody, request: Request):
         sid = require_session(store, request)
@@ -1016,6 +1031,8 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         pkg = next((x for x in json.loads(p["packages_json"]) if x.get("id") == body.package_id), None)
         if not pkg:
             raise err(404, "not_found", "그 패키지를 찾을 수 없습니다.")
+        from .home_upgrade import upgrade_package   # 귀가 구간이 아직 자체 라우터면 예약 전에 실제 경로로(저장본이 예약 스냅샷이 된다)
+        pkg = upgrade_package(store, body.plan_id, body.package_id) or pkg
         pkg = apply_home_option(pkg, body.home_option, body.home_kind)
         req = json.loads(p["request_json"])
         event_id = req.get("event_id") or f"free-{req.get('area')}-{(req.get('start') or '')[:10]}"

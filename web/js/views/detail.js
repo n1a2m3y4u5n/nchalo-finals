@@ -12,6 +12,7 @@ import { levelFromIndex, levelLabel, tag, emptyBlock, errorBlock, skeleton, toas
 import { receiptHTML, fundBarHTML, offPeak, OFFPEAK_TIP, offPeakNone, OFFPEAK_NONE, funderText } from '../price.js';
 import { stageMap, chip, frame } from '../stage.js';
 import { drawPackage } from '../map.js';
+import { upgradeHome } from '../home-upgrade.js';
 import { lanesHTML } from '../lanes.js';
 import { genderAskHTML, replanWithGender, shortTitle, rawTitle, timeBarHTML } from './packages.js';
 import { courseName } from '../course-name.js';
@@ -261,6 +262,15 @@ export async function render(root, { params }) {
     return;
   }
   recordView(pkg);
+  // 귀가 구간이 자체 계산(직선)이면 카카오 실제 경로로 올린다: 1.5초 안에 오면 바로 반영, 늦으면 그리고 난 뒤 다시 그린다
+  const up = upgradeHome(pkg);
+  if (up) {
+    const quick = await Promise.race([up, new Promise((r) => setTimeout(() => r('late'), 1500))]);
+    const apply = (np) => setState({ packages: (getState().packages || []).map((p) => (p.id === np.id ? np : p)) });
+    if (quick && quick !== 'late') { apply(quick); pkg = quick; } else if (quick === 'late') {
+      up.then((np) => { if (np && root.isConnected && window.scrollY < 80 && location.hash.includes(encodeURIComponent(np.id))) { apply(np); render(root, { params }); } else if (np) apply(np); });
+    }
+  }
   const base = pkg;
   pkg = withHomePick(pkg, homePickOf(pkg)); // 고른 귀가(코스 시트·집까지 가는 방법 공용)대로 가격·집 도착
   const stops = pkg.stops || [];

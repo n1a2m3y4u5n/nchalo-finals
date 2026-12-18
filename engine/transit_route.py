@@ -42,6 +42,21 @@ def set_fetcher(fn: Callable | None = None) -> None:
     _fetch = fn
 
 
+def _providers() -> list[Callable]:
+    f = _fetch
+    if f is None:
+        return []
+    return list(getattr(f, "providers", None) or [f])
+
+
+def _budget_of(f: Callable) -> int:
+    b = getattr(f, "budget", None)
+    try:
+        return max(0, int(b() if callable(b) else b)) if b is not None else CALL_BUDGET
+    except Exception:  # noqa: BLE001
+        return CALL_BUDGET
+
+
 def set_local(on: bool = True) -> None:
     """자체 지하철 라우터(ODsay 대체)를 켜고 끈다. 엔진 기본은 꺼짐, 서버가 켠다."""
     global _local
@@ -168,24 +183,35 @@ def apply(packages: list[dict], q: dict) -> list[dict]:
             elif _fetch is not None and lg.get("mode") == "bus" and float(lg.get("distance_km") or 0) > ROUTE_MIN_KM:
                 jobs.append((1, -float(lg["distance_km"]), p, lg, a, b))
     memo: dict = {}
-    left = CALL_BUDGET
-    for pri, _, _, _, a, b in sorted(jobs, key=lambda j: j[:2]):
+    provs = _providers()
+    left = {id(f): _budget_of(f) for f in provs}      # 공급자마다 plan 당 횟수(카카오 4, 그 밖 1)
+    for pri, _, _, _, a, b in sorted(jobs, key=lambda j: j[:2]):    # 귀가(0)가 먼저, 먼 버스 구간(1)은 그다음
         k = (_ll(a), _ll(b))
         if k in memo:
             continue
         res, asked = None, False
-        if _fetch is not None and left > 0:
-            left, asked = left - 1, True
+        for f in provs:
+            peek = getattr(f, "peek", None)
+            hit = peek(k[0], k[1], a.get("depart")) if peek else None
+            if hit:
+                res = hit                              # 캐시에 있는 결과는 횟수에 세지 않는다
+                break
+            if left[id(f)] <= 0:
+                continue
+            left[id(f)] -= 1
+            asked = True
             try:
-                res = _fetch(k[0], k[1], a.get("depart"))
-            except Exception:  # noqa: BLE001 - 길찾기 실패는 자체 라우터·근사로
+                res = f(k[0], k[1], a.get("depart"))
+            except Exception:  # noqa: BLE001 - 길찾기 실패는 다음 공급자·자체 라우터·근사로
                 res = None
-        if res is None and pri == 0 and _local is not None:   # 귀가: ODsay 없음·막힘·예산 끝 → 자체 지하철 경로
+            if res:
+                break
+        if res is None and pri == 0 and _local is not None:   # 귀가: 공급자 없음·막힘·예산 끝 → 자체 지하철 경로
             try:
                 res = _local((float(a["lat"]), float(a["lng"])), (float(b["lat"]), float(b["lng"])), a.get("depart"))
             except Exception:  # noqa: BLE001
                 res = None
-        if pri == 1 and not asked:
+        if pri == 1 and not asked and res is None:
             continue                                   # 버스 구간은 묻지 못했으면 그대로(근사 표시 없음)
         memo[k] = res
     for p in packages:
@@ -206,6 +232,21 @@ def apply(packages: list[dict], q: dict) -> list[dict]:
             if res and not home and lg.get("mode") == "bus" and float(lg.get("distance_km") or 0) > ROUTE_MIN_KM:
                 _route_bus(p, lg, a, b, res)
     return packages
+
+
+def home_legs(pkg: dict):
+    """(귀가 지하철 구간, 앞 정거장, 집 정거장) 또는 (None, None, None)."""
+    for lg in pkg.get("legs") or []:
+        if lg.get("mode") != "subway":
+            continue
+        a, b = pkg["stops"][lg["from"] - 1], pkg["stops"][lg["to"] - 1]
+        if b.get("kind") == "home":
+            return lg, a, b
+    return None, None, None
+
+
+def home_leg(pkg: dict):
+    return home_legs(pkg)[0]
 
 
 def _route_bus(pkg: dict, lg: dict, a: dict, b: dict, res: dict) -> None:
