@@ -8,7 +8,7 @@ import { ICON } from './ui.js';
 import { api, goodRoute } from './api.js';
 import { stageMap, frame, distM } from './stage.js';
 import { routeArrows } from './route-arrows.js';
-import { timelineHTML, homeMapOf, homeOptions, pickedIndex } from './course-b.js';
+import { timelineHTML, homeMapOf, homeOptions, pickedIndex, terminalEnd } from './course-b.js';
 import { sectionMarks, addMarks } from './mode-marks.js';
 import { lineColor } from './line-color.js';
 import { ordinal, startNameOf, departOf, homeArriveOf, shortPlace, courseDateOf } from './trip.js';
@@ -507,7 +507,9 @@ export function nightMapModel(b, now = Date.now()) {
   const hm0 = homeMapOf(p, null);
   const homeSections = [];
   const homePts = [];
-  let home = llOk(p.home) ? { lat: p.home.lat, lng: p.home.lng, name: p.home.name || tt('집', 'Home') } : null;
+  const te = terminalEnd(p); // 지방 집(#750): 귀가 끝은 집이 아니라 방면 터미널(서울역 등)
+  let home = te ? { lat: te.lat, lng: te.lng, name: te.name, terminal: true }
+    : llOk(p.home) ? { lat: p.home.lat, lng: p.home.lng, name: p.home.name || tt('집', 'Home') } : null;
   const lastShop = stops[stops.length - 1] || null;
   if (hm0 && Array.isArray(hm0.sections)) {
     const secs = hm0.sections;
@@ -765,8 +767,8 @@ export function mountNightMap(root, b, { now = Date.now() } = {}) {
   if (model.home) {
     addPin('home', [model.home.lat, model.home.lng], {
       cls: 'is-home',
-      badge: ICON.home,
-      label: tt('집', 'Home'),
+      badge: model.home.terminal ? ICON.train : ICON.home,
+      label: model.home.terminal ? model.home.name : tt('집', 'Home'),
       z: 950,
     });
   }
