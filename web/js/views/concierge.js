@@ -88,7 +88,7 @@ function pkgCard(p, msgIndex, cardKey = `${msgIndex}-${p.id || 0}`, revOpen = fa
       <span class="ac-pkg-top"><span class="ac-pkg-t">${esc(noVirtual(shortTitle(p)))}</span>${img('chev-gray', 18)}</span>
       <span class="ac-pkg-price">${priceHTML({ list: price.list_total, pay: price.package_total, per: tt('1인', 'each'), big: false, off: false })}</span>
       <span class="ac-pkg-sub">${esc(noVirtual([spanText(p), rideSummary(p.ride_home)].filter(Boolean).join(' · ')))}</span>
-    </a>${reviewLinks(p.stops, cardKey, revOpen)}</li>`;
+    </a></li>`;   // 카드 밑 '가게 리뷰 보기' 단추는 뺐다(12-18 사장님): 리뷰는 코스 상세에서
 }
 
 /** 정류장 중 review_url(카카오 place_url)이 있는 곳: 카드 안 "가게 리뷰 보기" 한 줄로 접고 누르면 펼친다. */
@@ -421,17 +421,14 @@ export async function render(root) {
     }));
   }
   function pkgsBlock(items, msgIndex, { expanded = false, initial = 2, labelText = '', openRevs = {} } = {}) {
-    const { visible, hiddenCount, total } = slicePackages(items, { expanded, initial });
+    // '코스 N개 더 보기' 회색 단추는 뺐다(12-18 사장님): 코스는 많아야 3개라 모두 보인다
+    const { visible } = slicePackages(items, { expanded: true, initial });
     if (!visible.length) return '';
     const listHTML = `<ol class="ac-pkgs${visible.length >= 2 ? ' is-multi' : ''}" aria-label="${esc(labelText)}">${visible.map((p, idx) => {
       const k = `${msgIndex}-${idx}`;
       return pkgCard(p, msgIndex, k, !!openRevs[k]);
     }).join('')}</ol>`;
-    const showBtn = hiddenCount > 0 || (expanded && total > initial);
-    const btnHTML = showBtn
-      ? `<button type="button" class="ac-more-btn" data-pkgs-more="${msgIndex}" aria-expanded="${expanded ? 'true' : 'false'}">${esc(moreCoursesLabel(hiddenCount, expanded, en))}</button>`
-      : '';
-    return `${listHTML}${btnHTML}`;
+    return listHTML;
   }
   function aiHTML(m, i, isLast) {
     const meta = m.meta || {};
