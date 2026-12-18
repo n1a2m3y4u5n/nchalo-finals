@@ -156,7 +156,7 @@ function homeSteps(pkg) {
   const items = stepItems(homeRoute({ package: pkg }, homePlanOf(pkg)));
   if (!items.length) return '';
   return items.map((x) => `<li class="tl-leg tl-step m-${esc(x.kind)}" style="--c:${esc(x.color)}"><span class="tl-time"></span><span class="tl-bar" aria-hidden="true"></span>
-      <p class="tl-legtxt">${x.kind === 'ride' || x.kind === 'taxi' ? '' : (MODE_ICON.walk || '')}<b>${esc(x.title)}</b> <span class="num">${esc(fmtDur(x.minutes))}</span>${x.sub ? ` <span class="tl-stepsub">${esc(x.sub)}</span>` : ''}</p></li>`).join('');
+      <p class="tl-legtxt">${x.kind === 'ride' || x.kind === 'taxi' ? '' : (MODE_ICON.walk || '')}<b>${esc(x.title)}</b> <span class="num">${esc(fmtDur(x.minutes))}${x.dist ? ` · ${esc(x.dist)}` : ''}</span>${x.sub ? ` <span class="tl-stepsub">${esc(x.sub)}</span>` : ''}</p></li>`).join('');
 }
 
 /**
