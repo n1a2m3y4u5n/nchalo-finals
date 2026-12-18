@@ -387,7 +387,7 @@ function renderDone(root, b, src) {
   // 결제를 마치면 이 화면은 '내 예약'에 속한다: 왼쪽 메뉴·아래 탭도 내 예약에 불을 켠다(다음 화면 이동 때 main.js 가 다시 맞춘다)
   document.querySelectorAll('[data-route]').forEach((a) => { if (a.dataset.route === 'my') a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   root.innerHTML = `<div class="bx bx-done">
-    <div class="bx-done-top"><p class="bx-done-p">${esc(tt(`${won(total)} 결제를 마쳤어요.`, `${won(total)} paid.`))}</p>${b.qr ? `<button type="button" class="btn btn-secondary bx-done-qr" data-role="open-qr">${esc(tt('체크인 QR 보기', 'Show check-in QR'))}</button>` : ''}</div>
+    <div class="bx-done-top"><p class="bx-done-p">${esc(tt(`${won(total)} 결제를 마쳤어요.`, `${won(total)} paid.`))}</p></div>
     <div class="bx-done-tk">${ticketHTML(b)}
       <div class="bx-done-act">
         <a class="btn btn-secondary btn-block" href="${detailHref}" data-role="to-my">${esc(tt('자세히 보기 · 길 안내', 'Details and route guide'))}</a>
