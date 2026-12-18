@@ -1354,7 +1354,8 @@ def _finish(packages: list[dict], q: dict) -> list[dict]:
     """만든 패키지들에 분산 배정·귀가·선택 기능을 붙이고 언어를 맞춘다."""
     n_buyers = _default_buyers(q)
     user = {"home": q["home"], "gender": q["gender"], "party_size": q["party_size"], "home_name": q["home_name"]}
-    out = plan_extras.apply(assign_dispersion(packages, n_buyers, user=user), q)
+    from . import exit_pkg   # 퇴장 파동을 패키지마다 배정(#688): 분산 지연을 파동 시각으로
+    out = plan_extras.apply(exit_pkg.attach(assign_dispersion(packages, n_buyers, user=user)), q)
     return enlocal.localize_packages(out) if q["lang"] == "en" else out
 
 

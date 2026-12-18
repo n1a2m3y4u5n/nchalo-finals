@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 from .errors import ApiError
 from .jsonutil import ok
 from .schemas import PartyAges
+from . import exit_wave_book as _ewb   # 퇴장 파동 예약 관리(#688)
 
 log = logging.getLogger("nchalo.booking")
 KST = dt.timezone(dt.timedelta(hours=9))
@@ -76,6 +77,7 @@ CREATE TABLE IF NOT EXISTS checkins(id INTEGER PRIMARY KEY AUTOINCREMENT, bookin
 CREATE TABLE IF NOT EXISTS exit_plans(event_id TEXT PRIMARY KEY, json TEXT, created_at TEXT);
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, actor TEXT, action TEXT, detail TEXT);
 """
+SCHEMA += _ewb.SCHEMA + ";"
 
 
 def now() -> dt.datetime:
@@ -956,6 +958,8 @@ def snapshot_package(store: Store, event_id: str, pkg: dict, party: int, req: di
             **{k: pkg[k] for k in ("package_name", "package_name_ko", "package_name_en") if pkg.get(k)}}   # 내 예약에 보일 패키지 이름
     if pkg.get("home_choice"):
         snap["home_choice"] = pkg["home_choice"]
+    if isinstance(pkg.get("exit_wave"), dict):
+        snap["exit_wave"] = pkg["exit_wave"]   # 퇴장 순서(#688)
     first_t = parse_t((req or {}).get("start")) or next((parse_t(s.get("eta")) for s in snap["stops"] if s.get("eta")), None)
     if first_t:
         snap["course_date"] = first_t.astimezone(KST).date().isoformat()   # 예약에 코스 날짜를 남긴다(#633)
@@ -1112,6 +1116,10 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
             found = replay(store.db)
         if found:
             return ok(booking_doc(store, found, public_base(request)), status_code=200)
+        if pkg.get("exit_wave"):   # 파동 정원이 찼으면 다음 파동으로(#688)
+            with store.lock:
+                pkg = _ewb.place(pkg, body.party_size,
+                                 _ewb.loads(store.db, event_id, _ewb.hold_from(now(), PENDING_HOLD_MIN)))
         snap, price = snapshot_package(store, event_id, pkg, body.party_size, req, body.home, body.home_name)
         if body.party_ages is not None:
             snap["party_ages"] = body.party_ages.model_dump()
@@ -1141,6 +1149,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
                        (bid, code, sid, event_id, body.plan_id, body.package_id, json.dumps(snap, ensure_ascii=False),
                         body.party_size, body.nickname.strip(), json.dumps(price), "pending_payment", t, t, key, fp))
             db.execute("INSERT INTO booking_sessions(booking_id, session_id) VALUES(?,?)", (bid, sid))
+            _ewb.record(db, bid, event_id, snap.get("exit_wave"), body.party_size, t)
             return db.execute("SELECT * FROM bookings WHERE id=?", (bid,)).fetchone(), True
 
         b, created = store.tx_run(write)
@@ -1752,6 +1761,10 @@ def remember_plan(store: Store, request: Request, req: dict, packages: list) -> 
     """/api/plan 결과 보관. 예약은 이 plan_id와 package_id만 받고 가격은 여기서 다시 읽는다."""
     pid = "p_" + secrets.token_urlsafe(12)
     t = now()
+    ev_id = (req or {}).get("event_id")
+    if ev_id and isinstance(packages, list):   # 이미 찬 퇴장 파동은 다음 순서로 표시(#688)
+        with store.lock:
+            _ewb.mark_plan(store.db, ev_id, packages, _ewb.hold_from(t, PENDING_HOLD_MIN), (req or {}).get("party_size") or 1)
     store.x("INSERT INTO plans(id, session_id, request_json, packages_json, created_at, expires_at) VALUES(?,?,?,?,?,?)",
             (pid, session_id(store, request), json.dumps(req, ensure_ascii=False, default=str),
              json.dumps(packages, ensure_ascii=False, default=str), iso(t), iso(t + dt.timedelta(minutes=PLAN_TTL_MIN))))
