@@ -2,6 +2,7 @@
 // segmented controls (radiogroup), async states, the one tooltip, and lazy Chart.js / Leaflet loading.
 // Every value that came from an API goes through esc().
 import { tt, getLang } from '../../i18n.js';
+import { addBasemap } from '../../basemap.js';
 
 export const L = tt; // L('한국어', 'English')
 export const isEn = () => getLang() === 'en';
@@ -455,9 +456,7 @@ export async function makeMap(el, { center = [37.511, 127.098], zoom = 13, label
   const Lf = window.L;
   const map = Lf.map(el, { scrollWheelZoom: false, zoomControl: true, attributionControl: true, keyboard: true });
   el.classList.toggle('is-dark', isDark());
-  Lf.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  }).addTo(map);
+  addBasemap(map, { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' });
   map.attributionControl.setPrefix(false);
   map.setView(center, zoom);
   setTimeout(() => { if (el.isConnected) map.invalidateSize(); }, 80);

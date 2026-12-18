@@ -7,6 +7,7 @@ import { t, tt } from './i18n.js';
 import { esc, hm, won, mins, km } from './format.js';
 import { legLabel } from './ui.js';
 import { api, goodRoute } from './api.js';
+import { addBasemap } from './basemap.js';
 
 export const leafletReady = () => typeof window.L !== 'undefined';
 
@@ -33,10 +34,7 @@ export function createMap(el, { center = [37.511, 127.098], zoom = 14, label, in
     dragging: interactive, tap: interactive, touchZoom: interactive, doubleClickZoom: interactive, keyboard: interactive,
   });
   el.classList.toggle('map-dark', isDark());
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-  }).addTo(map);
+  addBasemap(map);
   map.attributionControl.setPrefix(false);
   map.setView(center, zoom);
   // Leaflet measures its box once; measure again after layout settles and on resize.

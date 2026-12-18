@@ -6,6 +6,7 @@
 import { esc } from './format.js';
 import { tt } from './i18n.js';
 import { leafletReady } from './map.js';
+import { addBasemap } from './basemap.js';
 
 export const KSPO = { lat: 37.5199, lng: 127.1272, name: 'KSPO DOME' };
 
@@ -47,10 +48,7 @@ export function stageMap(el, { center = [KSPO.lat, KSPO.lng], zoom = 15 } = {}) 
     doubleClickZoom: true, boxZoom: false, keyboard: true, tap: false, zoomSnap: 0.25,
     zoomAnimation: false, markerZoomAnimation: false, // a view that leaves mid-zoom must not throw (_leaflet_pos)
   });
-  const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-  }).addTo(map);
+  const tiles = addBasemap(map);
   watchTiles(map, tiles, el);
   map.on('moveend zoomend', () => declutter(map));
   map.attributionControl.setPrefix(false);
