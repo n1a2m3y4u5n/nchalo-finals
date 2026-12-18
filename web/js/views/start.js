@@ -16,6 +16,7 @@ import { savedHome, saveHome, onboardNeeds, runOnboarding, nearestStation } from
 import { loadExits, drawExits } from '../venue-exits.js';
 import { myBookings } from '../booking.js';
 import { stagger } from '../motion.js';
+import { trendDetailHTML } from '../home-detail.js';
 
 const evName = (e) => evTitle(e);
 
@@ -135,7 +136,7 @@ const PEOPLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8
 function trendHTML(it, i) {
   const team = '';   // 예약 팀 수는 실제 값이 아닌 추정치라 보여 주지 않는다
   const price = wonShort(it.price);
-  return `<li><button type="button" class="trd" data-trend="${it.route}" aria-pressed="false">
+  return `<li data-li="${it.route}"><button type="button" class="trd" data-trend="${it.route}" aria-expanded="false" aria-controls="trd-more-${it.route}">
     <b class="trd-rank num">${i + 1}</b>
     <span class="trd-name"><span class="trd-t">${esc(it.name)}</span>${it.kinds ? `<span class="trd-k"> ${esc(it.kinds)}</span>` : ''}</span>
     <span class="trd-sub trd-sub-p">${esc([it.kinds, price].filter(Boolean).join(' · '))}</span>
@@ -143,7 +144,7 @@ function trendHTML(it, i) {
     <span class="trd-hype"><span class="trd-hl">${esc(tt('HYPE', 'HYPE'))}</span><b class="trd-score num">${it.score}</b><span class="trd-up num" aria-label="${esc(tt(`${it.delta} 올라감`, `up ${it.delta}`))}">▲${it.delta}</span></span>
     ${sparkHTML(it.series)}
     <span class="trd-foot">${team ? `<span class="trd-team">${PEOPLE}${esc(team)}</span>` : '<span></span>'}<b class="trd-price num">${esc(price)}</b></span>
-  </button></li>`;
+  </button><div class="trd-more" id="trd-more-${it.route}" data-more="${it.route}" hidden></div></li>`;
 }
 
 export async function render(root) {
@@ -373,7 +374,14 @@ export async function render(root) {
     syncPicked();
   }
   function syncPicked() {
-    root.querySelectorAll('[data-trend]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.trend) === picked)));
+    root.querySelectorAll('[data-trend]').forEach((b) => {
+      const on = Number(b.dataset.trend) === picked;
+      b.setAttribute('aria-expanded', String(on));
+      const li = b.closest('li');
+      const more = li && li.querySelector('[data-more]');
+      if (li) li.classList.toggle('is-open', on);
+      if (more) { if (on && !more.innerHTML) more.innerHTML = trendDetailHTML(routes[picked]); more.hidden = !on; }
+    });
   }
   /** 공연장 출구(#348). 이 공연에 출발 배정을 받은 예약이 있으면 그 출구를 파랗게, 첫 가게까지 점선. */
   async function drawVenueExits(ev, v) {
@@ -486,6 +494,17 @@ export async function render(root) {
     picked = picked === i ? -1 : i;
     if (ctl) ctl.select(picked);
     syncPicked();
+    if (picked >= 0) {
+      const li = row.closest('li');
+      const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (li) requestAnimationFrame(() => li.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' }));
+    }
+  });
+  // 이 동선 자세히 보기: 홈 동선은 상세·예약 화면이 찾는 현재 플랜에 없으니, 누르는 순간 그 동선과 요청을 현재 플랜으로 올려 둔다
+  root.addEventListener('click', (e) => {
+    const go = e.target.closest('[data-open]');
+    const r = go && routes.find((x) => x.id === go.dataset.open);
+    if (r && r.pkg) setState({ request: r.req || getState().request, packages: [r.pkg] });
   });
   drawTicket();
 

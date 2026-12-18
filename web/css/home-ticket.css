@@ -119,7 +119,7 @@
 }
 .trd:active { background: var(--nc-pressed); }
 .trd:focus-visible { outline: 3px solid var(--nc-focus); outline-offset: -3px; }
-.trd[aria-pressed="true"] .trd-t { color: var(--nc-accent-ink); }
+.trd[aria-expanded="true"] .trd-t { color: var(--nc-accent-ink); }
 .trd-rank { grid-area: rank; align-self: start; font-size: 20px; line-height: 26px; font-weight: 700; color: var(--nc-accent); }
 .trd-name { grid-area: name; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; line-height: 22px; font-weight: 700; }
 .trd-name .trd-k { display: none; }
@@ -139,6 +139,31 @@
 
 .trd-sk { cursor: default; }
 .trd-sk .sk { grid-column: 1 / -1; display: block; height: 44px; border-radius: var(--nc-radius-sm); background: var(--nc-surface-2); }
+
+/* 누르면 펼쳐지는 동선 상세: 1인·귀가·막차 여유 한 줄, 가게 순서(시각·이름·종류·1인 가격), 이동 분, 자세히 보기 */
+.trend-list > li { scroll-margin-top: 68px; }
+.trd-more { padding: 2px 2px 18px; }
+.trd-more[hidden] { display: none; }
+.trd-more:not([hidden]) { animation: trd-in var(--nc-dur-2, 200ms) ease-out both; }
+@keyframes trd-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .trd-more:not([hidden]) { animation: none; } }
+.trd-keys { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 6px; padding: 12px 0 10px; border-top: 1px solid var(--nc-border); font-size: var(--nc-fs-cap); font-weight: 500; line-height: 1.4; color: var(--nc-text-sub); }
+.trd-keys span { white-space: nowrap; }
+.trd-keys b { font-size: var(--nc-fs-m); font-weight: 700; color: var(--nc-text); }
+.trd-keys b.at { color: var(--nc-accent-ink); }
+.trd-keys b.bad { color: var(--nc-bad); }
+.trd-steps { padding: 0 0 6px; }
+.trd-steps .st-val.st-pr { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.3; }
+.trd-steps .st-pr s { font-weight: 500; color: var(--nc-text-muted); }
+.trd-steps .st-pr b { font-size: var(--nc-fs-s); font-weight: 700; color: var(--nc-accent-ink); }
+.trd-open { margin-top: 12px; }
+@media (min-width: 640px) {
+  .trend-list > li.is-open { grid-column: 1 / -1; }
+  .trd-more { padding: 2px 18px 18px; }
+}
+@media (min-width: 1024px) {
+  .trd-more { padding: 2px 16px 16px; }
+}
 
 .scr-bp .home-card.more-list { margin-top: 32px; }
 .hype-what { display: grid; gap: 12px; font-size: var(--nc-fs-s); line-height: 1.6; color: var(--nc-text); }
