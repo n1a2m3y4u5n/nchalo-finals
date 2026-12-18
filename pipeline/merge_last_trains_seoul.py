@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -19,8 +20,38 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import RAW, r6, read_csv_path, read_json, write_json  # noqa: E402
 
-import build_transit as bt  # noqa: E402
-from build_stations_seoul import in_seoul  # noqa: E402
+
+# build_transit·build_stations_seoul 은 pandas 를 들여와 CI(테스트)에서 못 읽는다 → 같은 규칙을 여기 둔다.
+SEOUL_BOX = (37.41, 37.72, 126.76, 127.19)   # build_stations_seoul.SEOUL_BOX 와 같다
+
+
+def in_seoul(lat: float, lng: float) -> bool:
+    return SEOUL_BOX[0] <= lat <= SEOUL_BOX[1] and SEOUL_BOX[2] <= lng <= SEOUL_BOX[3]
+
+
+class bt:  # noqa: N801 - build_transit.base_name·line_id 와 같은 규칙
+    @staticmethod
+    def base_name(s: str) -> str:
+        s = re.sub(r"\(.*?\)", "", str(s).strip()).strip()
+        if s.endswith("역") and len(s) > 2 and s != "서울역":
+            s = s[:-1]
+        return ("서울" if s == "서울역" else s).replace(" ", "")
+
+    @staticmethod
+    def line_id(s: str) -> str:
+        s = str(s).replace(" ", "")
+        m = re.match(r"^0?(\d)호선", s)
+        if m:
+            return m.group(1)
+        table = {"경부선": "1", "경인선": "1", "경원선": "1", "장항선": "1", "경의선": "경의중앙", "중앙선": "경의중앙",
+                 "경의중앙선": "경의중앙", "분당선": "수인분당", "수인선": "수인분당", "수인분당선": "수인분당",
+                 "일산선": "3", "과천선": "4", "안산선": "4", "진접선": "4", "별내선": "8"}
+        if s in table:
+            return table[s]
+        for pre, v in (("9호선", "9"), ("공항철도", "공항철도"), ("신분당", "신분당"), ("수도권광역급행", "GTX-A")):
+            if s.startswith(pre):
+                return v
+        return s.replace("선", "")
 
 SRC = "OA-109"
 DAYS = ("weekday", "saturday", "holiday")
