@@ -510,6 +510,7 @@ details.cx-twin[open] > summary { margin-bottom: var(--nc-space-2); }
 /* 메뉴 아이콘: Figma 아이콘 파일을 마스크로 써서 글자색을 따라가게 한다 */
 .cx-ico { --m: none; flex: none; display: inline-block; width: 20px; height: 20px; background: currentColor; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
 .cx-ico[data-ico="ops"] { --m: url("../assets/console/menu-ops.svg"); }
+.cx-ico[data-ico="tonight"] { --m: url("../assets/console/menu-overview.svg"); }
 .cx-ico[data-ico="overview"] { --m: url("../assets/console/menu-overview.svg"); }
 .cx-ico[data-ico="dispersion"] { --m: url("../assets/console/menu-dispersion.svg"); }
 .cx-ico[data-ico="discount"] { --m: url("../assets/console/menu-discount.svg"); }
