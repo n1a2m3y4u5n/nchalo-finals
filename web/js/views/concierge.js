@@ -76,7 +76,7 @@ const sendText = (o) => (typeof o === 'string' ? o : (o && (o.text || o.value ||
 function pkgCard(p, msgIndex) {
   return `<li><a class="ac-pkg" href="#/package/${encodeURIComponent(p.id)}" data-open="${esc(p.id)}" data-msg="${msgIndex}">
       <span class="ac-pkg-top"><span class="ac-pkg-t">${esc(noVirtual(shortTitle(p)))}</span>${img('chev-gray', 18)}</span>
-      <span class="ac-pkg-price">${priceHTML({ list: p.price.list_total, pay: p.price.package_total, per: tt('1인', 'each'), big: true })}</span>
+      <span class="ac-pkg-price">${priceHTML({ list: p.price.list_total, pay: p.price.package_total, per: tt('1인', 'each'), big: true, save: true })}</span>
       <span class="ac-pkg-sub">${esc(noVirtual([spanText(p), rideSummary(p.ride_home)].filter(Boolean).join(' · ')))}</span>
     </a>${reviewLinks(p.stops)}</li>`;
 }

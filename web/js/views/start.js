@@ -133,7 +133,7 @@ function sparkHTML(series) {
 const PEOPLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.8c1.6.6 2.7 2 3 4.2"/></svg>';
 function trendHTML(it, i) {
   const team = '';   // 예약 팀 수는 실제 값이 아닌 추정치라 보여 주지 않는다
-  const price = priceHTML({ list: it.list, pay: it.price, per: tt('1인', 'each') });
+  const price = priceHTML({ list: it.list, pay: it.price, per: tt('1인', 'each'), save: true });
   return `<li data-li="${it.route}"><button type="button" class="trd" data-trend="${it.route}" aria-expanded="false" aria-controls="trd-more-${it.route}">
     <b class="trd-rank num">${i + 1}</b>
     <span class="trd-name"><span class="trd-t">${esc(it.name)}</span>${it.kinds ? `<span class="trd-k"> ${esc(it.kinds)}</span>` : ''}</span>

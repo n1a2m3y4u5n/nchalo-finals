@@ -5,7 +5,7 @@
 //     anchor: 시트를 넣을 요소(안을 바꿔 채운다). pkg: 그 가게가 든 패키지(다음 곳 걷기·정하기 링크에 쓴다).
 //   placeSheetHTML(pkg, stop, idx, party) + bindPlaceSheet(root, stop, { onClose, onNext }) 는 이미 그리는 화면 안에 끼워 넣을 때.
 import { tt, getLang } from './i18n.js';
-import { esc, hm, won, fmtDur, priceHTML } from './format.js';
+import { esc, hm, won, fmtDur, priceHTML, discountPct } from './format.js';
 import { ICON, toast } from './ui.js';
 
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
@@ -18,7 +18,7 @@ const kindWord = (s) => { const k = KIND_WORD[s.poi_kind]; return k ? tt(k[0], k
 export function stopReason(s) {
   const it = s && s.item;
   if (!it || !isNum(it.list) || !isNum(it.package) || it.list <= it.package) return null;
-  const rate = isNum(it.discount_rate) ? Math.round(it.discount_rate * 100) : Math.round((1 - it.package / it.list) * 100);
+  const rate = discountPct(it.list, it.package);   // 가격 줄(priceHTML)과 같은 값: 계약 할인율이 아니라 실제 금액에서
   const by = String(it.funded_by || '').trim();
   const shop = !by || /^가게/.test(by);
   const quiet = s.congestion && s.congestion.level === '여유';
