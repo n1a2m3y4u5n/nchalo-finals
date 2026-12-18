@@ -76,9 +76,77 @@ export function legsHTML(hr, approx = {}) {
     const unit = s.mode === 'bus' ? tt('정류장', ' stops') : tt('정거장', ' stops');
     const sub = [s.start && s.end ? `${s.start} → ${s.end}` : '', s.stations ? `${s.stations}${unit}` : ''].filter(Boolean).join(' · ');
     out.push(row(`<i class="tr-bar" style="--c:${c}"></i><i class="tr-st" style="--c:${c}"></i><i class="tr-st end" style="--c:${c}"></i>`,
-      `<p class="tr-t"><b>${esc(lineText(s) || tt('지하철', 'Subway'))}</b><span class="num">${esc(tt(`${mins(s.minutes)}분`, `${mins(s.minutes)} min`))}</span></p>${sub ? `<p class="tr-s">${esc(sub)}</p>` : ''}`, ' ride'));
+      `<p class="tr-t"><b>${esc(lineText(s) || tt('지하철', 'Subway'))}</b><span class="num">${esc(tt(`${mins(s.minutes)}분`, `${mins(s.minutes)} min`))}</span></p>${sub ? `<p class="tr-s">${esc(sub)}</p>` : ''}${liveBus(s) ? `<p class="tr-bus" data-bus-i="${i}" aria-live="polite" hidden></p>` : ''}`, ' ride'));
   });
   return `<ol class="tr-legs">${out.join('')}</ol>`;
+}
+
+// ------------------------------------------------------------------ 버스 실시간 도착 (#321)
+// 버스 구간에 서울 노선ID(bus_route_id)와 정류소 번호(ars_id|station_id)가 있으면 GET /api/bus/arrival 로
+// "3분 후 도착 · 다음 12분"을 레일 줄 아래에 붙인다. 30초마다(화면이 보일 때만) 다시 받고, 실패·정보 없음이면 줄을 숨긴다.
+const BUS_POLL_MS = 30000;
+const liveBus = (s) => !!(s && s.mode === 'bus' && s.bus_route_id && (s.ars_id || s.station_id));
+
+/** /api/bus/arrival 응답 → 한 줄 글. 보일 것이 없으면 ''. */
+export function busArrivalText(d) {
+  if (!d || d.fallback || !d.found || !Array.isArray(d.arrivals) || !d.arrivals.length) return '';
+  const when = (a) => (a.minutes === 0 || a.status === 'arriving' ? tt('곧 도착', 'arriving now')
+    : Number.isFinite(a.minutes) ? tt(`${a.minutes}분 후 도착`, `in ${a.minutes} min`) : (a.status === 'waiting' ? tt('출발 대기', 'waiting to depart') : ''));
+  const [a, b] = d.arrivals;
+  const first = when(a);
+  if (!first) return '';
+  const parts = [];
+  if (a.is_last) parts.push(tt('막차 버스', 'Last bus'));
+  parts.push(first);
+  if (b && Number.isFinite(b.minutes)) parts.push(b.is_last ? tt(`다음 ${b.minutes}분(막차)`, `next ${b.minutes} min (last)`) : tt(`다음 ${b.minutes}분`, `next ${b.minutes} min`));
+  return parts.join(' · ');
+}
+
+/** 레일 목록의 버스 줄을 살아 있게 한다. getRoot(): 지금 레일이 그려진 요소. 반환 { apply(): 다시 그린 뒤 부름, dispose() }. */
+export function busLive(hr, getRoot, fetcher) {
+  const legs = hr && hr.real ? hr.sections.map((s, i) => [s, i]).filter(([s]) => liveBus(s)) : [];
+  const got = new Map();
+  let timer = null;
+  let dead = false;
+  const apply = () => {
+    const root = getRoot();
+    if (!root) return;
+    root.querySelectorAll('[data-bus-i]').forEach((el) => {
+      const v = got.get(Number(el.dataset.busI));
+      el.hidden = !v;
+      el.classList.toggle('last', !!(v && v.last));
+      el.textContent = v ? v.text : '';
+    });
+  };
+  const one = async ([s, i]) => {
+    const q = new URLSearchParams({ route: s.bus_route_id });
+    if (s.ars_id) q.set('ars_id', s.ars_id);
+    if (s.station_id) q.set('station_id', s.station_id);
+    const name = String(s.line || (s.lines || [])[0] || '').replace(/번$/, '');
+    if (name) q.set('name', name.slice(0, 16));
+    try {
+      const d = await fetcher(`/api/bus/arrival?${q}`);
+      const text = busArrivalText(d);
+      if (text) got.set(i, { text, last: !!(d.arrivals[0] && d.arrivals[0].is_last) });
+      else got.delete(i);
+    } catch (_) { got.delete(i); }
+  };
+  const tick = async () => {
+    clearTimeout(timer);
+    if (dead) return;
+    if (document.visibilityState !== 'hidden') {
+      await Promise.all(legs.map(one));
+      if (dead) return;
+      apply();
+    }
+    timer = setTimeout(tick, BUS_POLL_MS);
+  };
+  const onVis = () => { if (!dead && document.visibilityState === 'visible') tick(); };
+  if (legs.length) {
+    tick();
+    document.addEventListener('visibilitychange', onVis);
+  }
+  return { apply, dispose() { dead = true; clearTimeout(timer); document.removeEventListener('visibilitychange', onVis); } };
 }
 
 /** 선(점 목록)에서 지금 화면 안쪽(가장자리 여백 제외)에 있는 마지막 지점. 화면 밖으로 나가는 선의 "방향" 글을 둔다. */

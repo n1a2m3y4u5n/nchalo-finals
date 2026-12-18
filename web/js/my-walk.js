@@ -11,7 +11,7 @@ import { stageMap, frame } from './stage.js';
 import { drawPath, fadeIn, countUp, tickScan, reduced, dur } from './motion.js';
 import { phaseOf, afterStop, nightModel, barHTML, needlePct, endsText, spanText, updateMove } from './my-move.js';
 import { homePlanOf } from './my-ticket.js';
-import { homeRoute, legsHTML, drawHome } from './move-transit.js';
+import { homeRoute, legsHTML, drawHome, busLive } from './move-transit.js';
 
 const MIN = 60000;
 const ms = (iso) => (iso ? new Date(iso).getTime() : NaN);
@@ -164,6 +164,7 @@ export function mountWalk(el, b) {
   // 귀가 대중교통 경로(#296): 마지막 가게로 가는 중이거나 거기 머무는 중일 때는 타는 역까지 화면에 담는다.
   const hr = homeRoute(b, homePlanOf(b));
   let homeDraw = null;
+  const bus = busLive(hr, () => (alive ? body : null), (p) => api.optional('GET', p)); // 버스 구간 실시간 도착(#321)
   if (map && hr) {
     const lastStop = (b.package.stops || []).filter((s) => typeof s.lat === 'number').pop();
     homeDraw = drawHome(L, layer, hr, map);
@@ -249,6 +250,7 @@ export function mountWalk(el, b) {
       ${listHTML(b, m, { dist }, hr)}
       ${b.move && b.move.plan ? `<p class="mv-planned">${esc(tt('AI가 바꾼 일정으로 보고 있어요. 새 가게는 예약 할인·체크인에 들어 있지 않아요.', 'Showing the plan changed with AI. New places are not covered by the booking discount or check-in.'))} <button type="button" class="mv-undo" data-move-undo>${esc(tt('원래 일정 보기', 'Show the original plan'))}</button></p>` : ''}
       <button type="button" class="mv-late" data-move-late>${ICON.chat}<span>${esc(tt('가게에 조금 늦는다고 알리기', 'Tell the shop I will be a bit late'))}</span></button>`;
+    bus.apply();
     tickScan(body, seen);
     countMin(body.querySelector('.mv-min'));
     const barEl = body.querySelector('[data-role="wk-bar"]');
@@ -328,5 +330,5 @@ export function mountWalk(el, b) {
     navigator.geolocation.getCurrentPosition((p) => { if (map) map.panTo([p.coords.latitude, p.coords.longitude]); },
       () => toast(tt('위치를 가져오지 못했어요. 위치 권한을 확인해 주세요.', 'Could not get your location. Check the location permission.')), { timeout: 8000, maximumAge: 30000 });
   });
-  return { refresh: paint, model: () => nightModel(b, ph, walkCur, legs, Date.now()), dispose: () => { alive = false; if (ro) ro.disconnect(); if (map) map.remove(); } };
+  return { refresh: paint, model: () => nightModel(b, ph, walkCur, legs, Date.now()), dispose: () => { alive = false; bus.dispose(); if (ro) ro.disconnect(); if (map) map.remove(); } };
 }
