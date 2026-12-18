@@ -163,6 +163,7 @@ const CSS = `
 .rp-float .rp-list{margin:0}
 .rp-float-x{position:absolute;right:8px;top:8px;z-index:1;width:32px;height:32px;border:0;border-radius:16px;background:rgba(255,255,255,.8);font-size:18px;line-height:1;color:#4e5968;cursor:pointer}
 @media (min-width:1024px){.scr-my:not(.no-map) .mn-panel .rp-row-sc{display:none}.scr-my:not(.no-map) .mn-panel .rp:not(:has(.rp-row:not(.rp-row-sc))){display:none}}
+.rp-float .rp-row{padding-right:44px}
 .rp-form{display:grid;gap:14px}
 .rp-form fieldset{border:0;margin:0;padding:0}
 .rp-form legend{font-size:15px;font-weight:700;margin-bottom:8px}
@@ -302,7 +303,9 @@ export function mountPerkFloat(host, b0) {
   ensureStyle();
   const box = document.createElement('div');
   box.className = 'rp-float';
-  box.innerHTML = `<button type="button" class="rp-float-x" aria-label="${esc(tt('닫기', 'Close'))}">×</button><ul class="rp-list">${walks.map((w) => scooterRowHTML(w, b.party_size)).join('')}</ul>`;
+  // 한 번에 하나만: 아직 안 고른 첫 구간(다 골랐으면 첫 구간). 나머지는 지도 말풍선·패널에서 고른다
+  const w0 = walks.find((w) => !w.on) || walks[0];
+  box.innerHTML = `<button type="button" class="rp-float-x" aria-label="${esc(tt('닫기', 'Close'))}">×</button><ul class="rp-list">${scooterRowHTML(w0, b.party_size)}</ul>`;
   const onClick = (e) => {
     if (e.target.closest('.rp-float-x')) { box.remove(); return; }
     const rd = e.target.closest('[data-rp-ride]');
