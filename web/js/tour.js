@@ -908,9 +908,11 @@ export function maybeShow(route, { force = false, root = (typeof document !== 'u
   if (hasBlockingDialog(null)) return false;
 
   // 홈 첫 방문: 소개(3장). 데모로 둘러보기로 들어온 손님에게도 보인다. 발표용 주소(?tour=0·?demo·?nologin)와 발표자 계정만 막는다.
+  // 첫 방문에 소개를 저절로 띄우지 않는다(사용성 시험 N13: 40명 중 38명이 바로 건너뜀, 2명은 소개 중 떠남).
+  // 건너뛴 것과 같게 기록하고 바로 홈을 쓰게 한다. 소개는 메뉴 '사용법 다시 보기'(replay)로 연다.
   if (key === 'start' && !force && !state.introDone) {
-    if (introOff()) return false;
-    return !!openIntro({ onStart: () => maybeShow('start') });
+    patchState({ introDone: true, stopped: true });
+    return false;
   }
   if (isSuppressed({ state, force })) return false;
 
