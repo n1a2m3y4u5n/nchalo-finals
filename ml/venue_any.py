@@ -3,7 +3,7 @@
 `venue_profile(lat, lng, day)` → 가까운 역(기본 800m, 없으면 1.5km 안 가장 가까운 2곳)마다
 - p_event: 그 요일·월에 21~23시 승차가 평소보다 크게 튀는 밤일 확률(2025 판정, 요일×월 계층 빈도),
 - excess_q: 튀는 밤의 초과 승차 중앙값·80%·90% 분위(사람 수, 21~23시),
-공연장 합산 p_event(역 중 최댓값)와 if_event(초과 승차 합, 중앙값·90% 분위 합).
+공연장 합산 p_event(역 중 최댓값)와 if_event(초과 승차 합, 중앙값·90% 분위 합, 평소 대비 배수 vs_usual_*).
 표는 ml/models/venue_any.json(python -m ml.train_venue_any 로 만든다). 표준 라이브러리만 쓴다.
 
 한계: 서울교통공사 1~8호선(OA-12921)과 9호선 2·3단계(OA-22441)만 있다 → 9호선 1단계·신분당·공항철도·코레일 역은 빠진다.
@@ -68,9 +68,15 @@ def venue_profile(lat, lng, day, radius_m: float = RADIUS_M) -> dict:
         with_q = [s for s in st if s["excess_q"]]
         if_event = None
         if with_q:
-            if_event = {"excess_21_23_median": sum(s["excess_q"][0] for s in with_q),
-                        "excess_21_23_p90": sum(s["excess_q"][2] for s in with_q),
-                        "note": "튀는 밤 역별 초과 승차의 합(역끼리 같은 밤이 아닐 수 있어 위쪽으로 넉넉한 값)"}
+            med = sum(s["excess_q"][0] for s in with_q)
+            p90 = sum(s["excess_q"][2] for s in with_q)
+            usual = sum(s["base_median"] or 0 for s in with_q)
+            # 평소 대비 배수: 사람 수보다 화면에 쓰기 쉽다(서울시 실시간 도시데이터도 평소 대비 단계로 보인다).
+            if_event = {"excess_21_23_median": med, "excess_21_23_p90": p90, "usual_21_23": usual,
+                        "vs_usual_median": round((usual + med) / usual, 2) if usual > 0 else None,
+                        "vs_usual_p90": round((usual + p90) / usual, 2) if usual > 0 else None,
+                        "note": "튀는 밤 역별 초과 승차의 합(역끼리 같은 밤이 아닐 수 있어 위쪽으로 넉넉한 값). "
+                                "vs_usual 은 평소 밤(같은 역들 21~23시 승차 중앙값) 대비 배수"}
         m = _model()
         return {"model": m["model_id"], "day": d.isoformat(), "p_event": max(s["p_event"] for s in st),
                 "if_event": if_event, "stations": st, "fallback": fallback,

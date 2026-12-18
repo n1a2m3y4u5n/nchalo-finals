@@ -75,3 +75,11 @@ def test_detect_season_heavy_station_keeps_off_season_baseline():
     ev, base, heavy = detect(_series(season_level=8))
     assert heavy
     assert ev.sum() > 120
+
+
+def test_if_event_vs_usual_ratio_is_consistent():
+    r = venue_profile(37.5115, 127.0735, "2026-07-15")
+    ie = r["if_event"]
+    assert ie["usual_21_23"] > 0
+    assert ie["vs_usual_median"] == round((ie["usual_21_23"] + ie["excess_21_23_median"]) / ie["usual_21_23"], 2)
+    assert 1.0 <= ie["vs_usual_median"] <= ie["vs_usual_p90"]

@@ -274,7 +274,7 @@ r = ride_match({"area": "jamsil", "home": {"lat": 37.5663, "lng": 126.8349}, "ge
 ## 서울 어느 공연장이든 (`venue_any.py`, `venue-any-0.1`, #306)
 
 `venue_profile(lat, lng, "YYYY-MM-DD")` → 가까운 역(800m, 없으면 1.5km 안 2곳)의 행사 밤 확률(`p_event`, 역 중 최댓값)과
-행사 밤 초과 승차(`if_event`, 21~23시 중앙값·90% 분위 합), 역 목록, `low_history`·`fallback`. 오류는 `{"error":{"code"}}`
+행사 밤 초과 승차(`if_event`, 21~23시 중앙값·90% 분위 합과 평소 밤 대비 배수 `vs_usual_median`·`vs_usual_p90`, 예: 잠실종합운동장 7월 수요일 3.47배·8.12배), 역 목록, `low_history`·`fallback`. 오류는 `{"error":{"code"}}`
 (`bad_request`·`no_station`·`internal`). 기존 4곳은 `event_forecast.event_prob` 이 더 정확하다.
 
 - 표: `python -m ml.train_venue_any [OA-12921 2025 CSV] [OA-22441 2025 CSV]` → `models/venue_any.json`(역 244곳, 요일×월 확률·초과 분위).
