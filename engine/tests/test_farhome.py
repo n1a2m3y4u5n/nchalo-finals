@@ -58,6 +58,8 @@ class Region(unittest.TestCase):
         for k in ("daejeon", "busan"):
             self.assertEqual(farhome.region(HOMES[k]), "intercity", k)
         self.assertEqual(farhome.region((37.8813, 127.7298)), "intercity")  # 춘천
+        for name, p in (("교동도", (37.785, 126.275)), ("석모도", (37.70, 126.36)), ("볼음도", (37.68, 126.19))):  # #748
+            self.assertEqual(farhome.region(p), "capital", name)
 
     def test_terminal_by_direction(self):
         jamsil = (37.5133, 127.1001)
