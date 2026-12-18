@@ -295,6 +295,9 @@ export async function render(root) {
     const lastShop = shopsOf(cur).filter((x) => isNum(x.lat)).pop();
     secs.forEach((sec, i) => {
       let path = Array.isArray(sec.path) && sec.path.length >= 2 ? sec.path : null;
+      // 택시: 서버가 붙인 차 길(home_options[i].path, feat/taxi-path · kakao_navi/estimate)이 있으면 그 길, 없으면 타는 곳 → 집 곧은 실선
+      const okPath = (x) => Array.isArray(x) && x.length >= 2 && x.every((q) => Array.isArray(q) && isNum(q[0]) && isNum(q[1]));
+      if (!path && sec.mode === 'taxi' && hmap.option && okPath(hmap.option.path)) path = hmap.option.path;
       if (!path && sec.mode === 'taxi' && sec.start_point && home) path = [sec.start_point, home];
       // 서버 도보 구간(첫 걸음·환승)에는 좌표가 없다. 앞뒤 구간의 끝점(첫 걸음은 마지막 가게)을 이어 그린다. 마지막 걸음은 아래에서 집까지 잇는다.
       if (!path && sec.mode === 'walk' && i < secs.length - 1) {
