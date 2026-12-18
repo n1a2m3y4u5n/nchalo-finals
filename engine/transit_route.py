@@ -230,8 +230,11 @@ def _route_home(pkg: dict, q: dict, lg: dict, a: dict, b: dict, res: dict) -> No
         lg["last_train"] = geo.hhmm(meta["last_train"])
         margin = int((hp.get("detail") or {}).get("transfer_margin_min") or 0)
         leave = meta["last_train"] - timedelta(minutes=homeplan.BUFFER_MIN + margin + walk)
-        hp.update({"station": lg["station"], "last_train": lg["last_train"], "walk_min": walk,
-                   "leave_by": geo.iso(leave.replace(second=0, microsecond=0))})
+        new = geo.iso(leave.replace(second=0, microsecond=0))
+        cur = hp.get("leave_by")
+        if p.get("source") == "local" and cur and geo.parse_iso(cur) <= geo.parse_iso(new):
+            new = cur                                  # 자체 경로(도보 직선 추정)는 동선이 잡은 마감을 늦추지 않는다
+        hp.update({"station": lg["station"], "last_train": lg["last_train"], "walk_min": walk, "leave_by": new})
     bind = meta.get("binding")
     if bind:                                           # 환승역 막차까지 본 마감: 더 이르면 leave_by 를 당긴다(#318)
         hp["binding"] = bind
