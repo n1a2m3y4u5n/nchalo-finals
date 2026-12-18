@@ -83,3 +83,21 @@ def test_concierge_uses_seeded_session(app):
     pf = out["preference"]
     assert pf["applied"] is True and pf["learned"] is True and pf["survey"] is True
     assert sorted(pf["baseline_ids"]) == sorted(p["id"] for p in out["packages"]) and pf["shown_ids"] == [p["id"] for p in out["packages"]]
+
+
+def test_concierge_does_not_ask_tastes_again_after_survey(app):
+    """설문에서 고른 취향이 있으면 AI 상담(규칙 대체 길)은 취향을 다시 묻지 않고, 다른 조건은 그대로 묻는다."""
+    cdemo = demo
+    cdemo(app)
+    c = client(app)
+    turns = ["공연 없이 놀아요", "둘이요", "5만원", "8시부터 3시간", "마곡, 지하철"]
+    msgs = [m for i, t in enumerate(turns) for m in ([{"role": "assistant", "content": "질문"}] if i else []) + [{"role": "user", "content": t}]]
+    body = {"messages": msgs, "area": "jamsil", "lang": "ko"}
+    first = c.post("/api/concierge", json=body).json()
+    assert first["ask"]["slot"] == "prefs"          # 설문 전: 취향을 묻는다
+    r = c.post("/api/preference/prefs", json={"prefs": [], "mood": ["quiet", "talk"], "drink": ["light"]})
+    assert r.status_code == 200, r.text
+    out = c.post("/api/concierge", json=body).json()
+    assert not out.get("ask") and out["packages"]    # 설문 뒤: 바로 코스를 낸다
+    other = c.post("/api/concierge", json={**body, "messages": [{"role": "user", "content": "공연 없이 둘이서 놀래요"}]}).json()
+    assert other["ask"]["slot"] == "budget"          # 빠진 다른 조건은 여전히 묻는다

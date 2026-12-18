@@ -164,6 +164,15 @@ def apply_to_request(req: dict, survey: dict | None) -> dict:
 
 
 # ---------------------------------------------------------------- AI 상담 맥락
+def known_prefs(survey: dict | None) -> str:
+    """AI 상담 prefs 슬롯을 채울 설문 취향 요약. 먹을 것·마실 것·분위기·놀거리·피하기·주관식 중 하나라도 있으면 그 요약, 없으면 ''.
+    예산·걷기만 있는 설문은 취향이 아니므로 ''(그때는 취향을 묻는다)."""
+    if not isinstance(survey, dict):
+        return ""
+    s = summary_line({k: survey.get(k) for k in ("eat", "drink", "mood", "play", "avoid")})
+    return s or clean_note(survey.get("note") or "")[:NOTE_MAX]
+
+
 def summary_line(survey: dict | None) -> str:
     """사람이 읽는 한 줄: '한식·고기 / 맥주 / 조용한 / 피하기: 해산물'. 비었으면 ''."""
     if not isinstance(survey, dict):
