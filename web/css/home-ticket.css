@@ -235,3 +235,5 @@
 .bp-to .bp-sub { flex-wrap: wrap; justify-content: flex-end; white-space: normal; row-gap: 0; }
 .bp-to .bp-sub > span:first-child { overflow: visible; text-overflow: clip; white-space: nowrap; }
 .bp-to .bp-edit { margin-left: 0; }
+/* 도착 칸 큰 글씨는 한 줄. 짧은 이름이 없는 옛 저장값처럼 길면 ...로 줄인다 */
+.bp-to .bp-big { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }

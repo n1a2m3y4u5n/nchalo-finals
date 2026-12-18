@@ -3,6 +3,7 @@
 import { tt } from './i18n.js';
 import { esc, hm, dateLabel, people, fixJosa, dayKey, diffMin, fmtDur } from './format.js';
 import { ICON } from './ui.js';
+import { labelForName } from './place-label.js';
 
 export const ordinal = (i) => tt(`${i + 1}차`, `Stop ${i + 1}`);
 const AREA = { jamsil: ['잠실', 'Jamsil'], mapo: ['마포', 'Mapo'], yeouido: ['여의도', 'Yeouido'] };
@@ -174,8 +175,9 @@ export function ticketHTML(b) {
   const lt = off ? null : lastTrainBlock(b);
   const rows = orderRows(b);
   const name = `${from.sub || from.big} ${(p.stops || []).map((_, i) => i + 2).join('·')}${tt('차', '')}`;
+  const homeBig = home ? (home.name === '집' ? tt('집', 'Home') : labelForName(home.name)) : '';
   const to = home
-    ? `<div class="tk-end tk-to"><b class="tk-city${from.big.length + home.name.length > 6 ? ' long' : ''}">${esc(home.name === '집' ? tt('집', 'Home') : home.name)}</b><span class="tk-sub">${esc(tt('집', 'Home'))}</span></div>`
+    ? `<div class="tk-end tk-to"><b class="tk-city${from.big.length + homeBig.length > 6 ? ' long' : ''}" title="${esc(home.name)}">${esc(homeBig)}</b><span class="tk-sub">${esc(tt('집', 'Home'))}</span></div>`
     : off ? '' : `<a class="tk-sethome" href="#/start"><span class="tk-plus" aria-hidden="true">+</span>${esc(tt('집 정하기', 'Set home'))}</a>`;
   return `<article class="tk${off ? ' tk-off' : ''}" data-id="${esc(b.booking_id)}" aria-label="${esc(name)}">
     <div class="tk-main">
@@ -183,7 +185,7 @@ export function ticketHTML(b) {
       <div class="tk-cols">
         <div class="tk-left">
           <div class="tk-route">
-            <div class="tk-end"><b class="tk-city${from.big.length + (home ? home.name.length : 4) > 6 ? ' long' : ''}">${esc(from.big)}</b>${from.sub ? `<span class="tk-sub">${esc(from.sub)}</span>` : ''}</div>
+            <div class="tk-end"><b class="tk-city${from.big.length + (home ? homeBig.length : 4) > 6 ? ' long' : ''}">${esc(from.big)}</b>${from.sub ? `<span class="tk-sub">${esc(from.sub)}</span>` : ''}</div>
             <div class="tk-mid"><span class="tk-line${prog ? ' prog' : ''}" aria-hidden="true"><i></i>${MARK_IMG}<i></i></span>${dur ? `<span class="tk-dur" data-tick="dur">${esc(dur)}</span>` : ''}</div>
             ${to}
           </div>
