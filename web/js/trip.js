@@ -110,7 +110,7 @@ function pickHomeOption(p, hp, choice) {
 }
 
 /** 마지막 도보 요약: 걷기가 1분 미만이거나 100m 미만이면 "마곡역 바로 앞"처럼 쓰고 0분은 내지 않는다. */
-function walkSummary({ rawMin, rawDistM, alightName }) {
+export function walkSummary({ rawMin, rawDistM, alightName }) {
   const minVal = isNum(rawMin) ? rawMin : Number(rawMin);
   const distVal = isNum(rawDistM) ? rawDistM : null;
   const isNear = (Number.isFinite(minVal) && minVal < 1) || (distVal != null && distVal < 100);

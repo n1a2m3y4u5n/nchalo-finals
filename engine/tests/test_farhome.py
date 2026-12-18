@@ -154,6 +154,23 @@ class Intercity(unittest.TestCase):
         self.assertLess(p["legs"][-1]["minutes"], 90)          # 터미널까지(집까지 몇 시간짜리 지하철이 아님)
         self.assertEqual(hp["taxi"]["to"], "서울역")
 
+    def test_daejeon_trip_total_is_one_value(self):
+        """대중교통 카드·귀가 선택지·집 도착 시각이 같은 전체 시간(역까지 + 대기 + 열차 + 집 앞)을 쓴다(#665)."""
+        p = plan("daejeon")
+        hp = p["home_plan"]
+        trip = hp["intercity"]["hsr"]["trip"]
+        parts = trip["parts"]
+        self.assertEqual(trip["total_min"], parts["to_station_min"] + parts["wait_min"] + parts["ride_min"] + parts["last_leg_min"])
+        self.assertEqual(parts["ride_min"], 69)                        # 서울 → 대전 KTX 139 (23:28 → 00:37)
+        self.assertGreater(trip["total_min"], parts["ride_min"] + 30)  # 역까지 31분이 아니라 전체
+        opt = hp["home_options"][0]
+        self.assertTrue(opt["default"])
+        self.assertEqual(opt["total_min"], trip["total_min"])
+        self.assertEqual(opt["arrive_at"], trip["arrive_iso"])
+        self.assertEqual(p["stops"][-1]["arrive"], trip["arrive_iso"])   # 타임라인의 집 도착 시각도 같은 값
+        self.assertEqual([x["mode"] for x in opt["sections"]][-2:], ["train", "walk"])
+        self.assertEqual(trip["ktx_fare_won"], 21600)
+
     def test_busan_routes_odsay_to_terminal(self):
         calls = []
 
