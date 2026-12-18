@@ -70,12 +70,12 @@ export function routeOf(pkg) {
     legs.push(...legPieces(leg, a, b));
   }
   const pins = stops.filter((s, i) => i > 0 && s.kind !== 'home' && typeof s.lat === 'number')
-    .map((s) => ({ lat: s.lat, lng: s.lng, kind: s.poi_kind || s.kind }));
+    .map((s) => ({ lat: s.lat, lng: s.lng, kind: s.poi_kind || s.kind, name: (s.name_ko && getLang() !== 'en' ? s.name_ko : s.name) || '', order: s.order }));
   const origin = stops[0] ? pt(stops[0]) : null;
   if (!legs.length && origin && pins[0]) legs.push({ a: origin, b: pins[0], mode: 'walk', line: [[origin.lat, origin.lng], [pins[0].lat, pins[0].lng]], rough: true });
   const alleys = stops.filter((s, i) => i > 0 && s.kind !== 'home');
   return {
-    id: pkg.id, area: pkg.area || 'jamsil', origin, legs, pins, price: perPerson(pkg), names: { title: pkg.title, title_ko: pkg.title_ko, title_en: pkg.title_en },
+    id: pkg.id, pkg, req: null, area: pkg.area || 'jamsil', origin, legs, pins, price: perPerson(pkg), names: { title: pkg.title, title_ko: pkg.title_ko, title_en: pkg.title_en },
     // 홈 "지금 뜨는 동선"·탑승권이 쓰는 값: 골목 이름, 가게 종류 순서, 귀가 막차, 할인율
     alley: (alleys.find((s) => s.alley_name) || {}).alley_name || null,
     kinds: alleys.map((s) => s.poi_kind || s.kind).filter(Boolean),
@@ -281,7 +281,7 @@ export async function loadSampleRoutes(ev, { max = 8, onChange, home: at, alive 
   if (!ev) return [];
   // 귀가지: 홈이 정한 집(저장·현재 위치), 없으면 마곡 기준 예시
   const home = at && typeof at.lat === 'number' ? at : HOMES.find((h) => h.id === 'magok');
-  const key = `nchalo.home.routes.v2:${ev.id}:${home ? `${home.lat.toFixed(3)},${home.lng.toFixed(3)}` : '-'}:${getLang()}`;
+  const key = `nchalo.home.routes.v3:${ev.id}:${home ? `${home.lat.toFixed(3)},${home.lng.toFixed(3)}` : '-'}:${getLang()}`;
   const hit = unstash(key);
   if (hit && Date.now() - hit.t < TTL && Array.isArray(hit.routes)) return hit.routes;
   const evArea = eventArea(ev); // 3개 지역 밖 공연은 area:'auto' + 공연장 좌표(서버 #309)
@@ -298,7 +298,9 @@ export async function loadSampleRoutes(ev, { max = 8, onChange, home: at, alive 
       const k = (pkg.stops || []).filter((s, i) => i > 0 && s.kind !== 'home').map((s) => s.ref || s.name).join('|');
       if (!k || seen.has(k) || routes.length >= max) continue;
       seen.add(k);
-      routes.push(routeOf(pkg));
+      const r = routeOf(pkg);
+      r.req = p.value.request || null; // 이 동선 자세히 보기로 넘어갈 때 상세·예약 화면이 쓰는 요청
+      routes.push(r);
     }
   }
   // 길을 못 받아 아직 직선인 구간이 남은 동선은 저장하지 않는다(직선이 10분 동안 굳는 것을 막는다). 다시 묻기까지 다 끝나 직선이 없어졌을 때만 저장한다(#404).
