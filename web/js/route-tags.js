@@ -23,7 +23,7 @@ function along(path, f) {
  * routes[i] 위에 labels[i]("귀가 00:26")를 번호 i+1과 함께 띄운다. 돌려주는 것: select(i), layout(), remove().
  * onPick(i): 꼬리표를 눌렀을 때.
  */
-export function routeTags(map, routes, labels, { selected = 0, onPick } = {}) {
+export function routeTags(map, routes, labels, { selected = 0, onPick, avoid = null } = {}) {
   const L = window.L;
   let cur = selected;
   const tags = routes.map((r, i) => {
@@ -45,7 +45,7 @@ export function routeTags(map, routes, labels, { selected = 0, onPick } = {}) {
   function layout() {
     if (!map._loaded) return;
     const size = map.getSize();
-    const taken = [];
+    const taken = avoid ? [...avoid()] : []; // 가게 라벨 자리도 비켜 간다
     // 핀 자리(고른 코스 먼저)도 피한다
     routes.forEach((r) => (r.pins || []).forEach((p) => { const c = map.latLngToContainerPoint([p.lat, p.lng]); taken.push({ x: c.x - 20, y: c.y - 20, w: 40, h: 40 }); }));
     const hit = (a, b) => a.x < b.x + b.w + 6 && a.x + a.w + 6 > b.x && a.y < b.y + b.h + 6 && a.y + a.h + 6 > b.y;
@@ -84,5 +84,63 @@ export function routeTags(map, routes, labels, { selected = 0, onPick } = {}) {
     select(i) { cur = i; layout(); },
     layout,
     remove() { map.off('moveend zoomend', layout); tags.forEach((t) => t.m.remove()); },
+  };
+}
+
+/**
+ * 지도 위 가게 라벨(확인 16 A 3차 324:138): 고른 코스의 가게마다 "이름 >" 흰 라벨을 핀 옆에 놓는다.
+ * 누르면 onPick(order), 눌린 라벨은 파랑(setActive). 라벨은 핀·다른 라벨을 덮지 않는 자리(오른쪽·왼쪽·위·아래)를 고른다.
+ * stops: [{ order, name, lat, lng }]. 돌려주는 것: setActive(order|null), layout(), rects(), remove().
+ */
+export function placeLabels(map, stops, { onPick, pins = [] } = {}) {
+  const L = window.L;
+  let active = null;
+  const chev = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const items = stops.filter((s) => typeof s.lat === 'number' && typeof s.lng === 'number' && s.name).map((s) => {
+    const m = L.marker([s.lat, s.lng], {
+      icon: L.divIcon({ className: 'plab-wrap', iconSize: [0, 0], html: `<button type="button" class="plab" aria-haspopup="dialog"><span>${esc(s.name)}</span>${chev}</button>` }),
+      interactive: true, keyboard: false, zIndexOffset: 950,
+    }).addTo(map);
+    const btn = m.getElement() && m.getElement().firstElementChild;
+    if (btn) btn.addEventListener('click', (e) => { e.stopPropagation(); if (onPick) onPick(s.order); });
+    return { m, s, btn, rect: null };
+  });
+  const placed = [];
+  function paint() {
+    items.forEach((it) => { if (it.btn) { it.btn.classList.toggle('on', it.s.order === active); it.btn.setAttribute('aria-expanded', String(it.s.order === active)); } it.m.setZIndexOffset(it.s.order === active ? 1150 : 950); });
+  }
+  function layout() {
+    if (!map._loaded) return;
+    placed.length = 0;
+    const size = map.getSize();
+    const own = new Set(items.map((it) => `${it.s.lat},${it.s.lng}`));
+    const taken = pins.filter((p) => !own.has(`${p.lat},${p.lng}`)).map((p) => { const c = map.latLngToContainerPoint([p.lat, p.lng]); return { x: c.x - 20, y: c.y - 20, w: 40, h: 40 }; });
+    const hit = (a, b) => a.x < b.x + b.w + 6 && a.x + a.w + 6 > b.x && a.y < b.y + b.h + 6 && a.y + a.h + 6 > b.y;
+    items.forEach((it) => {
+      if (!it.btn) return;
+      const c = map.latLngToContainerPoint([it.s.lat, it.s.lng]);
+      const w = it.btn.offsetWidth || 120;
+      const h = it.btn.offsetHeight || 32;
+      const cand = { r: { x: c.x + 22, y: c.y - h / 2 }, l: { x: c.x - w - 22, y: c.y - h / 2 }, a: { x: c.x - w / 2, y: c.y - h - 22 }, b: { x: c.x - w / 2, y: c.y + 22 } };
+      let best = null;
+      for (const pos of ['r', 'l', 'a', 'b']) {
+        const rect = { ...cand[pos], w, h };
+        const out = rect.x < 4 || rect.x + w > size.x - 56 || rect.y < 4 || rect.y + h > size.y - 4;
+        const score = (out ? 1e6 : 0) + [...taken, ...placed].reduce((n, q) => n + (hit(rect, q) ? Math.max(1, Math.min(rect.x + w, q.x + q.w) - Math.max(rect.x, q.x)) * Math.max(1, Math.min(rect.y + h, q.y + q.h) - Math.max(rect.y, q.y)) : 0), 0);
+        if (!best || score < best.score) best = { pos, rect, score };
+        if (score === 0) break;
+      }
+      it.btn.className = `plab p-${best.pos}${it.s.order === active ? ' on' : ''}`;
+      placed.push(best.rect);
+    });
+    paint();
+  }
+  map.on('moveend zoomend', layout);
+  requestAnimationFrame(layout);
+  return {
+    setActive(order) { active = order; paint(); },
+    layout,
+    rects: () => [...placed],
+    remove() { map.off('moveend zoomend', layout); items.forEach((it) => it.m.remove()); },
   };
 }
