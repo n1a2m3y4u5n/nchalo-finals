@@ -220,3 +220,11 @@
 .ride-card .ride-figs.confirm { width: 100%; padding: 0; border: 0; border-radius: 0; background: none; gap: 0; border-top: 1px solid var(--nc-border); }
 .ride-card .ride-figs.confirm dd { font-size: var(--nc-fs-s); font-weight: 600; letter-spacing: 0; }
 .ride-card .ride-figs.confirm dd.accent { font-size: var(--nc-fs-l); }
+
+/* 상세 코스 일정 안 귀가 대중교통 구간(12-19, detail.js homeSteps): 노선 색 굵은 줄, 환승은 점 */
+.tl-leg.tl-step .tl-bar { border-left: 3px solid #1f5bff; }
+.tl-leg.tl-step.m-ride .tl-bar { border-left: 6px solid var(--c); border-radius: 3px; }
+.tl-leg.tl-step.m-taxi .tl-bar { border-left: 4px solid #111827; }
+.tl-leg.tl-step.m-xfer .tl-bar { border-left: 0; width: 6px; background: radial-gradient(circle at 50% 50%, #1f5bff 2.6px, transparent 3px) center 3px / 6px 9px repeat-y; }
+.tl-leg.tl-step.m-ride .tl-legtxt b { color: var(--nc-text); }
+.tl-stepsub { color: var(--nc-text-sub); }

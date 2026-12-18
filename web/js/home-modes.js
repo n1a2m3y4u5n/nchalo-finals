@@ -111,7 +111,7 @@ function indexFor(opts, key, cur) {
  * 집까지 가는 방법: 대중교통 · 자차 · 택시 라디오 카드(#544 코스 시트 카드와 같은 모양). 고른 값은 state.homePick[pkg.id]
  * (코스 시트·예약 요청과 같은 값)이고, 고르면 bindHomeModes 의 onChange 가 화면을 다시 그린다.
  */
-export function homeModesHTML(pkg, { open = true } = {}) {
+export function homeModesHTML(pkg, { open = true, steps: withSteps = true } = {}) {
   const hp = homePlanOf(pkg);
   const modes = homeModes(hp);
   if (modes.length < 2) return '';
@@ -126,7 +126,7 @@ export function homeModesHTML(pkg, { open = true } = {}) {
     : tt(`${lm.from || '내린 곳'}에서 집 문 앞까지 ${lm.mode === 'taxi' ? '택시' : '걸어서'} ${dur(lm.minutes)}${num(lm.fare_won) ? ` · ${won(lm.fare_won)}` : ''}`,
       `${lm.from || 'Stop'} to your door: ${lm.mode === 'taxi' ? 'taxi' : 'walk'} ${dur(lm.minutes)}`);
   const carSrc = hp.car && hp.car.source === 'kakao' ? tt('자차 시간과 통행료는 카카오모빌리티 길찾기 기준이고, 기름값은 거리로 어림했어요.', 'Driving time and tolls come from Kakao Mobility directions; fuel is estimated from distance.') : hp.car ? tt('자차 시간과 비용은 거리로 어림한 값이에요. 기름값은 휘발유 기준이에요.', 'Driving time and cost are estimated from distance, with fuel priced as gasoline.') : '';
-  const steps = curMode === 'transit' ? stepsHTML(pkg, hp, open) : '';   // 길 순서는 대중교통을 골랐을 때만
+  const steps = curMode === 'transit' && withSteps ? stepsHTML(pkg, hp, open) : '';   // 상세 화면은 코스 일정 안에 넣는다(steps:false)   // 길 순서는 대중교통을 골랐을 때만
   const row = (m0) => {
     const i = indexFor(opts, m0.key, cur);
     // 택시 줄의 분·요금은 고를 선택지(카카오 내비 길)와 같게: 동선·집 도착·영수증과 숫자가 어긋나지 않게

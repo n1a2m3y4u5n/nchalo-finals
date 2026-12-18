@@ -104,6 +104,8 @@
 .tr-rail { grid-column: 2; position: relative; justify-self: center; width: 14px; }
 .tr-walk { position: absolute; left: 50%; top: 4px; bottom: 4px; width: 0; margin-left: -2.5px; border-left: 5px solid #1f5bff; }
 .tr-walk.gray { border-left-color: #c3c8d0; }
+/* 환승 걷기: 실선 대신 동그란 점(코스 일정 cb-dot 과 같은 모양, 12-19) */
+.tr-walk.xfer { border-left: 0; width: 6px; margin-left: -3px; background: radial-gradient(circle at 50% 50%, #1f5bff 2.6px, transparent 3px) center 3px / 6px 9px repeat-y; }
 .tr-bar { position: absolute; left: 50%; top: 7px; bottom: 7px; width: 8px; margin-left: -4px; border-radius: 4px; background: var(--c); }
 .tr-st { position: absolute; left: 0; top: 0; width: 14px; height: 14px; box-sizing: border-box; border: 3px solid var(--c); border-radius: 50%; background: #fff; }
 .tr-st.end { top: auto; bottom: 0; }
