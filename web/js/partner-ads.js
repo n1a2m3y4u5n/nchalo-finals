@@ -10,12 +10,12 @@ const CSS = `
 .pa{position:relative;margin:12px 0 0;padding:14px 16px;border:1px solid var(--nc-border,#e5e8eb);border-radius:14px;background:var(--nc-surface,#fff);display:grid;gap:6px}
 .pa-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .pa-brand{font-size:15px;font-weight:700;color:var(--nc-text,#191f28)}
-.pa-ad{font-size:12px;font-weight:600;color:var(--nc-text-sub,#6b7684);border:1px solid var(--nc-border,#e5e8eb);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.pa-ad{font-size:15px;font-weight:500;color:var(--nc-text-sub,#6b7684);white-space:nowrap}
 .pa-offer{margin:0;font-size:16px;line-height:1.45;font-weight:600;color:var(--nc-text,#191f28);word-break:keep-all}
 .pa-offer b{color:var(--nc-primary,#3182f6)}
-.pa-sub{margin:0;font-size:14px;line-height:1.45;color:var(--nc-text-sub,#6b7684);word-break:keep-all}
+.pa-sub{margin:0;font-size:15px;line-height:1.45;color:var(--nc-text-sub,#6b7684);word-break:keep-all}
 .pa-cta{justify-self:start;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;margin-top:2px;border-radius:10px;background:var(--nc-primary-weak,#e8f3ff);color:var(--nc-primary,#3182f6);font-weight:700;font-size:15px;text-decoration:none}
-.pa-note{margin:0;font-size:12px;color:var(--nc-text-sub,#8b95a1)}
+.pa-note{margin:0;font-size:15px;color:var(--nc-text-sub,#8b95a1)}
 `;
 function ensureStyle() {
   if (typeof document === 'undefined' || !document.head || document.getElementById(STYLE_ID)) return;
