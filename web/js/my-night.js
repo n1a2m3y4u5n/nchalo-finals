@@ -443,7 +443,7 @@ export function mountNightMap(root, b) {
   frame(map, pts, { top: 32, under: 32, side: 32, maxZoom: 16 });
   const legs = [];
   if (o && stops[0]) legs.push([o, stops[0]]);
-  stops.slice(0, -1).forEach((s, k) => legs.push([s, stops[k + 1]]));
+  stops.slice(0, -1).forEach((s, k) => { if (stops[k + 1].kind !== 'home') legs.push([s, stops[k + 1]]); }); // 집 가는 길은 아래 귀가 길(고른 수단)이 맡는다
   legs.forEach(([a, z]) => {
     api.route(p.area || 'jamsil', a, z, 'walk').then((r) => {
       if (!alive || !r || !r.line) return;

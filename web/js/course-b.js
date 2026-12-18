@@ -73,7 +73,9 @@ function synthOptions(p, hp, base) {
   const c = hp.car;
   if (!have.has('car') && c && isNum(c.minutes)) {
     const cost = (isNum(c.fuel_won) ? c.fuel_won : 0) + (isNum(c.toll_won) ? c.toll_won : 0);
-    const path = Array.isArray(c.path) ? c.path : Array.isArray(c.geometry) ? c.geometry : null;
+    // 자차 길: 자차 길찾기 선이 없으면 같은 출발·도착의 택시 도로 선(카카오 내비 #552/#554)을 쓴다. 둘 다 없으면 선 없이 집 핀만
+    const tx = base.concat(out).find((o) => modeOfOption(o) === 'taxi' && Array.isArray(o.path) && o.path.length >= 2);
+    const path = Array.isArray(c.path) ? c.path : Array.isArray(c.geometry) ? c.geometry : tx ? tx.path : null;
     out.push({ kind: 'car', label: tt('자차', 'Car'), default: false, synthetic: true, depart_at: d0, arrive_at: addMin(d0, c.minutes), total_min: c.minutes, cost_won: cost || undefined,
       fuel_won: c.fuel_won, toll_won: c.toll_won, approx: !!c.approx || c.source !== 'kakao', ...(path ? { path } : {}), sections: [{ mode: 'car', minutes: c.minutes, from_name: from, start_point: at }] });
   }
@@ -318,8 +320,8 @@ export function homeChooserHTML(p, choice) {
       <span class="cb-opt-top"><span class="cb-seq">${seqHTML(o)}</span><span class="cb-opt-at num"><b>${esc(at)}</b> ${esc(tt('도착', 'arrive'))}</span></span>
       ${l2 ? `<span class="cb-opt-l2 num">${esc(l2)}</span>` : ''}${l3 ? `<span class="cb-opt-l3 num">${esc(l3)}</span>` : ''}</span></button>`;
   }).join('');
-  return `<section class="cb-sec cb-home" aria-labelledby="cb-home-h"><h2 class="cb-h" id="cb-home-h">${esc(tt('집에 가는 방법', 'Getting home'))}</h2><p class="cb-hint" id="cb-home-d">${esc(tt('골라서 바꿀 수 있어요', 'Pick one to switch'))}</p>
-    <div class="cb-opts" role="radiogroup" aria-labelledby="cb-home-h" aria-describedby="cb-home-d">${rows}</div></section>`;
+  return `<section class="cb-sec cb-home" aria-labelledby="cb-home-h"><h2 class="cb-h" id="cb-home-h">${esc(tt('집에 가는 방법', 'Getting home'))}</h2>
+    <div class="cb-opts" role="radiogroup" aria-labelledby="cb-home-h">${rows}</div></section>`;
 }
 
 /** 가격 요약: "1인 27,150원" + "정가 31,650원보다 4,500원 아껴요". */

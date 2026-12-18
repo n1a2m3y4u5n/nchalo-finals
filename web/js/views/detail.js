@@ -86,14 +86,40 @@ export function realNoteHTML(pkg) {
     ? `<p class="tl-note">${esc(tt('가게 정보는 공개 자료 기준이에요. 제휴 매장이 아니에요.', 'Shop details come from public data. These shops are not partners.'))}</p>` : '';
 }
 
+/**
+ * 고른 귀가(home_choice)가 택시·자차면 집으로 가는 마지막 구간을 그 수단으로 바꾼 사본. 이미 받은 값만 쓴다(새 길찾기 없음).
+ * 길 좌표(고른 선택지의 path)가 있으면 그 길, 없으면 선 없이 집 핀만(map: true 일 때 그 구간을 뺀다). 지도에는 귀가 대중교통 구간도 그리지 않는다.
+ */
+export function withHomeLeg(pkg, { map = false } = {}) {
+  const ch = pkg && pkg.home_choice;
+  if (!ch || ch.mode === 'transit') return pkg;
+  const hp = pkg.home_plan || (pkg.ride_home && pkg.ride_home.home_plan) || {};
+  const o = (hp.home_options || []).find((x) => x && x.default);
+  const home = (pkg.stops || []).find((s) => s.kind === 'home');
+  if (!o || !home) return pkg;
+  const src = (ch.mode === 'car' ? hp.car : hp.taxi) || {};
+  const path = Array.isArray(o.path) && o.path.length >= 2 ? o.path : null;
+  const legs = [];
+  (pkg.legs || []).forEach((l) => {
+    if (l.to !== home.order) { legs.push(l); return; }
+    if (map && !path) return;
+    legs.push({ from: l.from, to: l.to, mode: ch.mode, minutes: Number.isFinite(o.total_min) ? Math.round(o.total_min) : l.minutes,
+      distance_km: Number.isFinite(src.distance_km) ? src.distance_km : null, ...(path ? { line: path, line_approx: false } : {}) });
+  });
+  const out = { ...pkg, legs };
+  if (map) { out.home_plan = null; if (pkg.ride_home) out.ride_home = { ...pkg.ride_home, home_plan: null }; }
+  return out;
+}
+
 export function timelineHTML(pkg) {
+  pkg = withHomeLeg(pkg);
   const legsFrom = new Map((pkg.legs || []).map((l) => [l.from, l]));
   return (pkg.stops || []).map((s) => {
     const leg = legsFrom.get(s.order);
     const time = s.kind === 'home' ? hm(s.arrive) : (s.order === 1 ? hm(s.depart) : hm(s.arrive));
     const name = s.kind === 'home' ? tt('집', 'Home') : (s.name || '');
     const kind = kindLine(s);
-    const stopRow = `<li class="tl-stop k-${esc(s.kind)}">
+    const stopRow = `<li class="tl-stop k-${esc(s.kind)}${leg ? ` nx-${esc(leg.mode)}` : ''}">
       <span class="tl-time num">${esc(time)}</span>
       <span class="tl-node" aria-hidden="true">${s.kind === 'home' ? '' : esc(s.order)}</span>
       <div class="tl-body">
@@ -104,7 +130,7 @@ export function timelineHTML(pkg) {
       </div></li>`;
     const bikeNote = leg && leg.mode === 'bike' && leg.bike_from ? `${bikeDockText(leg)} → ${leg.bike_to}` : '';
     const legRow = leg ? `<li class="tl-leg m-${esc(leg.mode)}"><span class="tl-time"></span><span class="tl-bar" aria-hidden="true"></span>
-      <p class="tl-legtxt">${MODE_ICON[leg.mode] || ''}<b>${esc(legLabel(leg.mode))}</b> <span class="num">${esc(mins(leg.minutes))} · ${esc(km(leg.distance_km))}</span>${bikeNote ? `<span>${esc(bikeNote)}</span>` : ''}</p></li>` : '';
+      <p class="tl-legtxt">${MODE_ICON[leg.mode] || (leg.mode === 'car' ? ICON.car : '')}<b>${esc(leg.mode === 'car' ? tt('자차', 'Car') : legLabel(leg.mode))}</b> <span class="num">${esc([mins(leg.minutes), leg.distance_km == null ? '' : km(leg.distance_km)].filter(Boolean).join(' · '))}</span>${bikeNote ? `<span>${esc(bikeNote)}</span>` : ''}</p></li>` : '';
     // 경로를 못 받은 버스 구간(가게 사이): 외부 지도 대중교통 길 링크(#433). 귀가 구간은 아래 "집까지 가는 방법"이 맡는다.
     const nextStop = leg ? (pkg.stops || [])[leg.to - 1] : null;
     const xm = leg && leg.mode === 'bus' && !leg.routed && Number(leg.distance_km) >= 1.5 && nextStop && nextStop.kind !== 'home' && typeof s.lat === 'number' && typeof nextStop.lat === 'number'
@@ -120,7 +146,7 @@ export function timelineHTML(pkg) {
  */
 function drawDetailMap(map, layer, pkg) {
   layer.clearLayers();
-  const drawn = drawPackage(map, pkg);
+  const drawn = drawPackage(map, withHomeLeg(pkg, { map: true }));
   layer.addLayer(drawn.group);
   let round = 1;
   (pkg.stops || []).forEach((s, i) => {
@@ -307,6 +333,9 @@ export async function render(root, { params }) {
     const vp = v.price || {};
     const ride = root.querySelector('[data-role="ride"]');
     if (ride) ride.innerHTML = `${rideHTML(v)}${homeModesHTML(base)}`;
+    const tl = root.querySelector('[data-role="tl"]');
+    if (tl) tl.innerHTML = timelineHTML(v);
+    if (map && layer) drawDetailMap(map, layer, v);
     const dp = root.querySelector('.dt-price');
     if (dp) dp.innerHTML = priceHTML({ list: vp.list_total, pay: vp.package_total, per: tt('1인', 'each'), big: true, save: true, cls: 'dt-pv' });
     const tot = (Number(vp.package_total) || 0) * (vp.per_person === false ? 1 : party);

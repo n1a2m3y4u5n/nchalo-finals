@@ -759,7 +759,8 @@ def synth_options(pkg: dict, hp: dict, base: list) -> list:
              "total_min": c["minutes"], "cost_won": cost or None, "fuel_won": c.get("fuel_won"), "toll_won": c.get("toll_won"),
              "approx": bool(c.get("approx")) or c.get("source") != "kakao",
              "sections": [{"mode": "car", "minutes": c["minutes"], "from_name": last.get("name"), "start_point": at}]}
-        path = c.get("path") if isinstance(c.get("path"), list) else c.get("geometry") if isinstance(c.get("geometry"), list) else None
+        tx = next((x for x in base + out if _mode_of(x) == "taxi" and isinstance(x.get("path"), list) and len(x["path"]) >= 2), None)
+        path = c.get("path") if isinstance(c.get("path"), list) else c.get("geometry") if isinstance(c.get("geometry"), list) else tx["path"] if tx else None  # 자차 선이 없으면 택시 도로 선
         if path:
             o["path"] = path
         out.append(o)

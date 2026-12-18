@@ -193,3 +193,4 @@
 .cb-r.is-ride .cb-b { padding: 12px 0; }
 .cb-r.is-ride .cb-sub { color: #4b5563; }
 .cb-bk { margin: -6px 0 0; padding: 0 0 12px; font-size: 15px; line-height: 23px; color: #6b7280; overflow-wrap: anywhere; }
+.cb-home .cb-h { margin-bottom: 12px; } /* 회색 부제 없이 제목 바로 아래 카드 */

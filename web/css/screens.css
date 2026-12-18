@@ -180,3 +180,23 @@
 .demo-line button { margin: 0; padding: 0; border: 0; background: none; font: inherit; color: var(--nc-accent-ink); font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .demo-why { margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: var(--nc-text-sub); }
 .demo-pick { display: grid; gap: 8px; }
+
+/* 동선 잇는 선(사장님 12-18): 정거장 점에서 다음 정거장 점까지 끊김 없는 실선. 정거장 줄은 점 아래부터 줄 끝까지 다음 구간 색으로 잇는다. */
+.timeline .tl-stop { position: relative; }
+.timeline .tl-stop[class*=" nx-"]::after { content: ''; position: absolute; top: 30px; bottom: 0; left: 78px; transform: translateX(-50%); border-left: 3px solid var(--nc-text-muted); }
+.timeline .tl-stop.nx-walk::after, .tl-leg.m-walk .tl-bar { border-left: 3px solid #1f5bff; }
+.timeline .tl-stop.nx-bike::after { border-left-color: var(--nc-mode-bike); }
+.timeline .tl-stop.nx-run::after { border-left-color: var(--nc-mode-run); }
+.timeline .tl-stop.nx-bus::after { border-left-color: var(--nc-mode-bus); }
+.timeline .tl-stop.nx-subway::after { border-left: 5px solid var(--nc-text); }
+.timeline .tl-stop.nx-taxi_share::after, .timeline .tl-stop.nx-taxi::after, .timeline .tl-stop.nx-car::after,
+.tl-leg.m-taxi .tl-bar, .tl-leg.m-car .tl-bar { border-left: 4px solid #111827; }
+/* 오른쪽 글 간격: 이름 · 머묾 · 혼잡 · 가격 · 카카오맵 링크. 가격 줄은 한 줄로 */
+.scr-dt .tl-kind { margin-top: 4px; color: var(--nc-text); }
+.scr-dt .tl-rows { margin-top: 10px; }
+.scr-dt .tl-row { padding: 8px 0; row-gap: 4px; }
+.scr-dt .tl-row dt span { word-break: keep-all; }
+.scr-dt .tl-row dd { flex: none; }
+@media (min-width: 600px) { .scr-dt .tl-row { flex-wrap: nowrap; } } /* 넓으면 가격을 이름 옆 한 줄에, 좁으면 가격 줄 전체가 다음 줄로(끊지 않는다) */
+.scr-dt .tl-link { margin-top: 4px; }
+.scr-dt .tl-body { padding-bottom: 16px; }
