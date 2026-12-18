@@ -290,6 +290,9 @@ _load_lock = threading.Lock()
 
 
 def _path(area: str):
+    if area.startswith("g_"):          # 임시 지역: 필요할 때 받아 둔 로컬 보행망(#404)
+        from . import localwalk
+        return localwalk.path_of(area)
     return data.data_dir() / f"walknet_{area}.json"
 
 
@@ -304,6 +307,9 @@ def _net(area: str) -> _Net:
     try:
         mtime = p.stat().st_mtime
     except OSError:
+        if area.startswith("g_"):      # 처음 필요해졌다: 백그라운드로 한 번 받아 둔다(그동안은 호출한 쪽이 외부 라우터·직선으로 대신)
+            from . import localwalk
+            localwalk.request_build(area)
         raise WalknetUnavailable(f"보행 네트워크 파일 없음: {p.name}") from None
     hit = _nets.get(area)
     if hit and hit[0] == mtime:
