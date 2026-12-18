@@ -1,18 +1,17 @@
 // 내 예약(#/my, #/my/find): 상태, 출발 안내, QR과 예약 번호, 거점 체크인, 귀가, 예약 번호로 찾기.
 // 15초마다 GET /api/bookings/me를 다시 부르고, 예약의 updated_at이 바뀌면 알림을 띄운다.
-import { t, tt } from '../i18n.js';
-import { esc, wonHTML, won, hm, dateLabel, people, fmtDur } from '../format.js';
-import { errorBlock, ICON, toast, openSheet, closeSheet, homePlan, homePlanHTML } from '../ui.js';
-import { fixJosa } from '../format.js';
-import { myBookings, lookupBooking, cancelBooking, statusOf, localNoteHTML } from '../booking.js';
+import { tt } from '../i18n.js';
+import { esc, won, hm, fixJosa } from '../format.js';
+import { errorBlock, ICON, toast, openSheet, closeSheet } from '../ui.js';
+import { myBookings, lookupBooking, cancelBooking, localNoteHTML } from '../booking.js';
 import { api } from '../api.js';
+import { getState, setState } from '../state.js';
 import { isWalking, canGuide, walkHTML, mountWalk } from '../my-walk.js';
 import { moveView } from '../my-move.js';
 import { aiPillHTML, mountAi } from '../my-move-ai.js';
 import { reviewsHTML, reviewOneHTML, bindReviews, reviewsAvailable } from '../pref.js';
-import { ordinal, leftText, ticketHTML, leadHTML, metaCardsHTML, legCardHTML } from '../my-ticket.js';
-import { passHTML, doneHTML, headText, paintQr, mountPassMap } from '../my-pass.js';
-import { tickScan, tick as tickText, stagger } from '../motion.js';
+import { stagger } from '../motion.js';
+import { isLive, nightOf, nightHTML, nowHTML, noneHTML, rowsHTML, emptyHTML, soonEvents, soonRowsHTML, receiptHTML, cancelBy, openBigQr, closeBigQr, mountNightMap, refineLegs } from '../my-night.js';
 import { runOnboarding } from './onboard.js';
 
 const POLL_MS = 15000;
@@ -33,44 +32,6 @@ function changeMessage(prev, next) {
   return tt('예약 내용이 바뀌었어요.', 'Your booking was updated.');
 }
 
-function departHTML(b) {
-  if (b.status === 'cancelled' || b.status === 'completed' || b.status === 'pending_payment') return '';
-  if (!b.departure) return `<div class="bk-depart wait"><p>${esc(tt('주최 측이 출발 시각을 정하면 여기에 알려 드려요.', 'We will show your departure time here once the organiser sets it.'))}</p></div>`;
-  return `<div class="bk-depart"><p class="bk-depart-k">${esc(tt('출발 시각', 'Leave at'))}</p><p class="bk-time num">${esc(hm(b.departure.depart_at))}</p><p class="bk-msg">${esc(fixJosa(b.departure.message))}</p></div>`;
-}
-
-function stopsHTML(b) {
-  const done = new Map((b.checkins || []).map((c) => [c.stop_index, c]));
-  return `<ol class="bk-stops">${(b.package.stops || []).map((s) => {
-    const c = done.get(s.index);
-    return `<li class="${c ? 'done' : ''}"><span class="bk-dot" aria-hidden="true">${c ? ICON.check : ''}</span>
-      <span class="bk-stop"><b>${esc(ordinal(s.index))} · ${esc(s.name)}</b><span class="row-sub">${esc([s.alley_name, s.eta ? tt(`${hm(s.eta)} 예정`, `around ${hm(s.eta)}`) : null].filter(Boolean).join(' · '))}</span></span>
-      <span class="bk-check num">${c ? `${esc(tt('체크인', 'In'))} ${esc(hm(c.at))}${c.discount_won ? ` · −${wonHTML(c.discount_won)}` : ''}` : esc(tt('체크인 전', 'Not yet'))}</span></li>`;
-  }).join('')}</ol>`;
-}
-
-function cardHTML(b) {
-  const st = statusOf(b);
-  const live = b.status === 'confirmed' || b.status === 'in_progress';
-  const first = (b.package.stops || [])[0];
-  const ride = b.package.ride_home;
-  return `<article class="card bk stack" data-id="${esc(b.booking_id)}" aria-labelledby="bk-h-${esc(b.booking_id)}">
-    <p class="bk-top"><span class="pill${st.tone ? ` pill-${st.tone}` : ''}">${st.tone === 'good' ? ICON.check : ''}${esc(st.label)}</span><span class="caption">${esc(tt('예약 번호', 'Booking no.'))} <b class="num">${esc(b.code)}</b></span></p>
-    <div><h2 id="bk-h-${esc(b.booking_id)}">${esc(b.package.title)}</h2>
-      <p class="sub num">${esc([first && first.eta ? dateLabel(first.eta) : null, people(b.party_size), b.nickname].filter(Boolean).join(' · '))} · ${wonHTML(b.price.package_total)}</p></div>
-    ${live && b.package.late_for_last_train ? `<p class="ht-warn">${ICON.alert}<span>${esc(lastTrainWarn(b))}</span></p>` : ''}
-    ${b.status === 'pending_payment' ? `<a class="btn btn-primary btn-cta btn-block" href="#/book/${encodeURIComponent(b.package.package_id)}/pay/${encodeURIComponent(b.booking_id)}">${esc(tt('결제하기', 'Pay now'))}</a>` : ''}
-    ${departHTML(b)}
-    ${live && b.qr ? `<div class="bk-qr"><div data-qr="${esc(b.qr.url)}"></div><p class="bk-code-k">${esc(tt('예약 번호', 'Booking no.'))}</p><p class="bk-code num" aria-hidden="true">${esc(b.code)}</p><p class="bk-qr-note">${esc(tt('가게에서 이 QR을 보여 주세요. 스캔이 안 되면 예약 번호를 알려 주세요.', 'Show this QR at the shop. If it will not scan, read out the booking number.'))}</p></div>` : ''}
-    ${b.status !== 'pending_payment' && (b.package.stops || []).length ? stopsHTML(b) : ''}
-    ${reviewsOn ? reviewsHTML(b) : ''}
-    ${live || b.status === 'completed' ? homePlanHTML({ ride_home: ride, home_plan: b.package.home_plan || (ride && ride.home_plan), after_last_train: b.package.after_last_train }) : ''}
-    ${b.status === 'confirmed' && !(b.checkins || []).length ? `<button type="button" class="btn-text" data-cancel="${esc(b.booking_id)}">${esc(tt('예약 취소', 'Cancel booking'))}</button>` : ''}
-  </article>`;
-}
-
-const isLive = (b) => b.status === 'confirmed' || b.status === 'in_progress';
-
 function lastTrainWarn(b) {
   const hp = b.package.home_plan || {};
   const by = hp.leave_by ? hm(hp.leave_by) : null;
@@ -78,60 +39,12 @@ function lastTrainWarn(b) {
     : tt('출발이 늦어져 막차 시간이 빠듯해요. 마지막 가게는 짧게 머물러 주세요.', 'Your departure moved; the last train is tight.');
 }
 
-/** 길 안내 입구: 이동 중이면 "이동 중 화면 보기", 출발 전이면 미리 보는 "길 안내 보기"(읽기 전용). 갈 가게가 없으면 없다. */
-function guideBtn(b) {
+/** 길 안내 단추 속성: 이동 중이면 이동 중 화면을, 출발 전이면 미리 보는 길 안내(읽기 전용)를 연다. 갈 가게가 없으면 없다. */
+function guideAttr(b) {
   const mv = moveView(b);
-  if (isWalking(mv)) return `<button type="button" class="btn btn-secondary btn-block" data-walk-open>${ICON.walk}${esc(tt('이동 중 화면 보기', 'Show the walking view'))}</button>`;
-  if (canGuide(mv)) return `<button type="button" class="btn btn-primary btn-cta btn-block" data-walk-preview>${ICON.walk}${esc(tt('길 안내 보기', 'See your route'))}</button>`;
+  if (isWalking(mv)) return 'data-walk-open';
+  if (canGuide(mv)) return 'data-walk-preview';
   return '';
-}
-
-/** 티켓 화면: 상태 안내, 티켓, 모이는 곳·출발까지, 2차→3차, 막차 이후 안내, 취소. */
-function heroHTML(b) {
-  const st = statusOf(b);
-  const live = isLive(b);
-  const hp = homePlan({ ...b.package });
-  const extraHome = live && hp && (hp.warn || hp.mode !== 'subway');
-  if (b.status === 'cancelled') return pastHTML(b, true);
-  if (b.status === 'completed') return doneHTML(b, { review: reviewsOn ? reviewOneHTML(b) : '' }); // 끝난 뒤: 회색 한 줄 + 후기 한 곳씩(확인 18)
-  if (live) { // 출발 전: 파란 탑승권과 QR(확인 18), 길 안내 입구(#408)는 탑승권 바로 아래
-    const g = guideBtn(b);
-    return passHTML(b, { guide: g ? `<div class="pz-guide">${g}</div>` : '', warn: b.package.late_for_last_train ? `<p class="ht-warn">${ICON.alert}<span>${esc(lastTrainWarn(b))}</span></p>` : '' });
-  }
-  return `<div class="tk-wrap" data-id="${esc(b.booking_id)}">
-    <h1 class="sr-only">${esc(tt('내 예약', 'My booking'))}</h1>
-    <div class="tk-lead">${leadHTML(b, st)}${guideBtn(b)}</div>
-    ${live && b.package.late_for_last_train ? `<p class="ht-warn">${ICON.alert}<span>${esc(lastTrainWarn(b))}</span></p>` : ''}
-    ${ticketHTML(b)}
-    ${metaCardsHTML(b)}
-    ${legCardHTML(b)}
-    ${reviewsOn ? reviewsHTML(b) : ''}
-    ${extraHome ? homePlanHTML({ ride_home: b.package.ride_home, home_plan: b.package.home_plan || (b.package.ride_home && b.package.ride_home.home_plan), after_last_train: b.package.after_last_train }) : ''}
-    ${b.status === 'confirmed' && !(b.checkins || []).length ? `<button type="button" class="btn-text tk-cancel" data-cancel="${esc(b.booking_id)}">${esc(tt('예약 취소', 'Cancel booking'))}</button>` : ''}
-  </div>`;
-}
-
-/** 지난 예약(취소됨): 흐린 탑승권과 "같은 코스로 다시 찾기"(Figma 217:718). */
-function pastHTML(b, first) {
-  return `<div class="tk-wrap" data-id="${esc(b.booking_id)}">
-    ${first ? `<h1 class="sr-only">${esc(tt('내 예약', 'My booking'))}</h1>` : ''}
-    <h2 class="tk-sec">${esc(tt('취소한 예약', 'Cancelled bookings'))}</h2>
-    ${ticketHTML(b)}
-    ${first ? `<a class="btn btn-primary btn-cta btn-block tk-again" href="#/start">${esc(tt('같은 코스로 다시 찾기', 'Find the same course again'))}</a>` : ''}
-  </div>`;
-}
-
-/** 두 가게 사이 걸음 시간. 서버가 경로를 계산해 주면 채우고, 아니면 비워 둔다. */
-function fillWalk(root, b) {
-  const el = root.querySelector('[data-walk-min]');
-  const s = b.package.stops || [];
-  if (!el || s.length < 2 || typeof s[0].lat !== 'number' || typeof s[1].lat !== 'number') return;
-  api.route(b.package.area || 'jamsil', s[0], s[1], 'walk').then((r) => {
-    if (!r || !el.isConnected || !Number.isFinite(r.minutes)) return;
-    const tr = r.transit && r.transit.recommended && Number.isFinite(r.transit.minutes) ? r.transit : null; // 걸어서 30분 초과면 대중교통 추정(#203)
-    el.innerHTML = tr ? `${ICON.train}${esc(tt(`대중교통 약 ${fmtDur(Math.round(tr.minutes))} (추정)`, `Transit ~${fmtDur(Math.round(tr.minutes))} (est.)`))}`
-      : `${ICON.walk}${esc(tt(`걸어서 ${fmtDur(Math.round(r.minutes))}`, `${fmtDur(Math.round(r.minutes))} walk`))}`;
-  }).catch(() => {});
 }
 
 export async function render(root, { params }) {
@@ -166,61 +79,114 @@ export async function render(root, { params }) {
   let alive = true;
   let mode = 'auto'; // 'ticket'이면 이동 중이어도 티켓을 보여 준다(✕를 눌렀을 때). 'preview'면 출발 전이어도 길 안내를 연다
   let walk = null;
-  const seen = new Map(); // 15초 갱신에서 바뀐 값만 슬라이드하려고 지난 글자를 기억한다
-  let seenId = null; // 지금 티켓을 보여 주는 예약(다른 예약이나 화면 전환이면 새로 등장시킨다)
   let listShown = false; // 다른 예약 목록은 처음 한 번만 차례로 올라온다(15초 갱신 때는 그대로)
 
   const hero = $('[data-role="hero"]');
 
   let passMap = () => {};
+  let current = null; // 위 칸에 크게 보이는 예약
+  function openGuide(m) { closeBigQr(); mode = m; draw([...known.values()]); window.scrollTo(0, 0); }
+  const guideOf = (el) => (el.hasAttribute('data-walk-open') ? 'auto' : 'preview');
+  function bindCommon() {
+    root.querySelectorAll('[data-cancel]').forEach((btn) => btn.addEventListener('click', () => askCancel(btn.dataset.cancel)));
+    root.querySelectorAll('[data-mn-receipt]').forEach((btn) => btn.addEventListener('click', () => {
+      const b = known && known.get(btn.dataset.mnReceipt);
+      if (b) openSheet({ title: tt('영수증', 'Receipt'), body: receiptHTML(b), key: 'receipt' });
+    }));
+    root.querySelectorAll('[data-mn-qr]').forEach((btn) => btn.addEventListener('click', () => {
+      const b = known && known.get(btn.dataset.mnQr);
+      const dlg = openBigQr(b, { guide: b === current ? guideAttr(b) : '' });
+      if (dlg) dlg.querySelectorAll('[data-walk-open], [data-walk-preview]').forEach((g) => g.addEventListener('click', () => openGuide(guideOf(g))));
+    }));
+    hero.querySelectorAll('[data-walk-open], [data-walk-preview]').forEach((g) => g.addEventListener('click', () => openGuide(guideOf(g))));
+    // 집 정하기(확인 10): 첫 진입의 집 고르기 한 단계를 띄우고, 정하면 홈에서 그 집으로 다시 찾는다. 링크(#/start)는 대체 경로
+    root.querySelectorAll('[data-sethome]').forEach((el) => el.addEventListener('click', async (e) => {
+      e.preventDefault();
+      const r = await runOnboarding({ event: false, home: true }, { single: true });
+      if (r && r.done) location.hash = '#/start';
+    }));
+  }
+
+  /** 빈 상태의 "곧 있는 공연": 홈과 같은 공연 목록에서 지금 이후 끝나는 3개. 없으면 칸을 숨긴다. */
+  function fillSoon() {
+    const box = hero.querySelector('[data-role="soon"]');
+    if (!box) return;
+    api.events().then((evs) => {
+      const items = soonEvents(evs);
+      if (!box.isConnected || !items.length) return;
+      box.querySelector('[data-role="soon-list"]').innerHTML = soonRowsHTML(items);
+      box.hidden = false;
+      const wrap = hero.querySelector('.mn-empty');
+      if (wrap) wrap.classList.add('has-soon');
+      box.querySelectorAll('[data-mn-event]').forEach((btn) => btn.addEventListener('click', () => {
+        const e = items.find((x) => x.id === btn.dataset.mnEvent);
+        if (!e) return;
+        const form = { ...((getState() || {}).form || {}), mode: 'event', event_id: e.id, picked: true };
+        if (e.area) form.area = e.area;
+        setState({ form });
+        location.hash = '#/start';
+      }));
+    }).catch(() => {});
+  }
+
   function draw(bookings) {
     passMap(); passMap = () => {};
     if (walk) { walk.dispose(); walk = null; }
-    root.querySelector('.my').classList.remove('is-walk');
+    const shell = root.querySelector('.my');
+    shell.classList.remove('is-walk', 'is-empty');
     document.body.classList.remove('my-walk');
+    current = null;
     if (!bookings.length) {
-      seenId = null;
-      hero.innerHTML = `<div class="bk-empty"><img class="malang-empty" src="assets/mascot/malang-empty.svg" alt="" width="120" height="120"><p class="panel-h">${esc(tt('아직 예약이 없어요', 'No bookings yet'))}</p><a class="btn btn-primary btn-cta btn-block" href="#/start">${esc(t('pkg.goStart'))}</a></div>`;
+      shell.classList.add('is-empty');
+      hero.innerHTML = emptyHTML();
       list.innerHTML = '';
+      fillSoon();
       return;
     }
-    const main = bookings.find(isLive) || bookings[0];
-    const mv = moveView(main); // 이 기기의 도착·출발 기록과 고른 AI 안을 합친 예약(서버 예약은 그대로)
-    if ((mode === 'auto' && isWalking(mv)) || (mode === 'preview' && canGuide(mv))) {
-      seenId = null;
-      root.querySelector('.my').classList.add('is-walk');
+    const now = Date.now();
+    const order = (b) => { const t = nightOf(b, now).t0; return Number.isFinite(t) ? t : 0; };
+    const ahead = bookings.filter((b) => isLive(b) && nightOf(b, now).phase !== 'past').sort((a, z) => order(a) - order(z));
+    const main = ahead[0] || null;
+    const mv = main ? moveView(main) : null; // 이 기기의 도착·출발 기록과 고른 AI 안을 합친 예약(서버 예약은 그대로)
+    if (mv && ((mode === 'auto' && isWalking(mv)) || (mode === 'preview' && canGuide(mv)))) {
+      shell.classList.add('is-walk');
       document.body.classList.add('my-walk');
       hero.innerHTML = walkHTML(mv, reviewsOn ? reviewsHTML(main) : '', aiPillHTML());
       const w = mountWalk(hero.querySelector('.wk'), mv);
       const ai = mountAi(hero.querySelector('.wk'), mv, w.model);
       walk = { refresh: w.refresh, preview: w.preview, watch: w.watch, dispose: () => { ai.dispose(); w.dispose(); } };
       hero.querySelector('[data-walk-close]').addEventListener('click', () => { mode = 'ticket'; draw([...known.values()]); window.scrollTo(0, 0); });
+      list.innerHTML = '';
       return;
     }
-    hero.innerHTML = heroHTML(main);
-    // 티켓은 처음 나타날 때 한 번만 올라온다(위쪽 12px, QR 부분이 80ms 뒤). 15초 갱신으로 다시 그릴 때는 바뀐 값만 슬라이드한다.
-    if (seenId !== main.booking_id) { seen.clear(); hero.querySelector('.tk, .pz-tk')?.classList.add('tk-in'); seenId = main.booking_id; }
-    tickScan(hero, seen);
-    hero.querySelector('[data-walk-open]')?.addEventListener('click', () => { mode = 'auto'; draw([...known.values()]); window.scrollTo(0, 0); });
-    hero.querySelector('[data-walk-preview]')?.addEventListener('click', () => { mode = 'preview'; draw([...known.values()]); window.scrollTo(0, 0); });
-    const rest = bookings.filter((b) => b !== main);
-    const past = main.status === 'cancelled' ? [] : rest.filter((b) => b.status === 'cancelled').slice(0, 1); // 지난 예약은 가장 최근 하나만 탑승권으로
-    const other = rest.filter((b) => b.status !== 'cancelled');
-    list.innerHTML = (other.length ? `<h2 class="sec-h">${esc(tt('다른 예약', 'Other bookings'))}</h2>${other.map(cardHTML).join('')}` : '') + past.map((b) => pastHTML(b, false)).join('');
-    if (!listShown && list.children.length) { listShown = true; stagger(list.querySelectorAll('.card, .tk-wrap')); } // 처음 한 번만 차례로
-    paintQr(root);
-    passMap = mountPassMap(hero, main);
-    root.querySelectorAll('[data-cancel]').forEach((btn) => btn.addEventListener('click', () => askCancel(btn.dataset.cancel)));
-    // 집 정하기(확인 10): 첫 진입의 집 고르기 한 단계를 띄우고, 정하면 홈에서 그 집으로 다시 찾는다. 링크(#/start)는 대체 경로
-    root.querySelectorAll('.tk-sethome, [data-sethome]').forEach((el) => el.addEventListener('click', async (e) => {
-      e.preventDefault();
-      const r = await runOnboarding({ event: false, home: true }, { single: true });
-      if (r && r.done) location.hash = '#/start';
-    }));
-    fillWalk(root, main);
+    const up = ahead.slice(1).concat(bookings.filter((b) => b.status === 'pending_payment'));
+    const past = bookings.filter((b) => !up.includes(b) && b !== main);
+    if (main) {
+      current = main;
+      const warn = main.package.late_for_last_train ? `<p class="ht-warn">${ICON.alert}<span>${esc(lastTrainWarn(main))}</span></p>` : '';
+      hero.innerHTML = nightHTML(main, { guide: guideAttr(main), warn, now });
+    } else {
+      const done = past.find((b) => b.status === 'completed');
+      hero.innerHTML = noneHTML({ review: reviewsOn && done ? reviewOneHTML(done) : '' });
+    }
+    list.innerHTML = rowsHTML('up', up, { now }) + rowsHTML('past', past, { now });
+    if (!listShown && list.children.length) { listShown = true; stagger(list.querySelectorAll('.mn-rows')); } // 처음 한 번만 차례로
+    if (main) {
+      passMap = mountNightMap(hero, main);
+      refineLegs(main, () => { if (alive && known) draw([...known.values()]); }); // 걷는 시간이 경로 값으로 바뀌면 한 번 다시 그린다
+    }
+    bindCommon();
   }
-  // 이동 중 화면은 [data-left] 가 없어도 20초마다 다시 센다(지금 바늘·막차 여유가 AI 알림과 같은 값이게, 확인 15)
-  const tick = setInterval(() => { root.querySelectorAll('[data-left]').forEach((el) => tickText(el, el.dataset.leftHead ? headText(el.dataset.left) : leftText(el.dataset.left))); if (walk) { if (walk.preview && known && walk.watch()) draw([...known.values()]); else walk.refresh(); } }, 20000); // 미리보기 중 출발 시각이 되면 이동 중 화면으로 바꾼다
+  // 20초마다 지금 칸(남은 시간·막대)을 다시 센다. 단계(다음 가게로 옮김 등)가 바뀌면 화면 전체를 다시 그린다.
+  // 이동 중 화면도 20초마다 다시 센다(지금 바늘·막차 여유가 AI 알림과 같은 값이게, 확인 15). 미리보기 중 출발 시각이 되면 이동 중 화면으로 바꾼다.
+  const tick = setInterval(() => {
+    if (walk) { if (walk.preview && known && walk.watch()) draw([...known.values()]); else walk.refresh(); return; }
+    const el = hero.querySelector('[data-mn-now]');
+    if (!el || !current) return;
+    const m = nightOf(current);
+    if (`${m.phase}${m.k != null ? m.k : ''}` !== el.dataset.mnNow) { draw([...known.values()]); return; }
+    el.outerHTML = nowHTML(current, m);
+  }, 20000);
 
   async function refresh({ first = false } = {}) {
     let res;
@@ -247,10 +213,13 @@ export async function render(root, { params }) {
   function askCancel(id) {
     const bk = known && known.get(id);
     const paid = bk && bk.price && bk.price.package_total != null ? bk.price.package_total : null;
+    const by = bk ? cancelBy(bk) : null;
     const dlg = openSheet({
       title: tt('예약을 취소할까요?', 'Cancel this booking?'),
-      body: `<p class="cx-p">${esc(paid != null ? tt(`${won(paid)}을 모두 돌려 드려요. QR은 더 쓸 수 없어요.`, `You get all ${won(paid)} back. The QR stops working.`) : tt('QR은 더 쓸 수 없어요.', 'The QR stops working.'))}</p><div data-role="c-err"></div>`,
-      foot: `<button type="button" class="btn btn-secondary" data-close>${esc(tt('그대로 두기', 'Keep it'))}</button><button type="button" class="btn btn-bad" data-role="do">${esc(tt('취소하기', 'Cancel it'))}</button>`,
+      body: `${paid != null ? `<p class="mn-cx-amt num"><b>${esc(won(paid))}</b> ${esc(tt('환불', 'refund'))}</p>` : ''}
+        <p class="cx-p">${esc(tt('결제한 수단으로 모두 돌려 드려요. 취소하면 QR과 잡아 둔 자리는 바로 풀려요.', 'You get it all back on the same card. The QR and held seats are released at once.'))}</p>
+        ${by && new Date(by).getTime() > Date.now() ? `<p class="cx-p num">${esc(tt(`${hm(by)} 출발 전까지 취소할 수 있어요.`, `You can cancel until ${hm(by)}.`))}</p>` : `<p class="cx-p">${esc(tt('아직 체크인 전이라 지금 취소할 수 있어요.', 'No check-in yet, so you can still cancel.'))}</p>`}<div data-role="c-err"></div>`,
+      foot: `<button type="button" class="btn btn-secondary" data-close>${esc(tt('그대로 두기', 'Keep it'))}</button><button type="button" class="btn btn-bad" data-role="do">${esc(tt('취소하고 환불받기', 'Cancel and refund'))}</button>`,
     });
     dlg.querySelector('[data-role="do"]').addEventListener('click', async (e) => {
       e.currentTarget.disabled = true;
@@ -289,5 +258,5 @@ export async function render(root, { params }) {
   const timer = setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
   const onVisible = () => { if (!document.hidden) refresh(); };
   document.addEventListener('visibilitychange', onVisible);
-  return () => { alive = false; clearInterval(timer); clearInterval(tick); if (walk) walk.dispose(); document.body.classList.remove('my-ticket', 'my-walk'); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('nchalo:move', onMove); closeSheet(); };
+  return () => { alive = false; clearInterval(timer); clearInterval(tick); if (walk) walk.dispose(); closeBigQr(); document.body.classList.remove('my-ticket', 'my-walk'); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('nchalo:move', onMove); closeSheet(); };
 }
