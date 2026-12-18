@@ -39,6 +39,7 @@ from fastapi import FastAPI, File, Form, Request, UploadFile
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from . import anyvenue
 from .ai_budget import AiBudget
 from .clock import app_now, app_now_iso
 from .cards import (collect_sources, last_train_cards, places_card, plan_cards, sources_card, weather_card,
@@ -292,14 +293,15 @@ class AiService:
         raw = json.dumps({"m": [[m.role, m.content] for m in body.messages], "a": body.area, "l": body.lang,
                           "model": self.model, "effort": self.effort, "e": body.event_id, "d": demo_sig,
                           "h": body.home.model_dump() if body.home else None, "hn": body.home_name,
-                          "ab": body.arrive_by},
+                          "ab": body.arrive_by, "c": body.center.model_dump() if body.center else None},
                          ensure_ascii=False, separators=(",", ":"))
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
     def concierge(self, deps: ServerDeps, external: ExternalService, body: ConciergeRequest,
                   client: str | tuple[str, str], trip: Any = None) -> dict:
-        ctx = ToolCtx(deps=deps, external=external, lang=body.lang, area=body.area, event_id=body.event_id, trip=trip)
-        if body.area:
+        ctx = ToolCtx(deps=deps, external=external, lang=body.lang, area=body.area, event_id=body.event_id, trip=trip,
+                      center=body.center.model_dump() if body.center else None)
+        if body.area and body.area != AUTO_AREA:  # "auto" = 핵심 3개 지역 밖 공연(#309): 동선 때 center 로 지역을 정한다
             deps.ensure_area(body.area)
         if not self.enabled():
             return rule_concierge(ctx, body, "no_key")
@@ -324,7 +326,7 @@ class AiService:
             ctx.slot_req = state.req
         by_name = {t.name: t for t in tools}
         opening = is_opening(body, state)  # 첫 턴이고 아직 물어볼 조건이 남음(#275)
-        card = tonight_card(deps, body, state) if opening else None
+        card = tonight_card(deps, body, state, external) if opening else None
         starters = starter_suggestions(card, state, body) if opening else []
         extra = opening_context(card, starters, body, state) if opening else ""
         messages = to_api_messages(body, context_block(deps, body, state, trip, extra))
@@ -502,6 +504,7 @@ class ToolCtx:
     slot_req: dict | None = None       # 대화에서 모은 조건(#224). plan_packages 가 빠뜨린 필드를 채운다
     cards: list = field(default_factory=list)  # 도구 결과에서 만든 화면 카드(plan 카드는 라우트가 최종 packages 로 만든다)
     trip: Any = None                   # 여행 중 도움(#276): 내 예약 맥락(server.trip.Trip). 없으면 기존 동작
+    center: dict | None = None         # area="auto"(핵심 3개 지역 밖 공연, #309)일 때 동선 중심 {lat,lng,name?}
 
 
 @dataclass
@@ -520,6 +523,7 @@ def _obj(props: dict, required: list[str] | None = None) -> dict:
     return {"type": "object", "properties": props, "required": required or [], "additionalProperties": False}
 
 
+AUTO_AREA = "auto"   # 핵심 3개 지역 밖 공연(#309). 슬롯 읽기·날씨·도구 지역 검사에서는 지역이 없는 것으로 본다
 AREA_PROP = {"type": "string", "enum": ["jamsil", "mapo", "yeouido"], "description": "Pilot area id."}
 LATLNG_PROP = _obj({"lat": {"type": "number"}, "lng": {"type": "number"}}, ["lat", "lng"])
 ISO_PROP = {"type": "string", "description": "ISO 8601 time, e.g. 2026-12-12T21:30:00+09:00 (KST if no offset)."}
@@ -531,6 +535,8 @@ def _area_of(ctx: ToolCtx, inp: dict, required: bool = True) -> str | None:
         if required:
             raise ToolInputError("area 가 필요합니다 (jamsil, mapo, yeouido 중 하나).")
         return None
+    if area == AUTO_AREA:
+        raise ToolInputError("핵심 3개 지역 밖의 공연이라 이 도구는 쓸 수 없습니다. 동선은 plan_packages 로 짜 주세요.")
     ctx.deps.ensure_area(area)
     return area
 
@@ -594,6 +600,8 @@ def plan_request_from(ctx: ToolCtx, raw: dict) -> dict:
     raw = {k: v for k, v in (raw or {}).items() if k not in ("k", "parsed", "use_llm")}
     if raw.get("area") is None and ctx.area:
         raw["area"] = ctx.area
+    if ctx.area == AUTO_AREA:  # 앱이 핵심 지역 밖 공연을 골랐다: 문장에서 읽은 동네(야경→한강 등)가 지역을 바꾸지 않게(#309)
+        raw["area"] = AUTO_AREA
     raw["lang"] = "ko" if ctx.lang == "ko" else "en"  # router 는 ko|en. ja·zh 사용자는 영어 제목을 쓴다
     if raw.get("home") is not None and not isinstance(raw.get("home"), dict):
         raw.pop("home")
@@ -601,7 +609,8 @@ def plan_request_from(ctx: ToolCtx, raw: dict) -> dict:
         req = PlanRequest.model_validate(raw).model_dump()
     except ValidationError as e:
         raise ToolInputError("; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()[:5])) from None
-    ctx.deps.ensure_area(req["area"])
+    if req["area"] != AUTO_AREA:
+        ctx.deps.ensure_area(req["area"])
     ev_id = str(req.get("event_id") or "")
     if ev_id.startswith(("kopis-", "scl-")):
         # KOPIS·서울시 문화행사(scl-) 회차는 엔진 행사 목록(events.json)에 없다 → 공연 종료 시각·공연장 위치에서 시작하는 데일리 계획
@@ -614,7 +623,24 @@ def plan_request_from(ctx: ToolCtx, raw: dict) -> dict:
             req["start_point"] = {"lat": ev["lat"], "lng": ev["lng"], "name": ev.get("venue_name")}
     if not req.get("start"):
         req["start"] = default_start(ctx, req)
+    if req["area"] == AUTO_AREA:
+        req = resolve_auto(ctx, req)
     return req
+
+
+def resolve_auto(ctx: ToolCtx, req: dict) -> dict:
+    """area="auto"(#309): 공연장 좌표(center 또는 start_point 또는 고른 공연의 좌표)로 핵심 지역 안이면 그 지역, 밖이면 기본 모드 지역으로.
+    좌표를 모르면 ToolInputError(모델이 사용자에게 위치를 묻게 한다)."""
+    if not req.get("center"):
+        ev = anyvenue.lookup(ctx.deps.st, ctx.external, req.get("event_id") or ctx.event_id)
+        pt = req.get("start_point") or ctx.center or ({"lat": ev.get("lat"), "lng": ev.get("lng"), "name": ev.get("venue_name")} if ev else None)
+        if not isinstance(pt, dict) or pt.get("lat") is None or pt.get("lng") is None:
+            raise ToolInputError("area=auto 는 공연장 좌표(center)가 필요합니다. 공연이나 위치를 먼저 확인하세요.")
+        req = {**req, "center": {k: pt.get(k) for k in ("lat", "lng", "name") if pt.get(k) is not None}}
+    try:
+        return ctx.deps.st.engine.call("anywhere", "resolve", req)
+    except ApiError as e:
+        raise ToolInputError(e.error) from None
 
 
 # ---- 도구 실행 함수 -------------------------------------------------------------
@@ -991,9 +1017,16 @@ def area_names(deps: ServerDeps) -> dict[str, str]:
     return {a.get("id"): a.get("name") for a in areas if isinstance(a, dict) and a.get("id")}
 
 
+def slot_area(area: str | None) -> str | None:
+    """조건 슬롯 읽기(엔진 nlp)는 핵심 지역 id 만 안다. area="auto" 는 지역 없음으로 넘긴다(#309)."""
+    return None if area == AUTO_AREA else area
+
+
 def tonight_weather(deps: ServerDeps, external: ExternalService, area: str | None) -> dict | None:
     """get_weather 도구와 같은 기상청 자료로 '묻기가 필요한 날씨'인지 본다(#224). 예보를 못 받으면 None(묻지 않음)."""
     try:
+        if area == AUTO_AREA:
+            return None  # 핵심 3개 지역 밖: 기상청 격자 예보 지역이 없어 날씨 질문은 건너뛴다(#309)
         a = area or "jamsil"
         return weather_alert(external.weather(a, deps.area_center(a)))
     except Exception as e:  # noqa: BLE001 — 날씨는 질문 하나를 더할지 정하는 데만 쓴다
@@ -1004,7 +1037,7 @@ def tonight_weather(deps: ServerDeps, external: ExternalService, area: str | Non
 def conversation_slots(deps: ServerDeps, external: ExternalService, body: ConciergeRequest) -> SlotState | None:
     """대화 전체에서 조건 슬롯을 읽는다(#224). 엔진 파서가 없거나 실패하면 None(슬롯 없이 예전처럼)."""
     try:
-        return slot_state(deps, body.messages, area=body.area, event_id=body.event_id, mode=body.mode,
+        return slot_state(deps, body.messages, area=slot_area(body.area), event_id=body.event_id, mode=body.mode,
                           weather=tonight_weather(deps, external, body.area), **known_home(body))
     except ApiError:
         return None
@@ -1104,6 +1137,8 @@ def _int0(v: Any) -> int:
 def template_reply(deps: ServerDeps, lang: str, req: dict, packages: list) -> str:
     t = REPLY_T.get(lang, REPLY_T["en"])
     names = area_names(deps)
+    if req.get("area") not in names and isinstance(req.get("center"), dict) and req["center"].get("name"):
+        names = {**names, req.get("area"): f"{req['center']['name']} 근처" if lang == "ko" else f"near {req['center']['name']}"}  # 임시 지역(#309)
     lines = [t["head"].format(area=names.get(req.get("area"), req.get("area")),
                               mode=t["modes"].get(req.get("mode"), req.get("mode")),
                               party=_int0(req.get("party_size")), budget=_int0(req.get("budget_per_person")),
@@ -1149,15 +1184,15 @@ def rule_concierge(ctx: ToolCtx, body: ConciergeRequest, reason: str, tool_calls
     try:
         if packages is None:
             text = body.messages[-1].content
-            state = slot_state(deps, body.messages, area=body.area, event_id=ctx.event_id, mode=body.mode,
+            state = slot_state(deps, body.messages, area=slot_area(body.area), event_id=ctx.event_id, mode=body.mode,
                                weather=tonight_weather(deps, ctx.external, body.area), **known_home(body))
             calls.append({"name": "parse_request", "input_summary": summarize_input({"text": text}), "ok": True, "ms": 0})
             note = waived_clause(state.waived_now, body.lang)
             if state.missing:
                 if is_opening(body, state):  # 첫 턴 오프닝(#275): 아는 것 -> 오늘 밤 요약 카드 -> 시작 제안 -> 질문 하나
-                    card = tonight_card(deps, body, state)
+                    card = tonight_card(deps, body, state, ctx.external)
                     ask = ask_of(state, body.lang, starter_suggestions(card, state, body))
-                    reply = opener_text(card, state, body, ask["question"], note, venue_name(deps, body, state))
+                    reply = opener_text(card, state, body, ask["question"], note, venue_name(deps, body, state, ctx.external))
                     return {**out, "reply": reply, "packages": None, "request": None, "ask": ask,
                             "tool_calls": calls, "cards": ([card] if card else []) + out["cards"]}
                 ask = ask_of(state, body.lang)

@@ -155,6 +155,8 @@ class ConciergeRequest(BaseModel):
     # 홈 탑승권에서 이미 아는 값(선택, #275). 있으면 귀가지를 다시 묻지 않고, 첫 턴에 "오늘 밤" 카드가 막차를 계산한다.
     home: LatLng | None = None
     home_name: str | None = Field(None, max_length=40)
+    # area="auto"(핵심 3개 지역 밖 공연, #309)일 때 공연장 좌표. 없으면 event_id 로 찾은 공연의 좌표를 쓴다
+    center: LatLng | None = None
     arrive_by: str | None = Field(None, max_length=40, description="귀가 도착 희망 시각(HH:MM 또는 ISO 8601)")
 
     @field_validator("messages")
