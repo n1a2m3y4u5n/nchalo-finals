@@ -155,6 +155,8 @@ dialog.mn-qr::backdrop { background: rgba(17, 24, 39, 0.48); }
   .my.is-detail .tk-col { display: block; max-width: none; padding: 0; }
   /* 길 안내(이동 중): 지도가 왼쪽 메뉴 바로 옆부터 오른쪽 끝까지 꽉 차게(탑승권 칸 1104px 폭 제한을 풀어 생기던 왼쪽 빈칸을 없앤다) */
   .my.is-walk { max-width: none; margin: 0; }
+  /* 가게 정보 카드: 오른쪽 패널을 덮지 않게 지도 칸 안 오른쪽 위에 */
+  .mn-place-host .pk-place { position: absolute; top: 16px; right: 16px; left: auto; bottom: auto; width: 360px; max-height: calc(100% - 32px); z-index: 960; }
   .my.is-walk .tk-col { display: block; max-width: none; margin: 0; padding: 0; }
   .scr-my { grid-template-columns: minmax(0, 1fr) 460px; gap: 0; }
   .scr-my.no-map { grid-template-columns: minmax(0, 1fr); }
