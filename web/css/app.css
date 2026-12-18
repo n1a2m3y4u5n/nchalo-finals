@@ -646,7 +646,7 @@ svg.lanes { display: block; overflow: visible; font-family: var(--nc-font-sans);
 .foot-note { margin-top: 20px; font-size: var(--nc-fs-cap); color: var(--nc-text-sub); }
 
 /* 상세 진행 막대(timebar.js): 1440은 한 줄 가로 막대, 390은 상단 비율 막대 + 아래 줄별 일정. 실선과 면만 쓴다. */
-.timebar { margin-top: 18px; }
+.timebar { margin-top: 18px; container: tb / inline-size; } /* 칸 폭 기준: 좁은 카드(PC 오른쪽 칸 등)에서도 이름이 잘리지 않게 줄별 일정으로 바꾼다 */
 .tb-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .tb-start { font-size: var(--nc-fs-cap); font-weight: 500; line-height: 1.3; color: var(--nc-text-sub); white-space: nowrap; }
 .tb-end { font-size: var(--nc-fs-cap); font-weight: 700; line-height: 1.3; color: var(--nc-text); white-space: nowrap; }
@@ -708,7 +708,7 @@ svg.lanes { display: block; overflow: visible; font-family: var(--nc-font-sans);
 
 /* 1440에서는 한 줄 가로 막대만 보이고, 390에서는 아래 줄별 목록을 연다 */
 .tb-mob { display: none; list-style: none; margin: 12px 0 0; padding: 0; gap: 6px; }
-@media (max-width: 1023px) {
+@container tb (max-width: 720px) {
   .tb-top, .tb-bot, .tb-name { display: none; }
   .tb-seg-stay, .tb-seg-move, .tb-seg-home { flex: var(--g, 20) 1 0; }
   .tb-seg-stay { min-width: 28px; }
