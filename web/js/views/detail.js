@@ -8,9 +8,10 @@ import { getState, setState, findPackage } from '../state.js';
 import { esc, won, wonHTML, hm, dateLabel, mins, km, pct, people, matchChance } from '../format.js';
 import { levelFromIndex, levelLabel, tag, emptyBlock, errorBlock, skeleton, toast, ICON, MODE_ICON, legLabel, tipHTML, homePlan, homePlanHTML, spanText, soldOutHTML, seatsLeftText, closeSheet } from '../ui.js';
 import { receiptHTML, fundBarHTML, offPeak, OFFPEAK_TIP, offPeakNone, OFFPEAK_NONE, funderText } from '../price.js';
-import { stageMap } from '../stage.js';
+import { stageMap, chip, frame } from '../stage.js';
+import { drawPackage } from '../map.js';
 import { lanesHTML } from '../lanes.js';
-import { genderAskHTML, replanWithGender, shortTitle, timeBarHTML, drawOnMap } from './packages.js';
+import { genderAskHTML, replanWithGender, shortTitle, timeBarHTML } from './packages.js';
 import { recordView } from '../recent.js';
 
 const SAMPLE_TEXT = '12월 12일 잠실 콘서트 끝나고 둘이서 3시간, 1인 5만원, 마곡 귀가';
@@ -25,51 +26,112 @@ async function getPackage(id) {
   return pkg;
 }
 
-const ordinal = (i) => (getLang() === 'en' ? `${i}${['th', 'st', 'nd', 'rd'][i] || 'th'}` : `${i}차`);
+const KIND_KO = { dessert: '디저트', cafe: '카페', bar: '주점', pub: '주점', restaurant: '식당', food: '식당', bakery: '빵집', izakaya: '주점' };
+const BRANCH = /\s+\S*(?:점|지점)$/;
 
-// Real shop details for a stop (server field real_place; absent on tickets/bookings). One quiet line, no badge.
-function realPlaceHTML(s) {
-  const r = s.real_place;
-  if (!r || !r.name) return '';
-  const line = [r.name, r.category].filter(Boolean).join(' · ');
-  const url = typeof r.place_url === 'string' && /^https?:\/\//.test(r.place_url) ? r.place_url : '';
-  const tail = url
-    ? `<a class="tl-real-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(tt('카카오맵에서 영업시간·리뷰 보기', 'See hours and reviews on Kakao Map'))}</a>`
-    : (r.source === 'license' ? `<span>${esc(tt('밤 영업 여부 확인 필요', 'Check that it is open at night'))}</span>` : '');
-  return `<p class="tl-real">${esc(tt('실제 가게', 'Real shop'))}: ${esc(line)} · ${esc(tt('제휴 아님', 'not affiliated'))}${tail ? `<br>${tail}` : ''}</p>`;
+/** "에그마카슈 대학로점" -> "에그마카슈": a branch suffix after a space is noise in a title. */
+const bareName = (n) => { const x = String(n || '').trim(); const y = x.replace(BRANCH, ''); return y && y !== x && !/^\d/.test(y) ? y : x; };
+
+/** { name: "하이제씨 → 캔툰 → 하이디라오", where: "대학로스타릿홀 근처" } — the long "장소 근처: A → B → C" title split in two plain lines. */
+export function detailTitle(pkg) {
+  const full = shortTitle(pkg);
+  if (!full.includes('→')) return { name: full, where: '' };
+  const m = full.match(/^(.{1,40}?)\s*:\s*(.+)$/);
+  const where = m ? m[1] : '';
+  const names = (m ? m[2] : full).split(/\s*→\s*/).map(bareName).filter(Boolean);
+  return { name: names.join(' → '), where };
 }
 
-export function timelineHTML(pkg, alleyByCode) {
-  const en = getLang() === 'en';
+/** What kind of place and how long you stay ("디저트 · 35분 머묾"). */
+function kindLine(s, step) {
+  if (s.kind === 'home') return tt('귀가 도착', 'Arrive home');
+  if (s.kind === 'anchor' || s.order === 1) return tt('출발', 'Start');
+  const kind = getLang() === 'en' ? '' : (KIND_KO[s.poi_kind] || s.biz || '');
+  const dwell = Number(s.dwell_min) || Math.round((new Date(s.depart) - new Date(s.arrive)) / 60000) || 0;
+  return [kind, dwell > 0 ? tt(`${Math.round(dwell)}분 머묾`, `${Math.round(dwell)} min stay`) : ''].filter(Boolean).join(' · ');
+}
+
+const rowHTML = (icon, label, value) => `<div class="tl-row"><dt>${icon}<span>${esc(label)}</span></dt><dd class="num">${value}</dd></div>`;
+
+/** Detail rows of one stop: icon, name, value on the right. Only what helps a decision (crowd, one-person price, seats, night hours). */
+function stopRows(pkg, s) {
+  const rows = [];
+  const level = s.congestion ? (s.congestion.level || levelFromIndex(s.congestion.index)) : null;
+  if (level) rows.push(rowHTML(ICON.group, tt('혼잡', 'Crowd'), esc(levelLabel(level))));
+  const it = s.item;
+  if (it) {
+    const price = it.package ? `${it.list && it.list > it.package ? `<s>${esc(won(it.list))}</s> ` : ''}<b>${esc(won(it.package))}</b>` : `<b>${esc(tt('포함', 'included'))}</b>`;
+    rows.push(rowHTML(ICON.coin, `${it.name}`, price));
+  }
+  const seats = s.kind === 'alley' ? seatsLeftText(pkg, s) : '';
+  if (seats) rows.push(rowHTML(ICON.ticket, tt('남은 자리', 'Seats'), esc(seats.replace(/^남은 자리\s*/, '').replace(/ seats left$/, ''))));
+  const r = s.real_place;
+  if (r && r.source === 'license') rows.push(rowHTML(ICON.clock, tt('밤 영업', 'Open at night'), esc(tt('확인 필요', 'Check first'))));
+  return rows.length ? `<dl class="tl-rows">${rows.join('')}</dl>` : '';
+}
+
+/** Kakao Map link of a real shop: a quiet text link. */
+function placeLinkHTML(s) {
+  const r = s.real_place;
+  const url = r && typeof r.place_url === 'string' && /^https?:\/\//.test(r.place_url) ? r.place_url : '';
+  return url ? `<a class="tl-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(tt('카카오맵에서 보기', 'Open in Kakao Map'))}${ICON.chevR}</a>` : '';
+}
+
+/** Disclosure under the route when real shops are named (the shops are not partners). */
+export function realNoteHTML(pkg) {
+  return (pkg.stops || []).some((s) => s.real_place && s.real_place.name)
+    ? `<p class="tl-note">${esc(tt('가게 정보는 공개 자료 기준이에요. 제휴 매장이 아니에요.', 'Shop details come from public data. These shops are not partners.'))}</p>` : '';
+}
+
+export function timelineHTML(pkg) {
   const legsFrom = new Map((pkg.legs || []).map((l) => [l.from, l]));
-  let round = 0;
   return (pkg.stops || []).map((s) => {
-    const a = s.kind === 'alley' && alleyByCode ? alleyByCode.get(String(s.alley_code || s.ref)) : null;
-    const potential = typeof s.potential === 'number' && s.potential > 0 ? s.potential : (a && typeof a.potential === 'number' ? a.potential : null);
-    const item = s.item;
     const leg = legsFrom.get(s.order);
     const time = s.kind === 'home' ? hm(s.arrive) : (s.order === 1 ? hm(s.depart) : hm(s.arrive));
-    const step = s.kind === 'home' ? tt('귀가', 'Home') : ordinal(++round);
-    const seats = s.kind === 'alley' ? seatsLeftText(pkg, s) : '';
-    // A안: no eyebrow label, pill or badge. "2차 가게 이름" then one plain line (alley · crowding · potential · seats).
-    const level = s.congestion ? (s.congestion.level || levelFromIndex(s.congestion.index)) : null;
-    const meta = [s.alley_name ? `${s.alley_name}${s.alley_type ? ` ${s.alley_type}` : ''}` : null,
-      level ? tt(`혼잡 ${levelLabel(level)}`, `Crowd: ${levelLabel(level)}`) : null,
-      potential != null ? tt(`야간 잠재력 ${Math.round(potential)}`, `Night potential ${Math.round(potential)}`) : null, seats || null].filter(Boolean);
+    const name = s.kind === 'home' ? tt('집', 'Home') : (s.name || '');
+    const kind = kindLine(s);
     const stopRow = `<li class="tl-stop k-${esc(s.kind)}">
-      <span class="tl-time num">${esc(time)}${s.kind !== 'home' && s.order !== 1 ? `<small>~${esc(hm(s.depart))}</small>` : ''}</span>
+      <span class="tl-time num">${esc(time)}</span>
       <span class="tl-node" aria-hidden="true">${s.kind === 'home' ? '' : esc(s.order)}</span>
       <div class="tl-body">
-        <p class="tl-name"><span class="tl-ord">${esc(step)}</span>${String(s.name || '').toLowerCase() === String(step).toLowerCase() ? '' : ` ${esc(s.name)}`}</p>
-        ${meta.length ? `<p class="tl-meta num">${esc(meta.join(' · '))}</p>` : ''}
-        ${realPlaceHTML(s)}
-        ${item ? `<p class="tl-item"><span>${esc(item.name)}</span>${item.list ? `<s class="num">${esc(won(item.list))}</s>` : ''}<b class="num">${item.package ? esc(won(item.package)) : (en ? 'included' : '포함')}</b>${item.funded_by ? `<span class="who">${esc(funderText(item))}</span>` : ''}</p>` : ''}
+        <p class="tl-name">${esc(name)}</p>
+        ${kind ? `<p class="tl-kind">${esc(kind)}</p>` : ''}
+        ${stopRows(pkg, s)}
+        ${placeLinkHTML(s)}
       </div></li>`;
     const bikeNote = leg && leg.mode === 'bike' && leg.bike_from ? tt(`${leg.bike_from} 대여소 → ${leg.bike_to}`, `dock ${leg.bike_from} → ${leg.bike_to}`) : '';
     const legRow = leg ? `<li class="tl-leg m-${esc(leg.mode)}"><span class="tl-time"></span><span class="tl-bar" aria-hidden="true"></span>
       <p class="tl-legtxt">${MODE_ICON[leg.mode] || ''}<b>${esc(legLabel(leg.mode))}</b> <span class="num">${esc(mins(leg.minutes))} · ${esc(km(leg.distance_km))}</span>${bikeNote ? `<span>${esc(bikeNote)}</span>` : ''}</p></li>` : '';
     return stopRow + legRow;
   }).join('');
+}
+
+/**
+ * The route on the map: numbered stops (tap one for its name and time), "출발" and "귀가" labels, and the
+ * "2차 주점 21:22" labels of the stops only when every one of them finds a free side (stage.js declutter keeps
+ * them off the markers and off each other, all or none).
+ */
+function drawDetailMap(map, layer, pkg) {
+  layer.clearLayers();
+  const drawn = drawPackage(map, pkg);
+  layer.addLayer(drawn.group);
+  let round = 1;
+  (pkg.stops || []).forEach((s, i) => {
+    let text; let tone = ''; let group = '';
+    let side = i % 2 ? 'r' : 'l';
+    if (i === 0) { text = tt(`${hm(s.depart || s.arrive)} 출발`, `leave ${hm(s.depart || s.arrive)}`); tone = 'ink'; side = 'b'; } else if (s.kind === 'home') {
+      text = tt(`귀가 ${hm(s.arrive)}`, `home ${hm(s.arrive)}`);
+    } else {
+      round += 1;
+      const kind = getLang() === 'en' ? '' : (KIND_KO[s.poi_kind] || '');
+      text = tt(`${round}차 ${kind} ${hm(s.arrive)}`.replace(/\s+/g, ' '), `#${round} ${hm(s.arrive)}`);
+      tone = 'blue'; group = 'stops';
+    }
+    const m = chip(map, [s.lat, s.lng], text, { tone, side, group });
+    if (m) { map.removeLayer(m); layer.addLayer(m); }
+  });
+  const b = drawn.localBounds;
+  if (b && b.isValid()) frame(map, [b.getSouthWest(), b.getNorthEast()], { top: 112, under: 64, side: 64 });
 }
 
 export function rideHTML(pkg) {
@@ -155,6 +217,7 @@ export async function render(root, { params }) {
   recordView(pkg);
   const stops = pkg.stops || [];
   const first = stops[0];
+  const head = detailTitle(pkg);
   const modes = (pkg.legs || []).map((l) => l.mode);
   const hasFarHome = stops.some((s) => s.kind === 'home');
   const why = pkg.dispersion ? (getLang() === 'en' ? (pkg.dispersion.why_en || pkg.dispersion.why) : pkg.dispersion.why) : '';
@@ -175,8 +238,8 @@ export async function render(root, { params }) {
       </div>
       <div class="panel">
         <span class="grab" aria-hidden="true"></span>
-        <h1 class="panel-h" tabindex="-1">${esc(shortTitle(pkg))}</h1>
-        ${first ? `<p class="dt-when num">${esc(`${dateLabel(first.depart || first.arrive)} ${spanText(pkg)}`)}</p>` : ''}
+        <h1 class="panel-h" tabindex="-1">${esc(head.name)}</h1>
+        ${first ? `<p class="dt-when">${head.where ? `${esc(head.where)} · ` : ''}<span class="num">${esc(`${dateLabel(first.depart || first.arrive)} ${spanText(pkg)}`)}</span></p>` : ''}
         <p class="sr-only" id="map-alt">${esc(tt('지도에 그린 동선은 아래 동선 목록에 같은 순서와 번호로 적혀 있어요.', 'The route on the map is listed below with the same numbers.'))}</p>
         <div class="dt-price">
           <p class="dt-now num"><span>${wonHTML(price.package_total)}</span><span class="dt-unit">${esc(tt('1인', 'each'))}</span></p>
@@ -187,7 +250,8 @@ export async function render(root, { params }) {
         <button type="button" class="btn btn-primary btn-cta btn-block dt-buy" data-role="buy">${esc(buyLabel)}</button>
         <section class="dt-sec" aria-labelledby="tl-h">
           <div class="dt-sec-h"><h2 id="tl-h">${esc(tt('동선', 'Route'))}</h2></div>
-          <ol class="timeline" data-role="tl">${timelineHTML(pkg, null)}</ol>
+          <ol class="timeline" data-role="tl">${timelineHTML(pkg)}</ol>
+          ${realNoteHTML(pkg)}
         </section>
         <section class="dt-sec ride-card" aria-labelledby="ride-h">
           <div class="dt-sec-h"><h2 id="ride-h">${esc(rideTitle)}</h2></div>
@@ -252,7 +316,7 @@ export async function render(root, { params }) {
   // map: the same drawing as the package list (real walking lines, numbered stops, time labels)
   const map = stageMap(root.querySelector('[data-role="map"]'), { zoom: 15 });
   const layer = map ? window.L.layerGroup().addTo(map) : null;
-  if (map) drawOnMap(map, layer, pkg);
+  if (map) drawDetailMap(map, layer, pkg);
   // enrich: dataset names next to the IDs (non-blocking, cached)
   api.get('/api/sources').then((src) => {
     const names = datasetNames(src);

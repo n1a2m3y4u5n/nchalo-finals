@@ -98,10 +98,10 @@ function watchTiles(map, tiles, el) {
 }
 
 /** A label floating on the map. tone: 'ink' (dark), 'blue', '' (white). side: where the text sits from the point. */
-export function chip(map, ll, text, { tone = '', side = 'r', dot = false } = {}) {
+export function chip(map, ll, text, { tone = '', side = 'r', dot = false, group = '' } = {}) {
   if (!map) return null;
   const L = window.L;
-  const html = `<span class="chip-in t-${tone || 'w'} s-${side}" data-side="${side}">${dot ? '<i class="chip-dot"></i>' : ''}<b>${esc(text)}</b></span>`;
+  const html = `<span class="chip-in t-${tone || 'w'} s-${side}" data-side="${side}"${group ? ` data-group="${esc(group)}"` : ''}>${dot ? '<i class="chip-dot"></i>' : ''}<b>${esc(text)}</b></span>`;
   const m = L.marker(ll, { icon: L.divIcon({ className: 'mchip', html, iconSize: [0, 0], iconAnchor: [0, 0] }), interactive: false, keyboard: false, zIndexOffset: 500 }).addTo(map);
   m.on('add', () => requestAnimationFrame(() => declutter(map)));
   return m;
@@ -132,6 +132,10 @@ export function declutter(map) {
     }
     if (!ok) { el.classList.remove('s-r', 's-l', 's-b', 's-t'); el.classList.add(`s-${first}`); el.style.visibility = 'hidden'; }
   });
+  // a group of labels (the numbered stops) is all or nothing: a few labelled stops among unlabelled ones reads as a mistake
+  const groups = new Map();
+  map.getContainer().querySelectorAll('.chip-in[data-group]').forEach((el) => { const g = el.dataset.group; groups.set(g, [...(groups.get(g) || []), el]); });
+  groups.forEach((els) => { if (els.some((el) => el.style.visibility === 'hidden')) els.forEach((el) => { el.style.visibility = 'hidden'; }); });
 }
 
 /** Point marks: 'venue' (black ring), 'pin' (blue dot with halo), 'num' (numbered blue disc), 'station' (white ring). */
