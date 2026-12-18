@@ -26,7 +26,7 @@ import math
 import re
 from typing import Iterable
 
-from . import data, geo
+from . import data, geo, subway_tracks
 
 ORIGIN_K = 3
 DEST_K = 3
@@ -354,10 +354,12 @@ def _build(nodes: list[tuple], origin, home, co) -> dict:
         km = sum(geo.dist_km(co[a[0]], co[b[0]]) for a, b in zip(r, r[1:]))
         mins = sum(hop_minutes(geo.dist_km(co[a[0]], co[b[0]])) for a, b in zip(r, r[1:]))
         ride_km += km
-        secs.append({"mode": "subway", "minutes": round(mins, 1), "distance_m": round(km * 1000),
-                     "lines": [line], "start": r[0][0], "end": r[-1][0], "stations": len(r) - 1,
-                     "subway_code": SUBWAY_CODE.get(line), "direction": direction(line, [n for n, _ in r]),
-                     "path": [[co[n][0], co[n][1]] for n, _ in r]})
+        sec = {"mode": "subway", "minutes": round(mins, 1), "distance_m": round(km * 1000),
+               "lines": [line], "start": r[0][0], "end": r[-1][0], "stations": len(r) - 1,
+               "subway_code": SUBWAY_CODE.get(line), "direction": direction(line, [n for n, _ in r]),
+               "path": [[co[n][0], co[n][1]] for n, _ in r]}
+        subway_tracks.enrich_section(sec, source="local")
+        secs.append(sec)
     if not rides:
         return {}
     secs.append(_walk(co[rides[-1][-1][0]], home))

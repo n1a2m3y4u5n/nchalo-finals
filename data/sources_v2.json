@@ -211,5 +211,22 @@
   },
   "script": "pipeline/build_walknet.py",
   "engine": "engine/walknet.py (A* shortest_path), engine/hooks_walknet.py"
+ },
+ {
+  "file": "subway_lines.json",
+  "datasets": [
+   {
+    "id": "OSM-SUBWAY",
+    "name": "OpenStreetMap 수도권 지하철 선로 (route=subway, light_rail, train)",
+    "license": "ODbL 1.0",
+    "attribution": "© OpenStreetMap contributors (ODbL)",
+    "url": "https://www.openstreetmap.org/copyright",
+    "osm_base": "2026-12-18T12:02:01Z"
+   }
+  ],
+  "method": "Overpass API로 수도권 범위(37.15~37.80, 126.55~127.35)의 route=subway, light_rail 및 수도권 전철 route=train 관계를 한 번 수집. 노선·지선별 대표 관계의 선로 way를 연결하고 4m Douglas-Peucker 단순화·소수 5자리 반올림으로 저장.",
+  "built_at": "2026-12-18T21:05:00+09:00",
+  "script": "tools/build_subway_lines.py",
+  "engine": "engine/subway_tracks.py"
  }
 ]

@@ -29,9 +29,11 @@ function extEnds(pkg) {
 
 /** 귀가 경로 상태: { real: sections 있음, sections, from(마지막 가게), to(집 좌표|null) } 또는 null(지하철 귀가가 아님). */
 export function homeRoute(b, hp) {
-  if (!hp || hp.mode !== 'subway') return null;
+  if (!hp) return null;
   const r = hp.route || null;
   const secs = r && !r.approx && Array.isArray(r.sections) ? r.sections.filter((s) => s && s.mode) : [];
+  const transitHome = hp.mode === 'subway' || (hp.mode === 'intercity' && (hp.local_mode === 'subway' || secs.some((s) => s.mode === 'subway' || s.mode === 'bus')));
+  if (!transitHome) return null;
   const stops = (b.package.stops || []).filter((s) => typeof s.lat === 'number');
   const last = stops[stops.length - 1];
   const real = secs.some((s) => s.mode !== 'walk' && Array.isArray(s.path) && s.path.length);
