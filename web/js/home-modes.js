@@ -12,6 +12,9 @@ const m0 = (v) => Math.round(v);
 const won = (v) => `${Math.round(v).toLocaleString('ko-KR')}${tt('원', ' KRW')}`;
 const dur = (m) => fmtDur(m0(m));
 
+/** '9호선(급행)' → '9호선 급행'(#497·#499, move-transit lineText 와 같은 표기). */
+const lineParen = (v) => (v ? String(v).replace(/\((급행|일반|직행)\)/g, ' $1') : v);
+
 export const homePlanOf = (pkg) => (pkg && (pkg.home_plan || (pkg.ride_home && pkg.ride_home.home_plan))) || null;
 
 /** "2호선 → 8호선 환승 1회" 같은 문구에서 뒤의 환승 횟수를 덜어 경로만 남긴다(남는 게 없으면 그대로). */
@@ -36,7 +39,7 @@ export function homeModes(hp) {
     const total = r.route_minutes + (lm && lm.mode === 'walk' ? lm.minutes : 0);
     const via = ic ? tt(`${ic.terminal}까지${ic.kind ? `, ${ic.kind} 따로` : ''}`, `to ${ic.terminal}${ic.kind ? `, ${ic.kind} extra` : ''}`)
       : bus.length ? tt(`버스 ${bus.map((b) => b.bus_no || b.line).filter(Boolean).slice(0, 2).join('·')} 포함`, `incl. bus ${bus.map((b) => b.bus_no || b.line).filter(Boolean).slice(0, 2).join('·')}`)
-        : tripNote(r.transfer_text);
+        : tripNote(lineParen(r.transfer_text));
     out.push({ key: 'transit', label: tt('대중교통', 'Transit'), time: dur(total), cost: num(r.fare_won) ? won(r.fare_won) : '', note: via });
   } else if (hp.mode === 'subway' || hp.mode === 'intercity') {
     out.push({ key: 'transit', label: tt('대중교통', 'Transit'), time: tt('경로 어림', 'approx.'), cost: '', note: hp.station ? tt(`${hp.station}역에서`, `from ${hp.station}`) : '' });
@@ -75,7 +78,7 @@ function stepsHTML(pkg, hp, open) {
   const hr = homeRoute({ package: pkg }, hp);
   if (!hr || !hr.real) return '';
   const r = hp.route || {};
-  const sum = r.transfer_text ? r.transfer_text.replace(/\((급행|일반|직행)\)/g, ' $1') : tt('길 순서', 'Steps');   // '9호선(급행)' → '9호선 급행'(#497)
+  const sum = r.transfer_text ? lineParen(r.transfer_text) : tt('길 순서', 'Steps');
   return `<details class="hm-steps"${open ? ' open' : ''}><summary><b>${esc(tt('대중교통 길 순서', 'Transit steps'))}</b><span>${esc(sum)}</span></summary>${legsHTML({ ...hr, ext: null })}</details>`;
 }
 
