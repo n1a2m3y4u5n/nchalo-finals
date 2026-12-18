@@ -56,9 +56,18 @@ export function stageMap(el, { center = [KSPO.lat, KSPO.lng], zoom = 15 } = {}) 
   map.setView(center, zoom);
   el.setAttribute('role', 'img');
   const boot = setTimeout(() => { if (map._mapPane) map.invalidateSize(); }, 80); // 그 사이 화면이 지도를 지웠으면 건너뛴다
-  map.on('unload', () => { clearTimeout(boot); clearTimeout(map._frameT); }); // 지도가 지워진 뒤에는 어떤 타이머도 지도를 만지지 않는다
+  map.on('unload', () => { clearTimeout(boot); clearTimeout(map._frameT); clearTimeout(map._refitT); }); // 지도가 지워진 뒤에는 어떤 타이머도 지도를 만지지 않는다
   if ('ResizeObserver' in window) {
-    const ro = new ResizeObserver(() => { if (map._mapPane) map.invalidateSize(); });
+    // 크기가 크게 바뀌면(화면 회전, PC 창을 폰 폭으로 줄임) 마지막 틀을 다시 맞춘다: 바뀐 칸에서 핀이 밖으로 나가지 않게
+    let last = null;
+    const ro = new ResizeObserver(() => {
+      if (!map._mapPane) return;
+      map.invalidateSize();
+      const r = el.getBoundingClientRect();
+      const big = last && (Math.abs(r.width - last.w) > 40 || Math.abs(r.height - last.h) > 40);
+      if (!last || big) last = { w: r.width, h: r.height };
+      if (big && map._lastFrame) { clearTimeout(map._refitT); map._refitT = setTimeout(() => { if (map._mapPane && map._lastFrame) frame(map, ...map._lastFrame); }, 120); }
+    });
     ro.observe(el);
     map.on('unload', () => ro.disconnect());
   }
@@ -158,8 +167,27 @@ export function line(map, pts, cls = 'rt') {
 const reducedMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 /** Fit points into the visible part of the map (the panel covers the bottom `under` px). */
-export function frame(map, pts, { top = 96, under = 40, side = 40, maxZoom = 16 } = {}) {
+/** 지도 아래를 덮는 시트(같은 화면의 .panel)가 지도 칸을 얼마나 가리는지(px). 옆에 놓인 패널(넓은 화면)은 0. */
+function coveredBelow(map) {
+  try {
+    const el = map.getContainer();
+    const scr = el.closest('.scr');
+    const panel = scr && scr.querySelector(':scope .panel');
+    if (!panel) return 0;
+    const m = el.getBoundingClientRect();
+    const p = panel.getBoundingClientRect();
+    const across = Math.min(m.right, p.right) - Math.max(m.left, p.left) > m.width * 0.6;
+    if (!across || p.top <= m.top + 80 || p.top >= m.bottom) return 0;
+    return Math.round(m.bottom - p.top);
+  } catch (_) { return 0; }
+}
+
+export function frame(map, pts, opts = {}) {
   if (!map || !pts.length) return;
+  map._lastFrame = [pts, opts];
+  const { top = 96, side = 40, maxZoom = 16 } = opts;
+  const h = map.getSize ? map.getSize().y : 0;
+  const under = Math.min(Math.max(opts.under == null ? 40 : opts.under, coveredBelow(map) + 24), Math.max(40, h - top - 120)); // 시트가 덮은 만큼은 보이는 칸이 아니다
   const L = window.L;
   const b = L.latLngBounds(pts);
   const o = { paddingTopLeft: [side, top], paddingBottomRight: [side, under], maxZoom, animate: !reducedMotion() };

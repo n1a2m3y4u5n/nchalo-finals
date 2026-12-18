@@ -83,6 +83,21 @@ function watch(map, recs, avoid) {
         r.el.classList.toggle('mm-dup', dup);
         r.el.style.marginLeft = '-15px';
         r.el.style.marginTop = hit ? '21px' : '-15px';
+        // 이름표("혜화역 4호선", "택시 타는 곳")가 가게 핀을 덮으면 반대쪽으로 뒤집고, 그래도 덮으면 이름표만 숨긴다(표지 원은 남는다)
+        if (cap) {
+          cap.style.visibility = '';
+          const box = c.getBoundingClientRect();
+          const covers = () => {
+            const q = cap.getBoundingClientRect();
+            if (!q.width) return false;
+            const x0 = q.left - box.left; const x1 = q.right - box.left; const y0 = q.top - box.top; const y1 = q.bottom - box.top;
+            return pins.some((v) => v.x + 18 > x0 - 2 && v.x - 18 < x1 + 2 && v.y + 18 > y0 - 2 && v.y - 18 < y1 + 2);
+          };
+          if (covers()) {
+            r.el.classList.toggle('mm-flip');
+            if (covers()) { r.el.classList.toggle('mm-flip'); cap.style.visibility = 'hidden'; }
+          }
+        }
       });
     } catch (_) { /* 지도 틀이 아직 없다 */ }
   };

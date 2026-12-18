@@ -276,7 +276,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
     }));
     const icons = [];
     list.forEach((x) => {
-      x.dot = z <= 13 || icons.some((q) => Math.hypot(q.c.x - x.c.x, q.c.y - x.c.y) < 28);
+      x.dot = z <= 13 || icons.some((q) => Math.hypot(q.c.x - x.c.x, q.c.y - x.c.y) < 36); // 핀 지름(36px)보다 가까우면 겹친다
       if (!x.dot) icons.push(x);
     });
     const pills = [];

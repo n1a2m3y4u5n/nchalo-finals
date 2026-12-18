@@ -240,7 +240,7 @@ export async function kakaoHomeMap(el, { center = [37.5199, 127.1272], zoom = 15
       const list = [];
       order.forEach((i) => items[i].pins.forEach((m) => { const cap = m.el.querySelector('.rcap'); if (cap) list.push({ i, m, cap, c: pt(m.ll), dot: false }); }));
       const icons = [];
-      list.forEach((x) => { x.dot = z <= 13 || icons.some((q) => Math.hypot(q.c.x - x.c.x, q.c.y - x.c.y) < 28); if (!x.dot) icons.push(x); });
+      list.forEach((x) => { x.dot = z <= 13 || icons.some((q) => Math.hypot(q.c.x - x.c.x, q.c.y - x.c.y) < 36); if (!x.dot) icons.push(x); }); // 핀 지름(36px)보다 가까우면 겹친다
       const pills = [];
       list.forEach((x) => {
         let state = x.dot ? 'is-dot' : 'is-bare';
