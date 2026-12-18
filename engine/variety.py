@@ -21,7 +21,8 @@ KIND_REPEAT = 0.3
 RECENT = 0.4
 FORCE = 3.0
 NOVELTY = {"escape": 0.3, "exhibit": 0.3, "popup": 0.3, "music": 0.25, "boardgame": 0.25, "bowling": 0.2, "game": 0.2,
-           "comic": 0.15, "walk": 0.15, "photo": 0.1, "cinema": 0.1, "karaoke": 0.1, "billiards": 0.1}
+           "comic": 0.15, "walk": 0.15, "photo": 0.1, "cinema": 0.1, "karaoke": 0.1, "billiards": 0.1,
+           "climbing": 0.25, "vr": 0.2, "screen_baseball": 0.2, "crane": 0.1, "craft": 0.25, "pingpong": 0.15}
 MUSIC_BIZ = "LP·재즈바"
 
 
@@ -98,10 +99,13 @@ def score(ctx, route: list[dict]) -> float:
 
 
 # 패키지 이름: 실제 정거장 종류에서만 만든다(없는 사실·인기·순위 말을 붙이지 않는다). 가장 눈에 띄는 놀거리가 이름을 정한다.
-PLAY = ("karaoke", "escape", "boardgame", "game", "bowling", "billiards", "comic", "photo", "cinema")
+PLAY = ("karaoke", "escape", "boardgame", "game", "bowling", "billiards", "comic", "photo", "cinema",
+        "climbing", "vr", "screen_baseball", "crane", "craft", "pingpong")
 _PLAY_NAME = {"karaoke": ("노래방", "Karaoke"), "escape": ("방탈출", "Escape room"), "boardgame": ("보드게임", "Board game"),
               "game": ("오락실", "Arcade"), "bowling": ("볼링", "Bowling"), "billiards": ("당구", "Billiards"),
-              "comic": ("만화카페", "Comic cafe"), "photo": ("셀프 사진", "Photo booth"), "cinema": ("심야 영화", "Late movie")}
+              "comic": ("만화카페", "Comic cafe"), "photo": ("셀프 사진", "Photo booth"), "cinema": ("심야 영화", "Late movie"),
+              "climbing": ("클라이밍", "Climbing"), "vr": ("VR", "VR"), "screen_baseball": ("스크린야구", "Screen baseball"),
+              "crane": ("인형뽑기", "Claw machines"), "craft": ("공방 체험", "Craft class"), "pingpong": ("탁구", "Table tennis")}
 _BASE_EN = {"놀이공원형": "Arcade-hopping", "전시 감상": "Night exhibition", "밤 마켓 구경": "Night market", "음악 바": "Music bar",
             "야경 산책": "Night walk", "한잔": "Drinks", "디저트 투어": "Dessert tour", "저녁과 디저트": "Dinner & dessert",
             "든든한 저녁": "Hearty dinner", "밤 나들이": "Night out", "코인노래방": "Coin karaoke"}
@@ -173,9 +177,14 @@ def package_names(route: list[dict]) -> list[tuple[str, str]]:
     return uniq
 
 
+HIDDEN_NAME = ("숨은 핫플 찾기 패키지", "Hidden gems package")
+
+
 def pick_name(ctx, route: list[dict]) -> dict:
     """보이는 안들(이번 추천) 안에서 겹치지 않는 이름을 고른다. 다 겹치면 기본 이름."""
     names = package_names(route)
+    if sum(1 for n in route if n.get("tier") == "hidden" and n.get("list")) >= 2:
+        names = [HIDDEN_NAME] + names    # 숨은 핫플이 둘 이상일 때만, 이번 추천에서 한 안에만(#651)
     d = getattr(ctx, "div", None)
     used = d.setdefault("names", set()) if d is not None else set()
     ko, en = next((o for o in names if o[0] not in used), names[0])

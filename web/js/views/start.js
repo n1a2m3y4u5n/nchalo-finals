@@ -26,6 +26,7 @@ import { trendDetailHTML } from '../home-detail.js';
 import { ACT_KO, ACT_WORD, isActivity } from '../activity-kinds.js';
 import { partnerHomeBannerHTML } from '../partner-ads.js';
 import { activeDate, dateRowHTML, wireDateRow, eventsOn, isOver, whenText, nightText, defaultTime, clampTime, startIso, isFuture, isWeekendNight } from '../date-pick.js';
+import { wireHomeSheet } from '../home-sheet.js';
 const ACT_EN = Object.fromEntries(Object.entries(ACT_WORD).map(([k, v]) => [k, v[1]]));
 
 const evName = (e) => evTitle(e);
@@ -199,7 +200,7 @@ export async function render(root) {
       <div class="stage-el" data-role="map" aria-label="${esc(tt('공연장에서 갈 수 있는 동선 지도', 'Map of routes from the venue'))}"></div>
     </div>
     <div class="panel panel-home">
-      <section class="bp" aria-labelledby="bp-h">
+      <section class="bp" data-tour="home-ticket" aria-labelledby="bp-h">
         <div class="bp-face">
           <div class="bp-top">
             <div class="bp-head">
@@ -420,6 +421,8 @@ export async function render(root) {
   const fit = () => { scr.style.setProperty('--home-bp-h', `${Math.ceil(tk.getBoundingClientRect().height)}px`); if (map) map.invalidateSize(); if (kmap) kmap.relayout(); };
   const ro = window.ResizeObserver ? new ResizeObserver(fit) : null;
   if (ro) ro.observe(tk); else fit();
+  // 탑승권 시트(#660): 손잡이로 지도 칸을 peek·기본·full 로. 높이가 붙은 뒤 지도와 동선 틀을 다시 맞춘다
+  const sheet = wireHomeSheet({ scr, bp: tk, relayout: () => { if (map) { map.invalidateSize(); if (map._lastFrame) frame(map, ...map._lastFrame); } if (kmap) { kmap.relayout(); if (kmap.refit) kmap.refit(); } } });
   let ctl = null;
   let venuePinMarker = null;
   let exitLayer = null;
@@ -637,5 +640,5 @@ export async function render(root) {
   });
   drawTicket();
 
-  return () => { gone = true; if (ro) ro.disconnect(); routeSeq += 1; closeSheet(); closeSheet('hype'); if (map) map.remove(); if (kmap) kmap.remove(); };
+  return () => { gone = true; sheet.destroy(); if (ro) ro.disconnect(); routeSeq += 1; closeSheet(); closeSheet('hype'); if (map) map.remove(); if (kmap) kmap.remove(); };
 }

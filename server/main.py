@@ -34,6 +34,7 @@ from .datastore import DataStore  # noqa: E402
 from .engine_bridge import EngineBridge  # noqa: E402
 from .errors import ApiError, EngineUnavailable, install_handlers  # noqa: E402
 from .guards import GuardMiddleware, HeadersMiddleware, RateLimitConfig, TokenBucketLimiter  # noqa: E402
+from .security import CORS_LOCAL_RE, CORS_ORIGINS as SEC_CORS_ORIGINS, SecurityState  # noqa: E402  (#667)
 from .ai import register_ai_routes  # noqa: E402  (O8, SPEC-v2)
 from . import anyvenue  # noqa: E402  (#309 서울 어디서나 공연 동선)
 from . import taste as taste_mod  # noqa: E402  (취향 설문 #471)
@@ -407,14 +408,16 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
     install_handlers(app)
 
     # 미들웨어: 나중에 추가한 것이 바깥쪽이다. CORS → GZip → 헤더 → 요청 제한/본문 제한 → 라우터
-    app.add_middleware(GuardMiddleware, limiter=limiter)
+    security = SecurityState.from_env()  # 무거운 계산 동시 실행 상한·비상 잠금(#667)
+    app.state.security = security
+    app.add_middleware(GuardMiddleware, limiter=limiter, security=security)
     app.add_middleware(HeadersMiddleware)
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     extra_origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=extra_origins,
-        allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$",
+        allow_origins=SEC_CORS_ORIGINS + extra_origins,  # nchalo.com + 로컬 개발만(#667)
+        allow_origin_regex=CORS_LOCAL_RE,
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["*"],
         max_age=600,
@@ -430,6 +433,8 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
             body["engine"] = await run_in_threadpool(st.engine.status)
             body["walknet"] = {**(getattr(st, "walknet", None) or {"installed": False, "reason": "시작 전"}),
                                "warmed": getattr(st, "walknet_graphs", None)}
+            body["guard"] = {"heavy": request.app.state.security.gate.describe(),
+                             "lockdown": request.app.state.security.lockdown.active()}
         return ok(body)
 
     @app.get("/api/areas")

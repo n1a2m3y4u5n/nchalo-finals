@@ -42,11 +42,14 @@ def fake_ai(app, script, env=None):
     return client
 
 
-def planned(app):
+def planned(app, with_activity=False):
+    """첫 코스. 놀거리 자료가 늘어도 같은 코스가 나오게 기본은 놀거리를 뺀다(with_activity=True 면 놀거리가 든 코스)."""
     c = TestClient(app)
-    d = c.post("/api/plan", json=REQ).json()
+    d = c.post("/api/plan", json={**REQ, **({} if with_activity else {"taste": {"avoid": ["activity"]}})}).json()
     d = d.get("data", d)
-    return c, d["plan_id"], d["packages"][0]
+    pkgs = d["packages"]
+    pkg = next((p for p in pkgs if any(s.get("activity") for s in p["stops"])), pkgs[0]) if with_activity else pkgs[0]
+    return c, d["plan_id"], pkg
 
 
 def go(c, pid, pkg, message, **kw):
@@ -92,7 +95,7 @@ def test_booking_uses_the_revised_package(no_ai):
 
 
 def test_unfit_request_keeps_original_with_a_sentence(no_ai):
-    c, pid, pkg = planned(no_ai)
+    c, pid, pkg = planned(no_ai, with_activity=True)
     d = go(c, pid, pkg, "노래방 하나 넣어 줘")   # 이 코스에는 놀거리가 이미 있다
     assert d["changed"] is False and d["plan_id"] == pid and d["package"]["id"] == pkg["id"]
     assert d["reply"].endswith("그대로 두었어요.") and d["code"] == "one_activity"

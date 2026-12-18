@@ -44,7 +44,8 @@ _KIND_EN = {"restaurant": "Restaurant", "bar": "Pub", "pub": "Pub", "cafe": "Caf
             "bakery": "Bakery", "karaoke": "Karaoke", "game": "Arcade", "culture": "Culture space",
             "boardgame": "Board game cafe", "escape": "Escape room", "bowling": "Bowling", "billiards": "Billiards",
             "comic": "Comic cafe", "photo": "Photo booth", "cinema": "Cinema", "walk": "Night walk", "exhibit": "Exhibition",
-            "popup": "Pop-up"}
+            "popup": "Pop-up", "climbing": "Climbing", "vr": "VR arcade", "screen_baseball": "Screen baseball",
+            "crane": "Claw machines", "craft": "Craft workshop", "pingpong": "Table tennis"}
 
 
 def kind_en(kind) -> str:

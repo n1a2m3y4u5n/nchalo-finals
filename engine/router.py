@@ -22,6 +22,7 @@ from datetime import timedelta
 from . import alley_score, anywhere, capacity, congestion, data, dispersion, enlocal, evidence, farhome, geo, grouping, homeplan, pricing, textutil
 from . import party, plan_extras, tastefit, weather_pref  # 실내 선호·자차·실시간 지하철(#230)
 from . import activities, bike_live, variety
+from . import place_tier  # 핫플·숨은 핫플 등급과 섞기 규칙(#651)
 from .textutil import fmt_dur
 
 MODES = ("event", "daily", "foreign")
@@ -34,7 +35,8 @@ SERVICE_FEE = {"event": 1500, "daily": 1500, "foreign": 1500}
 KIND_UTIL = {"restaurant": 1.0, "bar": 0.9, "cafe": 0.55, "dessert": 0.6, "spot": 0.5,
              # 놀거리(#activities): 식사·술보다 조금 낮게 두고, 코스에 섞였을 때 MIX_BONUS 로 끌어올린다
              "karaoke": 0.85, "boardgame": 0.8, "escape": 0.75, "game": 0.6, "bowling": 0.65, "billiards": 0.55, "comic": 0.5,
-             "photo": 0.55, "cinema": 0.6, "walk": 0.5, "exhibit": 0.65, "popup": 0.65}
+             "photo": 0.55, "cinema": 0.6, "walk": 0.5, "exhibit": 0.65, "popup": 0.65,
+             "climbing": 0.7, "vr": 0.6, "screen_baseball": 0.65, "crane": 0.5, "craft": 0.65, "pingpong": 0.55}
 # 코스 섞기: 정거장이 둘 이상이면 놀거리 하나를 넣은 경로에 가산(테마별). 취향 설문에 하고 싶은 것을 고르면 모든 안에 준다.
 # 아무것도 안 골랐으면 1안(균형)·3안(골목 깊이)에 크게, 2안(한적)에는 작게 줘서 세 안 가운데 대략 절반에 놀거리가 들어가게 한다
 # (2026-12-18 측정: 행사 12건 + 일상 6건 × 3안 = 54안 중 44%).
@@ -378,7 +380,24 @@ def _spot_act_node(q, p: dict) -> dict:
 
 def _poi_node(q, poi: dict, alley: dict | None, role: str = "poi") -> dict:
     n = _poi_node_base(q, poi, alley, role)
+    _tier_node(q, n, poi, alley)
     return _act_fields(q, poi, n) if activities.is_activity(n["poi_kind"]) else n
+
+
+def mix_enabled() -> bool:
+    """환경변수 NCHALO_MIX_RULE (기본 "1"). "0" 이면 핫플·숨은 핫플 섞기 규칙을 끈다(전후 비교용)."""
+    return os.environ.get("NCHALO_MIX_RULE", "1").strip().lower() not in ("0", "false", "off", "no", "")
+
+
+def _tier_node(q, n: dict, poi: dict, alley: dict | None) -> None:
+    """가게 정거장에 활성 등급(핫플·숨은 핫플·보통)을 붙인다. 가게 자신의 상권·좌표 기준(놀거리가 이웃 골목에 붙어도)."""
+    own = {"alley_code": poi.get("alley_code"), "lat": poi.get("lat"), "lng": poi.get("lng")}
+    anchor = n.get("role") == "popular" or (alley or {}).get("role") == "anchor"
+    try:
+        t = place_tier.classify(q["area"], own, poi, anchor=anchor, today=q["t0"].date())
+    except Exception:  # noqa: BLE001 - 등급 자료가 없으면 보통
+        t = {"tier": place_tier.NORMAL, "score": None, "why": ""}
+    n["tier"], n["busy"], n["tier_why"] = t["tier"], t.get("score"), t.get("why")
 
 
 def _poi_node_base(q, poi: dict, alley: dict | None, role: str = "poi") -> dict:
@@ -476,6 +495,8 @@ def _candidates(ctx: _Ctx, start: dict, theme: dict, used: dict, radius_km: floa
                 n["out_of_scope"] = True
             out.append(n)
     out += _reach_acts(ctx, ref, theme, alleys, pois_idx, used, {c["ref"] for c in out})
+    if mix_enabled():
+        out += _tier_extras(ctx, ref, theme, used, out, radius_km, pois_idx)
     out += _spot_acts(ctx, start, ref, radius_km, theme)
     if q["mode"] in ("daily", "foreign") or "야경" in q["prefs"] or "산책" in q["prefs"]:
         for p in data.places(ctx.area):
@@ -489,6 +510,97 @@ def _candidates(ctx: _Ctx, start: dict, theme: dict, used: dict, radius_km: floa
             n["util"] = _util(q, n, theme)
             out.append(n)
     return out
+
+
+MIX_EXTRA = 3          # 후보에 핫플(또는 숨은 핫플)이 이보다 적을 때 반경 안에서 더 붙일 가게 수(골목당 1곳)
+
+
+def _tier_extras(ctx: _Ctx, ref, theme: dict, used: dict, have: list[dict], radius_km: float, pois_idx: dict) -> list[dict]:
+    """섞기 규칙 후보: 후보에 숨은 핫플·핫플이 MIX_EXTRA 곳보다 적으면 반경 안 다른 골목에서 가까운 곳을 더한다
+    (일상 모드는 뜬 상권 포함, 행사 밤은 분산 골목만).
+    밤 영업 근거 없는 골목·좌석이 다 찬 골목·취향과 미성년 거르기는 다른 후보와 같다."""
+    q = ctx.q
+    need = [t for t in (place_tier.HIDDEN, place_tier.HOT) if sum(1 for c in have if c.get("tier") == t and not c.get("act")) < MIX_EXTRA]
+    if not need:
+        return []
+    refs = {c["ref"] for c in have}
+    w1 = min(q["t_limit"], q["t0"] + timedelta(minutes=capacity.VISIT_WINDOW_MIN))
+    want = set().union(*(PREF_KINDS.get(p, set()) for p in q["prefs"])) if q["prefs"] else set()
+    want |= tastefit.want_kinds(q)
+    gu = ctx.scope_gu if q.get("district_scope") == "same_gu" else None
+    rows = []
+    for a in ctx.alleys.values():
+        code = str(a["code"])
+        if not pois_idx.get(code) or geo.dist_km(ref, a) > radius_km:
+            continue
+        if a.get("role") == "anchor" and ctx.q["mode"] == "event":
+            continue                       # 행사 밤에는 뜬 상권(앵커)으로 보내지 않는다(분산). 핫플은 분산 골목 안 붐비는 곳
+        if gu and a.get("district") and a.get("district") != gu:
+            continue
+        if not capacity.night_status(a)[0]:
+            continue
+        if ctx.ledger is not None and ctx.ledger.remaining_seats(a["code"], q["t0"], w1) < ctx.need:
+            continue
+        ps = tastefit.drop(q, party.drop_bars(q, [p for p in pois_idx[code] if p.get("id") not in used.get("_pois", set())
+                                                  and str(p.get("id")) not in refs
+                                                  and not activities.is_activity(p.get("kind"))]))
+        kinds = set()
+        for p in sorted(ps, key=lambda p: (0 if (p.get("kind") in want or tastefit.matches_want(q, p)) else 1,
+                                           DWELL.get(p.get("kind"), 45), geo.stable_seed(p["id"], theme["id"]))):
+            if p.get("kind") in kinds:
+                continue
+            n = _poi_node(q, p, a)
+            if n.get("tier") not in need:
+                break                      # 같은 상권 가게는 등급이 같다
+            kinds.add(p.get("kind"))
+            rows.append((geo.dist_km(ref, a), code, len(kinds), n, a))
+            if len(kinds) >= 3:            # 골목마다 다른 종류 셋(취향 종류 먼저, 그다음 짧게 머무는 종류: 막차 여유가 적을 때)
+                break
+    out = []
+    for t in need:
+        for _d, _c, _k, n, a in sorted((r for r in rows if r[3]["tier"] == t), key=lambda r: r[:3])[:2 * MIX_EXTRA]:
+            n["util"] = _util(q, n, theme)
+            n["district"] = a.get("district")
+            n["mix_extra"] = True
+            out.append(n)
+    return out
+
+
+def _paid_tiers(route: list[dict]) -> set:
+    return {n.get("tier") for n in route if n.get("role") in ("poi", "popular") and n.get("list")}
+
+
+def _enforce_mix(ctx: _Ctx, route: list[dict], cur_v: float, cands: list[dict], theme: dict, used: dict, depart0,
+                 fixed: int, max_stops: int):
+    """섞기 규칙: 후보가 있으면 숨은 핫플 1곳·핫플 1곳 이상을 넣는다. 넣거나(정거장 수 한도 안) 바꿔 끼우되,
+    _evaluate 의 모든 가드(영업시간·미성년 22시·막차 여유·예산·종류 겹침·좌석)를 통과한 안만 받는다."""
+    q = ctx.q
+    want = set().union(*(PREF_KINDS.get(p, set()) for p in q["prefs"])) if q["prefs"] else set()
+    want |= tastefit.want_kinds(q)
+    keep_node = (lambda n: n.get("poi_kind") in want)   # 취향(설문·고른 종류)으로 고른 정거장은 바꾸지 않는다
+    for need in (place_tier.HIDDEN, place_tier.HOT):
+        have = _paid_tiers(route)
+        if need in have:
+            continue
+        keep = have & {place_tier.HIDDEN, place_tier.HOT}
+        best = None
+        for c in cands:
+            if c.get("tier") != need or c in route or c.get("role") != "poi":
+                continue
+            trials = []
+            if len(route) - fixed < max_stops:
+                trials += [route[:pos] + [c] + route[pos:] for pos in range(fixed, len(route) + 1)]
+            trials += [route[:i] + [c] + route[i + 1:] for i in range(fixed, len(route))
+                       if not keep_node(route[i]) or route[i].get("poi_kind") == c.get("poi_kind")]   # 같은 종류끼리는 바꿔도 취향 유지
+            for tr in trials:
+                if not keep <= _paid_tiers(tr) or not any(n.get("role") == "poi" for n in tr):
+                    continue
+                ev = _evaluate(ctx, tr, theme, used, depart0)
+                if ev and (best is None or ev[0] > best[1]):
+                    best = (tr, ev[0])
+        if best:
+            route, cur_v = best
+    return route, cur_v
 
 
 def _reach_acts(ctx: _Ctx, ref, theme: dict, alleys: list, pois_idx: dict, used: dict, have: set) -> list[dict]:
@@ -705,6 +817,8 @@ def _orienteer(ctx: _Ctx, start: dict, depart0, cands: list[dict], theme: dict, 
                     best = (trial, ev[0])
         if best:
             route, cur_v = best
+    if mix_enabled():
+        route, cur_v = _enforce_mix(ctx, route, cur_v, cands, theme, used, depart0, fixed, max_stops)
     return route, cur_v
 
 
@@ -769,7 +883,8 @@ def _stop_dict(ctx: _Ctx, n: dict, order: int, arr, dep, lang: str) -> dict:
             "congestion": cg, "item": None, "poi_kind": n.get("poi_kind"), "biz": n.get("biz"), "list_price": n.get("list", 0),
             "alley_code": n.get("alley_code"), "alley_name": n.get("alley_name"), "alley_type": n.get("alley_type"),
             "potential": n.get("potential"), "close_by": n.get("close_by"), "res": n.get("res"),
-            "cong_code": code, **(_act_stop(n, arr, dep, lang) if n.get("act") else {})}
+            "cong_code": code, "tier": n.get("tier"), "tier_why": n.get("tier_why"), "busy": n.get("busy"),
+            **(_act_stop(n, arr, dep, lang) if n.get("act") else {})}
 
 
 def _act_stop(n: dict, arr, dep, lang: str) -> dict:
@@ -820,31 +935,70 @@ def _materialize(ctx: _Ctx, route, times, legs, theme, idx: int) -> dict:
                         "도보 구간은 OpenStreetMap 실제 보행 경로 기준(시속 4.5km), 그 밖의 이동은 직선거리×1.3 근사"
                         if any(lg.get("routed") for lg in leg_rows) else "이동 시간은 직선거리×1.3 근사"],
     }
+    _tier_summary(pkg)
     names = variety.pick_name(ctx, route)   # 정거장 종류로 지은 패키지 이름(이번 추천 안에서 겹치지 않게)
     pkg.update(names, package_name=names["package_name_en"] if lang == "en" else names["package_name_ko"])
     return pkg
 
 
+def _tier_summary(pkg: dict) -> dict:
+    """패키지의 등급 섞임: 돈 내는 가게 정거장 기준 숨은 핫플·핫플 수와 섞였는지. 정거장마다 tier_mixed 도 붙인다
+    (할인 계산과 콘솔 예산(externality)이 같은 값을 쓴다)."""
+    paid = [s for s in pkg["stops"] if s.get("role") in ("poi", "popular") and s.get("list_price")]
+    h = sum(1 for s in paid if s.get("tier") == place_tier.HIDDEN)
+    o = sum(1 for s in paid if s.get("tier") == place_tier.HOT)
+    for s in pkg["stops"]:
+        s["tier_mixed"] = h > 0
+    pkg["tier_mix"] = {"hidden": h, "hot": o, "paid": len(paid), "mixed": bool(h and o)}
+    return pkg["tier_mix"]
+
+
+def _eul(word: str) -> str:
+    w = str(word or "").strip()
+    if w and w[-1].isdigit():
+        return "을" if w[-1] in "013678" else "를"     # 영·일·삼·육·칠·팔
+    c = ord(w[-1]) if w else 0
+    return "을" if 0xAC00 <= c <= 0xD7A3 and (c - 0xAC00) % 28 else "를"
+
+
+def _tier_line(pkg: dict, lang: str) -> str | None:
+    """가격 내역 한 줄: "숨은 핫플 ○○를 들러서 핫플 △△도 10% 싸게"."""
+    stops = pkg["stops"]
+    hid = next((s for s in stops if s.get("tier") == place_tier.HIDDEN and s.get("item")), None)
+    hot = next((s for s in stops if s.get("tier") == place_tier.HOT and s.get("item") and s.get("tier_mixed")), None)
+    if not hid or not hot:
+        return None
+    r = int(round(100 * float(hot["item"].get("discount_rate") or 0)))
+    if r <= 0:
+        return None
+    if lang == "en":
+        return f"Stop by the hidden gem {hid['name']} and get {r}% off the hot spot {hot['name']} too"
+    return f"숨은 핫플 {hid['name']}{_eul(hid['name'])} 들러서 핫플 {hot['name']}도 {r}% 싸게"
+
+
 def _items(pkg: dict) -> list[dict]:
     lang = pkg["meta"]["lang"]
     items = []
+    mixed = _tier_summary(pkg)["hidden"] > 0
     for s in pkg["stops"]:
         lst = s.get("list_price") or 0
         if not lst:
             s["item"] = None
             continue
         ci = (s.get("congestion") or {}).get("index", 0.4)
-        d = pricing.dynamic_discount(ci, s.get("potential") or 0)
-        if s.get("role") == "popular":
-            d = min(d, 0.1)
-        if s.get("activity"):
-            d = min(d, activities.DISCOUNT_CAP)   # 놀거리 이용권은 할인 폭을 작게
+        d, shop = place_tier.item_discount(s, ci, mixed)
         pk = int(round(lst * (1 - d) / 100.0)) * 100
-        nm = activities.item_name(s, lang) if s.get("activity") else             (ITEM_NAME_EN if lang == "en" else ITEM_NAME).get(s.get("poi_kind"), "1인 세트")
-        it = {"name": nm, "list": lst, "package": pk, "funded_by": f"가게 {int(round(d * 100))}%" if d else "",
-              "discount_rate": d}
+        shop_won = min(lst - pk, int(round(lst * shop / 100.0)) * 100)
+        pool_won = (lst - pk) - shop_won
+        funded = " · ".join(x for x in (f"가게 {int(round(shop * 100))}%" if shop_won else "",
+                                         f"제휴·정책 지원 {int(round((d - shop) * 100))}%" if pool_won else "") if x)
+        nm = activities.item_name(s, lang) if s.get("activity") else \
+            (ITEM_NAME_EN if lang == "en" else ITEM_NAME).get(s.get("poi_kind"), "1인 세트")
+        it = {"name": nm, "list": lst, "package": pk, "funded_by": funded, "discount_rate": d,
+              "shop_rate": shop, "tier": s.get("tier"), "split": {"shop": shop_won, "partner": pool_won}}
         s["item"] = it
-        items.append({"name": f"{s['name']} · {nm}", "list": lst, "package": pk, "funded_by": it["funded_by"]})
+        items.append({"name": f"{s['name']} · {nm}", "list": lst, "package": pk, "funded_by": funded,
+                      "split": it["split"], "tier": s.get("tier")})
     if any(lg.get("mode") == "bike" for lg in pkg["legs"]):
         items.append({"name": "따릉이 1시간권", "list": 1000, "package": 0, "funded_by": "제휴·정책 지원"})
     items.append({"name": "서비스 이용료", "list": 0, "package": SERVICE_FEE.get(pkg["mode"], 1500), "funded_by": ""})
@@ -1015,6 +1169,7 @@ def _finalize(pkg: dict, ctx: _Ctx | None = None) -> dict:
                           "name": None if lang != "en" else ("Shared taxi home" if ride.get("matched") else "Taxi home")}
     pkg["price"] = pricing.price_package(items, ride_for_price)
     pkg["price"]["per_person"] = True
+    pkg["price"]["tier_line"] = _tier_line(pkg, lang)
     alleys = {}
     try:
         if not data.is_temp(meta["area"]):
@@ -1096,6 +1251,8 @@ def _finalize(pkg: dict, ctx: _Ctx | None = None) -> dict:
     ex.extend(_home_plan_lines(pkg, hp, ride, lang))
     if disp.get("why"):
         ex.append(disp["why"] if lang != "en" else disp.get("why_en", disp["why"]))
+    if pkg["price"].get("tier_line"):
+        ex.append(pkg["price"]["tier_line"])
     pr = pkg["price"]
     ex.append(f"단품 합계 {pr['list_total']:,}원 → 패키지 {pr['package_total']:,}원 "
               f"({pr['saving_rate']*100:.0f}% 절감, 1인 기준)" if lang != "en" else

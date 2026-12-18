@@ -78,7 +78,7 @@ function stubHTML(b) {
   }
   const qr = live && b.qr;
   return `<div class="tk-stub">
-    ${qr ? `<div class="tk-qr"><div data-qr="${esc(b.qr.url)}"></div></div>` : ''}
+    ${qr ? `<div class="tk-qr" data-tour="my-qr"><div data-qr="${esc(b.qr.url)}"></div></div>` : ''}
     <div class="tk-code"><p class="tk-code-k">${esc(tt('예약 번호', 'Booking no.'))}</p><p class="tk-code-v num">${esc(b.code)}</p>
       ${qr ? `<p class="tk-code-n">${esc(tt('가게에서 이 QR을 보여 주세요', 'Show this QR at the shop'))}</p>` : ''}</div>
   </div>`;

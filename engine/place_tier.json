@@ -1,0 +1,16 @@
+{
+  "_doc": "장소 활성 등급(핫플·숨은 핫플·보통) 기준값. 방법은 docs/HIDDEN-HOT.md, 코드는 engine/place_tier.py.",
+  "weights": {"night_footfall_density": 0.35, "night_sales_density": 0.35, "day_footfall_density": 0.15, "day_sales_density": 0.15},
+  "hot_min_score": 0.8,
+  "hot_if_anchor": true,
+  "hidden_max_score_vs_area_median": 1.0,
+  "hidden_max_close_rate": 0.05,
+  "hidden_min_open_days": 365,
+  "match_km": 0.4,
+  "discount": {
+    "hidden_min": 0.2,
+    "hidden_max": 0.3,
+    "hot_with_hidden": 0.1,
+    "hot_alone_max": 0.05
+  }
+}

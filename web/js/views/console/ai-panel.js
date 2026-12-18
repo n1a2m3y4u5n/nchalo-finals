@@ -123,7 +123,8 @@ function barHTML(b) {
     <p class="cxai-barlb"><b>${esc(b.left_label)} ${esc(b.left.toLocaleString('ko-KR'))}명</b><span>${esc(b.right_label)} ${esc(b.right.toLocaleString('ko-KR'))}명</span></p>`;
 }
 
-const go = (l) => `<a class="cxai-go" href="${esc(l.hash)}">${esc(l.label)} →</a>`;
+const safeHash = (h) => (typeof h === 'string' && /^#[^\s]*$/.test(h) ? h : '#');
+const go = (l) => `<a class="cxai-go" href="${esc(safeHash(l.hash))}">${esc(l.label)} →</a>`;
 
 /** 답 한 개(상태 3·4·5)를 그린다. */
 export function answerHTML(d) {

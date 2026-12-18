@@ -300,7 +300,7 @@ export async function render(root, { params }) {
         <h1 class="panel-h" tabindex="-1">${esc(head.name)}</h1>
         ${first ? `<p class="dt-when">${head.where ? `${esc(head.where)} · ` : ''}<span class="num">${esc(`${dateLabel(first.depart || first.arrive)} ${spanText(pkg)}`)}</span></p>` : ''}
         <p class="sr-only" id="map-alt">${esc(tt('지도에 그린 동선은 아래 동선 목록에 같은 순서와 번호로 적혀 있어요.', 'The route on the map is listed below with the same numbers.'))}</p>
-        <div class="dt-price">
+        <div class="dt-price" data-tour="detail-price">
           ${priceHTML({ list: price.list_total, pay: price.package_total, per: tt('1인 기준', 'per person'), big: true, save: true, cls: 'dt-pv' })}
         </div>
         ${soldOutHTML(pkg)}
