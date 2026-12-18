@@ -903,6 +903,16 @@ path.leg-taxi_share { stroke: #111827; stroke-width: 6.5px; stroke-dasharray: no
 path.leg-halo.h-taxi_share, path.leg-halo.h-taxi, path.leg-halo.h-subway, path.leg-halo.h-bus { stroke-width: 10.5px; }
 path.leg-taxi, path.leg-car { stroke: #111827; stroke-width: 6.5px; }
 path.leg-subway { stroke: #111827; stroke-width: 6.5px; }
+/* 귀가 지하철을 근사 선으로 그릴 때도 노선 색(line-color.js 와 같은 값). 노선을 모르면 위 검정 */
+path.leg-subway.ln-1 { stroke: #0052A4; }
+path.leg-subway.ln-2 { stroke: #00A84D; }
+path.leg-subway.ln-3 { stroke: #EF7C1C; }
+path.leg-subway.ln-4 { stroke: #00A5DE; }
+path.leg-subway.ln-5 { stroke: #996CAC; }
+path.leg-subway.ln-6 { stroke: #CD7C2F; }
+path.leg-subway.ln-7 { stroke: #747F00; }
+path.leg-subway.ln-8 { stroke: #E6186C; }
+path.leg-subway.ln-9 { stroke: #BDB092; }
 path.leg-approx { stroke-dasharray: none; stroke-width: 3px; stroke-opacity: 0.55; } /* 직선 근사: 얇고 옅은 실선 */
 path.leg-halo.h-approx { stroke-width: 5px; stroke-opacity: 0.55; }
 .stop-marker { display: grid; place-items: center; }

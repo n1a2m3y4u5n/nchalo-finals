@@ -126,6 +126,14 @@ function legMarks(legs, skip, hp) {
   return out;
 }
 
+/** 귀가 지하철 노선 번호(1~9): 구간(sections) 첫 지하철 → 세부(detail.lines). 근사 선도 노선 색으로 칠하는 데 쓴다(CSS .leg-subway.ln-N). */
+function subwayNo(hp) {
+  const sec = ((hp && hp.route && hp.route.sections) || []).find((s) => s && s.mode === 'subway');
+  const name = String((sec && (sec.line || (sec.lines || [])[0])) || (hp && hp.detail && Array.isArray(hp.detail.lines) ? hp.detail.lines[0] : '') || '');
+  const m = /(\d)호선/.exec(name) || /^(\d)$/.exec(name);
+  return m ? m[1] : '';
+}
+
 const ROUTE_MODE = { walk: 'night_safe', bike: 'walk', run: 'run' };
 
 /**
@@ -147,6 +155,8 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
   const homeStop = stops.find((s) => s.kind === 'home' && typeof s.lat === 'number');
   const hp = pkg.home_plan || (pkg.ride_home && pkg.ride_home.home_plan) || null;
   const hr = hp && homeStop && shops.length ? homeRoute({ package: { ...pkg, stops: shops, home: pkg.home || homeStop } }, hp) : null;
+  const lnNo = subwayNo(hp);
+  const lnCls = (mode) => (mode === 'subway' && lnNo ? ` ln-${lnNo}` : '');
   const homeLeg = hr && hr.real ? (pkg.legs || []).find((l) => byOrder.get(l.to) === homeStop) : null;
   for (const leg of pkg.legs || []) {
     const a = byOrder.get(leg.from);
@@ -161,7 +171,7 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
       leg.parts.forEach((part) => {
         const seg = given.slice(part.i[0], part.i[1] + 1);
         if (seg.length < 2) return;
-        const ln = L.polyline(seg, { className: `leg leg-${part.mode}${part.approx && leg.mode !== 'taxi_share' ? ' leg-approx' : ''}`, weight: 5, opacity: 1 });
+        const ln = L.polyline(seg, { className: `leg leg-${part.mode}${lnCls(part.mode)}${part.approx && leg.mode !== 'taxi_share' ? ' leg-approx' : ''}`, weight: 5, opacity: 1 });
         L.polyline(seg, { className: `leg-halo h-${part.mode}${part.approx && leg.mode !== 'taxi_share' ? ' h-approx' : ''}`, weight: 9, opacity: 1, interactive: false }).addTo(group);
         ln.bindTooltip(`${tip}${part.approx ? tt(' · 직선 근사', ' · straight-line estimate') : ''}`, { sticky: true }).addTo(group);
         arrowSrc.push(ln);
@@ -174,7 +184,7 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
     const straight = leg.line_approx === true || (leg.line_approx == null && given.length <= 2);
     if (!straight && leg.mode !== 'taxi_share') realGiven += 1;
     if (straight && leg.mode !== 'taxi_share') straightLeft += 1;
-    const cls = `leg leg-${leg.mode}${straight && leg.mode !== 'taxi_share' ? ' leg-approx' : ''}`;
+    const cls = `leg leg-${leg.mode}${lnCls(leg.mode)}${straight && leg.mode !== 'taxi_share' ? ' leg-approx' : ''}`;
     const halo = L.polyline(given, { className: `leg-halo h-${leg.mode}${straight && leg.mode !== 'taxi_share' ? ' h-approx' : ''}`, weight: 9, opacity: 1, interactive: false }).addTo(group);
     const line = L.polyline(given, { className: cls, weight: leg.mode === 'taxi_share' ? 4 : 5, opacity: 1 })
       .bindTooltip(`${legLabel(leg.mode)} · ${mins(leg.minutes)} · ${km(leg.distance_km)}${straight ? tt(' · 직선 근사', ' · straight-line estimate') : ''}`, { sticky: true })

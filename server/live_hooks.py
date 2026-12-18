@@ -35,6 +35,8 @@ def _seoul_fetcher(app: Any):
 
 
 def _chain(*fns):
+    """앞에서부터 첫 결과를 쓰는 길찾기 묶음. 공급자마다 plan 당 횟수가 다르다(engine/transit_route.apply 가 .providers 를 읽는다):
+    카카오 4번(오늘 한도의 70%를 넘으면 1번), 그 밖(ODsay 등)은 1번."""
     fns = [f for f in fns if f]
     if len(fns) <= 1:
         return fns[0] if fns else None     # 하나뿐이면 그대로(ODsay 만 있을 때 예전과 같은 함수)
@@ -45,6 +47,7 @@ def _chain(*fns):
             if res:
                 return res
         return None
+    search.providers = fns
     return search
 
 

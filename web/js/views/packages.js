@@ -16,6 +16,7 @@ import { routeLineHTML, switcherHTML, timelineHTML, homeChooserHTML, priceSummar
 import { partnerPickHTML } from '../partner-ads.js';
 import { sectionMarks, addMarks } from '../mode-marks.js';
 import { lineColor } from '../line-color.js';
+import { upgradeHome } from '../home-upgrade.js';
 import { placeSheetHTML, bindPlaceSheet, stopName } from '../place-sheet.js';
 import { wave, HOLD } from '../wave.js';
 import { prefLineHTML, origToggleHTML, noneHTML, bindPref, reorderTo, rectsOf, flipFrom } from '../pref.js';
@@ -417,6 +418,7 @@ export async function render(root) {
     mountLabels(getState().packages.slice(0, 3));
     if (tags) tags.select(sel);
     refit();
+    upgradeSel();
     window.scrollTo(0, y);
     if (focus) body.querySelector('.cb-sw-b.on')?.focus({ preventScroll: true });
   }
@@ -620,9 +622,28 @@ export async function render(root) {
     }
   }
 
+  /** 고른 코스의 귀가 구간이 자체 계산(직선)이면 서버가 카카오 실제 경로로 올려 주고, 그 코스만 다시 그린다. */
+  function upgradeSel() {
+    const cur = (getState().packages || [])[sel];
+    if (!cur) return;
+    upgradeHome(cur).then((np) => {
+      if (!np || !root.isConnected) return;
+      const list = (getState().packages || []).map((p) => (p.id === np.id ? np : p));
+      setState({ packages: list });
+      const shown = list.slice(0, 3);
+      if (!shown[sel] || shown[sel].id !== np.id) return;
+      const y = window.scrollY;
+      draw(list);
+      drawHomeLeg(shown[sel]);
+      mountLabels(shown);
+      refit();
+      window.scrollTo(0, y);
+    });
+  }
   if (st.packages && st.packages.length) {
     draw(st.packages);
     drawMap(st.packages);
+    upgradeSel();
   } else {
     draw([]);
   }

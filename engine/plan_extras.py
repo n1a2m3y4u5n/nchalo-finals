@@ -38,3 +38,39 @@ def apply(packages: list[dict], q: dict) -> list[dict]:
         with ThreadPoolExecutor(max_workers=min(5, len(packages))) as pool:
             return list(pool.map(leg_geometry.apply, packages))
     return [leg_geometry.apply(p) for p in packages]
+
+
+def needs_home_upgrade(pkg: dict) -> bool:
+    """귀가 지하철 구간이 실제 길찾기(카카오·ODsay 등)가 아니라 자체 라우터(local)·근사(approx)로 그려진 패키지인가."""
+    hp = pkg.get("home_plan") or {}
+    if hp.get("mode") != "subway":
+        return False
+    lg = transit_route.home_leg(pkg)
+    if lg is None:
+        return False
+    route = hp.get("route") or {}
+    return lg.get("source") in (None, "local") or bool(route.get("approx")) or not route.get("sections")
+
+
+def upgrade_home(pkg: dict, q: dict, fetch) -> bool:
+    """이미 만들어진 패키지의 귀가 구간을 fetch(origin, dest, depart)가 주는 실제 경로로 바꾼다(제자리, 성공하면 True).
+    plan 때 횟수 한도로 자체 라우터에 떨어진 패키지를 상세·예약 때 한 번 더 올린다. 가격·택시 선택지는 그대로 두고
+    대중교통 선택지·구간(sections)·선·막차 가드레일만 새 경로로 바꾼다."""
+    if not q.get("home") or not needs_home_upgrade(pkg):
+        return False
+    lg, a, b = transit_route.home_legs(pkg)
+    res = fetch((float(a["lat"]), float(a["lng"])), (float(b["lat"]), float(b["lng"])), a.get("depart"))
+    if not res:
+        return False
+    hp = pkg.get("home_plan") or {}
+    taxis = [o for o in hp.get("home_options") or [] if o.get("kind") == "taxi"]
+    before = dict(lg)
+    if not transit_route._route_home(pkg, q, lg, a, b, res):
+        lg.clear(); lg.update(before)
+        return False
+    hp = pkg.get("home_plan") or {}
+    if taxis:
+        hp["home_options"] = ([o for o in hp.get("home_options") or [] if o.get("kind") != "taxi"] + taxis)[:home_options.MAX_OPTIONS]
+    lastmile.apply(pkg, q)
+    leg_geometry.apply(pkg)
+    return True
