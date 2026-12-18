@@ -99,7 +99,7 @@ function manText(n) {
 const KST_HM = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const minOf = (iso) => { const d = new Date(iso); if (Number.isNaN(d.getTime())) return null; const [h, m] = KST_HM.format(d).split(':').map(Number); return h * 60 + m; };
 const hhmm = (min) => { const m = ((min % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
-const spanText = (min) => (getLang() === 'en' ? `about ${fmtDur(min)}` : `약 ${fmtDur(min)}`);
+const spanText = (min) => tt(`약 ${fmtDur(min)}`, `about ${fmtDur(min)}`);
 
 // ------------------------------------------------------------------ 공연 자세히: 서버 값으로만 채운다
 const detailCache = new Map();
