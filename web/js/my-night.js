@@ -25,6 +25,7 @@ export const isLive = (b) => b.status === 'confirmed' || b.status === 'in_progre
 
 export const QR_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2.5v2.5H14zM18 18h2M18 14v2M14 19v1"/></svg>';
 const NAV = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4 4 11l7 2 2 7z"/></svg>';
+const BACK_ICO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
 
 // ------------------------------------------------------------------ 걷는 시간
 const legCache = new Map(); // `${booking_id}|${k}` -> 분. k=0 은 출발지 -> 1차, k 는 (k-1)차 -> k차
@@ -179,6 +180,14 @@ export function nowHTML(b, m, now = Date.now()) {
     l1 = tt('집으로 가는 길', 'On the way home');
     l2 = tt(`${hm(isoOf(m.end))} 도착`, `Home ${hm(isoOf(m.end))}`);
     meter = meterHTML(m.from, m.end, tt(`${hm(isoOf(m.from))} 출발`, `Left ${hm(isoOf(m.from))}`), tt(`${fmtDur(leftMin(m.end, now))} 남음`, `${fmtDur(leftMin(m.end, now))} left`));
+  } else if (m.phase === 'past') {
+    if (b.status === 'cancelled') {
+      l1 = tt('취소한 예약이에요', 'Booking cancelled');
+      l2 = b.cancelled_at ? tt(`${dayText(b.cancelled_at)} ${hm(b.cancelled_at)} 취소`, `Cancelled ${dayText(b.cancelled_at)} ${hm(b.cancelled_at)}`) : '';
+    } else {
+      l1 = tt('일정이 끝났어요', 'Night finished');
+      l2 = departOf(b) ? dayText(departOf(b)) : '';
+    }
   }
   // 다음 가게
   const nk = m.phase === 'before' ? 0 : m.phase === 'go' ? m.k + 1 : m.phase === 'stay' ? m.k + 1 : -1;
@@ -294,14 +303,19 @@ function noticeText(b, m, now) {
 }
 
 /** 오늘 밤 예약 화면(가운데). guide = 길 안내 단추 속성('data-walk-preview' 등), warn = 막차 경고 HTML. */
-export function nightHTML(b, { guide = '', warn = '', now = Date.now() } = {}) {
+export function nightHTML(b, { guide = '', warn = '', now = Date.now(), back = true, review = '' } = {}) {
   const m = nightNow(b, now);
   const note = noticeText(b, m, now);
-  const btns = `<div class="mn-btns">
-    ${b.qr ? `<button type="button" class="btn btn-primary mn-btn" data-mn-qr="${esc(b.booking_id)}">${QR_ICON}${esc(tt('QR 보여 주기', 'Show QR'))}</button>` : ''}
-    ${guide ? `<button type="button" class="btn btn-secondary mn-btn mn-btn-2" ${guide}>${NAV}${esc(tt('길 안내', 'Directions'))}</button>` : ''}
-  </div>`;
+  const live = isLive(b);
+  const payBtn = b.status === 'pending_payment' && b.package && b.package.package_id
+    ? `<a class="btn btn-primary mn-btn" href="#/book/${encodeURIComponent(b.package.package_id)}/pay/${encodeURIComponent(b.booking_id)}">${esc(tt('결제하기', 'Pay now'))}</a>`
+    : '';
+  const qrBtn = live && b.qr ? `<button type="button" class="btn btn-primary mn-btn" data-mn-qr="${esc(b.booking_id)}">${QR_ICON}${esc(tt('QR 보여 주기', 'Show QR'))}</button>` : '';
+  const guideBtn = live && guide ? `<button type="button" class="btn btn-secondary mn-btn mn-btn-2" ${guide}>${NAV}${esc(tt('길 안내', 'Directions'))}</button>` : '';
+  const actInner = `${payBtn}${qrBtn}${guideBtn}`;
+  const btns = actInner ? `<div class="mn-btns">${actInner}</div>` : '';
   return `<div class="mn" data-id="${esc(b.booking_id)}">
+    ${back ? `<a class="my-back" href="#/my">${BACK_ICO}<span>${esc(tt('내 예약 목록', 'My bookings'))}</span></a>` : ''}
     <h1 class="mn-title">${esc(tt('내 예약', 'My bookings'))}</h1>
     <div class="mn-grid">
       <div class="mn-l">
@@ -310,6 +324,7 @@ export function nightHTML(b, { guide = '', warn = '', now = Date.now() } = {}) {
         ${note ? `<p class="mn-note">${esc(note)}</p>` : ''}
         ${warn}
         ${btns}
+        ${review ? `<div data-role="review" class="pz-review">${review}</div>` : ''}
         <div class="mn-pay-d">${payHTML(b)}</div>
       </div>
       <div class="mn-r">
@@ -395,7 +410,7 @@ let wake = null;
 /** 화면 전체 QR. 가게 직원에게 보여 주는 화면이라 흰 바탕에 크게, 화면 꺼짐을 막는다. */
 export function openBigQr(b, { guide = '' } = {}) {
   if (!b || !b.qr) return;
-  const m = nightOf(b);
+  const m = nightNow(b);
   const here = m.phase === 'stay' ? m.stops[m.k] : m.phase === 'go' ? m.stops[m.k] : m.stops[0];
   const nx = m.phase === 'stay' ? m.stops[m.k + 1] : m.phase === 'go' ? m.stops[m.k + 1] : m.stops[1];
   let dlg = document.querySelector('dialog.mn-qr');

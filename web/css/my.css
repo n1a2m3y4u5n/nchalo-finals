@@ -29,6 +29,10 @@ body.my-ticket { background: var(--tk-bg, #f2f4f6); }
 @keyframes tk-land { from { opacity: 0; transform: translate(6px, 10px) rotate(6deg); } }
 .tk-main { display: flex; flex-direction: column; gap: 14px; padding: 20px; min-width: 0; }
 .tk-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tk-head-r { display: inline-flex; align-items: center; gap: 10px; flex: none; }
+.tk-live { margin: -4px 0 0; font-size: 16px; line-height: 1.45; font-weight: 700; color: var(--nc-accent-ink); overflow-wrap: anywhere; }
+.tk-link { cursor: pointer; transition: box-shadow var(--nc-dur-1) var(--nc-ease-out); }
+.tk-link:hover { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06), 0 12px 28px rgba(0, 0, 0, 0.11); }
 .tk-logo { display: inline-flex; align-items: center; gap: 8px; }
 .tk-logo img, .tk-line img { flex: none; width: 28px; height: 20px; }
 .tk-logo b { font-size: 15px; line-height: 21px; font-weight: 700; }
