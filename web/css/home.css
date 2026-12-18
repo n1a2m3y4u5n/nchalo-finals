@@ -293,6 +293,52 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 .sm-pay dt { font-size: var(--nc-fs-m); line-height: 25px; font-weight: 700; color: var(--nc-text); }
 .sm-pay dd { font-size: 22px; line-height: 32px; font-weight: 700; }
 
+/* 가게 시트(확인 16 A 3차 326:149): 지도 라벨을 누르면 열린다 */
+.pk-place { background: var(--nc-surface); }
+.pp-grab { display: flex; justify-content: center; padding: 10px 0 4px; }
+.pp-grab span { width: 36px; height: 4px; border-radius: 2px; background: #d1d6db; }
+.pp-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 16px 12px var(--pk-x); }
+.pp-name { margin: 0; min-width: 0; font-size: 22px; line-height: 32px; font-weight: 700; letter-spacing: -0.02em; color: var(--nc-text); overflow-wrap: anywhere; }
+.pp-kind { margin-left: 8px; font-size: var(--nc-fs-s); font-weight: 500; letter-spacing: 0; color: var(--nc-text-muted); }
+.pp-x { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: var(--nc-surface-2); color: var(--nc-text); cursor: pointer; }
+.pp-x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.pp-acts { display: flex; padding: 12px 0; border-top: 1px solid var(--nc-border); border-bottom: 1px solid var(--nc-border); }
+.pp-acts > * { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 0; border: 0; background: none; color: var(--nc-text); font: inherit; font-size: var(--nc-fs-cap); line-height: 22px; font-weight: 500; text-decoration: none; cursor: pointer; appearance: none; }
+.pp-acts > .is-main { color: var(--nc-accent-ink); }
+.pp-acts svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pp-acts > *:focus-visible, .pp-x:focus-visible, .pp-link:focus-visible { outline: 3px solid var(--nc-focus); outline-offset: -3px; }
+.pp-price { display: grid; gap: 6px; padding: 16px var(--pk-x) 14px; border-bottom: 1px solid var(--nc-border); }
+.pp-pr { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.pp-set { font-size: var(--nc-fs-m); line-height: 25px; font-weight: 700; color: var(--nc-text); }
+.pp-amt { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.pp-amt s { font-size: var(--nc-fs-s); font-weight: 500; color: var(--nc-text-muted); }
+.pp-amt b { font-size: 22px; line-height: 32px; font-weight: 700; color: var(--nc-text); }
+.pp-why { margin: 0; font-size: var(--nc-fs-cap); line-height: 22px; font-weight: 500; color: var(--nc-text-sub); }
+.pp-why b { font-weight: 700; color: var(--nc-accent-ink); }
+.pp-rows { display: grid; gap: 12px; margin: 0; padding: 14px var(--pk-x) 8px; list-style: none; }
+.pp-rows li { display: flex; align-items: center; gap: 10px; font-size: var(--nc-fs-s); line-height: 23px; font-weight: 500; color: var(--nc-text); }
+.pp-rows b { font-weight: 700; }
+.pp-ic { flex: none; display: grid; place-items: center; width: 20px; height: 20px; color: var(--nc-text-sub); }
+.pp-ic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pp-link { display: flex; align-items: center; gap: 2px; padding: 6px var(--pk-x) 18px; font-size: var(--nc-fs-cap); line-height: 22px; font-weight: 700; color: var(--nc-accent-ink); text-decoration: none; }
+.pp-link svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.pp-pcact { display: none; }
+.ps-next { display: none; }
+
+/* 지도 위 가게 라벨: 흰 바탕에 "이름 >", 누르면 파랑 */
+.plab-wrap { background: none; border: 0; }
+.plab {
+  position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 2px; box-sizing: border-box; max-width: 168px; padding: 5px 6px 5px 10px; border: 0; border-radius: 8px; background: #fff; color: var(--nc-text);
+  box-shadow: 0 2px 8px rgba(25, 31, 40, 0.16); font: inherit; font-size: var(--nc-fs-cap); line-height: 22px; font-weight: 700; white-space: nowrap; cursor: pointer; pointer-events: auto; transform: translate(22px, -50%);
+}
+.plab span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.plab svg { flex: none; width: 16px; height: 16px; }
+.plab.p-l { transform: translate(calc(-100% - 22px), -50%); }
+.plab.p-a { transform: translate(-50%, calc(-100% - 22px)); }
+.plab.p-b { transform: translate(-50%, 22px); }
+.plab.on { background: var(--nc-accent); color: #fff; }
+.plab:focus-visible { outline: 3px solid var(--nc-focus); outline-offset: 1px; }
+
 .ps-extra { display: grid; gap: 4px; padding: 8px var(--pk-x) 0; border-top: 1px solid var(--nc-border); }
 .ps-extra:not(:has(*)) { display: none; }
 .ps-extra .pref-line, .ps-extra .pref-none { margin: 0; }
@@ -337,6 +383,7 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 @media (max-width: 1023px) {
   .scr-pk2 > .stage { height: clamp(160px, calc(100vh - 560px), 300px); height: clamp(160px, calc(100dvh - 560px), 300px); min-height: 0; max-height: none; margin: 0 calc(-1 * var(--gutter)); }
   .scr-pk2.is-open > .stage { height: 150px; }
+  .scr-pk2.has-place > .stage { height: clamp(150px, calc(100vh - 600px), 260px); height: clamp(150px, calc(100dvh - 600px), 260px); }
   .scr-pk2 > .panel-pk2 {
     margin: -24px calc(-1 * var(--gutter)) 0; padding: 0 0 calc(var(--nc-tabbar-h) + env(safe-area-inset-bottom)); border-radius: var(--nc-radius-lg) var(--nc-radius-lg) 0 0;
     background: var(--nc-surface); box-shadow: 0 -4px 24px rgba(25, 31, 40, 0.1);
@@ -357,6 +404,10 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
   .scr-pk2.is-open .ps-keys { display: flex; }
   .scr-pk2.is-open .ps-save, .scr-pk2.is-open .ps-why { display: none; }
   .scr-pk2.is-open .ps-open { display: none; }
+  /* 가게 시트가 열리면 코스 비교는 잠시 접고, 아래 단추는 다음 가게 + 정하기 */
+  .scr-pk2.has-place .ps-tabs, .scr-pk2.has-place .ps-panel, .scr-pk2.has-place .ps-grab-btn { display: none; }
+  .scr-pk2.has-place .ps-open { display: none; }
+  .scr-pk2.has-place .ps-next { display: inline-flex; flex: none; width: 120px; }
   /* 예약 단추는 첫 화면부터 탭 바 위에 붙어 있다 */
   .ps-foot { position: sticky; bottom: calc(var(--nc-tabbar-h) + env(safe-area-inset-bottom)); z-index: 3; }
 }
@@ -371,6 +422,14 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
   .ps-title { font-size: var(--nc-fs-l); }
   .ps-title .pre { display: none; }
   .ps-tabs { --row: 34px; padding-top: 16px; }
+  .pp-grab { display: none; }
+  .pk-place { position: fixed; top: 16px; right: 16px; z-index: 1200; width: 380px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; border-radius: 16px; box-shadow: 0 8px 32px rgba(25, 31, 40, 0.18); }
+  .pp-pcact { display: flex; gap: 10px; padding: 12px 20px 20px; border-top: 1px solid var(--nc-border); }
+  .pp-pcact .btn { min-height: var(--nc-btn-h); border-radius: var(--nc-radius-m); font-size: var(--nc-fs-m); font-weight: 700; }
+  .pp-pcact .btn-secondary { flex: none; width: 120px; }
+  .pp-pcact .btn-primary { flex: 1 1 0; min-width: 0; }
+  .pp-link { padding-bottom: 12px; }
+  .stage-pk2 .leaflet-top.leaflet-right { top: auto; bottom: 44px; }
   .ps-foot { position: sticky; bottom: 0; z-index: 3; margin-top: auto; }
   .ps-act { padding-bottom: 24px; }
 }

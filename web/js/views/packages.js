@@ -8,7 +8,8 @@ import { esc, won, hm, dateLabel, matchChance } from '../format.js';
 import { drawPackage } from '../map.js';
 import { stageMap, chip, frame } from '../stage.js';
 import { perPerson, routeOf, refineLegs, drawRoutes, venuePin, pointsOf } from '../routes-map.js';
-import { routeTags } from '../route-tags.js';
+import { routeTags, placeLabels } from '../route-tags.js';
+import { placeSheetHTML, bindPlaceSheet, stopName } from '../place-sheet.js';
 import { wave } from '../wave.js';
 import { prefLineHTML, origToggleHTML, noneHTML, bindPref, reorderTo, rectsOf, flipFrom } from '../pref.js';
 import { venueNowForRequest, fillWhenReady } from '../venue-now.js';
@@ -451,13 +452,24 @@ export async function render(root) {
   let ctl = null;
   let pins = null;
   let tags = null;
+  let labels = null;
+  let placeAt = null; // 가게 시트가 열린 가게의 order(없으면 null)
   let refit = () => {};
   let mapSeq = 0;
   let venueNowCache = '';
+  root.addEventListener('keydown', (e) => { if (e.key === 'Escape' && placeAt != null) closePlaceSheet(); });
   const wide = () => window.matchMedia('(min-width: 1024px)').matches;
   const pad = () => (wide() ? { top: 72, under: 72, side: 72, maxZoom: 17 } : open ? { top: 40, under: 36, side: 40, maxZoom: 17 } : { top: 64, under: 72, side: 48, maxZoom: 17 });
 
-  const relayout = () => { if (tags) tags.layout(); };
+  let mapRoutes = [];
+  const relayout = () => { if (labels) labels.layout(); if (tags) tags.layout(); };
+  /** 고른 코스의 가게마다 "이름 >" 라벨(확인 16 A 3차). 누르면 가게 시트. */
+  function mountLabels(shown) {
+    if (labels) labels.remove();
+    const cur = shown[sel];
+    labels = placeLabels(map, shopsOf(cur).slice(1).map((s) => ({ order: s.order, name: stopName(s), lat: s.lat, lng: s.lng })), { onPick: (order) => openPlaceSheet(order), pins: mapRoutes.flatMap((r) => r.pins) });
+    labels.setActive(placeAt);
+  }
   /** 세 코스를 한 지도에: 선·핀은 routes-map.js, 코스마다 "번호 + 귀가 시각" 꼬리표는 route-tags.js. */
   function drawMap(packages) {
     const shown = (packages || []).slice(0, 3);
@@ -465,13 +477,16 @@ export async function render(root) {
     if (ctl) ctl.remove();
     if (pins) pins.remove();
     if (tags) tags.remove();
+    if (labels) labels.remove();
     const routes = shown.map(routeOf);
     const o = routes[sel].origin || routes[0].origin;
     if (o) pins = venuePin(map, [o.lat, o.lng]);
     map.invalidateSize();
     frame(map, [...(o ? [[o.lat, o.lng]] : []), ...pointsOf(routes)], pad()); // 그리기 전에 틀을 맞춰 두면 선이 그려지는 중 확대가 없다
     ctl = drawRoutes(map, routes, { selected: sel, bubbles: false, mute: MUTE });
-    tags = routeTags(map, routes, shown.map(homeTag), { selected: sel, onPick: (i) => pickIndex(i) });
+    mapRoutes = routes;
+    mountLabels(shown);
+    tags = routeTags(map, routes, shown.map(homeTag), { selected: sel, onPick: (i) => pickIndex(i), avoid: () => (labels ? labels.rects() : []) });
     refit = () => { map.invalidateSize(); frame(map, [...(o ? [[o.lat, o.lng]] : []), ...ctl.points()], pad()); relayout(); };
     refit();
     const my = ++mapSeq;
@@ -482,10 +497,12 @@ export async function render(root) {
   function pickIndex(i, { focus = false } = {}) {
     if (i === sel) return;
     sel = i;
+    placeAt = null;
     setState({ pick: sel });
     const y = window.scrollY;
     draw(getState().packages);
     if (ctl) ctl.select(sel);
+    mountLabels(getState().packages.slice(0, 3));
     if (tags) tags.select(sel);
     relayout();
     window.scrollTo(0, y);
@@ -499,6 +516,31 @@ export async function render(root) {
     body.querySelector('[data-role="more"]')?.setAttribute('aria-expanded', String(open));
     if (open) window.scrollTo(0, 0);
     refit();
+  }
+
+  /** 가게 시트를 열고(라벨은 파랑), 닫으면 코스 비교로 돌아간다. */
+  function openPlaceSheet(order) {
+    placeAt = order;
+    if (labels) labels.setActive(order);
+    draw(getState().packages);
+    refit();
+    const el = body.querySelector('#pk-place');
+    if (el && !wide()) { window.scrollTo(0, 0); }
+    el?.querySelector('.pp-x')?.focus({ preventScroll: true });
+  }
+  function closePlaceSheet() {
+    const last = placeAt;
+    placeAt = null;
+    if (labels) labels.setActive(null);
+    draw(getState().packages);
+    refit();
+    void last;
+  }
+  function nextPlace() {
+    const cur = (getState().packages || [])[sel];
+    const order = cur ? shopsOf(cur).slice(1).map((x) => x.order) : [];
+    if (!order.length) return;
+    openPlaceSheet(order[(Math.max(0, order.indexOf(placeAt)) + 1) % order.length]);
   }
 
   const draw = (packages) => {
@@ -516,10 +558,14 @@ export async function render(root) {
     const shown = packages.slice(0, 3);
     if (sel >= shown.length) sel = 0;
     const cur = shown[sel];
+    const placeStop = placeAt != null ? shopsOf(cur).slice(1).find((x) => x.order === placeAt) : null;
+    if (!placeStop) placeAt = null;
     scr.classList.toggle('is-open', open);
+    scr.classList.toggle('has-place', !!placeStop);
     body.innerHTML = `
       <button type="button" class="ps-grab-btn" data-role="grab" aria-expanded="${open}" aria-controls="pk-detail" aria-label="${esc(open ? tt('접기', 'Collapse') : tt('자세히 보기', 'Show details'))}"><span class="ps-grab"></span></button>
       <h1 class="ps-h sr-only" tabindex="-1" data-role="h1">${esc(tt('오늘 밤 동선 고르기', 'Pick tonight’s route'))}</h1>
+      ${placeStop ? placeSheetHTML(cur, placeStop, sel, party) : ''}
       ${shown.length > 1 ? tabsHTML(shown, sel, party) : ''}
       <div id="pk-panel" class="ps-panel" role="${shown.length > 1 ? 'tabpanel' : 'group'}" aria-labelledby="pk-tab-${sel}">
         <div class="ps-head2">
@@ -546,6 +592,7 @@ export async function render(root) {
       </div>
       <div class="ps-foot"><div class="ps-act">
         <button type="button" class="btn btn-secondary btn-cta ps-open" data-role="more" aria-expanded="${open}" aria-controls="pk-detail">${esc(tt('자세히', 'Details'))}</button>
+        <button type="button" class="btn btn-secondary btn-cta ps-next" data-role="place-next">${esc(tt('다음 가게', 'Next stop'))}</button>
         <a class="btn btn-primary btn-cta" data-role="book" href="#/book/${encodeURIComponent(cur.id)}">${esc(tt(`${sel + 1}안으로 정하기`, `Pick route ${sel + 1}`))}</a>
       </div></div>`;
     body.querySelectorAll('[data-pick]').forEach((btn) => {
@@ -558,6 +605,7 @@ export async function render(root) {
       });
     });
     body.querySelector('[data-role="grab"]').addEventListener('click', () => setOpen(!open));
+    bindPlaceSheet(body, placeStop, { onClose: closePlaceSheet, onNext: nextPlace });
     body.querySelector('[data-role="more"]').addEventListener('click', () => setOpen(true));
     body.querySelector('[data-role="party"]').addEventListener('click', () => openParty(ages, replanWithParty));
     bindPref(body, packages, { onOrder: reorder, onRetaste: retaste });
