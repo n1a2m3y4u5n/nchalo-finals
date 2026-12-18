@@ -425,6 +425,7 @@ export async function render(root) {
   let picked = -1;
   let routeSeq = 0;
   let routesFailed = null; // null: 아직 묻는 중, true: 서버가 끝내 답하지 않음, false: 받았다(비었을 수 있음)
+  let routesWhy = ''; // 서버가 거절한 이유(4xx, #760). 있으면 그 말을 그대로 보이고 다시 불러오기는 숨긴다
 
   async function drawTrend() {
     if (gone) return;
@@ -433,8 +434,8 @@ export async function render(root) {
     if (!routes.length) { // 빈 지도로 조용히 두지 않는다: 한 줄 안내와 다시 불러오기
       if (routesFailed == null) { box.hidden = true; return; }
       box.hidden = false;
-      list.innerHTML = `<li class="trend-empty"><p>${esc(routesFailed ? tt('동선을 불러오지 못했어요.', 'Could not load routes.') : tt('이 근처는 아직 보여 드릴 동선이 없어요.', 'No routes near here yet.'))}</p><button type="button" class="trend-what" data-role="routes-retry">${esc(tt('다시 불러오기', 'Try again'))}</button></li>`;
-      list.querySelector('[data-role="routes-retry"]').addEventListener('click', () => drawStage());
+      list.innerHTML = `<li class="trend-empty"><p>${esc(routesWhy || (routesFailed ? tt('동선을 불러오지 못했어요.', 'Could not load routes.') : tt('이 근처는 아직 보여 드릴 동선이 없어요.', 'No routes near here yet.')))}</p>${routesWhy ? '' : `<button type="button" class="trend-what" data-role="routes-retry">${esc(tt('다시 불러오기', 'Try again'))}</button>`}</li>`;
+      list.querySelector('[data-role="routes-retry"]')?.addEventListener('click', () => drawStage());
       return;
     }
     const buzz = await buzzReady();
@@ -494,7 +495,7 @@ export async function render(root) {
     const ev = currentEvent();
     const sp = !ev && isNoShow(form) && form.startPlace && typeof form.startPlace.lat === 'number' ? form.startPlace : null; // #375
     const v = ev && typeof ev.lat === 'number' ? { lat: ev.lat, lng: ev.lng } : sp ? { lat: sp.lat, lng: sp.lng } : KSPO;
-    routes = []; picked = -1; routesFailed = null;
+    routes = []; picked = -1; routesFailed = null; routesWhy = '';
     const my = ++routeSeq;
     // 동선 요청은 지도(카카오 SDK)를 기다리지 않고 바로 보낸다: 지도가 뜨는 동안 서버가 답한다
     const at = !ev && isNoShow(form) && (isFuture(curDate()) || form.startTime) ? startIso(curDate(), dailyTime()) : undefined; // 공연 없이: 고른 날짜·시각(#633)
@@ -524,6 +525,7 @@ export async function render(root) {
     const opts = { top: 28, under: 64, side: 28, maxZoom: 17 };
     routes = rs;
     routesFailed = !!rs.failed;
+    routesWhy = rs.failed && rs.reason ? String(rs.reason) : '';
     drawLast(v, rs);
     drawTrend();
     if (!map && !kmap) return;
