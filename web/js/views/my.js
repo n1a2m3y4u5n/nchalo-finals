@@ -83,8 +83,9 @@ function heroHTML(b) {
   const live = isLive(b);
   const hp = homePlan({ ...b.package });
   const extraHome = live && hp && (hp.warn || hp.mode !== 'subway');
+  if (b.status === 'cancelled') return pastHTML(b, true);
   return `<div class="tk-wrap" data-id="${esc(b.booking_id)}">
-    <h1 class="sr-only">${esc(tt('내 예약', 'My booking'))}: ${esc(b.package.title)}</h1>
+    <h1 class="sr-only">${esc(tt('내 예약', 'My booking'))}</h1>
     <div class="tk-lead">${leadHTML(b, st)}${isWalking(moveView(b)) ? `<button type="button" class="btn btn-secondary btn-block" data-walk-open>${ICON.walk}${esc(tt('이동 중 화면 보기', 'Show the walking view'))}</button>` : ''}</div>
     ${live && b.package.late_for_last_train ? `<p class="ht-warn">${ICON.alert}<span>${esc(lastTrainWarn(b))}</span></p>` : ''}
     ${ticketHTML(b)}
@@ -93,6 +94,16 @@ function heroHTML(b) {
     ${reviewsOn ? reviewsHTML(b) : ''}
     ${extraHome ? homePlanHTML({ ride_home: b.package.ride_home, home_plan: b.package.home_plan || (b.package.ride_home && b.package.ride_home.home_plan), after_last_train: b.package.after_last_train }) : ''}
     ${b.status === 'confirmed' && !(b.checkins || []).length ? `<button type="button" class="btn-text tk-cancel" data-cancel="${esc(b.booking_id)}">${esc(tt('예약 취소', 'Cancel booking'))}</button>` : ''}
+  </div>`;
+}
+
+/** 지난 예약(취소됨): 흐린 탑승권과 "같은 코스로 다시 찾기"(Figma 217:718). */
+function pastHTML(b, first) {
+  return `<div class="tk-wrap" data-id="${esc(b.booking_id)}">
+    ${first ? `<h1 class="sr-only">${esc(tt('내 예약', 'My booking'))}</h1>` : ''}
+    <h2 class="tk-sec">${esc(tt('지난 예약', 'Past bookings'))}</h2>
+    ${ticketHTML(b)}
+    ${first ? `<a class="btn btn-primary btn-cta btn-block tk-again" href="#/start">${esc(tt('같은 코스로 다시 찾기', 'Find the same course again'))}</a>` : ''}
   </div>`;
 }
 
@@ -169,7 +180,9 @@ export async function render(root, { params }) {
     tickScan(hero, seen);
     hero.querySelector('[data-walk-open]')?.addEventListener('click', () => { mode = 'auto'; draw([...known.values()]); window.scrollTo(0, 0); });
     const rest = bookings.filter((b) => b !== main);
-    list.innerHTML = rest.length ? `<h2 class="sec-h">${esc(tt('다른 예약', 'Other bookings'))}</h2>${rest.map(cardHTML).join('')}` : '';
+    const past = main.status === 'cancelled' ? [] : rest.filter((b) => b.status === 'cancelled').slice(0, 1); // 지난 예약은 가장 최근 하나만 탑승권으로
+    const other = rest.filter((b) => b.status !== 'cancelled');
+    list.innerHTML = (other.length ? `<h2 class="sec-h">${esc(tt('다른 예약', 'Other bookings'))}</h2>${other.map(cardHTML).join('')}` : '') + past.map((b) => pastHTML(b, false)).join('');
     root.querySelectorAll('[data-qr]').forEach((el) => {
       qrSvg(el.dataset.qr, tt('체크인 QR', 'Check-in QR')).then((svg) => { if (el.isConnected) el.innerHTML = svg; })
         .catch(() => { el.innerHTML = `<p class="caption">${esc(tt('QR을 그리지 못했어요. 예약 번호로 체크인해 주세요.', 'Could not draw the QR. Use the booking number to check in.'))}</p>`; });
@@ -194,7 +207,7 @@ export async function render(root, { params }) {
     if (messages.length) {
       // 출발 시각은 시트 맨 위에 크게 바뀌어 보이므로, 같은 문장은 화면 읽기 프로그램에만 읽어 주고, 화면 밖이면 토스트로 알린다.
       $('[data-role="alert"]').innerHTML = messages.map((m) => `<p class="sr-only" role="status">${esc(m)}</p>`).join('');
-      const dep = root.querySelector('.tk-top');
+      const dep = root.querySelector('.tk');
       const box = dep ? dep.getBoundingClientRect() : null;
       if (!(box && box.top < innerHeight && box.bottom > 0)) toast(messages[0]);
       if (navigator.vibrate) navigator.vibrate(200);

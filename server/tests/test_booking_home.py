@@ -45,7 +45,8 @@ def test_snapshot_home_present_and_absent():
     from server.booking import Store, snapshot_package
     store = Store(":memory:")
     snap, _ = snapshot_package(store, "ev-001", _home_pkg(), 1)
-    assert snap["home"] == {"name": "마곡역", "arrive": "22:41", "arrive_iso": "2026-12-15T22:41:30+09:00"}
+    h = snap["home"]  # 확인 10: label·집 가까운 역이 더해진다(막차 정보가 없으면 도착은 집 정거장 시각)
+    assert (h["name"], h["label"], h["arrive"], h["arrive_iso"]) == ("마곡역", "집", "22:41", "2026-12-15T22:41:30+09:00")
     assert "stops" in snap and "home_plan" in snap  # 기존 필드 유지
     no_home = _home_pkg()
     no_home["stops"] = no_home["stops"][:1]
@@ -83,7 +84,12 @@ def test_booking_home_end_to_end(app):
         b = r.json()
         if home_stop:
             h = b["package"]["home"]
-            assert h["name"] == home_stop["name"] and h["arrive_iso"][:16] == home_stop["arrive"][:16]
+            assert h["name"] == home_stop["name"] and h["label"] == "집"
+            hp = b["package"]["home_plan"]
+            if hp.get("mode") == "subway":  # 확인 10: 도착 = 막차 + 지하철 이동 + 걸음
+                assert h["arrive_iso"] > hp["detail"]["last_train_iso"]
+            else:
+                assert h["arrive_iso"][:16] == home_stop["arrive"][:16]
             assert h["arrive"] == h["arrive_iso"][11:16]
         else:
             assert "home" not in b["package"]
