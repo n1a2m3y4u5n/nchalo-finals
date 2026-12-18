@@ -365,8 +365,37 @@ export async function render(root) {
     // 들여쓰기는 목록 중첩에 쓰이니 남기고, 비교는 trim 한 값으로 한다
     const T = (x) => x.trim();
     let lines = String(m.content || '').split('\n').filter((x) => T(x)).map((x) => x.replace(/\s+$/, ''));
-    // 질문과 제안 제목은 카드 아래 제자리에 한 번만
-    if (q) lines = lines.map((x) => (T(x).length > q.length && T(x).endsWith(q) ? x.slice(0, -q.length).replace(/\s+$/, '') : x)).filter((x) => T(x) && T(x) !== q && !q.includes(T(x)));
+    // 질문과 제안 제목은 카드 아래 제자리에 한 번만(예시 답·안내 문구가 덧붙은 중복도 떼어 낸다)
+    if (q) {
+      const stripHint = (s) => s
+        .replace(/\s*정하기 어려우면\s*'알아서'라고 하셔도 돼요\.?\s*$/u, '')
+        .replace(/\s*If you're not sure,\s*just say 'up to you'\.?\s*$/i, '')
+        .trim();
+      const qMain = stripHint(q);
+      const qMark = qMain.indexOf('?');
+      const qStem = qMark >= 9 ? qMain.slice(0, qMark + 1).trim() : '';
+      const dropFrom = (x, needle) => {
+        const idx = x.indexOf(needle);
+        if (idx < 0) return x;
+        const before = x.slice(0, idx).replace(/\s+$/, '');
+        const after = x.slice(idx + needle.length).trim()
+          .replace(/^'[^']*'(?:\s*,\s*'[^']*')*\s*처럼[^.]*\.?\s*/u, '')
+          .replace(/^(?:For example|Answer)\s+'.*$/i, '')
+          .replace(/^정하기 어려우면\s*'알아서'라고 하셔도 돼요\.?\s*/u, '')
+          .replace(/^If you're not sure,\s*just say 'up to you'\.?\s*/i, '')
+          .trim();
+        return [before, after].filter(Boolean).join(' ').replace(/\s+$/, '');
+      };
+      lines = lines
+        .map((x) => {
+          let cur = x;
+          for (const needle of [q, qMain, qStem]) {
+            if (needle && needle.length >= 10 && cur.includes(needle)) cur = dropFrom(cur, needle);
+          }
+          return cur;
+        })
+        .filter((x) => T(x) && T(x) !== q && T(x) !== qMain && !q.includes(T(x)));
+    }
     if (sugg.length) lines = lines.filter((x) => T(x) !== suggTitle);
     if (pkgs.length) { const kept = lines.filter((x) => !(/^(?:\d[).]|[-•])\s/.test(T(x)) && /(원|KRW|₩)/.test(x))); if (kept.length) lines = kept; }
     const cards = (Array.isArray(meta.cards) ? meta.cards : []).map((c, k) => cardHTML(c, `${i}-${k}`, pkgs.length > 0)).filter(Boolean);
@@ -445,8 +474,10 @@ export async function render(root) {
   }
 
   function scrollEnd() {
-    const last = log.lastElementChild;
-    if (last) last.scrollIntoView({ block: 'end', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior });
+    });
   }
 
   function resolveForm(req) {

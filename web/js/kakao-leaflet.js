@@ -316,6 +316,23 @@ class Control {
   remove() { if (this._el) this._el.remove(); return this; }
 }
 
+/** 카카오 지도 기본 축척(10px)만 숨기고 카카오 로고는 그대로 둔다. */
+function hideKakaoScale(el) {
+  const isScaleText = (s) => /^\d+(?:\.\d+)?\s*(?:m|km)$/i.test(String(s || '').trim());
+  const hide = () => {
+    el.querySelectorAll('div, span').forEach((n) => {
+      if (n.querySelector('a, img') || !isScaleText(n.textContent)) return;
+      const p = n.parentElement;
+      const box = p && !p.querySelector('a, img') && isScaleText(p.textContent) ? p : n;
+      box.style.display = 'none';
+    });
+  };
+  hide();
+  const mo = new MutationObserver(hide);
+  mo.observe(el, { childList: true, subtree: true });
+  return () => mo.disconnect();
+}
+
 export class KMap extends Evented {
   constructor(el, opts = {}) {
     super();
@@ -333,6 +350,7 @@ export class KMap extends Evented {
     }
     const center = opts.center ? kll(opts.center) : new (K().LatLng)(37.5665, 126.978);
     this._k = new (K().Map)(el, { center, level: opts.zoom != null ? lvl(opts.zoom) : 5, draggable: this.options.dragging !== false, scrollwheel: !!this.options.scrollWheelZoom, disableDoubleClickZoom: this.options.doubleClickZoom === false });
+    this._stopScale = hideKakaoScale(el);
     if (this.options.touchZoom === false && this.options.scrollWheelZoom === false && this.options.doubleClickZoom === false) this._k.setZoomable(false);
     this._root = el.firstElementChild || el;
     this._mapPane = this._root;
@@ -432,6 +450,7 @@ export class KMap extends Evented {
     [...this._layers].forEach((l) => l._detach());
     this.closePopup();
     this._kev.forEach(([t, fn]) => K().event.removeListener(this._k, t, fn));
+    if (this._stopScale) { this._stopScale(); this._stopScale = null; }
     this._loaded = false;
     this._mapPane = null;
     this._container.innerHTML = '';

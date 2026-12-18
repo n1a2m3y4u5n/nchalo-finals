@@ -99,7 +99,7 @@ function myShop() {
 }
 function shopLogin(body) {
   const shop = shopRows().find((s) => s.shop_id === body.shop_id);
-  if (!shop || body.pin !== FAKE_PIN) fail(403, 'forbidden', '가게 또는 PIN이 맞지 않습니다. (목 데이터의 PIN은 000000)');
+  if (!shop || body.pin !== FAKE_PIN) fail(403, 'forbidden', '가게 또는 인증번호가 맞지 않습니다. (목 데이터의 인증번호는 000000)');
   mem.shop = shop.shop_id;
   write();
   return { shop_id: shop.shop_id, name: shop.name };
@@ -149,6 +149,7 @@ export async function fakeServer(method, fullPath, body) {
   if (method === 'GET' && p === '/api/bookings/lookup') return lookup(url.searchParams.get('code'));
   if (method === 'POST' && (m = p.match(/^\/api\/bookings\/([^/]+)\/pay$/))) return pay(m[1]);
   if (method === 'POST' && (m = p.match(/^\/api\/bookings\/([^/]+)\/cancel$/))) return cancel(m[1]);
+  if (method === 'GET' && p === '/api/demo/whoami') return { shop_demo: false, org_demo: false, org: false, shop: !!shopRows().find((s) => s.shop_id === read().shop) };
   if (method === 'GET' && p === '/api/shops') return { shops: shopRows() };
   if (method === 'POST' && p === '/api/shop/login') return shopLogin(body || {});
   if (method === 'GET' && p === '/api/shop/today') return shopToday();

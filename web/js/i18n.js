@@ -17,7 +17,7 @@ const DICT = {
     'common.sample': '행사 자료',
     'common.sampleData': '저장 자료',
     'common.assumed': '예시',
-    'common.approx': '근사 경로',
+    'common.approx': '예상 경로',
     'common.live': '실시간',
     'common.forecast': '예측',
     'common.timetable': '시간표 기준',

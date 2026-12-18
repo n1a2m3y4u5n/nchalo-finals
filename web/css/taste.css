@@ -7,11 +7,11 @@
 .tt-grid { display: flex; flex-direction: column; flex: 1 0 auto; }
 .tt-intro { position: relative; }
 .tt-intro .onb-h { margin-top: 18px; }
-.tt-lead { margin: 6px 0 0; font-size: 15px; line-height: 1.5; color: #6b7684; }
+.tt-lead { margin: 14px 0 0; font-size: var(--nc-fs-s, 16px); line-height: 1.55; color: var(--nc-text, #191f28); }
 .tt-react:empty { display: none; }
 .tt-react { margin: 6px 0 0; font-size: 16px; line-height: 1.4; font-weight: 600; color: var(--nc-accent-ink); }
 .tt-card { display: flex; flex-direction: column; flex: 1 0 auto; margin-top: 20px; }
-.tt-qs { display: grid; gap: 16px; padding-bottom: 8px; }
+.tt-qs { display: grid; gap: 16px; padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
 .tt-q { margin: 0; padding: 0; border: 0; min-width: 0; }
 .tt-qh { display: flex; align-items: baseline; justify-content: space-between; width: 100%; padding: 0; margin: 0 0 10px; font-size: 17px; line-height: 1.4; font-weight: 700; color: #191f28; }
 .tt-hint { font-size: 15px; font-weight: 500; color: #6b7684; }
@@ -45,7 +45,7 @@
 .tt-list .tt-inline { min-height: 56px; padding: 6px 6px; font-size: 15px; }
 .tt-multi, .tt-center { padding: 0 6px; }
 .tt-foot { margin-top: auto; }
-.tt-card .onb-foot { padding-top: 10px; background: linear-gradient(to bottom, rgba(242, 244, 246, 0), #f2f4f6 10px); }
+.tt-card .onb-foot { padding-top: 16px; background: var(--nc-surface-2, #f2f4f6); border-top: 1px solid var(--nc-border, #e5e8eb); }
 
 /* 직접 입력(예산)과 주관식 칸: 보기 칸과 같은 흰 바탕·옅은 테두리, 포커스는 파란 테두리 */
 .tt-money-box { margin-top: 12px; }
@@ -83,10 +83,10 @@
   .tt-grid { display: grid; grid-template-columns: minmax(0, 1fr) 600px; gap: 48px; align-items: start; margin-top: 16px; }
   .tt-intro { padding: 40px 0 0 56px; position: sticky; top: 16px; }
   .tt-intro .onb-h { margin-top: 28px; font-size: 32px; }
-  .tt-lead { margin: 10px 0 0; font-size: 16px; }
+  .tt-lead { margin: 14px 0 0; font-size: var(--nc-fs-s, 16px); }
   .tt-react { margin-top: 10px; }
   .tt-card { margin: 0; padding: 24px 24px 0; background: #fff; border-radius: 24px; box-shadow: 0 8px 24px rgba(16, 24, 40, 0.06); }
-  .tt-card .onb-foot { background: linear-gradient(to bottom, rgba(255, 255, 255, 0), #fff 10px); padding-bottom: 24px; }
+  .tt-card .onb-foot { background: var(--nc-surface, #fff); border-top: 1px solid var(--nc-border, #e5e8eb); padding-bottom: 24px; }
   .tt-budgets { grid-template-columns: repeat(4, 1fr); }
   .tt-budgets .tt-custom { grid-column: auto; }
   .tt-tile { min-height: 48px; font-size: 16px; }

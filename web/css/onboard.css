@@ -1,17 +1,19 @@
 /* 첫 진입 (Figma 확인 9 · 페이지 207:2): ① 211:203 · ①-a 217:941 · ② 211:292 · ②-c 211:442 · ③ 211:499, PC 211:1774 · 217:1088 · 211:1864.
  * 전체 화면 <dialog class="onb">와 공연 자세히 아래 시트 <dialog class="onb-sheet">만 꾸민다. 홈 탑승권의 '집 정하기' 칸은 home-ticket.css. */
 
+html:has(body.onb-open), body.onb-open { height: 100vh; height: 100dvh; max-height: 100dvh; overflow: hidden; background: var(--nc-surface-2, #f2f4f6); }
+body.onb-open > :not(dialog) { visibility: hidden; max-height: 100dvh; overflow: hidden; }
 dialog.onb {
-  position: fixed; inset: 0; width: 100%; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
-  background: #f2f4f6; color: #191f28; overflow-y: auto; overscroll-behavior: contain;
+  position: fixed; inset: 0; width: 100%; height: 100vh; height: 100dvh; min-height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+  background: var(--nc-surface-2, #f2f4f6); color: var(--nc-text, #191f28); overflow-y: auto; overscroll-behavior: contain;
   animation: onb-in var(--nc-dur-2) var(--nc-ease-out);
 }
-dialog.onb::backdrop { background: #f2f4f6; }
+dialog.onb::backdrop { background: var(--nc-surface-2, #f2f4f6); }
 dialog.onb.is-leaving { opacity: 0; transition: opacity 180ms var(--nc-ease-in); }
 @keyframes onb-in { from { opacity: 0; } to { opacity: 1; } }
 .scr-onb-wait { min-height: 100dvh; background: #f2f4f6; }
 
-.onb-page { position: relative; box-sizing: border-box; min-height: 100%; padding: calc(16px + env(safe-area-inset-top)) 20px 0; display: flex; flex-direction: column; }
+.onb-page { position: relative; box-sizing: border-box; min-height: 100dvh; padding: calc(16px + env(safe-area-inset-top)) 20px 0; display: flex; flex-direction: column; background: var(--nc-surface-2, #f2f4f6); }
 .onb-col { flex: 1 0 auto; display: flex; flex-direction: column; width: 100%; max-width: 560px; margin: 0 auto; }
 /* 단계 전환(확인 12): 다음 단계는 오른쪽 24px에서, 이전 단계는 왼쪽 24px에서 320ms emphasized */
 dialog.onb[data-dir] > .onb-page > .onb-col { animation: onb-step var(--nc-dur-3) var(--nc-ease-emph) backwards; }
@@ -84,7 +86,7 @@ dialog.onb[data-dir="back"] > .onb-page > .onb-col { animation-name: onb-step-ba
 .onb-empty[hidden] { display: none; }
 
 /* 아래 단추 자리: 휴대폰은 화면 아래에 붙는다 */
-.onb-foot { position: sticky; bottom: 0; margin-top: auto; padding: 24px 0 calc(34px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, rgba(242, 244, 246, 0), #f2f4f6 28px); }
+.onb-foot { position: sticky; bottom: 0; z-index: 2; margin-top: auto; padding: 16px 0 calc(28px + env(safe-area-inset-bottom)); background: var(--nc-surface-2, #f2f4f6); border-top: 1px solid var(--nc-border, #e5e8eb); }
 .onb-foot-quiet { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
 .onb-btn1, .onb-btn2 {
   display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 56px; box-sizing: border-box; padding: 0 16px;

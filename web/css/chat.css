@@ -44,8 +44,8 @@ body[data-route="concierge"] {
 @media (prefers-reduced-motion: reduce) { .ac-bar > span { transition: none; } }
 
 /* ---------------------------------------------------------------- 대화 */
-.ac-log { list-style: none; margin: 0 auto; padding: 24px 16px 24px; width: min(100%, var(--ac-col) + 32px); display: flex; flex-direction: column; gap: 14px; flex: 1; }
-.ac-turn { display: flex; flex-direction: column; gap: 14px; }
+.ac-log { list-style: none; margin: 0 auto; padding: 24px 16px calc(112px + env(safe-area-inset-bottom)); width: min(100%, var(--ac-col) + 32px); display: flex; flex-direction: column; gap: 14px; flex: 1; }
+.ac-turn { display: flex; flex-direction: column; gap: 14px; scroll-margin-bottom: calc(112px + env(safe-area-inset-bottom)); }
 .ac-say { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--ac-ink); white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
 .ac-say strong { font-weight: 700; }
 .ac-say code { padding: 1px 5px; border-radius: 5px; background: var(--ac-soft); font-size: 0.92em; }
@@ -109,7 +109,7 @@ ol.ac-md-l { list-style: decimal outside; }
 /* 도구 카드 · 장소: 작은 지도 + 번호 목록 (카드는 지도 모서리만 자른다. 그림자는 카드 밖이라 잘리지 않는다) */
 .ac-places { overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 6px 16px rgba(18, 26, 51, 0.07); border-color: #eceef2; }
 .ac-minimap { height: 96px; background: #eef1f5; }
-.ac-minimap .leaflet-control-attribution { font-size: 10px; line-height: 1.3; }
+.ac-minimap .leaflet-control-attribution { font-size: var(--nc-fs-cap); line-height: 1.3; }
 .ac-pin { background: url(../assets/chat/pin.svg) center / 28px 28px no-repeat; }
 .ac-pin span { display: grid; place-items: center; width: 28px; height: 28px; color: #fff; font-size: 15px; font-weight: 700; line-height: 1; }
 .ac-plan-h { margin: 0; padding: 14px 16px 2px; font-size: 17px; font-weight: 700; }
@@ -173,7 +173,7 @@ ol.ac-md-l { list-style: decimal outside; }
 .ac-err:empty { display: none; }
 
 /* ---------------------------------------------------------------- 아래 입력칸 + 둥근 보내기 */
-.ac-dock { position: sticky; bottom: 0; z-index: 20; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, rgba(255, 255, 255, 0), #fff 12px); }
+.ac-dock { position: sticky; bottom: 0; z-index: 20; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); background: var(--nc-surface, #fff); border-top: 1px solid var(--ac-line); }
 @media (min-width: 1024px) { .ac-dock { padding-bottom: 24px; } }
 .ac-input { display: flex; align-items: flex-end; gap: 8px; width: min(100%, var(--ac-col)); margin: 0 auto; padding: 6px 6px 8px 20px; border-radius: 28px; background: #f2f4f6; border: 1px solid transparent; transition: border-color 0.15s; }
 .ac-input:focus-within { border-color: var(--ac-blue); background: #fff; }

@@ -11,7 +11,8 @@ const CSS = `
 .pt h1{margin:0;font-size:26px;line-height:1.3;font-weight:800;letter-spacing:-.02em;word-break:keep-all}
 .pt h2{margin:0 0 12px;font-size:20px;font-weight:800;word-break:keep-all}
 .pt p{margin:0;font-size:16px;line-height:1.55;color:var(--nc-text-sub,#4e5968);word-break:keep-all}
-.pt-lede{display:grid;gap:8px}
+.pt-lede{display:grid;gap:14px}
+.pt-lede .pt-demo{font-size:16px;color:var(--nc-text,#191f28)}
 .pt-demo{font-size:15px;color:var(--nc-text-sub,#6b7684)}
 .pt-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 .pt-tile{display:grid;grid-template-columns:56px 1fr;gap:12px;align-items:center;padding:14px;border-radius:16px;background:var(--pt-bg)}
@@ -126,7 +127,6 @@ export async function render(root) {
   root.innerHTML = `<div class="pt">
     <header class="pt-lede">
       <h1>${esc(tt('제휴·혜택', 'Partners & perks'))}</h1>
-      <p>${esc(tt('N차로로 코스를 정하면 이동·브랜드·골목 가게 제휴 혜택이 알맞은 순간에 붙어요.', 'Plan your night with N차로 and partner perks show up at the right moment.'))}</p>
       <p class="pt-demo">${esc(tt('아래 브랜드와 혜택은 시연 예시예요. 아직 실제 제휴 계약은 없어요.', 'Brands and perks below are demo examples. No partnership contracts yet.'))}</p>
     </header>
     <section><h2>${esc(tt('지금 받을 수 있는 혜택', 'Perks you can get'))}</h2>${perksHTML()}</section>

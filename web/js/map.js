@@ -60,8 +60,9 @@ export function fit(map, bounds, opts = {}) {
 }
 
 export function stopIcon(n, kind, dx = 0) {
+  const inner = kind === 'home' ? ICON.home : kind === 'anchor' ? `<em class="sr-only">${esc(n)}</em>` : esc(n);
   return window.L.divIcon({
-    className: `stop-marker k-${kind}`, html: `<span>${kind === 'home' ? ICON.home : esc(n)}</span>`,
+    className: `stop-marker k-${kind}`, html: `<span>${inner}</span>`,
     iconSize: [30, 30], iconAnchor: [15 - dx, 15], popupAnchor: [dx, -16],
   });
 }

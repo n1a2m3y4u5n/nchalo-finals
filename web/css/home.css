@@ -77,7 +77,12 @@ body[data-route="start"].staged .canvas, body[data-route="packages"].staged .can
 .home-card > li:active, .pop-row:active, .cmp-row:active { background: var(--nc-pressed); }
 .rt-row:active { background: var(--nc-surface-2); }
 .home-note { margin: 10px 8px 0; font-size: var(--nc-fs-cap); line-height: 1.5; color: var(--nc-text-sub); }
-.home-card.more-list { margin-top: 32px; }
+.home-card.more-list {
+  margin-top: 32px; padding: 0 4px; background: none; border: 0; border-top: 1px solid var(--nc-border);
+  border-radius: 0; box-shadow: none;
+}
+.home-card.more-list > li { border-radius: 0; border-bottom: 1px solid var(--nc-border); }
+.home-card.more-list > li + li { border-top: 0; }
 .ex-row {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 16px 0 16px 4px;
   border: 0; background: none; color: var(--nc-text); font: inherit; font-size: var(--nc-fs-s); font-weight: 500; line-height: 1.45; text-align: left; cursor: pointer;
