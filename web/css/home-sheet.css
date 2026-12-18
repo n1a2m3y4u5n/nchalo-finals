@@ -9,7 +9,8 @@
     touch-action: none; cursor: grab; -webkit-tap-highlight-color: transparent;
   }
   .hs-handle[hidden] { display: none; }
-  .hs-handle::before { content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: -20px; } /* 눌리는 칸 44px */
+  .hs-handle::before { content: ""; position: absolute; left: 0; right: 0; top: -20px; bottom: -8px; } /* 눌리는 칸: 위로 지도 끝 20px 까지 넓혀 52px(12-19) */
+  .bp-brand.hs-zone { touch-action: none; cursor: grab; -webkit-tap-highlight-color: transparent; padding: 8px 12px 8px 0; margin: -8px -12px -8px 0; } /* 머리줄 글자 칸도 손잡이 */
   .hs-bar { position: absolute; left: 50%; top: 10px; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--nc-border-strong); }
   .hs-handle:focus-visible { outline: 2px solid var(--nc-accent); outline-offset: -2px; border-radius: 18px 18px 0 0; }
   .hs-handle:active { cursor: grabbing; }
