@@ -173,3 +173,12 @@
 .mv-leg:not(.ride) .mv-line { width: 6px; border-left: 0; background: radial-gradient(circle at 50% 50%, #1f5bff 2.6px, transparent 3px) center 2px / 6px 9px repeat-y; }
 .tr-walk { width: 6px; margin-left: -3px; border-left: 0; background: radial-gradient(circle at 50% 50%, #1f5bff 2.6px, transparent 3px) center 2px / 6px 9px repeat-y; }
 .tr-walk.xfer { opacity: 1; width: 5px; margin-left: -2.5px; background: #9aa1ab; } /* 환승 = 회색 실선 */
+
+/* 폰: 더 내려간 시트(12-19) — 머리(손잡이·첫 줄)만 남기고 지도를 넓게. 위로 밀거나 손잡이를 누르면 반 시트 */
+@media (max-width: 1023px) {
+  .wk.mv.is-peek { --mv-peek: 150px; }
+  .wk.mv.is-peek .mv-sheet { height: calc(var(--mv-peek) + env(safe-area-inset-bottom)); overflow: hidden; }
+  .wk.mv.is-peek .mv-fabs { bottom: calc(var(--mv-peek) + 12px + env(safe-area-inset-bottom)); }
+  .wk.mv .mv-sheet { transition: height 0.22s ease; }
+  .wk.mv .mv-fabs { transition: bottom 0.22s ease; }
+}
