@@ -1,6 +1,8 @@
 """택시 귀가 선택지의 도로 선(home_options[i].path): 카카오모빌리티 길찾기 응답(녹화 fixture)으로만. 네트워크 없음."""
+import copy
 import json
 import os
+from datetime import datetime, timedelta
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -65,6 +67,68 @@ class Cache(unittest.TestCase):
                 got = mobility.directions((37.5826, 127.0027), (37.56, 126.833))
             self.assertEqual(len(n), 1)
             self.assertTrue(got["path"])
+
+
+class Future(unittest.TestCase):
+    """출발이 먼 미래면 미래 길찾기(departure_time, KST)를 먼저 묻고, 안 되면 현재 길찾기 + 밤 소요 시간 상한."""
+    A, B = (37.5133, 127.1002), (37.5600, 126.8330)          # 잠실 → 마곡
+
+    def setUp(self):
+        mobility.clear_cache()
+        self.dep = (datetime.now(mobility.KST) + timedelta(hours=3)).replace(minute=0, second=0, microsecond=0)
+
+    def test_future_endpoint_with_departure_time(self):
+        urls = []
+        slow = copy.deepcopy(FX)
+        slow["routes"][0]["summary"]["duration"] = 3000          # 미래 길찾기 값은 그대로 쓴다(상한 없음)
+
+        def fake(url, headers=None, timeout=None):
+            urls.append(url)
+            return slow
+        with mock.patch.dict(os.environ, ENV), mock.patch.object(mobility, "_http_get", fake):
+            got = mobility.directions(self.A, self.B, self.dep.isoformat())
+        self.assertEqual(len(urls), 1)
+        self.assertIn("/v1/future/directions?", urls[0])
+        self.assertIn("departure_time=" + self.dep.strftime("%Y%m%d%H%M"), urls[0])
+        self.assertEqual(got["duration_s"], 3000.0)
+
+    def test_fallback_to_current_and_cap(self):
+        urls = []
+
+        def fake(url, headers=None, timeout=None):
+            urls.append(url)
+            if "/future/" in url:
+                raise PermissionError("not_approved")
+            return FX                                             # 현재 교통: 4879초(81분)
+        with mock.patch.dict(os.environ, ENV), mock.patch.object(mobility, "_http_get", fake),                 self.assertLogs("nchalo.server", "WARNING"):
+            got = mobility.directions(self.A, self.B, self.dep.isoformat())
+        self.assertEqual(len(urls), 2)
+        self.assertNotIn("/future/", urls[1])
+        cap = mobility._night_cap_s(self.A, self.B)
+        self.assertLess(got["duration_s"], 4879)
+        self.assertAlmostEqual(got["duration_s"], cap, delta=1)
+        self.assertTrue(got["path"])
+
+    def test_soon_departure_uses_current_endpoint_uncapped(self):
+        urls = []
+        soon = (datetime.now(mobility.KST) + timedelta(minutes=2)).isoformat()
+
+        def fake(url, headers=None, timeout=None):
+            urls.append(url)
+            return FX
+        with mock.patch.dict(os.environ, ENV), mock.patch.object(mobility, "_http_get", fake):
+            got = mobility.directions(self.A, self.B, soon)
+            none = mobility.directions((37.4, 127.0), self.B)
+        self.assertTrue(all("/future/" not in u for u in urls))
+        self.assertEqual((got["duration_s"], none["duration_s"]), (4879.0, 4879.0))
+
+    def test_hour_in_cache_key(self):
+        n = []
+        with mock.patch.dict(os.environ, ENV), mock.patch.object(mobility, "_http_get", lambda *a, **k: n.append(1) or FX):
+            mobility.directions(self.A, self.B, self.dep.isoformat())
+            mobility.directions(self.A, self.B, (self.dep + timedelta(minutes=20)).isoformat())   # 같은 시 → 적중
+            mobility.directions(self.A, self.B, (self.dep + timedelta(hours=1)).isoformat())      # 다음 시 → 새 호출
+        self.assertEqual(len(n), 2)
 
 
 class Plan(unittest.TestCase):
