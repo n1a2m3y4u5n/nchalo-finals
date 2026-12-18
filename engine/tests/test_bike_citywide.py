@@ -20,6 +20,7 @@ def _rows(counts: dict) -> list:
     return [{"stationName": f"{n}. 가짜 대여소", "parkingBikeTotCnt": str(c)} for n, c in counts.items()]
 
 
+@unittest.skipUnless(router.BIKES, "따릉이를 끈 동안(12-19)")
 class TestCitywideDocks(unittest.TestCase):
     def test_file_is_citywide_and_clean(self):
         docks = data.bike_docks()
@@ -61,6 +62,7 @@ class TestCitywideDocks(unittest.TestCase):
         self.assertTrue(near and "망원" in near[0][1]["name"])
 
 
+@unittest.skipUnless(router.BIKES, "따릉이를 끈 동안(12-19)")
 class TestBikeLive(unittest.TestCase):
     def setUp(self):
         data.register_temp_area(dict(TEMP_AREA), [], [])

@@ -228,3 +228,18 @@
 .tl-leg.tl-step.m-xfer .tl-bar { border-left: 0; width: 6px; background: radial-gradient(circle at 50% 50%, #1f5bff 2.6px, transparent 3px) center 3px / 6px 9px repeat-y; }
 .tl-leg.tl-step.m-ride .tl-legtxt b { color: var(--nc-text); }
 .tl-stepsub { color: var(--nc-text-sub); }
+
+/* 동선 잇는 선 굵기·자리 통일(12-19): 모든 구간 4px, 정거장 점 가운데(78px)에 정확히. 색만 수단별(--rail).
+ * 예전에는 도보 3px·지하철 5px·택시 4px 에 border 로 그려 구간마다 1~2px 씩 옆으로 어긋났다. */
+.timeline { --rail-w: 4px; }
+.timeline .tl-stop[class*=" nx-"]::after { border-left: 0 !important; width: var(--rail-w); background: var(--rail, var(--nc-text-muted)); }
+.timeline .tl-leg .tl-bar { border-left: 0 !important; width: var(--rail-w); justify-self: center; align-self: stretch; background: var(--rail, var(--nc-text-muted)); }
+.timeline .tl-stop.nx-walk, .timeline .tl-leg.m-walk { --rail: #1f5bff; }
+.timeline .tl-stop.nx-bike, .timeline .tl-leg.m-bike { --rail: var(--nc-mode-bike); }
+.timeline .tl-stop.nx-run, .timeline .tl-leg.m-run { --rail: var(--nc-mode-run); }
+.timeline .tl-stop.nx-bus, .timeline .tl-leg.m-bus { --rail: var(--nc-mode-bus); }
+.timeline .tl-stop.nx-subway, .timeline .tl-leg.m-subway { --rail: var(--nc-text); }
+.timeline .tl-stop.nx-taxi, .timeline .tl-stop.nx-taxi_share, .timeline .tl-stop.nx-car,
+.timeline .tl-leg.m-taxi, .timeline .tl-leg.m-taxi_share, .timeline .tl-leg.m-car { --rail: #111827; }
+.timeline .tl-leg.tl-step.m-ride { --rail: var(--c); }
+.timeline .tl-leg.tl-step.m-xfer .tl-bar { width: 6px; background: radial-gradient(circle at 50% 50%, #1f5bff 2.6px, transparent 3px) center 3px / 6px 9px repeat-y; }
