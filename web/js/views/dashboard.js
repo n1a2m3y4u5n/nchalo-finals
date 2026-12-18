@@ -214,6 +214,11 @@ export async function render(root) {
     }
     if (my !== mountSeq || !alive) return;
     slot.innerHTML = '';
+    // 화면마다 자기 상자를 준다: 빨리 다른 화면으로 넘어가면 이 상자가 떨어져 나가 isConnected 가 false 가 되고,
+    // 늦게 도착한 응답이 새 화면의 칸을 건드려 콘솔에 TypeError 를 내는 일이 없다.
+    const host = document.createElement('div');
+    host.style.display = 'contents';
+    slot.appendChild(host);
     const ctx = {
       area,
       areaName: areaName(area),
@@ -225,7 +230,7 @@ export async function render(root) {
     void slot.offsetWidth;
     slot.classList.add('cx-enter');
     try {
-      const c = await mod.mount(slot, ctx);
+      const c = await mod.mount(host, ctx);
       if (my === mountSeq && alive) viewCleanup = c; else if (typeof c === 'function') c();
       if (my === mountSeq) cx.querySelector('[data-role="announce"]').textContent = `${def.label()} ${L('화면을 불러왔어요.', 'loaded.')}`;
     } catch (err) {

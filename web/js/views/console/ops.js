@@ -92,7 +92,11 @@ export async function mount(el, ctx = {}) {
   function drawLogin() {
     stop();
     answer(L('운영자 코드로 들어와 주세요.', 'Sign in with the operator code.'));
-    body.innerHTML = `<form class="cx-bar" data-role="login"><label class="cx-field">${esc(L('운영자 코드', 'Operator code'))}<input class="cx-input" name="code" type="password" autocomplete="off" required style="width:14em"></label><button type="submit" class="cx-btn">${esc(L('들어가기', 'Sign in'))}</button></form>`;
+    body.innerHTML = `<section class="ops-gate" aria-labelledby="op-gate-h"><h3 id="op-gate-h">${esc(L('주최사 운영자 전용 화면이에요', 'Organizer-only screen'))}</h3>
+      <p class="ops-gate-p">${esc(L('운영자 코드를 넣으면 오늘 행사의 퇴장·대기 현황과 거점 체크인을 볼 수 있어요.', 'Enter the operator code to see tonight’s exit progress, queues and shop check-ins.'))}</p>
+      <form class="cx-bar" data-role="login"><label class="cx-field">${esc(L('운영자 코드', 'Operator code'))}<input class="cx-input" name="code" type="password" autocomplete="off" required style="width:14em"></label><button type="submit" class="cx-btn">${esc(L('들어가기', 'Sign in'))}</button></form>
+      <div class="ops-gate-extra" data-role="gate-extra"></div>
+      <p class="ops-gate-p ops-gate-sub">${esc(L('코드 없이도 ', 'Without a code you can still open '))}<a href="#/dashboard/overview">${esc(L('분석 화면(개요)', 'the analysis views (Overview)'))}</a>${esc(L('은 볼 수 있어요.', '.'))}</p></section>`;
     body.querySelector('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       try { await orgLogin(e.target.code.value.trim()); say(''); boot(); } catch (err) { say(errorHTML(err, { retry: false })); e.target.code.select(); }
