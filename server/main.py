@@ -307,6 +307,47 @@ def simulated_realtime(st: AppState, code: str) -> dict:
     }
 
 
+def console_scale_ref(st: AppState, codes: list[str], when: str, events: list) -> float | None:
+    """콘솔 실시간 현황용 상대 지수(#550)의 기준 인원 = 같은 지역 거점들의 '그날 밤' 최대 예상 인원.
+    엔진에 함수가 없거나 계산이 안 되면 None (그러면 기본 지수를 그대로 쓴다)."""
+    try:
+        ref = st.engine.call("congestion", "night_reference", codes, when, events)
+    except EngineUnavailable:
+        return None
+    except Exception as e:
+        log.info("congestion.night_reference 실패: %r", e)
+        return None
+    return float(ref) if isinstance(ref, (int, float)) and ref > 0 else None
+
+
+def console_realtime(st: AppState, code: str, out: dict) -> dict:
+    """simulated_realtime 결과(캐시 공유)를 건드리지 않고, 지수·단계를 상대 지수로 바꾼 사본."""
+    now = app_now().isoformat()
+    events = st.store.get("events", []) or []
+    area = place_index(st).get(code, {}).get("area")
+    codes = [c for c, p in place_index(st).items() if p.get("area") == area] or [code]
+    ref = console_scale_ref(st, codes, now, events)
+    cg = out.get("congestion")
+    if not ref or not isinstance(cg, dict):
+        return out
+    pop = out.get("population") or {}
+    est = pop.get("estimate")
+    new = console_rescale(st, {"index": cg.get("index"), "people_est": est, "level": cg.get("level"),
+                               "message": cg.get("message")}, ref)
+    cg2 = {**cg, "index": new["index"], "level": new["level"], "message": new.get("message", cg.get("message")),
+           "index_own": new.get("index_own"), "scale": new.get("scale"), "reference_people": new.get("reference_people")}
+    fc2 = [console_rescale(st, r, ref) if isinstance(r, dict) else r for r in out.get("forecast") or []]
+    return {**out, "congestion": cg2, "forecast": fc2}
+
+
+def console_rescale(st: AppState, row: dict, ref: float) -> dict:
+    try:
+        return st.engine.call("congestion", "rescale", row, ref)
+    except Exception as e:  # EngineUnavailable 포함: 기본 지수로
+        log.info("congestion.rescale 실패: %r", e)
+        return row
+
+
 # =========================================================================== 앱
 def web_build_id(web_dir: Path) -> str:
     """web/ 의 css·js·index.html 내용으로 짧은 빌드 id 를 만든다(#401). 내용이 같으면 재시작해도 같다."""
@@ -389,10 +430,13 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
         return ok({"q": geo_search.normalize(q), "items": geo_search.search(q)})
 
     @app.get("/api/places")
-    def places(area: str | None = Query(None, max_length=32), when: str | None = Query(None, max_length=40)):
+    def places(area: str | None = Query(None, max_length=32), when: str | None = Query(None, max_length=40),
+               scale: str | None = Query(None, pattern="^area_night$")):
+        """scale=area_night 이면 콘솔 실시간 현황용 상대 지수: index = 예상 인원 ÷ 같은 지역 '그날 밤' 최대 예상 인원(#550).
+        scale 이 없으면 기존 index(장소별 하루 최고=1)를 그대로 준다 — 소비자 화면은 이쪽."""
         ensure_area(st, area)
         t = parse_when(when)
-        key = ("places", area, when)
+        key = ("places", area, when, scale)
         hit = st.cache.get(key)
         if hit is not None:
             return ok(hit[0], headers=hit[1])
@@ -418,6 +462,12 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
             out.append(q)
         if failed:
             log.info("places: 혼잡 예측 실패 %d/%d건", failed, len(rows))
+        if scale and fc is not None:
+            ref = console_scale_ref(st, [q["code"] for q in out if q.get("congestion")], t, events)
+            if ref:
+                for q in out:
+                    if q.get("congestion"):
+                        q["congestion"] = console_rescale(st, q["congestion"], ref)
         st.cache.put(key, (out, headers), ttl=60 if when is None else 300)
         return ok(out, headers=headers)
 
@@ -461,7 +511,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
         return ok(out)
 
     @app.get("/api/realtime/{code}")
-    async def realtime_city(code: str):
+    async def realtime_city(code: str, scale: str | None = Query(None, pattern="^area_night$")):
         code = code.strip().upper()
         if not CODE_RE.match(code):
             raise ApiError(422, "장소 코드 형식이 올바르지 않습니다 (예: POI009).", {"field": "code"})
@@ -472,7 +522,10 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
         async def simulate(c: str) -> dict:
             return await run_in_threadpool(simulated_realtime, st, c)
 
-        return ok(await st.realtime.get(code, simulate))
+        out = await st.realtime.get(code, simulate)
+        if scale and out.get("simulated") is not False:  # 실측이 아닌 예측값만 콘솔용 상대 지수로(#550)
+            out = await run_in_threadpool(console_realtime, st, code, out)
+        return ok(out)
 
     @app.get("/api/models")
     def models():

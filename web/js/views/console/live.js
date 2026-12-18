@@ -85,14 +85,14 @@ export async function mount(el, ctx) {
   function pick(code) {
     selected = code;
     el.querySelectorAll('[data-place]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.place === code)));
-    rtLoad.run(() => getRealtime(code), (env) => { ctx.note(env); return rtHTML(env.data || {}, env); });
+    rtLoad.run(() => getRealtime(code, 'area_night'), (env) => { ctx.note(env); return rtHTML(env.data || {}, env); });
   }
 
-  const R = await settle({ pl: getPlaces(ctx.area), w: getWeather(ctx.area), s: getSubway(def.station), c: getCrowd(ctx.area), t: getTrash(ctx.area) });
+  const R = await settle({ pl: getPlaces(ctx.area, 'area_night'), w: getWeather(ctx.area), s: getSubway(def.station), c: getCrowd(ctx.area), t: getTrash(ctx.area) });
   if (!el.isConnected) return () => {};
   Object.values(R).forEach((env) => ctx.note(env));
 
-  // 지수는 장소마다 '평소 하루 최고=1' 기준이라(퇴근 시간엔 모두 0.99) 장소끼리 견주려면 예상 인원으로 줄 세운다(#538)
+  // 지수는 '같은 지역 그날 밤 최대 예상 인원' 대비 비율(scale=area_night, #550)이라 예상 인원 순서와 같다. 동률은 지수 순(#538)
   const ppl = (p) => (isNum(p.congestion.people_est) ? p.congestion.people_est : -1);
   const places = (Array.isArray(R.pl.data) ? R.pl.data : []).filter((p) => p.congestion).sort((a, b) => ppl(b) - ppl(a) || (b.congestion.index || 0) - (a.congestion.index || 0));
   const busy = places.filter((p) => ['붐빔', '약간 붐빔'].includes(p.congestion.level));
@@ -110,8 +110,8 @@ export async function mount(el, ctx) {
 </button></li>`).join('');
     $('[data-role="places"]').addEventListener('click', (e) => { const b = e.target.closest('[data-place]'); if (b) pick(b.dataset.place); });
     $('[data-role="answer"]').innerHTML = L(
-      `${esc(ctx.areaName)} 거점 ${num(places.length)}곳 중 <strong>${num(busy.length)}곳</strong>이 붐비거나 약간 붐벼요${busy[0] ? `(사람이 가장 많은 곳: ${esc(busy[0].name)})` : ''}. 붐빔 단계는 장소마다 평소 하루 중 가장 붐비는 때와 견준 값이라, 장소끼리는 예상 인원으로 줄 세웠어요.${places.some((p) => p.congestion.simulated) ? ' 실시간 키가 없는 거점은 혼잡 예측 모델 값이에요.' : ''}`,
-      `<strong>${num(busy.length)} of ${num(places.length)}</strong> places in ${esc(ctx.areaName)} are busy or crowded${busy[0] ? ` (most people: ${esc(busy[0].name_en || busy[0].name)})` : ''}. Levels compare each place with its own usual daily peak, so places are ranked by estimated people.${places.some((p) => p.congestion.simulated) ? ' Places without a live key show forecast-model values.' : ''}`);
+      `${esc(ctx.areaName)} 거점 ${num(places.length)}곳 중 <strong>${num(busy.length)}곳</strong>이 붐비거나 약간 붐벼요${busy[0] ? `(사람이 가장 많은 곳: ${esc(busy[0].name)})` : ''}. 붐빔 단계는 오늘 밤 이 지역에서 가장 붐비는 거점·시각의 예상 인원과 견준 값이에요.${places.some((p) => p.congestion.simulated) ? ' 실시간 키가 없는 거점은 혼잡 예측 모델 값이에요.' : ''}`,
+      `<strong>${num(busy.length)} of ${num(places.length)}</strong> places in ${esc(ctx.areaName)} are busy or crowded${busy[0] ? ` (most people: ${esc(busy[0].name_en || busy[0].name)})` : ''}. Levels compare each place with the busiest place and hour in this area tonight.${places.some((p) => p.congestion.simulated) ? ' Places without a live key show forecast-model values.' : ''}`);
     pick(places[0].code);
   }
 
