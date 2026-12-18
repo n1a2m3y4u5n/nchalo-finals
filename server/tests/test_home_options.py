@@ -96,7 +96,7 @@ class Build(unittest.TestCase):
         ho.finish(pkg, {})
         o = pkg["home_plan"]["home_options"]
         self.assertEqual([x["kind"] for x in o], ["fastest", "taxi"])
-        self.assertEqual((o[1]["label"], o[1]["fare_won"], o[1]["source"], o[1]["total_min"]), ("택시", 9800, "kakao", 12))
+        self.assertEqual((o[1]["label"], o[1]["fare_won"], o[1]["source"], o[1]["total_min"]), ("택시", 9800, "kakao_navi", 12))
         pkg["home_plan"]["car"] = {"source": "estimate"}
         pkg["home_plan"]["home_options"] = opts
         ho.finish(pkg, {})

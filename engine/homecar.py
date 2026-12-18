@@ -62,7 +62,8 @@ def _kakao_call(a, b) -> dict | None:
     toll = got.get("toll_won")
     return {"minutes": round(float(got["duration_s"]) / 60.0), "distance_km": round(km, 1),
             "toll_won": int(toll) if toll is not None else None, "toll_approx": False, "fuel_won": _fuel(km),
-            "source": "kakao", "approx": False, **({"taxi_won": int(got["taxi_won"])} if got.get("taxi_won") else {})}
+            "source": "kakao", "approx": False, **({"taxi_won": int(got["taxi_won"])} if got.get("taxi_won") else {}),
+            **({"path": got["path"]} if got.get("path") else {})}
 
 
 def apply(pkg: dict, q: dict) -> dict:
@@ -75,6 +76,9 @@ def apply(pkg: dict, q: dict) -> dict:
         return pkg
     a = stops[-1]
     car = _kakao(a, home) or estimate(a, home)
+    path = car.pop("path", None)                        # 도로 선은 응답을 키우지 않게 car 에 두지 않고 택시 선택지로만 넘긴다
+    if path:
+        hp["_taxi_path"] = path
     car["from"] = a.get("name")
     car["geometry"] = None                              # 길 좌표는 길찾기 응답에 없으면 비운다(직선을 지어내지 않음)
     hp["car"] = car
