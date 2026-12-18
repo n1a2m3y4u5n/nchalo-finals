@@ -11,6 +11,7 @@ import { routeColor, inkOn, perPerson, routeOf, refineLegs, drawRoutes, venuePin
 import { stagger } from '../motion.js';
 import { wave } from '../wave.js';
 import { prefLineHTML, noneHTML, bindPref } from '../pref.js';
+import { renderVenueNow } from '../venue-now.js';
 import { emptyBlock, errorBlock, ICON, modeLabel, toast, pickLang, homePlan, soldOutHTML, kindLabel, openSheet, closeSheet, legLabel } from '../ui.js';
 
 const SAMPLE_TEXT = '12월 12일 잠실 콘서트 끝나고 둘이서 3시간, 1인 5만원, 마곡 귀가';
@@ -333,6 +334,8 @@ export async function render(root) {
   let chips = [];
   let mapSeq = 0;
   let firstList = true;
+  let venueNowKey = null;
+  let venueNowCache = '';
 
   /** 고른 동선의 걷는 길만 지도에 그린다: 공연장 핀 + "출발" 라벨, 가게마다 핀 + "N차 종류 시각" 라벨. */
   function drawMap(packages) {
@@ -385,6 +388,7 @@ export async function render(root) {
       <div class="ps-list-wrap">
       
       ${prefLineHTML(packages)}
+      <div data-role="venue-now">${venueNowCache}</div>
       <ul class="ps-list" aria-label="${esc(tt('동선 목록', 'Routes'))}">${shown.map((p, i) => `<li>${i === sel ? selCard(p, party) : pickRow(p, i, party)}</li>`).join('')}</ul>
       <div class="ps-more">${shown.length > 1 ? `<button type="button" class="hs-more" data-role="compare">${esc(tt('모두 비교', 'Compare'))}</button>` : '<span></span>'}<a class="hs-more" href="#/package/${encodeURIComponent(cur.id)}">${esc(tt('동선과 가격 자세히 보기', 'Route and price details'))}</a></div>
       ${noneHTML(packages)}
@@ -405,9 +409,29 @@ export async function render(root) {
     body.querySelector('[data-role="compare"]')?.addEventListener('click', () => openCompare(shown, party, (i) => { sel = i; setState({ pick: sel }); draw(getState().packages); drawMap(getState().packages); }));
     body.querySelector('[data-role="party"]').addEventListener('click', () => openParty(party, replanWithParty));
     bindPref(body, packages);
+    fillVenueNow(body.querySelector('[data-role="venue-now"]'), req);
     body.querySelectorAll('[data-gender]').forEach((b) => b.addEventListener('click', () => pickGender(b.dataset.gender, b)));
     body.querySelector('[data-role="to-en"]')?.addEventListener('click', () => setLang('en'));
   };
+  /** 공연장 오늘 밤 카드(#374). 같은 요청이면 한 번만 계산하고, 다시 그릴 때는 그려 둔 것을 쓴다. */
+  async function fillVenueNow(el, req) {
+    if (!el) return;
+    const key = JSON.stringify([req.event_id || null, req.center || null]);
+    if (key === venueNowKey) return;
+    venueNowKey = key;
+    let at = null;
+    let day = new Date();
+    try {
+      const evs = req.event_id ? await api.events() : [];
+      const ev = (evs || []).find((e) => e.id === req.event_id);
+      const c = ev && typeof ev.lat === 'number' ? { lat: ev.lat, lng: ev.lng, name: ev.venue_name || ev.place } : req.center;
+      if (c && typeof c.lat === 'number') at = { lat: c.lat, lng: c.lng, name: c.name || (ev && ev.venue_name) || null, code: ev && ev.venue_code };
+      if (ev && ev.start && !Number.isNaN(new Date(ev.start).getTime())) day = new Date(ev.start);
+    } catch { at = null; }
+    if (!at) return;
+    await renderVenueNow(el, at, day);
+    venueNowCache = el.innerHTML;
+  }
   /** 인원만 바꿔 같은 요청을 다시 계산한다(성별 다시 묻기와 같은 길). */
   async function replanWithParty(n) {
     const cur = getState();

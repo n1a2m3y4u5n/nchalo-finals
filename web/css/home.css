@@ -288,3 +288,15 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
   .ps-party { padding-left: 40px; padding-right: 40px; }
   .ps-cta { padding: 0 40px 24px; }
 }
+/* 공연장 오늘 밤 카드(#374): 예측 | 실측 */
+.vn { margin: 0 0 12px; padding: 14px 16px; border: 1px solid var(--nc-border); border-radius: 14px; background: var(--nc-surface); }
+.vn-h { margin: 0 0 10px; font-size: var(--nc-fs-cap, 14px); font-weight: 700; color: var(--nc-text); }
+.vn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.vn-c { min-width: 0; }
+.vn-tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--nc-surface-2); color: var(--nc-text-muted); }
+.vn-tag.is-live { background: var(--nc-accent-soft); color: var(--nc-accent-ink); }
+.vn-v { margin: 6px 0 2px; font-size: 22px; font-weight: 800; line-height: 1.2; color: var(--nc-text); font-variant-numeric: tabular-nums; }
+.vn-v.is-hot { color: var(--nc-bad); }
+.vn-s { margin: 0; font-size: 13px; line-height: 1.45; color: var(--nc-text); }
+.vn-src { margin: 4px 0 0; font-size: 11px; line-height: 1.4; color: var(--nc-text-muted); }
+@media (max-width: 360px) { .vn-grid { grid-template-columns: 1fr; } }
