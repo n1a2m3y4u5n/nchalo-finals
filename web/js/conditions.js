@@ -107,7 +107,23 @@ export const CORE_AREAS = ['jamsil', 'mapo', 'yeouido'];
 export function eventArea(ev) {
   if (!ev) return null;
   if (CORE_AREAS.includes(ev.area)) return { area: ev.area };
-  if (typeof ev.lat === 'number' && typeof ev.lng === 'number') return { area: 'auto', center: { lat: ev.lat, lng: ev.lng } };
+  if (typeof ev.lat === 'number' && typeof ev.lng === 'number') {
+    // 이름을 같이 보내야 서버가 출발지를 '○○동 근처' 대신 공연장 이름으로 적는다(#343)
+    const name = ev.venue_name || ev.place || null;
+    return { area: 'auto', center: { lat: ev.lat, lng: ev.lng, ...(name ? { name } : {}) } };
+  }
+  return null;
+}
+
+/**
+ * 예약한 패키지 → 후속 요청(컨시어지 등)의 지역(#343). 3개 지역 밖 패키지의 area 는 임시 id(g_…)라 서버가 받지 않으므로
+ * area:'auto' + 패키지 center 로 보낸다. center 도 없으면 null(부르는 쪽 기본값).
+ */
+export function packageArea(pkg) {
+  if (!pkg) return null;
+  if (CORE_AREAS.includes(pkg.area)) return { area: pkg.area };
+  const c = pkg.center;
+  if (c && typeof c.lat === 'number' && typeof c.lng === 'number') return { area: 'auto', center: c };
   return null;
 }
 
