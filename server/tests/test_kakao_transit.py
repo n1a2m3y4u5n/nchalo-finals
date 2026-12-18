@@ -92,3 +92,35 @@ def test_zero_walk_dropped_and_express_marked():
     secs = kt.parse(j)["paths"][0]["sections"]
     assert [s["mode"] for s in secs] == ["subway", "subway"]
     assert secs[0]["lines"] == ["9호선"] and secs[1]["lines"] == ["9호선(급행)"]
+
+
+# ---- 실제 카카오 응답(2026-12-18, 좌표만 줄임)으로 본 #495 ----
+import json as _json
+from pathlib import Path as _Path
+
+REAL = _json.loads((_Path(__file__).parent / "fixtures" / "kakao_transit_real.json").read_text(encoding="utf-8"))
+BLUESQUARE, JEONGJA = (37.5408, 127.0020), (37.3670, 127.1080)
+HYEHWA, JEONGNEUNG = (37.5822, 127.0019), (37.6060, 127.0130)
+
+
+def test_real_subway_routes_first_even_when_bus_comes_first():
+    """블루스퀘어→정자: 응답 앞 8개가 광역버스라 예전에는 지하철 경로가 하나도 남지 않았다."""
+    paths = kt.parse(REAL["p4_bluesquare_jeongja"], BLUESQUARE, JEONGJA)["paths"]
+    first = [s for s in paths[0]["sections"] if s["mode"] != "walk"]
+    assert [(s["lines"][0], s["start"], s["end"], s["stations"]) for s in first] == [
+        ("6호선", "한강진", "약수", 2), ("3호선", "약수", "신사", 4), ("신분당선", "신사", "정자", 8)]
+    assert all(s["mode"] == "subway" for p in paths for s in p["sections"] if s["mode"] != "walk")
+    assert [s["direction"] for s in first] == ["신내", "오금", "광교"]
+
+
+def test_real_route_gets_first_and_last_walk():
+    """카카오 steps 에는 출발지→혜화역, 정릉역→집 도보가 없다(totalTime 에만 있음)."""
+    p = kt.parse(REAL["p2_hyehwa_jeongneung"], HYEHWA, JEONGNEUNG)["paths"][0]
+    assert p["sections"][-1]["mode"] == "walk" and p["sections"][-1]["minutes"] > 3     # 정릉역 → 집 약 400m
+    assert sum(s["minutes"] for s in p["sections"]) <= p["total_min"] + 0.5
+    rides = [s for s in p["sections"] if s["mode"] == "subway"]
+    assert [(s["lines"][0], s["direction"]) for s in rides] == [("4호선", "진접"), ("우이신설", "북한산우이")]
+
+
+def test_parse_without_points_keeps_old_shape():
+    assert [s["mode"] for s in kt.parse(OK)["paths"][0]["sections"]] == ["walk", "subway", "bus", "walk"]

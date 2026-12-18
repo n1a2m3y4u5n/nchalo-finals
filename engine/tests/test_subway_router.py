@@ -36,7 +36,7 @@ class Graph(unittest.TestCase):
     def test_olympic_park_to_magok_uses_5_or_9(self):
         res = subway_router.route((37.5088, 127.1263), MAGOK)        # 방이역 앞
         lines = {r[0] for p in range(len(res["paths"])) for r in rides(res, p)}
-        self.assertTrue(lines <= {"수도권 5호선", "수도권 9호선"}, lines)
+        self.assertTrue(lines <= {"수도권 5호선", "수도권 9호선", "공항철도"}, lines)   # 공덕 → 공항철도 마곡나루도 실제 경로
         self.assertEqual(res["paths"][0]["source"], "local")
 
     def test_sports_complex_to_hongdae_line2(self):
@@ -126,3 +126,48 @@ class FallbackOrder(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RealRoutes(unittest.TestCase):
+    """카카오 대중교통 응답(2026-12-18)과 맞춰 본 경로(#495)."""
+
+    def test_direction_is_terminal_not_next_station(self):
+        d = subway_router.direction
+        self.assertEqual(d("9호선", ["종합운동장", "봉은사", "여의도"]), "개화")
+        self.assertEqual(d("9호선(급행)", ["종합운동장", "신논현", "마곡나루(서울식물원)"]), "개화")   # 급행: 이웃 아닌 역
+        self.assertEqual(d("1호선(급행)", ["구일", "신도림", "창동"]), "소요산")
+        self.assertEqual(d("1호선", ["녹천", "창동"]), "소요산")
+        self.assertEqual(d("1호선", ["신길", "영등포", "신도림", "구로", "구일"]), "인천")
+        self.assertEqual(d("4호선", ["혜화", "한성대입구(삼선교)", "성신여대입구(돈암)"]), "진접")
+        self.assertEqual(d("5호선", ["여의나루", "마포"]), "하남검단산")
+        self.assertEqual(d("2호선", ["홍대입구", "합정"]), "합정")                                  # 고리: 다음 역
+        self.assertEqual(d("2호선", ["왕십리", "상왕십리", "신당"]), "상왕십리")
+
+    def test_line2_branch_needs_transfer(self):
+        """2호선 신정지선(까치산)·성수지선은 본선과 따로 다닌다."""
+        res = subway_router.route((37.5153, 127.0730), (37.5413, 126.8467))      # 종합운동장 → 까치산 근처
+        r = rides(res)
+        if any(x[2] == "까치산" for x in r):
+            self.assertIn(("수도권 2호선(신정지선)", "신도림", "까치산"), r)
+
+    def test_jayang_renamed(self):
+        g = subway_router.graph()
+        self.assertIn("자양", g["lines"])
+        self.assertIn("석남", g["lines"])
+
+    def test_times_match_kakao_regular_trains(self):
+        """일반열차 구간 시간(카카오): 2호선 홍대입구→강남 17정거장 39.5분, 9호선 종합운동장→마곡나루 25정거장 56.7분."""
+        res = subway_router.route((37.5547, 126.9217), (37.4979, 127.0276))
+        s = next(x for x in res["paths"][0]["sections"] if x["mode"] == "subway")
+        self.assertEqual((s["start"], s["end"], s["stations"]), ("홍대입구", "강남", 17))
+        self.assertAlmostEqual(s["minutes"], 39.5, delta=4)
+        self.assertEqual(s["direction"], "합정")
+
+    def test_alternatives_are_other_lines_not_long_walks(self):
+        """블루스퀘어→정자: 6→3→신분당 다음 대안이 '미금에서 내려 30분 걷기'가 아니라 다른 노선."""
+        res = subway_router.route((37.5408, 127.0020), (37.3670, 127.1080))
+        self.assertEqual([x[0] for x in rides(res)], ["수도권 6호선", "수도권 3호선", "신분당선"])
+        for p in res["paths"]:
+            self.assertLessEqual(p["sections"][-1]["minutes"], 15)
+            self.assertLessEqual(p["sections"][0]["minutes"], 15)
+        self.assertGreater(len(res["paths"]), 1)
