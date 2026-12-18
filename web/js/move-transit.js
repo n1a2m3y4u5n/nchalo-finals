@@ -309,8 +309,8 @@ export function drawHome(L, layer, hr, map, { home = true, avoid = [], labels = 
       const z = i === secs.length - 1 ? hr.to : (ends[i + 1] || [])[0];
       if (a && z) {
         const solidWalk = { ...pane, opacity: 1, lineCap: 'round', lineJoin: 'round' };
-        const cas = add(L.polyline([a, z], { ...solidWalk, color: '#fff', weight: 9 }));
-        const ln = add(L.polyline([a, z], { ...solidWalk, color: WALK_BLUE, weight: 5 }));
+        const cas = add(L.polyline([a, z], { ...solidWalk, color: '#fff', weight: 8, opacity: 0.6 }));
+        const ln = add(L.polyline([a, z], { ...solidWalk, color: WALK_BLUE, weight: 4.5, opacity: 0.42 })); // 도보는 희미하게: 탈것과 구분(12-19)
         follow([cas, ln], a, z, 'walk');
       }
       return;
