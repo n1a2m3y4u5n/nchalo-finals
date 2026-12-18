@@ -34,6 +34,7 @@
   .scr-bp.has-resume > .stage.stage-home { grid-column: 1; grid-row: 1 / span 2; }
   .scr-bp.has-resume > .resume-row { grid-column: 2; grid-row: 1; margin: 0 0 8px; padding: 4px 8px; background: none; }
   .scr-bp.has-resume > .panel-home { grid-column: 2; grid-row: 2; }
+  .scr-bp.has-resume > .panel-home { height: calc(100dvh - 116px); top: 84px; }  /* 이어 하기 줄만큼 줄여 스크롤 없이(#735) */
 }
 
 /* 코스 고르기: PC는 왼쪽 메뉴라 위 바에 제목이 없다. 화면 안 제목 밑에 요청 요약을 보인다(휴대폰은 위 바가 대신한다) */
