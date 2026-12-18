@@ -25,7 +25,7 @@ import re
 from datetime import timedelta
 from typing import Callable
 
-from . import carplan, data, farhome, geo, home_options, homeplan, party, subway_router
+from . import carplan, data, farhome, geo, home_options, homeplan, party, subway_router, subway_tracks
 from .textutil import fmt_dur
 
 CALL_BUDGET = 1
@@ -213,6 +213,8 @@ def apply(packages: list[dict], q: dict) -> list[dict]:
                 res = None
         if pri == 1 and not asked and res is None:
             continue                                   # 버스 구간은 묻지 못했으면 그대로(근사 표시 없음)
+        if res is not None:
+            subway_tracks.enrich_result(res)
         memo[k] = res
     for p in packages:
         for lg in list(p.get("legs") or []):
@@ -225,6 +227,8 @@ def apply(packages: list[dict], q: dict) -> list[dict]:
                         alt = _local((float(a["lat"]), float(a["lng"])), (float(b["lat"]), float(b["lng"])), a.get("depart"))
                     except Exception:  # noqa: BLE001
                         alt = None
+                    if alt:
+                        subway_tracks.enrich_result(alt)
                     if alt and _route_home(p, q, lg, a, b, alt):
                         continue
                 _mark_approx(p)                        # 물었지만 경로를 못 받음(오류·한도·막차 뒤) → 근사

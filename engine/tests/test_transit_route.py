@@ -63,7 +63,7 @@ class OdsayHome(unittest.TestCase):
         self.assertEqual((lg["station"], lg["walk_min"]), ("방이", 5.0))
         self.assertEqual([s["mode"] for s in lg["segments"]], ["walk", "subway", "walk", "subway", "walk"])
         self.assertEqual(lg["path"][0], [p["stops"][-2]["lat"], p["stops"][-2]["lng"]])
-        self.assertEqual(len(lg["path"]), 6)
+        self.assertGreaterEqual(len(lg["path"]), 6)
         hp = p["home_plan"]["route"]
         self.assertTrue(hp["last_train_checked"])
         subway_item = [b for b in p["price"]["breakdown"] if b["name"].startswith("귀가 지하철")][0]
@@ -80,7 +80,9 @@ class OdsayHome(unittest.TestCase):
         self.assertEqual([s["mode"] for s in secs], ["walk", "subway", "walk", "subway", "walk"])
         self.assertEqual([s.get("line") for s in secs if s["mode"] != "walk"], ["5호선", "9호선(급행)"])
         self.assertEqual((secs[1]["start"], secs[1]["end"], secs[1]["stations"]), ("방이", "올림픽공원", 1))
-        self.assertEqual(secs[1]["path"], [[37.5089, 127.1261], [37.5162, 127.1309]])
+        self.assertGreaterEqual(len(secs[1]["path"]), 2)
+        self.assertAlmostEqual(secs[1]["path"][0][0], 37.5089, delta=0.004)
+        self.assertAlmostEqual(secs[1]["path"][-1][0], 37.5162, delta=0.004)
         self.assertNotIn("path", secs[0])
 
     def test_failed_route_marks_approx(self):

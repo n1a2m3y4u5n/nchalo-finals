@@ -55,7 +55,7 @@ class Graph(unittest.TestCase):
         self.assertEqual(p["sections"][-1]["mode"], "walk")
         for s in p["sections"]:
             if s["mode"] == "subway":
-                self.assertEqual(len(s["path"]), s["stations"] + 1)
+                self.assertGreaterEqual(len(s["path"]), s["stations"] + 1)
                 self.assertTrue(all(len(x) == 2 for x in s["path"]))
         self.assertGreaterEqual(p["fare_won"], subway_router.BASE_FARE)
         self.assertEqual(p["subway_transfers"], sum(1 for s in p["sections"] if s["mode"] == "subway") - 1)

@@ -135,6 +135,16 @@ function subwayNo(hp) {
   return m ? m[1] : '';
 }
 
+/** 1~9호선 밖 노선(신분당·수인분당·공항철도 등)의 공식 노선 색. */
+function subwayStroke(leg, hp) {
+  const fromSeg = ((leg && leg.segments) || []).find((s) => s && s.mode === 'subway' && s.line);
+  const fromRoute = (((hp && hp.route && hp.route.sections) || []).find((s) => s && s.mode === 'subway' && (s.line || (s.lines && s.lines[0]))));
+  const ln0 = hp && hp.detail && Array.isArray(hp.detail.lines) ? String(hp.detail.lines[0] || '') : '';
+  const fromDetail = /^\d+$/.test(ln0) ? `${ln0}호선` : ln0;
+  const line = (fromSeg && fromSeg.line) || (fromRoute && (fromRoute.line || fromRoute.lines[0])) || fromDetail;
+  return lineColor({ mode: 'subway', line });
+}
+
 const ROUTE_MODE = { walk: 'night_safe', bike: 'walk', run: 'run' };
 
 /**
@@ -172,8 +182,13 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
       leg.parts.forEach((part) => {
         const seg = given.slice(part.i[0], part.i[1] + 1);
         if (seg.length < 2) return;
-        const ln = L.polyline(seg, { className: `leg leg-${part.mode}${lnCls(part.mode)}${part.approx && leg.mode !== 'taxi_share' ? ' leg-approx' : ''}`, weight: 5, opacity: 1 });
-        L.polyline(seg, { className: `leg-halo h-${part.mode}${part.approx && leg.mode !== 'taxi_share' ? ' h-approx' : ''}`, weight: 9, opacity: 1, interactive: false }).addTo(group);
+        const namedSub = part.mode === 'subway' && !lnNo;
+        const op = part.approx && leg.mode !== 'taxi_share' ? 0.55 : 1;
+        const ln = namedSub
+          ? L.polyline(seg, { color: subwayStroke(leg, hp), weight: part.approx ? 3 : 6.5, opacity: op, lineCap: 'round', lineJoin: 'round' })
+          : L.polyline(seg, { className: `leg leg-${part.mode}${lnCls(part.mode)}${part.approx && leg.mode !== 'taxi_share' ? ' leg-approx' : ''}`, weight: 5, opacity: 1 });
+        if (namedSub) L.polyline(seg, { color: '#fff', weight: part.approx ? 5 : 10.5, opacity: op, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(group);
+        else L.polyline(seg, { className: `leg-halo h-${part.mode}${part.approx && leg.mode !== 'taxi_share' ? ' h-approx' : ''}`, weight: 9, opacity: 1, interactive: false }).addTo(group);
         ln.bindTooltip(`${tip}${part.approx ? tt(' · 직선 근사', ' · straight-line estimate') : ''}`, { sticky: true }).addTo(group);
         arrowSrc.push(ln);
         const pe = ln.getElement && ln.getElement();
@@ -185,9 +200,14 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
     const straight = leg.line_approx === true || (leg.line_approx == null && given.length <= 2);
     if (!straight && leg.mode !== 'taxi_share') realGiven += 1;
     if (straight && leg.mode !== 'taxi_share') straightLeft += 1;
+    const namedSub = leg.mode === 'subway' && !lnNo;
     const cls = `leg leg-${leg.mode}${lnCls(leg.mode)}${straight && leg.mode !== 'taxi_share' ? ' leg-approx' : ''}`;
-    const halo = L.polyline(given, { className: `leg-halo h-${leg.mode}${straight && leg.mode !== 'taxi_share' ? ' h-approx' : ''}`, weight: 9, opacity: 1, interactive: false }).addTo(group);
-    const line = L.polyline(given, { className: cls, weight: leg.mode === 'taxi_share' ? 4 : 5, opacity: 1 })
+    const halo = namedSub
+      ? L.polyline(given, { color: '#fff', weight: straight ? 5 : 10.5, opacity: straight ? 0.55 : 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(group)
+      : L.polyline(given, { className: `leg-halo h-${leg.mode}${straight && leg.mode !== 'taxi_share' ? ' h-approx' : ''}`, weight: 9, opacity: 1, interactive: false }).addTo(group);
+    const line = (namedSub
+      ? L.polyline(given, { color: subwayStroke(leg, hp), weight: straight ? 3 : 6.5, opacity: straight ? 0.55 : 1, lineCap: 'round', lineJoin: 'round' })
+      : L.polyline(given, { className: cls, weight: leg.mode === 'taxi_share' ? 4 : 5, opacity: 1 }))
       .bindTooltip(`${legLabel(leg.mode)} · ${mins(leg.minutes)} · ${km(leg.distance_km)}${straight ? tt(' · 직선 근사', ' · straight-line estimate') : ''}`, { sticky: true })
       .addTo(group);
     arrowSrc.push(line);
