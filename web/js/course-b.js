@@ -223,6 +223,15 @@ function legRow(p, a, b) {
 }
 
 /** 고른 코스의 모든 줄(자세히 기준). compact 는 정류장 줄만 남긴다. */
+/** 지방 집(#750): 엔진이 귀가를 방면 터미널(서울역 등)까지만 계산했으면 그 터미널. 고속철도 여정(#665)이 집 앞까지 이어지면 null. */
+export function terminalEnd(p) {
+  const hp = p && (p.home_plan || (p.ride_home && p.ride_home.home_plan));
+  const ic = hp && hp.mode === 'intercity' ? hp.intercity : null;
+  if (!ic || typeof ic.lat !== 'number' || typeof ic.lng !== 'number') return null;
+  if (ic.hsr && ic.hsr.trip && (ic.hsr.options || [])[0]) return null;
+  return { name: ic.terminal || tt('터미널', 'Terminal'), kind: ic.kind || '', lat: ic.lat, lng: ic.lng };
+}
+
 function rowsOf(p, choice) {
   const shops = shopsOf(p);
   const rows = [];
@@ -251,7 +260,10 @@ function rowsOf(p, choice) {
   });
   rows.push(...hr.rows);
   const home = (p.stops || []).find((s) => s.kind === 'home');
-  if (home) rows.push({ type: 'stop', mk: 'home', t: arriveAt(p, choice), seg: null, body: `<p class="cb-nm"><b>${esc(tt('집', 'Home'))}</b> · ${esc(tt('도착', 'arrive'))}</p>` });
+  const te = terminalEnd(p);
+  if (home) rows.push({ type: 'stop', mk: 'home', t: arriveAt(p, choice), seg: null, body: te
+    ? `<p class="cb-nm"><b>${esc(te.name)}</b> · ${esc(te.kind ? tt(`${te.kind} 타는 곳`, `board the ${te.kind}`) : tt('도착', 'arrive'))}</p>`
+    : `<p class="cb-nm"><b>${esc(tt('집', 'Home'))}</b> · ${esc(tt('도착', 'arrive'))}</p>` });
   return rows;
 }
 
