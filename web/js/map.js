@@ -2,7 +2,7 @@
 // Tiles: OpenStreetMap standard tiles with attribution. Light mode desaturates them so route colours
 // stand out; dark mode inverts them (OSM has no dark style).
 // Legs are drawn straight first, then upgraded to real walking routes from POST /api/route when the
-// server has it (SPEC-v2 O7). Straight lines stay dashed-thin to read as "approximate".
+// server has it (SPEC-v2 O7). Straight lines stay solid-thin to read as "approximate".
 import { t, tt } from './i18n.js';
 import { esc, hm, won, mins, km } from './format.js';
 import { legLabel, ICON } from './ui.js';

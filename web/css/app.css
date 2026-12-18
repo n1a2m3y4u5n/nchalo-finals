@@ -576,7 +576,7 @@ svg.lanes { display: block; overflow: visible; font-family: var(--nc-font-sans);
 .lanes .ln-sub.me { fill: var(--nc-accent-ink); font-weight: 700; }
 .lanes .trunk-in { stroke: var(--nc-text); stroke-width: 3; stroke-linecap: round; fill: none; }
 .lanes .trunk { stroke: var(--nc-accent); stroke-width: 6; stroke-linecap: round; fill: none; }
-.lanes .trunk.solo { stroke: var(--nc-text-muted); stroke-width: 3; stroke-dasharray: 2 6; }
+.lanes .trunk.solo { stroke: var(--nc-text-muted); stroke-width: 3; }
 .lanes .hub { fill: var(--nc-text); }
 .lanes .meet { fill: var(--nc-amber); stroke: var(--nc-surface); stroke-width: 3; }
 .lanes .home { fill: var(--nc-surface); stroke: var(--nc-text); stroke-width: 2; }
@@ -584,7 +584,7 @@ svg.lanes { display: block; overflow: visible; font-family: var(--nc-font-sans);
 .lanes .tk-lab .b { font-weight: 700; }
 .lanes .tk-lab .num { fill: var(--nc-text-muted); font-variant-numeric: tabular-nums; }
 .how-lanes .lanes .meet { stroke: var(--nc-surface-2); }
-.lanes .co-l { stroke: var(--nc-text-muted); stroke-width: 1; stroke-dasharray: 2 3; fill: none; }
+.lanes .co-l { stroke: var(--nc-text-muted); stroke-width: 1; fill: none; }
 .lanes .co-c { fill: var(--nc-accent-soft); }
 .lanes .co-t { fill: var(--nc-accent-ink); font-size: var(--nc-fs-cap); font-weight: 700; text-anchor: middle; dominant-baseline: central; font-variant-numeric: tabular-nums; }
 .lanes.animate .ln.draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 0.9s cubic-bezier(0.3, 0, 0.2, 1) forwards; animation-delay: calc(0.2s + var(--i) * 0.12s); }
@@ -680,14 +680,14 @@ svg.lanes { display: block; overflow: visible; font-family: var(--nc-font-sans);
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--nc-fs-cap); color: var(--nc-text-sub); }
 .legend li { display: inline-flex; align-items: center; gap: 6px; }
 .sw-line { width: 20px; height: 0; border-top: 4px solid var(--nc-text-muted); border-radius: 2px; }
-.m-walk .sw-line { border-top: 4px dotted var(--nc-mode-walk); }
+.m-walk .sw-line { border-top: 4px solid #1f5bff; }
 .m-bike .sw-line { border-color: var(--nc-mode-bike); }
 .m-run .sw-line { border-color: var(--nc-mode-run); }
 .m-bus .sw-line { border-color: var(--nc-mode-bus); }
-.m-taxi_share .sw-line { border-color: var(--nc-mode-taxi); border-top-style: dashed; }
+.m-taxi_share .sw-line { border-color: #111827; }
 .m-taxi .sw-line { border-color: var(--nc-mode-taxi); border-top-width: 3px; }
-.m-subway .sw-line { border-top: 4px double var(--nc-text); height: 0; }
-.m-approx .sw-line { border-top: 2px dashed var(--nc-text-muted); }
+.m-subway .sw-line { border-top: 4px solid var(--nc-text); height: 0; }
+.m-approx .sw-line { border-top: 2px solid var(--nc-text-muted); }
 .sw-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--nc-accent-fill); box-shadow: 0 0 0 2px var(--nc-surface); }
 .amen-sw { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 20px; padding: 0 4px; border-radius: 6px; background: var(--nc-surface); box-shadow: inset 0 0 0 1px var(--nc-text-muted); font-size: var(--nc-fs-cap); font-weight: 700; color: var(--nc-text); }
 
@@ -718,13 +718,13 @@ svg.lanes { display: block; overflow: visible; font-family: var(--nc-font-sans);
 .tl-name { font-size: var(--nc-fs-s); font-weight: 700; line-height: 1.4; }
 .tl-leg { min-height: 44px; }
 .tl-bar { justify-self: center; width: 0; border-left: 3px solid var(--nc-text-muted); margin: 4px 0; }
-.tl-leg.m-walk .tl-bar { border-left: 3px dotted var(--nc-mode-walk); }
+.tl-leg.m-walk .tl-bar { border-left: 3px solid #1f5bff; }
 .tl-leg.m-bike .tl-bar { border-left-color: var(--nc-mode-bike); }
 .tl-leg.m-run .tl-bar { border-left-color: var(--nc-mode-run); }
 .tl-leg.m-bus .tl-bar { border-left-color: var(--nc-mode-bus); }
-.tl-leg.m-taxi_share .tl-bar { border-left: 4px dashed var(--nc-mode-taxi); }
+.tl-leg.m-taxi_share .tl-bar { border-left: 4px solid #111827; }
 .tl-leg.m-taxi .tl-bar { border-left: 3px solid var(--nc-mode-taxi); }
-.tl-leg.m-subway .tl-bar { border-left: 5px double var(--nc-text); }
+.tl-leg.m-subway .tl-bar { border-left: 5px solid var(--nc-text); }
 .tl-legtxt { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; align-self: center; font-size: var(--nc-fs-cap); color: var(--nc-text-sub); padding: 10px 0; }
 .tl-legtxt b { color: var(--nc-text); font-weight: 600; }
 .tl-legtxt .ico { width: 18px; height: 18px; color: var(--nc-text-sub); }

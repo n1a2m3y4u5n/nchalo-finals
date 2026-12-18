@@ -287,7 +287,7 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 .st-mv .st-t { height: 26px; }
 .st-ln { position: relative; flex: none; width: 24px; height: 26px; align-self: stretch; }
 .st-ln::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1.5px; background: var(--nc-accent); }
-.st-mv.on-foot .st-ln::before { width: 4px; margin-left: -2px; background: radial-gradient(circle at 50% 50%, var(--nc-accent) 1.6px, transparent 2.2px) 0 0 / 4px 8px repeat-y; }
+.st-mv.on-foot .st-ln::before { width: 3px; margin-left: -1.5px; background: var(--nc-accent); } /* 실선 */
 .st-mv.stay .st-ln::before { width: 10px; margin-left: -5px; }
 .st-tx { min-width: 0; font-size: var(--nc-fs-cap); line-height: 1.4; font-weight: 500; color: var(--nc-text-sub); }
 .st-mv.stay .st-tx { color: var(--nc-accent-ink); }
