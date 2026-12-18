@@ -144,7 +144,7 @@
 .is-taxi-home .party-imp-fare, .is-taxi-home .party-imp-sub { display: none; }
 
 /* 상세 단추: 탑승권 파란 QR 칸 맨 아래(book.js 가 칸 안으로 옮긴다) */
-.bx-done-act.in-stub { display: block; width: 100%; padding: 8px 0 0; }
-.bx-done-act.in-stub .btn { width: 100%; min-height: 48px; border-radius: 14px; font-size: 16px; font-weight: 700; color: var(--nc-accent-ink); background: #fff; box-shadow: none; white-space: nowrap; }
+.bx-done-act.in-stub { display: block; flex: 1 1 100%; align-self: stretch; width: auto; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 8px 0 0; }
+.bx-done-act.in-stub .btn { display: flex; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; min-height: 44px; padding: 0 12px; border-radius: 12px; font-size: 15px; font-weight: 700; color: var(--nc-accent-ink); background: #fff; box-shadow: none; transform: none; white-space: normal; text-align: center; }
 @media (max-width: 1023px) { .bx-done-tk .tk-stub:has(.in-stub) { flex-wrap: wrap; } }
 @media (min-width: 1024px) { .bx-done-act.in-stub { padding-top: 12px; } }
