@@ -136,10 +136,13 @@ export async function kakaoHomeMap(el, { center = [37.5199, 127.1272], zoom = 15
   on('idle', () => { el.dataset.zoom = String(zoomOf()); }); // 확대 단계(Leaflet 단계로 환산)를 틀에 적어 둔다: 검수·CSS 용
   /** DOM 에 아직 안 붙은 이름표의 크기를 잰다(지도 틀 안에서 안 보이게). */
   const measure = (n) => {
-    const box = n.isConnected ? null : node('', '', 'position:absolute;left:-9999px;top:0;visibility:hidden');
-    if (box) { box.appendChild(n); el.appendChild(box); }
-    const r = { w: n.offsetWidth, h: n.offsetHeight };
-    if (box) { box.remove(); }
+    if (n.isConnected) return { w: n.offsetWidth, h: n.offsetHeight };
+    // 문서에 안 붙은 것은 복제본으로 잰다: 원본을 옮겼다 빼면 오버레이 안에서 영영 사라진다(확대·축소 뒤 가게 아이콘이 없어지던 원인 중 하나)
+    const box = node('', '', 'position:absolute;left:-9999px;top:0;visibility:hidden');
+    const c = n.cloneNode(true);
+    box.appendChild(c); el.appendChild(box);
+    const r = { w: c.offsetWidth, h: c.offsetHeight };
+    box.remove();
     return r;
   };
 
@@ -335,8 +338,16 @@ export async function kakaoHomeMap(el, { center = [37.5199, 127.1272], zoom = 15
     }
 
     let t = 0;
-    const relabel = () => { clearTimeout(t); t = setTimeout(() => { if (!alive) return; capLayout(); arrows(); endpoints(); }, 60); };
+    let sigAt = '';
+    let settleT = [];
+    /** 지금 지도 모양 표: 확대 단계와 가게 화면 자리. 같으면 이름표·아이콘을 다시 정할 필요가 없다. */
+    const viewSig = () => `${map.getLevel()}|${size().x}x${size().y}|${items.flatMap((it) => (it ? it.pins.map((p) => { const c = pt(p.ll); return `${Math.round(c.x)},${Math.round(c.y)}`; }) : [])).join(';')}`;
+    const layoutAll = () => { sigAt = viewSig(); capLayout(); arrows(); endpoints(); };
+    // 확대·축소가 끝났다는 신호(idle)가 좌표 변환이 자리 잡기 전에 오면 옛 자리로 아이콘을 줄여 놓고 끝난다 → 그 뒤 지도 모양이 바뀌었으면 다시 정한다
+    const settle = () => { settleT.forEach(clearTimeout); settleT = [250, 700, 1500].map((ms) => setTimeout(() => { if (alive && viewSig() !== sigAt) layoutAll(); }, ms)); };
+    const relabel = () => { clearTimeout(t); t = setTimeout(() => { if (!alive) return; layoutAll(); settle(); }, 60); };
     const offIdle = on('idle', relabel);
+    const offZoom = on('zoom_changed', relabel);
     function restyle() {
       items.forEach((it) => {
         if (!it) return;
@@ -360,13 +371,13 @@ export async function kakaoHomeMap(el, { center = [37.5199, 127.1272], zoom = 15
       relabel();
     }
     select(selected);
-    const later = setTimeout(() => { if (alive) { capLayout(); endpoints(); } }, 600); // 핀 크기가 잡힌 뒤 한 번 더
+    const later = setTimeout(() => { if (alive) { layoutAll(); settle(); } }, 600); // 핀 크기가 잡힌 뒤 한 번 더
     return {
       select, sync,
       points: () => [...items.flatMap((it) => (it ? it.path : [])), ...items.flatMap((it) => (it ? it.r.pins.map((p) => [p.lat, p.lng]) : []))],
       layout() {}, skip() {},
       remove() {
-        clearTimeout(t); clearTimeout(later); offIdle();
+        clearTimeout(t); clearTimeout(later); settleT.forEach(clearTimeout); offIdle(); offZoom();
         arrowOs.forEach((o) => o.setMap(null)); epOs.forEach((o) => o.setMap(null));
         items.forEach((it) => { if (!it) return; [...it.halos, ...it.lines, ...it.approx].forEach((l) => l.setMap(null)); it.pins.forEach((p) => p.o.setMap(null)); });
       },
