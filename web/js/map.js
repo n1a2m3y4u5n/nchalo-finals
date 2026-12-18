@@ -169,7 +169,10 @@ function subwayStroke(leg, hp) {
   return lineColor({ mode: 'subway', line });
 }
 
-const ROUTE_MODE = { walk: 'night_safe', bike: 'walk', run: 'run' };
+const ROUTE_MODE = { walk: 'night_safe', bike: 'walk', run: 'run', bus: 'walk' };
+// 버스 구간: 엔진이 대중교통 경로(카카오·ODsay, 계획당 호출 한도)를 못 받으면 두 점 직선만 온다.
+// 직선 대신 도로를 따라 그리도록 보행 경로망의 길 모양만 빌린다(시간·거리는 버스 값 그대로, 근사 표시는 남김).
+const SHAPE_ONLY = new Set(['bus']);
 
 /**
  * Draw a Package: legs coloured by mode, numbered stops.
@@ -241,14 +244,18 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
     if (straight && a && b && ROUTE_MODE[leg.mode]) {
       const apply = (r) => {
         if (!r || !map._loaded || !goodRoute(r)) return 0;
-        straightLeft -= 1;
         halo.setLatLngs(r.line);
         line.setLatLngs(r.line);
+        ar.update();
+        if (SHAPE_ONLY.has(leg.mode)) { // 길 모양만 빌렸다: 근사 표시·버스 시간은 그대로
+          line.setTooltipContent(`${legLabel(leg.mode)} · ${mins(leg.minutes)} · ${km(leg.distance_km)}${tt(' · 도로를 따라 그린 근사 경로', ' · road-following estimate')}`);
+          return 0;
+        }
+        straightLeft -= 1;
         const el = line.getElement && line.getElement();
         if (el) el.classList.remove('leg-approx');
         const he = halo.getElement && halo.getElement();
         if (he) he.classList.remove('h-approx');
-        ar.update();
         line.setTooltipContent(`${legLabel(leg.mode)} · ${mins(r.minutes ?? leg.minutes)} · ${km(r.distance_km ?? leg.distance_km)}${typeof r.lit_ratio === 'number' ? tt(` · 밝은 길 ${Math.round(r.lit_ratio * 100)}%`, ` · ${Math.round(r.lit_ratio * 100)}% lit`) : ''}`);
         return 1;
       };
