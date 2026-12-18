@@ -118,6 +118,24 @@ function markStep(info) {
   sub.hidden = !info.sub;
 }
 
+// 배포 뒤(#746): 열려 있던 페이지는 옛 빌드 주소(/b/<옛 해시>/)의 화면 파일을 부르다 실패한다.
+// 그때는 오류 대신 '새 버전으로 바꾸는 중'을 보이고, 서버가 응답하면(배포 중 502 가 끝나면) 새 빌드로 새로 고침한다.
+// 30초 안에 또 실패하면 무한 새로 고침을 막으려고 평소 오류 칸을 보인다.
+const STALE_BUILD = /dynamically imported module|Importing a module script failed|error loading dynamically/i;
+function reloadWhenUp() {
+  let last = 0;
+  try { last = Number(sessionStorage.getItem('nchalo.reload.at')) || 0; } catch (_) { /* ignore */ }
+  if (Date.now() - last < 30000) { errorBlock(view, new Error(tt('새 버전을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.', 'Could not load the new version. Please try again shortly.')), () => location.reload()); return; }
+  view.innerHTML = `<div class="state-empty" role="status"><p>${esc(tt('새 버전으로 바꾸는 중이에요. 잠시만 기다려 주세요.', 'Switching to the new version. One moment.'))}</p></div>`;
+  let n = 0;
+  const tick = () => fetch('/api/health', { cache: 'no-store', credentials: 'same-origin' }).then((r) => {
+    if (!r.ok) throw new Error(String(r.status));
+    try { sessionStorage.setItem('nchalo.reload.at', String(Date.now())); } catch (_) { /* ignore */ }
+    location.reload();
+  }).catch(() => { n += 1; if (n < 100) setTimeout(tick, 3000); });
+  tick();
+}
+
 async function route({ keepFocus = false } = {}) {
   // 청중 첫 화면(#/start, 맨 처음 /)만 로그인을 거친다. 딥링크·콘솔·체크인은 막지 않는다.
   if (/^#?\/?(?:start)?$/.test(location.hash) && needsLogin()) { location.replace('#/login'); return; }
@@ -151,6 +169,7 @@ async function route({ keepFocus = false } = {}) {
     if (my === token) cleanup = c; else if (typeof c === 'function') c();
   } catch (err) {
     console.error(err);
+    if (my === token && STALE_BUILD.test(String(err && err.message))) { leave(); reloadWhenUp(); return; }
     if (my === token) { leave(); errorBlock(view, err, route); }
   }
   if (my === token) {
