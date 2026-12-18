@@ -83,3 +83,15 @@ def test_guards(app, setup):
     assert shop.post("/api/checkins", json={"code": b["code"]}).status_code == 200
     r = c.post(url, json={"stop_index": stop["index"], "minutes": 30})
     assert r.status_code == 409 and r.json().get("code", r.json().get("detail", {}).get("code")) in ("already_checked_in", None)
+
+
+def test_no_session_reason():
+    """세션이 없을 때 원인(쿠키 없음 / 모르는 세션)을 detail.reason 에 담는다(#728)."""
+    from fastapi.testclient import TestClient
+    from server.main import create_app
+    c = TestClient(create_app())
+    r = c.get("/api/bookings/me")
+    assert r.status_code == 401 and r.json()["detail"]["reason"] == "no_cookie"
+    c.cookies.set("nc_sid", "s_nope")
+    r = c.get("/api/bookings/me")
+    assert r.status_code == 401 and r.json()["detail"]["reason"] == "unknown_session"

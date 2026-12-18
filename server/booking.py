@@ -293,7 +293,10 @@ def session_id(store: Store, request: Request) -> str | None:
 def require_session(store: Store, request: Request) -> str:
     sid = session_id(store, request)
     if not sid:
-        raise err(401, "no_session", "세션이 없습니다. 처음 화면을 다시 열어 주세요.")
+        # 원인 표시(#728): 쿠키가 아예 없음(no_cookie) / 쿠키는 있는데 DB에 없는 세션(unknown_session). 세션 id 는 남기지 않는다.
+        why = "unknown_session" if request.cookies.get(SID_COOKIE) else "no_cookie"
+        log.warning("no_session %s %s %s", why, request.method, request.url.path)
+        raise err(401, "no_session", "세션이 없습니다. 처음 화면을 다시 열어 주세요.", reason=why)
     return sid
 
 
