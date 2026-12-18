@@ -35,8 +35,11 @@ export function createMap(el, { center = [37.511, 127.098], zoom = 14, label, in
   const L = window.L;
   const map = L.map(el, {
     scrollWheelZoom: false, zoomControl: interactive, attributionControl: true,
-    dragging: interactive, tap: interactive, touchZoom: interactive, doubleClickZoom: interactive, keyboard: interactive,
+    dragging: interactive, tap: interactive, doubleClickZoom: interactive, keyboard: interactive,
+    // 두 손가락 확대는 작은 지도(AI 상담)에서도 켠다: 끌기는 꺼 두어 한 손가락은 화면 스크롤, 두 손가락은 지도 확대
+    touchZoom: true,
   });
+  el.__ncmap = map; // 시험·점검용
   el.classList.toggle('map-dark', isDark());
   addBasemap(map);
   map.attributionControl.setPrefix(false);

@@ -48,6 +48,7 @@ export function stageMap(el, { center = [KSPO.lat, KSPO.lng], zoom = 15 } = {}) 
     doubleClickZoom: true, boxZoom: false, keyboard: true, tap: false, zoomSnap: 0.25,
     zoomAnimation: false, markerZoomAnimation: false, // a view that leaves mid-zoom must not throw (_leaflet_pos)
   });
+  el.__ncmap = map; // 시험·점검용: 컨테이너에서 지도를 집어 확대 단계를 읽는다
   const tiles = addBasemap(map);
   watchTiles(map, tiles, el);
   map.on('moveend zoomend', () => declutter(map));
