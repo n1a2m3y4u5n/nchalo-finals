@@ -54,8 +54,9 @@
 .bp-to { align-items: flex-end; text-align: right; }
 .bp-big { display: block; max-width: 100%; overflow-wrap: anywhere; word-break: keep-all; font-size: 40px; line-height: 48px; font-weight: 700; letter-spacing: -0.02em; }
 /* 이름이 길면 글자를 줄이고 줄을 바꿔 끝까지 보인다(15px 아래로는 안 내려간다) */
-.bp-big.is-long { font-size: 24px; line-height: 30px; }
-.bp-big.is-xlong { font-size: 20px; line-height: 26px; }
+/* 글자를 줄여도 첫 줄 가운데는 40px 글씨(줄 높이 48px)와 같은 높이에 둔다: 가운데 표와 이음선이 두 큰 글씨와 한 가운데 줄에 서게(위아래 여백으로 맞춘다) */
+.bp-big.is-long { font-size: 24px; line-height: 30px; padding: 9px 0; }
+.bp-big.is-xlong { font-size: 20px; line-height: 26px; padding: 11px 0; }
 .bp-sub { display: inline-flex; align-items: flex-start; gap: 2px; max-width: 100%; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--nc-text-sub); }
 .bp-sub > span { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
 .bp-sub > .bp-chev { margin-top: 2px; }
