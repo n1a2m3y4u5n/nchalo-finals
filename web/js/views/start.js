@@ -11,7 +11,7 @@ import { venuePin, drawRoutes, loadSampleRoutes, pointsOf } from '../routes-map.
 import { shortTitle } from './packages.js';
 import { ICON, openSheet, closeSheet } from '../ui.js';
 import { DEFAULT_FORM, FALLBACK_EVENT, NO_SHOW, evTitle, isNoShow, dailyStartText, openConditions } from '../conditions.js';
-import { savedHome, saveHome, onboardNeeds, runOnboarding } from './onboard.js';
+import { savedHome, saveHome, onboardNeeds, runOnboarding, nearestStation } from './onboard.js';
 import { loadExits, drawExits } from '../venue-exits.js';
 import { myBookings } from '../booking.js';
 import { stagger } from '../motion.js';
@@ -56,7 +56,7 @@ const hhmm = (min) => { const m = ((min % 1440) + 1440) % 1440; return `${String
 const spanText = (min) => {
   const h = Math.floor(min / 60);
   const m = min % 60;
-  return getLang() === 'en' ? `about ${h ? `${h} h ` : ''}${m ? `${m} min` : ''}`.trim() : `약 ${h ? `${h}시간` : ''}${h && m ? ' ' : ''}${m ? `${m}분` : ''}`;
+  return getLang() === 'en' ? `about ${h ? `${h} h ` : ''}${m ? `${m} min` : ''}`.trim() : `${h ? `${h}시간` : ''}${h && m ? ' ' : ''}${m ? `${m}분` : ''}`;
 };
 
 // ------------------------------------------------------------------ 지금 뜨는 동선
@@ -224,6 +224,11 @@ export async function render(root) {
   };
 
   // ---------------------------------------------------------------- 탑승권
+  /** "대학로스타릿홀 5층", "서면역 부산1호선" 같은 이름을 큰 글씨용으로 줄인다(괄호·층·노선 꼬리 떼기). */
+  const shortPlace = (name) => {
+    const s = String(name || '').replace(/\([^)]*\)/g, ' ').replace(/\s+(?:지하\s*)?\d+층.*$/, '').replace(/\s+\S*\d*호선.*$/, '').replace(/\s+[·,].*$/, '').trim();
+    return s || null;
+  };
   const bigSize = (el, text) => { if (!el) return; const n = String(text || '').length; el.classList.toggle('is-long', n > 4 && n <= 6); el.classList.toggle('is-xlong', n > 6); };
   function drawTicket() {
     if (gone) return;
@@ -231,9 +236,20 @@ export async function render(root) {
     const daily = isNoShow(form);
     const endIso = ev && ev.end;
     // 출발: 공연 동네(큰 글씨)와 공연장(작은 글씨)
-    const from = (ev && areaShort(ev.area)) || (ev && (ev.venue_name || ev.hall)) || (daily ? ((form.startPlace && form.startPlace.name) || tt('지금 여기', 'Here')) : tt('공연장', 'Venue')); // 공연 없이: 고른 출발지(#375)
+    // 큰 글씨는 짧은 동네 이름(#401): 핵심 지역이면 그 이름, 아니면 공연장에서 가까운 역 이름(혜화 등).
+    // 공연장 이름은 아래 작은 줄에 한 번만 둔다.
+    const area = ev && areaShort(ev.area);
+    const from = area || (ev && shortPlace(ev.venue_name || ev.hall)) || (daily ? (shortPlace(form.startPlace && form.startPlace.name) || tt('지금 여기', 'Here')) : tt('공연장', 'Venue')); // 공연 없이: 고른 출발지(#375)
     set('from', from);
     bigSize($('[data-role="from"]'), from);
+    if (ev && !area && typeof ev.lat === 'number') {
+      const evId = ev.id;
+      nearestStation(ev, 1500).then((st) => {
+        if (gone || !st || !st.name || (currentEvent() || {}).id !== evId) return;
+        set('from', st.name);
+        bigSize($('[data-role="from"]'), st.name);
+      }).catch(() => {});
+    }
     set('venue', daily ? tt('공연 없이', 'No show') : ev ? (ev.venue_name || ev.hall || evName(ev)) : tt('공연 고르기', 'Pick a show'));
     // 날짜·공연 끝·도착
     const startMin = daily ? Math.ceil(minOf(new Date().toISOString()) / 10) * 10 : (endIso ? minOf(endIso) : null);
