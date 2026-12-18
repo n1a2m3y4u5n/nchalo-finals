@@ -116,7 +116,7 @@ body[data-route="start"].staged .canvas, body[data-route="packages"].staged .can
 /* 홈 지도 가게 표시(알약 = 둥근 아이콘 + 이름 · 종류). 확대에 따라 알약 → 아이콘 → 점 */
 .rcap { position: absolute; left: 0; top: 0; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 1px 12px 1px 1px; border: 1px solid #e5e8eb; border-radius: 18px; background: #fff; box-shadow: 0 2px 8px rgba(25, 31, 40, 0.16); cursor: pointer; }
 .rcap .rpin { flex: none; width: 32px; height: 32px; border: 0; box-shadow: none; }
-.rcap-t { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--nc-fs-cap); line-height: 22px; color: var(--nc-text); }
+.rcap-t { max-width: 220px; overflow: hidden; text-overflow: clip; white-space: nowrap; font-size: var(--nc-fs-cap); line-height: 22px; color: var(--nc-text); }
 .rcap-t b { font-weight: 700; }
 .rcap-k { font-weight: 400; }
 .rcap.is-flip { left: auto; right: 0; flex-direction: row-reverse; padding: 1px 1px 1px 12px; }
@@ -345,10 +345,10 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 /* 지도 위 가게 라벨: 흰 바탕에 "이름 >", 누르면 파랑 */
 .plab-wrap { background: none; border: 0; }
 .plab {
-  position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 2px; box-sizing: border-box; max-width: 168px; padding: 5px 6px 5px 10px; border: 0; border-radius: 8px; background: #fff; color: var(--nc-text);
+  position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 2px; box-sizing: border-box; max-width: 220px; padding: 5px 6px 5px 10px; border: 0; border-radius: 8px; background: #fff; color: var(--nc-text);
   box-shadow: 0 2px 8px rgba(25, 31, 40, 0.16); font: inherit; font-size: var(--nc-fs-cap); line-height: 22px; font-weight: 700; white-space: nowrap; cursor: pointer; pointer-events: auto; transform: translate(22px, -50%);
 }
-.plab span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.plab span { min-width: 0; overflow: hidden; text-overflow: clip; }
 .plab svg { flex: none; width: 16px; height: 16px; }
 .plab.p-l { transform: translate(calc(-100% - 22px), -50%); }
 .plab.p-a { transform: translate(-50%, calc(-100% - 22px)); }
@@ -522,3 +522,5 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 .rlbl .rlbl-i { display: grid; place-items: center; width: 22px; height: 22px; margin-left: -6px; border-radius: 50%; background: #fff; color: var(--c, #111827); }
 .rlbl .rlbl-i svg { width: 15px; height: 15px; stroke-width: 2.2; }
 .rlbl .rlbl-bar { flex: none; width: 5px; height: 18px; margin-left: -4px; border-radius: 2px; }
+
+@media (min-width: 768px) { .rcap-t { max-width: 260px; } .plab { max-width: 260px; } }

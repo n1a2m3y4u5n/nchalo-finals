@@ -5,6 +5,7 @@
 // 다른 화면은 모두 Leaflet 그대로다.
 import { esc } from './format.js';
 import { ICON } from './ui.js';
+import { pillText } from './display-name.js';
 import { routeColor, PIN_ICON, APPROX_W, APPROX_O, flat, solidOf, roughOf, kindOf, looksAddress, shortName, endOf, startText } from './routes-map.js';
 
 const PREF = 'nc.map';
@@ -59,9 +60,9 @@ function pinHTML(kind, color, n = 0) {
 }
 function capHTML(pin, stop, color, n) {
   const addr = stop && stop.real_place && stop.real_place.address;
-  const nm = looksAddress(pin.name, addr) ? '' : shortName(pin.name);
-  const kind = kindOf(stop, pin);
-  const text = nm ? `<b>${esc(nm)}</b>${kind && kind !== nm ? `<span class="rcap-k"> · ${esc(kind)}</span>` : ''}` : (kind ? `<b>${esc(kind)}</b>` : '');
+  const raw = kindOf(stop, pin);
+  const pt = looksAddress(pin.name, addr) ? { name: '', kind: raw } : pillText(pin.name, raw);
+  const text = pt.name ? `<b>${esc(pt.name)}</b>${pt.kind ? `<span class="rcap-k"> · ${esc(pt.kind)}</span>` : ''}` : (raw ? `<b>${esc(raw)}</b>` : '');
   return `<span class="rcap is-bare" data-cap="${text ? 1 : 0}">${pinHTML(pin.kind, color, n)}${text ? `<span class="rcap-t">${text}</span>` : ''}</span>`;
 }
 

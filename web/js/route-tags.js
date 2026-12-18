@@ -1,6 +1,7 @@
 // 확인 16 A 2차: 지도 위 코스 꼬리표. 코스마다 "번호 + 귀가 시각" 한 개, 고른 코스는 파랑, 나머지는 흰 바탕.
 // 선 위에서 서로 겹치지 않는 자리를 골라 선 위쪽에 놓고, 누르면 그 코스를 고른다.
 // 선을 가져오거나 그리는 일은 routes-map.js 가 하고, 여기서는 꼬리표만 다룬다.
+import { displayName, pillText } from './display-name.js';
 import { esc } from './format.js';
 
 const flatPath = (route) => route.legs.flatMap((l) => l.line);
@@ -99,7 +100,8 @@ export function placeLabels(map, stops, { onPick, pins = [], bottom = 30 } = {})
   let active = null;
   let hover = null;
   const items = stops.filter((s) => typeof s.lat === 'number' && typeof s.lng === 'number' && s.name).map((s) => {
-    const text = s.pre ? `${esc(s.pre)} · <b>${esc(s.name)}</b>` : `<b>${esc(s.name)}</b>${s.kind ? ` · ${esc(s.kind)}` : ''}`;
+    const pt = s.fixed || s.pre ? null : pillText(s.name, s.kind || '');
+    const text = s.pre ? `${esc(s.pre)} · <b>${esc(displayName(s.name, 14))}</b>` : pt ? `<b>${esc(pt.name)}</b>${pt.kind ? ` · ${esc(pt.kind)}` : ''}` : `<b>${esc(s.name)}</b>${s.kind ? ` · ${esc(s.kind)}` : ''}`;
     const tag = s.fixed ? 'span' : 'button';
     const no = s.no != null ? `<b class="plab-no" aria-hidden="true">${esc(String(s.no))}</b>` : '';
     const m = L.marker([s.lat, s.lng], {
