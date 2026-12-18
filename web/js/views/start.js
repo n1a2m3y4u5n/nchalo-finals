@@ -230,7 +230,7 @@ export async function render(root) {
             </dl>
           </div>
           <div class="bp-stub">
-            <button type="button" class="btn btn-primary btn-block bp-go" data-role="go"><img src="assets/icons/chat-white.svg" alt="" width="20" height="20">${esc(tt('AI와 오늘 밤 정하기', 'Plan tonight with AI'))}</button>
+            <button type="button" class="btn btn-primary btn-block bp-go" data-role="go"><img src="assets/icons/ai-pack-white.svg" alt="" width="20" height="20">${esc(tt('AI와 패키지 만들기', 'Build a package with AI'))}</button>
           </div>
         </div>
       </section>
@@ -304,7 +304,7 @@ export async function render(root) {
     dateBtn.innerHTML = `${esc(dayText)}<svg class="bp-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>`;
     dateBtn.setAttribute('aria-label', tt(`날짜 ${dayText}, 바꾸기`, `Date ${dayText}, change`));
     const goBtn = $('[data-role="go"]');
-    if (goBtn) goBtn.lastChild.textContent = isFuture(curDate()) ? tt('AI와 이 날 정하기', 'Plan this day with AI') : tt('AI와 오늘 밤 정하기', 'Plan tonight with AI');
+    if (goBtn) goBtn.lastChild.textContent = tt('AI와 패키지 만들기', 'Build a package with AI'); // 날짜와 무관하게 같은 문구(#762)
     const trendH = $('#trend-h');
     if (trendH) trendH.textContent = isFuture(curDate()) ? tt('이 날 인기 동선', 'Popular routes that day') : tt('지금 뜨는 동선', 'Trending routes');
     set('end-k', daily ? tt('시작', 'Starts') : tt('공연 끝', 'Show ends'));

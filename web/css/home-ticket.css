@@ -235,9 +235,11 @@
   /* 스크롤이 생기지 않게 높이를 고정한다(#735): 모자라면 뜨는 동선 목록만 안에서 스크롤된다 */
   .scr-bp .panel-home { display: flex; flex-direction: column; height: calc(100dvh - 50px); min-height: 520px; position: sticky; top: 18px; }
   .scr-bp .panel-home > * { flex: none; }
-  .scr-bp .panel-home > .trend { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
-  .scr-bp .panel-home > .trend > .trend-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-  .scr-bp .panel-home > .pab { flex: 1 0 96px; margin: 16px 0 0; }
+  /* 지금 뜨는 동선 3개는 늘 다 보이게(#762): 목록 안 스크롤 없이, 모자란 높이는 광고 띠가 양보한다 */
+  .scr-bp .panel-home > .trend { flex: none; margin-top: 20px; }
+  .scr-bp .panel-home > .trend .trend-list { gap: 8px; }
+  .scr-bp .panel-home > .trend .trd { min-height: 92px; padding-top: 10px; padding-bottom: 10px; }
+  .scr-bp .panel-home > .pab { flex: 1 1 auto; min-height: 64px; margin: 12px 0 0; }
   .scr-bp .panel-home > .pab .pab-s { padding: 20px 24px; }
   .scr-bp .panel-home > .pab .pab-h { font-size: 22px; }
   .scr-bp .panel-home > .pab .pab-s img { width: 96px; height: 72px; }
