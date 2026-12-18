@@ -28,6 +28,7 @@ const ICO = (n, w = 20, h = w) => `<img src="assets/icons/onb-${n}.svg" alt="" w
 
 // ------------------------------------------------------------------ 저장소 (홈과 같은 자리)
 export function savedHome() { try { const h = JSON.parse(localStorage.getItem(HOME_KEY)); return h && typeof h.lat === 'number' ? h : null; } catch (_) { return null; } }
+export function clearHome() { try { localStorage.removeItem(HOME_KEY); } catch (_) { /* blocked */ } }
 export function saveHome(h) { try { localStorage.setItem(HOME_KEY, JSON.stringify(h)); } catch (_) { /* blocked */ } }
 /** 무엇을 물어야 하나. 공연은 이번 세션에 직접 고른 적이 있으면(form.picked), 집은 저장돼 있거나 "나중에"를 눌렀으면 묻지 않는다. */
 export function onboardNeeds() {
@@ -580,7 +581,7 @@ export function runOnboarding(need, { single = false } = {}) {
       </div>`;
       const backBtn = dlg.querySelector('.onb-col [data-role="back"]');
       if (backBtn) backBtn.addEventListener('click', () => { if (single) finish({ done: false }); else if (steps.includes('start')) showStart(); else showEvent(); });
-      dlg.querySelector('[data-role="later"]').addEventListener('click', () => { patchForm({ homeLater: true }); afterHome(); });
+      dlg.querySelector('[data-role="later"]').addEventListener('click', () => { clearHome(); patchForm({ homeLater: true, home: null, customHome: null }); afterHome(); }); // 미정은 미정으로(#757): 앞서 누른 핀을 남기지 않는다
       // 동네·역을 먼저, 그 뒤 전국 장소·주소(카카오, #375). 장소를 고르면 그 좌표 그대로 집으로 둔다(문 앞까지 귀가).
       pk = wirePicker(dlg.querySelector('.onb-page-pick'), { tt, esc, isGone: () => gone, local: (s) => localRows(s), quick: popular, quickTop: top,
         copy: { title: (name) => tt(`${name}${josaEul(name)} 집으로 정할까요?`, `Set ${name} as home?`), cta: tt('여기를 집으로', 'Set as home') },
@@ -596,11 +597,14 @@ export function runOnboarding(need, { single = false } = {}) {
       focusTitle();
     }
     function setHome(h, where) {
-      chosenHome = h;
-      saveHome(h);
-      const form = { home: h.id && h.id !== 'custom' ? h.id : 'custom', customHome: h.id && h.id !== 'custom' ? null : { lat: h.lat, lng: h.lng, name: h.name || tt('현재 위치', 'Current location') }, homeLater: false };
-      patchForm(form);
+      chosenHome = h;   // 확인을 누를 때 저장한다(#757): 다시 고르기·나중에 정하기 뒤에 이 핀이 남지 않게
       showDone(where);
+    }
+    function commitHome() {
+      const h = chosenHome;
+      if (!h) return;
+      saveHome(h);
+      patchForm({ home: h.id && h.id !== 'custom' ? h.id : 'custom', customHome: h.id && h.id !== 'custom' ? null : { lat: h.lat, lng: h.lng, name: h.name || tt('현재 위치', 'Current location') }, homeLater: false });
     }
 
     // -------------------------------------------------------------- ③ 정했어요
@@ -662,8 +666,8 @@ export function runOnboarding(need, { single = false } = {}) {
         }).catch(() => {});
       }
       // 자동으로 넘기지 않는다: 확인을 눌러야 다음 단계, 다시 고르기는 방금 찾던 글을 채운 채 집 찾기로 돌아간다
-      dlg.querySelector('[data-role="go"]').addEventListener('click', () => afterHome());
-      dlg.querySelector('[data-role="change"]').addEventListener('click', () => showHome(homeQuery));
+      dlg.querySelector('[data-role="go"]').addEventListener('click', () => { commitHome(); afterHome(); });
+      dlg.querySelector('[data-role="change"]').addEventListener('click', () => { chosenHome = null; showHome(homeQuery); });
       fit();
       if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
       if (window.ResizeObserver) new ResizeObserver(fit).observe(dlg.querySelector('.onb-pass'));
