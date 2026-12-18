@@ -477,6 +477,13 @@ const styles = new Map();
  * - 받기에 실패하면 죽은 링크를 지우고 두 번 더 시도한다(예전에는 죽은 링크가 남아 그 탭에서 다시는 받지 않았다).
  *   그래도 안 되면 화면은 막지 않는다.
  */
+/** 화면별 CSS 주소: 상대 경로(css/chat.css)는 이 파일과 같은 빌드(/b/<빌드>/)에서 받는다(12-19).
+ *  예전에는 문서 기준 /css/chat.css(버전 없음, 4시간 캐시)로 받아, 고친 CSS 가 새로고침해도 몇 시간씩 안 보였다. */
+export function styleURL(href, base = import.meta.url) {
+  if (/^([a-z]+:)?\/\//i.test(href) || href.startsWith('/')) return href;
+  try { return new URL(`../${href}`, base).href; } catch { return href; }
+}
+
 export function loadStyle(href, integrity, tries = 3) {
   if (styles.has(href)) return styles.get(href);
   const done = document.querySelector(`link[data-lazy="${href}"][data-ok]`);
@@ -485,7 +492,7 @@ export function loadStyle(href, integrity, tries = 3) {
     const attempt = (left) => {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = href;
+      l.href = styleURL(href);
       l.dataset.lazy = href;
       if (integrity) { l.integrity = integrity; l.crossOrigin = ''; }
       l.onload = () => { l.dataset.ok = '1'; resolve(); };

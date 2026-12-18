@@ -712,7 +712,14 @@ def _t_plan(ctx: ToolCtx, inp: dict) -> Any:
     from engine import steptime   # 동선 계산 안의 단계별 실제 시간(12-19)
     steptime.install()
     t_all = time.monotonic()
-    with steptime.collect() as steps:
+    live_ids: dict[str, str] = {}
+
+    def on_step(event: str, step: str) -> None:   # 진행 화면: 동선 계산 안 단계도 하나씩 '하는 중 → 했어요'(12-19)
+        if event == "start":
+            live_ids[step] = live_start(ctx, step)
+        elif step in live_ids:
+            live_done(ctx, live_ids[step], step, True, "")
+    with steptime.collect(on_step) as steps:
         packages, _ = plan_with_demo(ctx.deps.st, ctx.deps.booking_store, req, k)  # 시연 행사는 기준 행사로 계산·시각 이동
     ctx.plan_steps = steps
     ctx.plan_ms = int((time.monotonic() - t_all) * 1000)

@@ -21,9 +21,13 @@ def _rec():
 
 
 @contextmanager
-def collect():
-    """with collect() as steps: ... → steps = [{"name", "ms"}] (처음 불린 순서, 배타 시간)."""
-    rec = {"order": [], "ms": {}, "stack": []}
+def collect(on_step=None):
+    """with collect() as steps: ... → steps = [{"name", "ms"}] (처음 불린 순서, 배타 시간).
+
+    on_step(event, name): 단계가 처음 불릴 때 ("start", 이름), 다음 단계가 시작되거나 collect 가 끝날 때 앞 단계 ("done", 이름).
+    진행 화면이 '막차 확인 중 → 확인했어요 → 혼잡 예측 중 …'을 차례로 보이게 한다(12-19). 콜백 오류는 계산을 막지 않는다.
+    """
+    rec = {"order": [], "ms": {}, "stack": [], "on": on_step, "open": None}
     prev = _rec()
     _tl.rec = rec
     out: list[dict] = []
@@ -31,7 +35,19 @@ def collect():
         yield out
     finally:
         _tl.rec = prev
+        if rec["open"]:
+            _notify(rec, "done", rec["open"])
         out.extend({"name": n, "ms": int(round(rec["ms"][n]))} for n in rec["order"])
+
+
+def _notify(rec, event: str, name: str) -> None:
+    f = rec.get("on")
+    if f is None:
+        return
+    try:
+        f(event, name)
+    except Exception:  # noqa: BLE001 - 화면 알림 실패가 계산을 막지 않게
+        pass
 
 
 def _wrap(fn, step: str):
@@ -51,6 +67,11 @@ def _wrap(fn, step: str):
         if step not in rec["ms"]:
             rec["ms"][step] = 0.0
             rec["order"].append(step)
+            if rec["open"]:
+                _notify(rec, "done", rec["open"])
+            rec["open"] = step
+            _notify(rec, "start", step)
+            now = time.perf_counter()             # 알리는 데 쓴 시간은 단계 시간에 넣지 않는다
         st.append([step, now])
         try:
             return fn(*a, **k)
