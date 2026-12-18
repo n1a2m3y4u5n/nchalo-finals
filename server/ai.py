@@ -295,6 +295,9 @@ class AiService:
                   client: str | tuple[str, str], trip: Any = None, party: str | None = None,
                   emit: Callable[[dict], None] | None = None) -> dict:
         """party: 세션 id(취향 모델 일행). 있으면 /api/plan 과 같이 후보 순서를 취향으로 바꾼다(#127)."""
+        said = typed_lang(body.messages[-1].content) if body.messages else None
+        if said and said != body.lang and body.lang == "ko":
+            body = body.model_copy(update={"lang": said})   # 앱은 한국어인데 영어·중국어·일본어로 물으면 그 말로 답한다(사용성 시험 N15)
         ctx = ToolCtx(deps=deps, external=external, lang=body.lang, area=body.area, event_id=body.event_id, trip=trip,
                       center=body.center.model_dump() if body.center else None, party=party, emit=emit)
         svc = getattr(deps, "preference", None)
@@ -1041,6 +1044,20 @@ def conversation_slots(deps: ServerDeps, external: ExternalService, body: Concie
                           weather=tonight_weather(deps, external, body.area), **known_home(body))
     except ApiError:
         return None
+
+
+def typed_lang(text: str) -> str | None:
+    """손님이 쓴 말의 언어: 가나 → ja, 한글 없는 한자 → zh, 영문 낱말 3개 이상·한글 없음 → en. 짧거나 애매하면 None."""
+    t = str(text or "")
+    if re.search(r"[가-힣]", t):
+        return None
+    if re.search(r"[\u3040-\u30ff]", t):
+        return "ja"
+    if len(re.findall(r"[\u4e00-\u9fff]", t)) >= 2:
+        return "zh"
+    if len(re.findall(r"[A-Za-z]{2,}", t)) >= 3:
+        return "en"
+    return None
 
 
 def known_home(body: ConciergeRequest) -> dict:
