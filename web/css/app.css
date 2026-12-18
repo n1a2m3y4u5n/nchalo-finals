@@ -815,16 +815,17 @@ body.has-buybar .canvas { padding-bottom: calc(110px + env(safe-area-inset-botto
 .leaflet-bar a:focus-visible { outline: 2px solid var(--nc-focus); outline-offset: -2px; }
 path.leg-halo { stroke: var(--nc-surface); stroke-opacity: 1; stroke-linecap: round; stroke-linejoin: round; }
 path.leg { stroke-linecap: round; stroke-linejoin: round; stroke: var(--nc-mode-walk); }
-path.leg-walk { stroke: #1f5bff; stroke-width: 4.5px; stroke-dasharray: 0.1 10; } /* 확인 23 A: 걷기 = 파랑 점 4.5px, 간격 10px, 흰 둘레 */
-path.leg-halo.h-walk { stroke-width: 8.5px; stroke-dasharray: 0.1 10; }
+path.leg-walk { stroke: #1f5bff; stroke-width: 5px; stroke-dasharray: none; } /* 걷기 = 파랑 실선 5px + 흰 둘레 9px (점선 없음) */
+path.leg-halo.h-walk { stroke-width: 9px; stroke-dasharray: none; }
 path.leg-bike { stroke: var(--nc-mode-bike); }
 path.leg-run { stroke: var(--nc-mode-run); }
-path.leg-bus { stroke: var(--nc-mode-bus); stroke-width: 6px; }
-path.leg-taxi_share { stroke: #111827; stroke-width: 6px; stroke-dasharray: none; }
-path.leg-halo.h-taxi_share, path.leg-halo.h-taxi, path.leg-halo.h-subway, path.leg-halo.h-bus { stroke-width: 10px; }
-path.leg-taxi { stroke: #111827; stroke-width: 6px; }
-path.leg-subway { stroke: #111827; stroke-width: 6px; }
-path.leg-approx { stroke-dasharray: 3 7; stroke-width: 3; }
+path.leg-bus { stroke: var(--nc-mode-bus); stroke-width: 6.5px; }
+path.leg-taxi_share { stroke: #111827; stroke-width: 6.5px; stroke-dasharray: none; }
+path.leg-halo.h-taxi_share, path.leg-halo.h-taxi, path.leg-halo.h-subway, path.leg-halo.h-bus { stroke-width: 10.5px; }
+path.leg-taxi { stroke: #111827; stroke-width: 6.5px; }
+path.leg-subway { stroke: #111827; stroke-width: 6.5px; }
+path.leg-approx { stroke-dasharray: none; stroke-width: 3px; stroke-opacity: 0.55; } /* 직선 근사: 얇고 옅은 실선 */
+path.leg-halo.h-approx { stroke-width: 5px; stroke-opacity: 0.55; }
 .stop-marker { display: grid; place-items: center; }
 .stop-marker span {
   display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: var(--nc-fs-cap); font-weight: 700;
