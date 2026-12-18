@@ -42,10 +42,10 @@ FEATURES = KINDS + ("price", "hidden", "market")
 # 조용함은 실측이 없어 특징에서 뺐다. 업종의 결정적 함수라 업종 원핫과 겹쳐 대각 갱신이 이중 반영된다(#107 검토).
 DIVERSITY = 0.1
 # 업종 인기 사전(#353, ml.kind_prior): 로그 lift(±1) × 무게. 기록이 없을 때 POP_WEIGHT, 선택+후기 POP_HALF 건이면 절반.
-POP_WEIGHT = 0.3
+POP_WEIGHT = 0.0   # 기본 끔(12-18 결정: 검증 전까지). 켜려면 0.3
 POP_HALF = 3.0
 # 같은 세션 최근 본 코스(#353, 배민 검색 홈 실시간 재정렬과 같은 발상): 점수(0~1)에 무게 × 중심화 코사인을 더한다.
-SESSION_WEIGHT = 0.08
+SESSION_WEIGHT = 0.0   # 기본 끔(12-18 결정: 검증 전까지). 켜려면 0.08
 SESSION_TAU_MIN = 30.0  # 본 지 30분이면 무게 e^-1
 SESSION_MAX = 5
 PRICE_SCALE = 30000.0  # 1인 정가 3만 원을 1로
