@@ -15,7 +15,7 @@ import { loadExits } from '../venue-exits.js';
 import { evTitle, isNoShow, DEFAULT_FORM } from '../conditions.js';
 import { stagger } from '../motion.js';
 import { pickerHTML, sideHTML, wirePicker } from '../place-picker.js';
-import { tasteAsked, savedTaste, surveyHTML, readSurvey, reactionText, conflict, submitTaste, skipTaste, formPatch, rememberRows, icon } from '../taste.js';
+import { tasteAsked, savedTaste, surveyHTML, readSurvey, settleSurvey, formatMoneyInput, reactionText, conflict, submitTaste, skipTaste, formPatch, rememberRows, icon, NOTE_MAX } from '../taste.js';
 
 const HOME_KEY = 'nchalo.home.v1';
 const ICO = (n, w = 20, h = w) => `<img src="assets/icons/onb-${n}.svg" alt="" width="${w}" height="${h}">`;
@@ -635,7 +635,7 @@ export function runOnboarding(need, { single = false } = {}) {
             <div class="tt-intro">
               <img class="tt-malang" data-role="malang" src="assets/mascot/malang-home.svg" alt="" width="76" height="76">
               <h1 id="onb-h" class="onb-h" tabindex="-1">${esc(tt('어떤 밤을 좋아하세요?', 'What kind of night do you like?'))}</h1>
-              <p class="tt-lead">${esc(tt('취향은 후보 3개의 순서를, 예산과 걷기는 후보를 찾을 때 써요', 'Tastes order the three options; budget and walking help find them'))}</p>
+              <p class="tt-lead">${esc(tt('취향과 피하고 싶은 것은 후보를 고르고 순서를 정할 때, 예산과 이동은 조건으로 써요', 'Tastes and things to avoid shape the options and order; budget and getting around are conditions'))}</p>
               <p class="tt-react" data-role="react" aria-live="polite"></p>
             </div>
             <form class="tt-card" data-role="survey">
@@ -655,13 +655,47 @@ export function runOnboarding(need, { single = false } = {}) {
         dlg.querySelector('[data-role="malang"]').src = `assets/mascot/${conflict(t) ? 'malang-oops' : 'malang-home'}.svg`;
         form.querySelectorAll('.tt-tile').forEach((x) => x.classList.toggle('on', x.querySelector('input').checked));
       };
-      form.addEventListener('change', react);
+      const money = form.querySelector('[data-role="money"]');
+      const moneyBox = form.querySelector('[data-role="money-box"]');
+      const moneyHint = form.querySelector('[data-role="money-hint"]');
+      const hintText = moneyHint.textContent;
+      const showMoney = (focus) => {
+        const custom = (form.querySelector('input[name="tt-budget"]:checked') || {}).value === 'custom';
+        moneyBox.hidden = !custom;
+        if (custom && focus) money.focus();
+      };
+      const checkMoney = (strict) => {
+        const t = readSurvey(form);
+        const bad = t.budgetBad && (strict || money.value);
+        money.setAttribute('aria-invalid', bad ? 'true' : 'false');
+        moneyHint.classList.toggle('bad', !!bad);
+        moneyHint.textContent = bad ? (money.value ? tt('5,000원 단위로 5,000원부터 300,000원까지 입력해 주세요', 'Enter 5,000 to 300,000 won in steps of 5,000') : tt('금액을 입력해 주세요', 'Enter an amount')) : hintText;
+        return !t.budgetBad;
+      };
+      form.addEventListener('change', (e) => {
+        if (e.target.name === 'tt-budget') showMoney(true);
+        else settleSurvey(form, e.target);
+        react();
+        if (e.target.name === 'tt-budget') checkMoney(false);
+      });
+      money.addEventListener('beforeinput', (e) => { money.dataset.del = e.inputType === 'deleteContentBackward' && money.selectionStart === money.value.length ? '1' : ''; });
+      money.addEventListener('input', () => {
+        const stuck = money.dataset.del === '1' && !money.value.endsWith('원') ? true : false;
+        formatMoneyInput(money, stuck);
+        money.dataset.del = '';
+        checkMoney(false);
+        react();
+      });
+      const note = form.querySelector('[data-role="note"]');
+      note.addEventListener('input', () => { form.querySelector('[data-role="count"]').textContent = `${note.value.length}/${NOTE_MAX}`; react(); });
+      note.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) e.preventDefault(); });
       react();
       const backBtn = dlg.querySelector('[data-role="back"]');
       if (backBtn) backBtn.addEventListener('click', () => { if (single) finish({ done: false }); else if (steps.includes('home') && chosenHome) showDone(); else if (steps.includes('home')) showHome(); else showEvent(); });
       dlg.querySelector('[data-role="skip"]').addEventListener('click', () => { if (!single) skipTaste(); finish({ done: !single }); });
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (!checkMoney(true)) { money.focus(); return; }
         const btn = dlg.querySelector('[data-role="submit"]');
         btn.disabled = true; btn.classList.add('is-busy');
         const t = readSurvey(form);
@@ -682,7 +716,7 @@ export function runOnboarding(need, { single = false } = {}) {
           <div class="tt-done">
             <img class="tt-malang-l" src="assets/mascot/malang-home.svg" alt="" width="120" height="120">
             <h1 id="onb-h" class="onb-h" tabindex="-1">${esc(seeded ? tt('취향을 반영했어요', 'Got your taste') : tt('취향을 기억해 둘게요', 'Saved your taste'))}</h1>
-            <p class="onb-lead">${esc(seeded ? tt('다음 추천부터 후보 3개의 순서를 정할 때 써요', 'From the next search it orders the three options') : tt('예산과 걷기는 조건에 넣었어요', 'Budget and walking went into your conditions'))}</p>
+            <p class="onb-lead">${esc(seeded ? tt('다음 추천부터 후보를 고르고 순서를 정할 때 써요', 'From the next search it shapes the options and their order') : tt('예산과 이동은 조건에 넣었어요', 'Budget and getting around went into your conditions'))}</p>
             <section class="tt-mem" aria-labelledby="tt-mem-h">
               <h2 id="tt-mem-h">${esc(tt('이렇게 기억해 둘게요', 'What we will remember'))}</h2>
               <dl>${rememberRows(t).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${icon('check', 18)}<span>${esc(v)}</span></dd></div>`).join('')}</dl>

@@ -29,6 +29,7 @@ from fastapi import FastAPI, Request
 from pydantic import BaseModel, Field
 
 from .booking import SID_COOKIE, Store, check_stops, err, iso, now, require_org, require_session, session_id, set_cookie
+from . import taste as taste_mod
 from .jsonutil import ok
 
 log = logging.getLogger("nchalo.preference")
@@ -48,7 +49,6 @@ CREATE TABLE IF NOT EXISTS pref_undo(request_id TEXT PRIMARY KEY, party_key TEXT
 
 # 취향 설문(확인 14 · 2차)이 보낼 수 있는 말. engine/router.py PREF_KINDS 와 ml/preference.py PREF_PRIOR 의 어휘와 같다.
 TASTE_WORDS = ("술", "디저트", "카페", "맛집", "노포", "야경", "산책", "조용")
-BUDGETS = (20000, 30000, 50000)
 
 KIND_KO = {"restaurant": "식당", "bar": "술집", "cafe": "카페", "dessert": "디저트", "spot": "명소"}
 FEATURE_KO = {**KIND_KO, "price": "비싼 가격대", "quiet": "조용한 분위기", "hidden": "숨은 골목", "market": "시장·골목상권"}
@@ -136,7 +136,13 @@ class TasteBody(BaseModel):
     prefs: list[str] = Field(default_factory=list, max_length=8)
     budget_per_person: int | None = Field(None, ge=0, le=2_000_000)
     indoor: bool | None = None
-    walk: Literal["little", "lots"] | None = None
+    walk: Literal["little", "lots", "taxi"] | None = None
+    # 보기(#471): 엔진이 가게 업종·이름으로 맞추는 키만(server/taste.py KEYS). 모르는 키는 422.
+    eat: list[str] = Field(default_factory=list, max_length=20)
+    drink: list[str] = Field(default_factory=list, max_length=20)
+    mood: list[str] = Field(default_factory=list, max_length=20)
+    avoid: list[str] = Field(default_factory=list, max_length=20)
+    note: str = Field("", max_length=1000)
 
 
 class PartyBody(BaseModel):
@@ -486,14 +492,23 @@ def register_preference_routes(app: FastAPI, deps: Any, store: Store, service: P
         bad = [p for p in body.prefs if p not in TASTE_WORDS]
         if bad:
             raise err(422, "bad_request", f"모르는 취향 말: {', '.join(bad)}")
-        if body.budget_per_person is not None and body.budget_per_person not in BUDGETS:
-            raise err(422, "bad_request", "1인 예산은 2만·3만·5만 원 중 하나입니다.")
+        if body.budget_per_person is not None and not taste_mod.valid_budget(body.budget_per_person):
+            raise err(422, "bad_request", "1인 예산은 5,000원 단위로 5,000원 이상 300,000원 이하여야 합니다.")
+        for g in taste_mod.KEYS:
+            unknown = [k for k in getattr(body, g) if k not in taste_mod.KEYS[g]]
+            if unknown:
+                raise err(422, "bad_request", f"모르는 보기({g}): {', '.join(unknown)}")
+        note = taste_mod.clean_note(body.note)
+        if len(note) > taste_mod.NOTE_MAX:
+            raise err(422, "bad_request", f"그 밖에 원하는 것은 {taste_mod.NOTE_MAX}자까지 쓸 수 있어요.")
         sid, new = session_id(store, request), False
         if not sid:
             sid, new = "s_" + secrets.token_urlsafe(18), True
             store.x("INSERT INTO sessions(id, nickname, created_at, last_seen) VALUES(?,?,?,?)", (sid, None, iso(now()), iso(now())))
         survey = {"prefs": list(dict.fromkeys(body.prefs)), "budget_per_person": body.budget_per_person,
-                  "indoor": body.indoor, "walk": body.walk}
+                  "indoor": body.indoor, "walk": body.walk, "note": note,
+                  "eat": taste_mod.clean_keys("eat", body.eat), "mood": taste_mod.clean_keys("mood", body.mood),
+                  "drink": taste_mod.fix_drink(taste_mod.clean_keys("drink", body.drink)), "avoid": taste_mod.clean_keys("avoid", body.avoid)}
         user = svc.seed(sid, survey) if svc.available else None
         out = {"session_id": sid, "seeded": user is not None, "survey": survey,
                "reason": None if user is not None else ("model_unavailable" if not svc.available else "model_error"),

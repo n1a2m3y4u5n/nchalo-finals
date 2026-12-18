@@ -20,7 +20,7 @@ import threading
 from datetime import timedelta
 
 from . import alley_score, anywhere, capacity, congestion, data, dispersion, enlocal, evidence, farhome, geo, grouping, homeplan, pricing, textutil
-from . import party, plan_extras, weather_pref  # 실내 선호·자차·실시간 지하철(#230)
+from . import party, plan_extras, tastefit, weather_pref  # 실내 선호·자차·실시간 지하철(#230)
 from .textutil import fmt_dur
 
 MODES = ("event", "daily", "foreign")
@@ -196,6 +196,8 @@ def _norm_req(req: dict) -> dict:
     home = r.get("home") if isinstance(r.get("home"), dict) and r["home"].get("lat") is not None else None
     lang = "en" if r.get("lang") == "en" else "ko"
     prefs = [str(p) for p in (r.get("prefs") or []) if p]
+    taste = tastefit.norm(r.get("taste"))                  # 취향 설문(#471)
+    prefs = list(dict.fromkeys(prefs + tastefit.engine_prefs(taste)))
     scope = r.get("district_scope")
     if scope is not None and scope not in DISTRICT_SCOPES:
         raise ValueError(f"district_scope 는 {DISTRICT_SCOPES} 중 하나여야 합니다: {scope}")
@@ -205,7 +207,7 @@ def _norm_req(req: dict) -> dict:
     return {"area": area, "party_ages": ages, "child_cap": child_cap, "mode": mode, "event": ev, "event_id": ev["id"] if ev else None, "t0": t0,
             "t_limit": t_end, "duration_min": int((t_end - t0).total_seconds() // 60) if child_cap else dur,
             "party_size": sum(ages.values()),
-            "budget": int(r.get("budget_per_person") or 50000), "prefs": prefs, "home": home,
+            "budget": int(r.get("budget_per_person") or 50000), "prefs": prefs, "taste": taste, "home": home,
             "home_name": (home or {}).get("name") or r.get("home_name"),
             "gender": grouping.norm_gender(r.get("gender")), "lang": lang,
             "start_point": r.get("start_point") if isinstance(r.get("start_point"), dict) else None,
@@ -287,7 +289,7 @@ def _util(q, node, theme) -> float:
         u += 0.5
     if node.get("alley_type") in ("골목상권", "전통시장"):
         u += 0.2
-    return u + weather_pref.util_adjust(q, node)
+    return u + weather_pref.util_adjust(q, node) + tastefit.util_adjust(q, node)
 
 
 def _poi_node(q, poi: dict, alley: dict | None, role: str = "poi") -> dict:
@@ -356,8 +358,9 @@ def _candidates(ctx: _Ctx, start: dict, theme: dict, used: dict, radius_km: floa
                                              - 25 * used.get(str(a["code"]), 0)), str(a["code"])))
     out = []
     want = set().union(*(PREF_KINDS.get(p, set()) for p in q["prefs"])) if q["prefs"] else set()
+    want |= tastefit.want_kinds(q)
     for a in alleys[:8]:
-        ps = party.drop_bars(q, [p for p in pois_idx[str(a["code"])] if p.get("id") not in used.get("_pois", set())])
+        ps = tastefit.drop(q, party.drop_bars(q, [p for p in pois_idx[str(a["code"])] if p.get("id") not in used.get("_pois", set())]))
         by_kind: dict[str, list] = {}
         for p in ps:
             by_kind.setdefault(p.get("kind") or "restaurant", []).append(p)
@@ -370,7 +373,7 @@ def _candidates(ctx: _Ctx, start: dict, theme: dict, used: dict, radius_km: floa
                 lst = sorted(lst, key=lambda p: (0 if any(w in str(p.get("name")) for w in NOPO_WORDS) else 1,
                                                  geo.stable_seed(p["id"], theme["id"])))
             else:
-                lst = sorted(lst, key=lambda p: geo.stable_seed(p["id"], theme["id"]))
+                lst = sorted(lst, key=lambda p: (0 if tastefit.matches_want(q, p) else 1, geo.stable_seed(p["id"], theme["id"])))
             chosen.extend(lst[:2 if k in want else 1])
         for p in chosen[:5]:
             n = _poi_node(q, p, a)
@@ -452,7 +455,7 @@ def _evaluate(ctx: _Ctx, route: list[dict], theme: dict, used: dict, depart0):
     if spend > q["budget"] and any(n.get("role") == "poi" for n in route):
         return None
     v = 0.0
-    lam = LAMBDA * theme["lam"]
+    lam = LAMBDA * theme["lam"] * tastefit.lam_factor(q)
     nu = NU * theme["nu"]
     for n, (arr, dep) in zip(route[1:], times[1:]):
         if n.get("close") is not None and dep > n["close"]:
@@ -464,7 +467,7 @@ def _evaluate(ctx: _Ctx, route: list[dict], theme: dict, used: dict, depart0):
         if ctx.ledger is not None and n.get("role") == "poi" and n.get("alley_code") \
                 and ctx.ledger.remaining_seats(n["alley_code"], arr, dep) < ctx.need:
             return None                   # 그 시간대 골목 좌석이 모자람
-    v -= TAU * sum(lg["minutes"] for lg in legs) / 60.0
+    v -= TAU * tastefit.tau_factor(q) * sum(lg["minutes"] for lg in legs) / 60.0
     if ctx.guard and not ctx.relax_last_train and len(route) > 1:
         # 막차 가드레일: 동승이 확정되기 전에는 마지막 가게를 leave_by(귀가 방향 막차 − 30분 − 도보) 전에 나선다
         lr = ctx.last_ride(route[-1])
@@ -563,7 +566,7 @@ def _daily_anchors(ctx: _Ctx) -> list[dict]:
     for a in ctx.alleys.values():
         if a.get("role") != "anchor" or a.get("type") not in ("골목상권", "발달상권"):
             continue
-        ps = party.drop_bars(q, [p for p in pois_idx.get(str(a["code"]), []) if p.get("kind") in (want or {"bar", "restaurant"})])
+        ps = tastefit.drop(q, party.drop_bars(q, [p for p in pois_idx.get(str(a["code"]), []) if p.get("kind") in (want or {"bar", "restaurant"})]))
         if not ps:
             continue
         p = sorted(ps, key=lambda p: geo.stable_seed(p["id"]))[0]

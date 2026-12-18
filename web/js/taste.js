@@ -1,7 +1,9 @@
-// 취향 설문(Figma 확인 14 · 2차, 페이지 258:246). 첫 진입 셋째 단계이자 메뉴 "내 취향 바꾸기"에서 다시 여는 화면.
-// 고른 것 → 엔진 어휘(engine/router.py PREF_KINDS: 술·디저트·카페·맛집·노포·야경·산책·조용)와 조건(1인 예산, 실내 위주).
-//  - 취향 말(prefs)은 POST /api/preference/prefs 로 일행 취향 모델에 심는다. 후보를 고르지 않고 후보 3개의 순서만 정한다.
-//  - 1인 예산과 "걷기 조금만"(indoor)은 엔진 조건이라 앱 조건(form)에 넣는다. 후보를 고를 때 쓰인다.
+// 취향 설문(Figma 확인 14 · 2차, 페이지 258:246 · #471 보기 확대). 첫 진입 셋째 단계이자 메뉴 "내 취향 바꾸기"에서 다시 여는 화면.
+// 질문: 분위기 · 먹고 싶은 것 · 마실 것 · 1인 예산 · 이동 · 피하고 싶은 것 · 그 밖에 원하는 것(주관식). 단계는 하나, 보기만 늘었다.
+// 보기 키는 server/taste.py KEYS · engine/tastefit.py 와 같다(엔진이 가게 업종·이름으로 맞추는 것만 둔다).
+//  - 취향 말(prefs)은 POST /api/preference/prefs 로 일행 취향 모델에 심고, 같은 요청의 보기·주관식은 서버가 저장해
+//    /api/plan·AI 상담이 엔진 요청(taste)과 맥락으로 쓴다.
+//  - 1인 예산과 걷기(indoor)는 앱 조건(form)에도 넣는다. 예산은 5,000원 단위 5,000~300,000원 아무 값이나 된다.
 // 이 기기에는 localStorage nchalo.taste.v1 에 고른 값을 둔다(메뉴 줄, 다시 할 때의 처음 값, 로더의 취향 단계 표시 여부).
 import { tt, getLang } from './i18n.js';
 import { esc } from './format.js';
@@ -10,94 +12,122 @@ import { api, MOCK } from './api.js';
 const KEY = 'nchalo.taste.v1';
 const LEARNED = 'nchalo.taste.learned';
 
-export const MOODS = [['quiet', '조용히 이야기', 'Quiet talk', 'chat'], ['lively', '북적여도 돼요', 'Busy is fine', 'people']];
-export const EATS = [['drink', '술 한잔', 'A drink', 'glass'], ['meal', '든든한 식사', 'A proper meal', 'bowl'], ['sweet', '디저트·카페', 'Dessert & café', 'cup'], ['night', '야경 산책', 'Night-view walk', 'moon']];
-export const BUDGETS = [[20000, '2만 원', '₩20k'], [30000, '3만 원', '₩30k'], [50000, '5만 원', '₩50k']];
-export const WALKS = [['little', '조금만', 'Not much', 'house'], ['lots', '많이 걸어도', 'A lot is fine', 'route']];
-// 설문 → 엔진 어휘. 북적여도 돼요는 엔진 말이 없어 취향에 넣지 않는다(순서에 영향 없음).
-const EAT_PREFS = { drink: ['술'], meal: ['맛집'], sweet: ['디저트', '카페'], night: ['야경'] };
+export const BUDGET_MIN = 5000;
+export const BUDGET_MAX = 300000;
+export const BUDGET_STEP = 5000;
+export const NOTE_MAX = 200;
+// [키, 한국어, 영어]
+export const MOODS = [['quiet', '조용한', 'Quiet'], ['talk', '대화하기 좋은', 'Good for talking'], ['lively', '시끌벅적', 'Lively'], ['emotional', '감성', 'Cozy & stylish'], ['oldschool', '노포', 'Old-school'], ['rooftop', '루프탑·야외', 'Rooftop & outdoor'], ['solo', '혼자도 편한', 'Easy to go solo']];
+export const EATS = [['korean', '한식', 'Korean'], ['meat', '고기', 'Meat'], ['seafood', '해산물', 'Seafood'], ['japanese', '일식', 'Japanese'], ['chinese', '중식', 'Chinese'], ['western', '양식', 'Western'], ['bunsik', '분식', 'Snack bar'], ['chicken', '치킨·호프', 'Chicken & pub'], ['pizzaburger', '피자·버거', 'Pizza & burgers'], ['asian', '아시안', 'Asian'], ['dessert', '디저트', 'Dessert'], ['cafe', '카페', 'Café'], ['bakery', '베이커리', 'Bakery']];
+export const DRINKS = [['none', '술 안 마셔요', 'No alcohol'], ['light', '가볍게 한두 잔', 'A glass or two'], ['full', '제대로', 'Properly'], ['wine', '와인', 'Wine'], ['cocktail', '칵테일', 'Cocktails'], ['beer', '맥주', 'Beer'], ['soju', '소주', 'Soju'], ['highball', '하이볼·위스키', 'Highball & whisky'], ['traditional', '전통주', 'Traditional liquor']];
+export const WALKS = [['lots', '많이 걸어도 괜찮아요', 'A lot of walking is fine'], ['little', '조금만 걷고 싶어요', 'Not much walking'], ['taxi', '택시도 괜찮아요', 'A taxi is fine']];
+export const AVOIDS = [['spicy', '매운 것', 'Spicy food'], ['seafood', '해산물', 'Seafood'], ['raw', '날것', 'Raw food'], ['meat', '고기', 'Meat'], ['pub', '술집', 'Pubs'], ['queue', '줄 서는 곳', 'Places with queues']];
+// 빠른 선택(원). 그 밖의 금액은 "직접 입력".
+export const BUDGETS = [[10000, '1만 원', '₩10k'], [20000, '2만 원', '₩20k'], [30000, '3만 원', '₩30k'], [50000, '5만 원', '₩50k'], [70000, '7만 원', '₩70k'], [100000, '10만 원', '₩100k']];
+// 설문 → 기존 엔진 어휘(engine/router.py PREF_KINDS). 일행 취향 모델의 처음 값에만 쓰고, 가게 맞춤은 서버·엔진이 보기 키로 한다.
+const EAT_PREFS = { korean: '맛집', meat: '맛집', seafood: '맛집', japanese: '맛집', chinese: '맛집', western: '맛집', bunsik: '맛집', pizzaburger: '맛집', asian: '맛집', chicken: '술', dessert: '디저트', bakery: '디저트', cafe: '카페' };
+const MOOD_PREFS = { quiet: ['조용'], talk: ['조용'], oldschool: ['노포'], rooftop: ['야경', '산책'] };
+const DRINK_TYPES = ['wine', 'cocktail', 'beer', 'soju', 'highball', 'traditional'];
 
 const ICONS = {
-  chat: '<path d="M4 5.5h16v10.5H9.5L5 19.5V16H4z"/>',
-  people: '<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9" r="2.5"/><path d="M16.5 14c2.2 0 3.7 1.5 4.2 4.5"/>',
-  glass: '<path d="M7 3.5h10l-.8 5.5a4.2 4.2 0 0 1-8.4 0z"/><path d="M12 13.5V20M8.5 20.5h7"/>',
-  bowl: '<path d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0z"/><path d="M9 4c-.8.9-.8 2 0 3M13 4c-.8.9-.8 2 0 3"/>',
-  cup: '<path d="M4.5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M15.5 10.5h1.5a2.2 2.2 0 0 1 0 4.4h-1.5M8 3.5v2.5M11.5 3.5v2.5"/>',
-  moon: '<path d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z"/>',
-  house: '<path d="M4 10.5 12 4l8 6.5V20H4z"/><path d="M10 20v-5h4v5"/>',
-  route: '<circle cx="5.5" cy="18.5" r="2"/><circle cx="18.5" cy="5.5" r="2"/><path d="M7 17l2.5-2.5M11 13l2-2M14.5 9.5 17 7"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
 };
 export const icon = (n, size = 24) => `<svg class="tt-ico" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ''}</svg>`;
 
 const L = (row) => (getLang() === 'en' ? row[2] : row[1]);
+const nameOf = (table, key) => { const r = table.find((x) => x[0] === key); return r ? L(r) : null; };
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (_) { return null; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* 저장이 막힌 기기: 이번 화면에서만 */ } };
+const keys = (table, v) => [...new Set((Array.isArray(v) ? v : []).filter((k) => table.some((r) => r[0] === k)))];
 
-/** 이 기기에 남긴 설문. {mood, eat:[], budget, walk} 또는 null. 건너뛰었으면 {skipped:true}. */
-export function savedTaste() { const t = read(KEY); return t && typeof t === 'object' ? t : null; }
+/** 금액 표기: 35,000원 · 3만 원(만 원 단위일 때). */
+export const fmtWon = (n) => (n % 10000 === 0 ? tt(`${n / 10000}만 원`, `₩${n / 1000}k`) : tt(`${n.toLocaleString('ko-KR')}원`, `₩${n.toLocaleString('en-US')}`));
+/** 직접 입력 값 확인: 5,000원 단위 5,000~300,000원이면 숫자, 아니면 null. */
+export function parseBudget(text) {
+  const n = Number(String(text === null || text === undefined ? '' : text).replace(/[^\d]/g, ''));
+  return Number.isInteger(n) && n >= BUDGET_MIN && n <= BUDGET_MAX && n % BUDGET_STEP === 0 ? n : null;
+}
+
+/** 예전 모양({mood:'quiet', eat:['drink', 'sweet'…]})을 지금 모양으로 옮긴다. */
+function migrate(t) {
+  if (!t || typeof t !== 'object' || t.skipped) return t;
+  const eatOld = Array.isArray(t.eat) ? t.eat : [];
+  const newEat = keys(EATS, eatOld);
+  const eat = newEat.length ? newEat : eatOld.includes('sweet') ? ['dessert', 'cafe'] : [];
+  const drink = keys(DRINKS, t.drink || (eatOld.includes('drink') ? ['light'] : []));
+  const mood = keys(MOODS, typeof t.mood === 'string' ? [t.mood] : t.mood);
+  const walk = WALKS.some((r) => r[0] === t.walk) ? t.walk : null;
+  const budget = Number.isInteger(t.budget) && t.budget > 0 ? t.budget : null;
+  return { mood, eat, drink, walk, avoid: keys(AVOIDS, t.avoid), budget, note: typeof t.note === 'string' ? t.note.slice(0, NOTE_MAX) : '', at: t.at };
+}
+
+/** 이 기기에 남긴 설문. {mood:[], eat:[], drink:[], budget, walk, avoid:[], note} 또는 null. 건너뛰었으면 {skipped:true}. */
+export function savedTaste() { const t = read(KEY); return t && typeof t === 'object' ? migrate(t) : null; }
 export const tasteAsked = () => !!savedTaste();
 /** 순서를 정할 근거가 있는 일행인지: 설문을 했거나, 지난 추천 응답이 배운 기록이 있다고 했을 때. 로더의 취향 단계는 이때만 보인다. */
 export function tasteKnown() {
   const t = savedTaste();
-  return !MOCK && (!!(t && !t.skipped && prefsOf(t).length) || read(LEARNED) === true);
+  return !MOCK && (!!(t && !t.skipped && (prefsOf(t).length || pickedCount(t))) || read(LEARNED) === true);
 }
 /** /api/plan·상담 응답의 preference 를 보고 기억한다(다음 로더의 단계 줄을 정직하게). */
 export function noteLearned(info) { if (info && typeof info.learned === 'boolean') write(LEARNED, info.applied ? info.learned : false); }
 
 export function prefsOf(t) {
-  if (!t) return [];
+  if (!t || t.skipped) return [];
   const out = [];
-  if (t.mood === 'quiet') out.push('조용');
-  for (const e of t.eat || []) out.push(...(EAT_PREFS[e] || []));
+  for (const m of t.mood || []) out.push(...(MOOD_PREFS[m] || []));
+  for (const e of t.eat || []) if (EAT_PREFS[e] && !(t.avoid || []).includes(e)) out.push(EAT_PREFS[e]);
+  const d = t.drink || [];
+  if (!d.includes('none') && d.some((k) => k === 'full' || DRINK_TYPES.includes(k))) out.push('술');
   if (t.walk === 'lots') out.push('산책');
-  return [...new Set(out)];
+  const uniq = [...new Set(out)];
+  return (t.avoid || []).includes('pub') || d.includes('none') ? uniq.filter((x) => x !== '술') : uniq;
 }
-/** 고른 것 수(분위기·먹을 것 하나하나·예산·걷기). */
-export const pickedCount = (t) => (t ? (t.mood ? 1 : 0) + (t.eat || []).length + (t.budget ? 1 : 0) + (t.walk ? 1 : 0) : 0);
-/** 야경 산책 + 걷기 조금만: 실내 위주면 바깥 명소가 뒤로 밀린다. */
-export const conflict = (t) => !!(t && (t.eat || []).includes('night') && t.walk === 'little');
+/** 고른 것 수(보기 하나하나·예산·이동·주관식). */
+export const pickedCount = (t) => (t && !t.skipped ? (t.mood || []).length + (t.eat || []).length + (t.drink || []).length + (t.avoid || []).length + (t.budget ? 1 : 0) + (t.walk ? 1 : 0) + (t.note ? 1 : 0) : 0);
+/** 조금만 걷기 + 루프탑·야외: 실내 위주면 바깥 장소가 뒤로 밀린다. */
+export const conflict = (t) => !!(t && (t.mood || []).includes('rooftop') && t.walk === 'little');
 
-/** 한 줄 요약: "조용한 곳 · 디저트·카페 · 3만 원". 고른 게 없으면 ''. */
+const joinKo = (xs) => xs.join(getLang() === 'en' ? ', ' : ' · ');
+const namesOf = (table, ks) => (ks || []).map((k) => nameOf(table, k)).filter(Boolean);
+
+/** 한 줄 요약: "조용한 · 한식 · 맥주 · 3만 원 외 2개". 고른 게 없으면 ''. */
 export function tasteSummary(t = savedTaste()) {
   if (!t || t.skipped) return '';
-  const parts = [];
-  if (t.mood === 'quiet') parts.push(tt('조용한 곳', 'Quiet'));
-  if (t.mood === 'lively') parts.push(tt('북적여도 좋음', 'Lively'));
-  for (const e of t.eat || []) { const r = EATS.find((x) => x[0] === e); if (r) parts.push(L(r)); }
-  const b = BUDGETS.find((x) => x[0] === t.budget);
-  if (b) parts.push(L(b));
-  return parts.join(' · ');
+  const parts = [...namesOf(MOODS, t.mood), ...namesOf(EATS, t.eat), ...namesOf(DRINKS, t.drink)];
+  if (t.budget) parts.push(fmtWon(t.budget));
+  const shown = parts.slice(0, 4);
+  return joinKo(parts.length > 4 ? [...shown, tt(`외 ${parts.length - 4}개`, `+${parts.length - 4}`)] : shown);
 }
-/** 목록 위 줄에 쓰는 짧은 취향 이름: "조용한 곳·디저트". 고른 취향 말이 없으면 ''. */
+/** 목록 위 줄에 쓰는 짧은 취향 이름: "조용한·한식·맥주". 고른 취향 말이 없으면 ''. */
 export function tasteShort(t = savedTaste()) {
   if (!t || t.skipped) return '';
-  const xs = [];
-  if (t.mood === 'quiet') xs.push(tt('조용한 곳', 'quiet'));
-  const short = { drink: tt('술', 'drinks'), meal: tt('식사', 'meals'), sweet: tt('디저트', 'dessert'), night: tt('야경', 'night views') };
-  for (const e of t.eat || []) xs.push(short[e]);
-  return xs.filter(Boolean).slice(0, 3).join(getLang() === 'en' ? ', ' : '·');
+  const xs = [...namesOf(MOODS, (t.mood || []).slice(0, 1)), ...namesOf(EATS, t.eat), ...namesOf(DRINKS, (t.drink || []).filter((k) => DRINK_TYPES.includes(k)))];
+  return xs.slice(0, 3).join(getLang() === 'en' ? ', ' : '·');
 }
 
 /** "이렇게 기억해 둘게요" 줄: [질문, 답]. */
 export function rememberRows(t) {
   const any = tt('상관없어요', 'Any');
-  const mood = t.mood === 'quiet' ? tt('조용한 곳', 'Quiet places') : t.mood === 'lively' ? tt('북적여도 좋아요', 'Lively is fine') : any;
-  const eat = (t.eat || []).map((e) => L(EATS.find((x) => x[0] === e) || [e, e, e])).join(getLang() === 'en' ? ', ' : ' · ') || any;
-  const b = BUDGETS.find((x) => x[0] === t.budget);
-  const walk = t.walk === 'little' ? tt('조금만', 'Not much') : t.walk === 'lots' ? tt('많이 걸어도', 'A lot is fine') : any;
-  return [[tt('분위기', 'Mood'), mood], [tt('먹고 싶은 것', 'Food'), eat], [tt('1인 예산', 'Budget'), b ? tt(`${b[1]}까지`, `Up to ${b[2]}`) : any], [tt('걷기', 'Walking'), walk]];
+  const list = (table, ks, none = any) => joinKo(namesOf(table, ks)) || none;
+  const rows = [[tt('분위기', 'Mood'), list(MOODS, t.mood)], [tt('먹고 싶은 것', 'Food'), list(EATS, t.eat)], [tt('마실 것', 'Drinks'), list(DRINKS, t.drink)],
+    [tt('1인 예산', 'Budget'), t.budget ? tt(`${fmtWon(t.budget)}까지`, `Up to ${fmtWon(t.budget)}`) : any], [tt('이동', 'Getting around'), nameOf(WALKS, t.walk) || any],
+    [tt('피하고 싶은 것', 'Avoid'), list(AVOIDS, t.avoid, tt('없어요', 'None'))]];
+  if (t.note) rows.push([tt('그 밖에', 'Other'), t.note]);
+  return rows;
 }
 
 /** 설문을 저장한다. 서버 모델에 심는 데 실패해도(목 모드·모델 없음) 이 기기 값과 조건은 남는다. {seeded}. */
 export async function submitTaste(t) {
-  const clean = { mood: t.mood || null, eat: [...new Set(t.eat || [])], budget: t.budget || null, walk: t.walk || null, at: Date.now() };
+  const clean = { mood: keys(MOODS, t.mood), eat: keys(EATS, t.eat), drink: keys(DRINKS, t.drink), budget: t.budget || null, walk: t.walk || null,
+    avoid: keys(AVOIDS, t.avoid), note: String(t.note || '').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX), at: Date.now() };
   write(KEY, clean);
   if (MOCK) return { seeded: false, taste: clean };
   try {
     const res = await api.post('/api/preference/prefs', {
       prefs: prefsOf(clean), ...(clean.budget ? { budget_per_person: clean.budget } : {}),
       ...(clean.walk ? { indoor: clean.walk === 'little', walk: clean.walk } : {}),
+      mood: clean.mood, eat: clean.eat, drink: clean.drink, avoid: clean.avoid, note: clean.note,
     });
     if (res && res.seeded) write(LEARNED, true);
     return { seeded: !!(res && res.seeded), taste: clean };
@@ -115,33 +145,80 @@ export function formPatch(t) {
 }
 
 // ------------------------------------------------------------------ 설문 화면 조각(onboard.js 가 쓴다)
-function tile(name, type, value, label, ico, on, cls = '') {
+function tile(name, type, value, label, on, cls = '') {
   return `<label class="tt-tile ${cls}${on ? ' on' : ''}"><input type="${type}" name="${name}" value="${esc(value)}"${on ? ' checked' : ''}>
-    ${ico ? icon(ico) : ''}<span class="tt-l">${esc(label)}</span><span class="tt-on" aria-hidden="true">${icon('check', 16)}</span></label>`;
+    <span class="tt-l">${esc(label)}</span><span class="tt-on" aria-hidden="true">${icon('check', 16)}</span></label>`;
 }
-/** 질문 네 개. t = 처음 값. */
+const group = (title, hint, body) => `<fieldset class="tt-q"><legend class="tt-qh"><span>${esc(title)}</span>${hint ? `<span class="tt-hint">${esc(hint)}</span>` : ''}</legend>${body}</fieldset>`;
+const multi = (name, table, picked) => `<div class="tt-row tt-opts">${table.map((r) => tile(name, 'checkbox', r[0], L(r), picked.includes(r[0]), 'tt-multi')).join('')}</div>`;
+
+/** 질문 일곱 개. t = 처음 값. */
 export function surveyHTML(t = {}) {
+  const budget = t.budget || null;
+  const custom = !!budget && !BUDGETS.some((r) => r[0] === budget);
+  const any = tt('여러 개 골라도 돼요', 'Pick any');
   return `<div class="tt-qs">
-    <fieldset class="tt-q"><legend class="tt-qh">${esc(tt('분위기', 'Mood'))}</legend>
-      <div class="tt-row tt-2">${MOODS.map((r) => tile('tt-mood', 'radio', r[0], L(r), r[3], t.mood === r[0], 'tt-inline')).join('')}</div></fieldset>
-    <fieldset class="tt-q"><legend class="tt-qh"><span>${esc(tt('먹고 싶은 것', 'Food'))}</span><span class="tt-hint">${esc(tt('여러 개 골라도 돼요', 'Pick any'))}</span></legend>
-      <div class="tt-row tt-2 tt-eat">${EATS.map((r) => tile('tt-eat', 'checkbox', r[0], L(r), r[3], (t.eat || []).includes(r[0]), 'tt-stack tt-multi')).join('')}</div></fieldset>
-    <fieldset class="tt-q"><legend class="tt-qh">${esc(tt('1인 예산', 'Budget per person'))}</legend>
-      <div class="tt-row tt-3">${BUDGETS.map((r) => tile('tt-budget', 'radio', String(r[0]), L(r), null, t.budget === r[0], 'tt-center')).join('')}</div></fieldset>
-    <fieldset class="tt-q"><legend class="tt-qh">${esc(tt('걷기', 'Walking'))}</legend>
-      <div class="tt-row tt-2">${WALKS.map((r) => tile('tt-walk', 'radio', r[0], L(r), r[3], t.walk === r[0], 'tt-inline')).join('')}</div></fieldset>
+    ${group(tt('분위기', 'Mood'), any, multi('tt-mood', MOODS, t.mood || []))}
+    ${group(tt('먹고 싶은 것', 'Food'), any, multi('tt-eat', EATS, t.eat || []))}
+    ${group(tt('마실 것', 'Drinks'), any, multi('tt-drink', DRINKS, t.drink || []))}
+    ${group(tt('1인 예산', 'Budget per person'), '', `<div class="tt-row tt-budgets">${BUDGETS.map((r) => tile('tt-budget', 'radio', String(r[0]), L(r), budget === r[0], 'tt-center')).join('')}${tile('tt-budget', 'radio', 'custom', tt('직접 입력', 'Other amount'), custom, 'tt-center tt-custom')}</div>
+      <div class="tt-money-box" data-role="money-box"${custom ? '' : ' hidden'}>
+        <label class="tt-money-l" for="tt-money">${esc(tt('1인 예산', 'Budget per person'))}</label>
+        <input id="tt-money" class="tt-money" data-role="money" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="${esc(tt('예: 35,000원', 'e.g. 35,000'))}" value="${custom ? esc(`${budget.toLocaleString('ko-KR')}원`) : ''}" aria-describedby="tt-money-h">
+        <p class="tt-money-h" id="tt-money-h" data-role="money-hint">${esc(tt('5,000원 단위로 5,000원부터 300,000원까지', 'In steps of 5,000 won, from 5,000 to 300,000'))}</p>
+      </div>`)}
+    ${group(tt('이동', 'Getting around'), '', `<div class="tt-row tt-list">${WALKS.map((r) => tile('tt-walk', 'radio', r[0], L(r), t.walk === r[0], 'tt-inline')).join('')}</div>`)}
+    ${group(tt('피하고 싶은 것', 'Avoid'), any, multi('tt-avoid', AVOIDS, t.avoid || []))}
+    <fieldset class="tt-q"><legend class="tt-qh"><label for="tt-note">${esc(tt('그 밖에 원하는 것', 'Anything else'))}</label><span class="tt-hint">${esc(tt('선택', 'Optional'))}</span></legend>
+      <textarea id="tt-note" class="tt-note-in" data-role="note" rows="3" maxlength="${NOTE_MAX}" placeholder="${esc(tt('예: 조용하고 안주가 맛있는 곳, 막차 전에 끝나면 좋겠어요', 'e.g. a quiet place with good snacks, done before the last train'))}">${esc(t.note || '')}</textarea>
+      <p class="tt-count" data-role="count">${(t.note || '').length}/${NOTE_MAX}</p></fieldset>
   </div>`;
 }
-/** 화면에서 고른 값. */
+
+/** 방금 바뀐 칸에 맞춰 서로 어긋나는 보기를 푼다(술 안 마셔요 ↔ 다른 술, 가볍게 ↔ 제대로, 먹고 싶은 것 ↔ 피하고 싶은 것). */
+export function settleSurvey(form, target) {
+  if (!target || !target.name) return;
+  const set = (name, val, on) => { const x = form.querySelector(`input[name="${name}"][value="${val}"]`); if (x) x.checked = on; };
+  const all = (name) => [...form.querySelectorAll(`input[name="${name}"]`)];
+  const v = target.value;
+  if (target.name === 'tt-drink' && target.checked) {
+    if (v === 'none') all('tt-drink').forEach((x) => { if (x.value !== 'none') x.checked = false; });
+    else { set('tt-drink', 'none', false); set('tt-avoid', 'pub', false); }
+    if (v === 'light') set('tt-drink', 'full', false);
+    if (v === 'full') set('tt-drink', 'light', false);
+  }
+  if (target.name === 'tt-avoid' && target.checked) {
+    if (v === 'pub') all('tt-drink').forEach((x) => { if (x.value !== 'none') x.checked = false; });
+    if (v === 'seafood' || v === 'meat') set('tt-eat', v, false);
+  }
+  if (target.name === 'tt-eat' && target.checked && (v === 'seafood' || v === 'meat')) set('tt-avoid', v, false);
+}
+/** 직접 입력 칸을 "35,000원" 꼴로 맞춘다. 숫자만 남긴다. 끝의 "원"을 지우면 마지막 숫자를 지운 것으로 본다. 숫자(없으면 null)를 돌려준다. */
+export function formatMoneyInput(input, deletedUnit = false) {
+  let digits = input.value.replace(/[^\d]/g, '');
+  if (deletedUnit && digits) digits = digits.slice(0, -1);
+  digits = digits.replace(/^0+/, '').slice(0, 7);
+  input.value = digits ? `${Number(digits).toLocaleString('ko-KR')}원` : '';
+  const pos = digits ? input.value.length - 1 : 0;
+  try { input.setSelectionRange(pos, pos); } catch (_) { /* 일부 입력 방식은 위치를 못 옮긴다 */ }
+  return digits ? Number(digits) : null;
+}
+/** 화면에서 고른 값. 예산이 "직접 입력"이면 입력 칸의 값(잘못됐으면 budgetBad = true). */
 export function readSurvey(box) {
-  const v = (n) => { const x = box.querySelector(`input[name="${n}"]:checked`); return x ? x.value : null; };
-  return { mood: v('tt-mood'), eat: [...box.querySelectorAll('input[name="tt-eat"]:checked')].map((x) => x.value), budget: v('tt-budget') ? Number(v('tt-budget')) : null, walk: v('tt-walk') };
+  const one = (n) => { const x = box.querySelector(`input[name="${n}"]:checked`); return x ? x.value : null; };
+  const many = (n) => [...box.querySelectorAll(`input[name="${n}"]:checked`)].map((x) => x.value);
+  const b = one('tt-budget');
+  const money = box.querySelector('[data-role="money"]');
+  const budget = b === 'custom' ? parseBudget(money ? money.value : '') : b ? Number(b) : null;
+  const note = box.querySelector('[data-role="note"]');
+  return { mood: many('tt-mood'), eat: many('tt-eat'), drink: many('tt-drink'), budget, budgetBad: b === 'custom' && budget === null, walk: one('tt-walk'), avoid: many('tt-avoid'), note: note ? note.value : '' };
 }
 /** 고른 것에 따라 달라지는 반응 한 줄. */
 export function reactionText(t) {
-  if (conflict(t)) return { text: tt('조금만 걸으면 야경 산책은 뒤로 밀려요', 'With little walking, night-view walks move down'), warn: true };
+  if (conflict(t)) return { text: tt('조금만 걸으면 루프탑·야외는 뒤로 밀려요', 'With little walking, rooftop and outdoor places move down'), warn: true };
+  if (t.budgetBad) return { text: tt('예산은 5,000원 단위로 5,000~300,000원이에요', 'Budget: 5,000 to 300,000 won in steps of 5,000'), warn: true };
   const n = pickedCount(t);
-  if (!n) return { text: tt('취향은 순서를, 예산과 걷기는 후보를 정할 때 써요', 'Tastes set the order; budget and walking pick the options'), warn: false };
+  if (!n) return { text: tt('취향과 피하고 싶은 것은 후보를 고르고 순서를 정할 때, 예산과 이동은 조건으로 써요', 'Tastes and things to avoid shape the options and order; budget and getting around are conditions'), warn: false };
   return { text: tt(`좋아요, 고른 ${n}개를 추천에 쓸게요`, `Got it, we will use your ${n} picks`), warn: false };
 }
 

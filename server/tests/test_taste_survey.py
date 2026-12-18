@@ -48,7 +48,7 @@ def test_survey_creates_session_and_first_plan_is_personalised(app):
 def test_survey_rejects_unknown_words_and_budget(app):
     c = client(app)
     assert c.post("/api/preference/prefs", json={"prefs": ["낚시"]}).status_code == 422
-    assert c.post("/api/preference/prefs", json={"prefs": ["술"], "budget_per_person": 45000}).status_code == 422
+    assert c.post("/api/preference/prefs", json={"prefs": ["술"], "budget_per_person": 42000}).status_code == 422
 
 
 def test_redo_survey_keeps_learning_and_undo_choice(app):

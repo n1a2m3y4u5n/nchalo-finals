@@ -16,8 +16,11 @@
 .tt-qh { display: flex; align-items: baseline; justify-content: space-between; width: 100%; padding: 0; margin: 0 0 10px; font-size: 17px; line-height: 1.4; font-weight: 700; color: #191f28; }
 .tt-hint { font-size: 15px; font-weight: 500; color: #6b7684; }
 .tt-row { display: grid; gap: 8px; }
-.tt-2 { grid-template-columns: 1fr 1fr; }
-.tt-3 { grid-template-columns: repeat(3, 1fr); }
+.tt-opts { grid-template-columns: 1fr 1fr; }
+.tt-budgets { grid-template-columns: repeat(3, 1fr); }
+.tt-budgets .tt-custom { grid-column: 1 / -1; }
+.tt-list { grid-template-columns: 1fr; }
+.tt-react.warn { color: var(--nc-warn); }
 
 /* 보기 칸(258:338): 흰 바탕, 아래 3px 턱. 고르면 파란 테두리·옅은 파랑·파란 턱 */
 .tt-tile {
@@ -31,16 +34,34 @@
 .tt-tile:active { transform: translateY(2px); box-shadow: 0 1px 0 #e1e5ec; }
 .tt-tile:has(input:focus-visible) { outline: 3px solid var(--nc-focus); outline-offset: 2px; }
 .tt-tile .tt-ico { flex: none; color: #191f28; }
-.tt-tile.on { background: #eef3ff; border-color: #1f5bff; box-shadow: 0 3px 0 #1f5bff; color: #1747d1; }
+.tt-tile.on { background: #fff; border-color: #1f5bff; box-shadow: 0 3px 0 #1f5bff; color: #1747d1; }
 .tt-tile.on .tt-ico { color: #1747d1; }
 .tt-on { display: none; }
-.tt-stack { flex-direction: column; align-items: flex-start; justify-content: center; gap: 8px; min-height: 78px; padding: 12px 16px; }
-.tt-multi.on .tt-on { position: absolute; right: 10px; top: 10px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #1f5bff; color: #fff; }
+.tt-multi { padding: 8px 38px 8px 14px; min-height: 52px; }
+.tt-multi.on .tt-on { position: absolute; right: 10px; top: 50%; margin-top: -11px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #1f5bff; color: #fff; }
 .tt-multi.on .tt-on .tt-ico { color: #fff; width: 14px; height: 14px; stroke-width: 3; }
 .tt-center { justify-content: center; min-height: 54px; padding: 0 8px; }
 .tt-center.on .tt-on { display: grid; place-items: center; order: -1; width: 20px; height: 20px; border-radius: 50%; background: #1f5bff; }
 .tt-center.on .tt-on .tt-ico { color: #fff; width: 13px; height: 13px; stroke-width: 3; }
 .tt-foot { margin-top: auto; }
+.tt-card .onb-foot { background: #f2f4f6; }
+
+/* 직접 입력(예산)과 주관식 칸: 보기 칸과 같은 흰 바탕·옅은 테두리, 포커스는 파란 테두리 */
+.tt-money-box { margin-top: 12px; }
+.tt-money-box[hidden] { display: none; }
+.tt-money-l { display: block; margin: 0 0 6px; font-size: 15px; font-weight: 500; color: #6b7684; }
+.tt-money, .tt-note-in {
+  display: block; width: 100%; box-sizing: border-box; padding: 0 16px; background: #fff; border: 1.5px solid #e5e8eb; border-radius: 16px;
+  font: inherit; color: #191f28; outline: 0; transition: border-color var(--nc-dur-1) var(--nc-ease-out);
+}
+.tt-money { height: 56px; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tt-note-in { min-height: 96px; padding: 14px 16px; font-size: 16px; line-height: 1.5; font-weight: 500; resize: vertical; }
+.tt-note-in::placeholder, .tt-money::placeholder { color: #8b95a1; font-weight: 500; }
+.tt-money:focus, .tt-note-in:focus { border-color: #1f5bff; box-shadow: 0 0 0 3px rgba(31, 91, 255, 0.18); }
+.tt-money[aria-invalid="true"] { border-color: var(--nc-warn); }
+.tt-money-h { margin: 8px 2px 0; font-size: 15px; line-height: 1.5; color: #6b7684; }
+.tt-money-h.bad { color: var(--nc-warn); font-weight: 600; }
+.tt-count { margin: 6px 2px 0; text-align: right; font-size: 15px; color: #6b7684; font-variant-numeric: tabular-nums; }
 
 /* ---------------------------------------------------------------- 이렇게 기억해 둘게요 (259:495) */
 .tt-done { display: flex; flex-direction: column; align-items: center; text-align: center; margin-top: 56px; }
@@ -50,8 +71,8 @@
 .tt-mem h2 { margin: 0 0 8px; font-size: 17px; line-height: 1.4; font-weight: 700; color: #191f28; }
 .tt-mem dl { margin: 0; display: grid; }
 .tt-mem dl > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 42px; }
-.tt-mem dt { font-size: 16px; color: #6b7684; font-weight: 500; }
-.tt-mem dd { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; color: #191f28; text-align: right; }
+.tt-mem dt { flex: none; white-space: nowrap; font-size: 16px; color: #6b7684; font-weight: 500; }
+.tt-mem dd { min-width: 0; overflow-wrap: anywhere; margin: 0; display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; color: #191f28; text-align: right; }
 .tt-mem dd .tt-ico { color: #1f5bff; stroke-width: 2.5; }
 .tt-note { margin: 20px 0 0; font-size: 15px; line-height: 1.5; color: #6b7684; }
 
@@ -59,17 +80,19 @@
 @media (min-width: 1024px) {
   .onb-page-taste .onb-col { max-width: 1120px; }
   .onb-page-taste .onb-bars { max-width: 1120px; }
-  .tt-grid { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 48px; align-items: start; margin-top: 16px; }
-  .tt-intro { padding: 40px 0 0 56px; }
+  .tt-grid { display: grid; grid-template-columns: minmax(0, 1fr) 600px; gap: 48px; align-items: start; margin-top: 16px; }
+  .tt-intro { padding: 40px 0 0 56px; position: sticky; top: 16px; }
   .tt-malang { position: static; width: 128px; height: 128px; }
   .tt-intro .onb-h { margin-top: 28px; font-size: 32px; }
   .tt-lead { display: block; margin: 10px 0 0; font-size: 16px; line-height: 1.5; color: #6b7684; }
   .tt-react { margin-top: 10px; }
   .tt-card { margin: 0; padding: 24px 24px 0; background: #fff; border-radius: 24px; box-shadow: 0 8px 24px rgba(16, 24, 40, 0.06); }
-  .tt-card .onb-foot { background: linear-gradient(to bottom, rgba(255, 255, 255, 0), #fff 28px); padding-bottom: 24px; }
-  .tt-eat { grid-template-columns: repeat(2, 1fr); }
+  .tt-card .onb-foot { background: #fff; padding-bottom: 24px; }
+  .tt-opts { grid-template-columns: repeat(3, 1fr); }
+  .tt-budgets { grid-template-columns: repeat(4, 1fr); }
+  .tt-budgets .tt-custom { grid-column: auto; }
   .tt-tile { min-height: 48px; font-size: 16px; }
-  .tt-stack { min-height: 72px; }
+  .tt-multi { min-height: 48px; }
   .tt-done { margin-top: 24px; }
 }
 
