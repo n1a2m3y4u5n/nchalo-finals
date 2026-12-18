@@ -10,7 +10,7 @@ import { WALK_BLUE, INK, GRAY, lineColor } from './line-color.js';
 const TAXI = ICON.car.replace('</svg>', '<path d="M9.5 7V4.5h5V7"/></svg>');
 export const GLYPH = { walk: ICON.walk, subway: ICON.train, train: ICON.train, bus: ICON.bus, taxi: TAXI, bike: ICON.bike, home: ICON.home };
 const BIKE_GREEN = '#16935A';
-const stn = (s) => (s ? (/역$/.test(s) ? s : `${s}역`) : '');
+const stn = (s) => { const t = String(s || '').replace(/\s*\(.*\)\s*$/, '').trim(); return t && !/역$/.test(t) ? `${t}역` : t; }; // '몽촌토성(평화의문)' → '몽촌토성역'
 
 /** 표지 하나의 값. kind: walk|subway|bus|taxi|bike|train|home. */
 export function mark(kind, ll, o = {}) {

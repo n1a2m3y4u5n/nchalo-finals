@@ -12,7 +12,7 @@ import { sectionMarks, addMarks } from './mode-marks.js';
 export { GRAY, lineColor };
 
 const ll = (p) => (p && typeof p.lat === 'number' && typeof p.lng === 'number' ? [p.lat, p.lng] : null);
-const stn = (s) => (s ? (/역$/.test(s) ? s : `${s}역`) : '');
+const stn = (s) => { const t = String(s || '').replace(/\s*\(.*\)\s*$/, '').trim(); return t && !/역$/.test(t) ? `${t}역` : t; }; // 카카오 역 이름 꼬리표 '(평화의문)'은 뺀다(course-b.js 와 같은 규칙)
 const mins = (m) => Math.max(1, Math.round(Number(m) || 0));
 /** "9호선(급행)" -> "9호선 급행" (Figma 198:119 표기). */
 export const lineText = (s) => String((s && s.line) || '').replace(/\((급행|일반|직행)\)/, ' $1');
