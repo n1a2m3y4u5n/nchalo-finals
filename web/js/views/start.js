@@ -164,7 +164,7 @@ function trendHTML(it, i) {
   const price = priceHTML({ list: it.list, pay: it.price, per: tt('1인', 'each'), save: true });
   return `<li data-li="${it.route}"><button type="button" class="trd" data-trend="${it.route}" aria-expanded="false" aria-controls="trd-more-${it.route}">
     <b class="trd-rank num">${i + 1}</b>
-    <span class="trd-name"><span class="trd-t">${esc(it.name)}</span>${it.kinds ? `<span class="trd-k"> ${esc(it.kinds)}</span>` : ''}</span>
+    <span class="trd-name"><span class="trd-t">${esc(it.name)}</span>${it.kinds ? `<span class="trd-k"> · ${esc(it.kinds)}</span>` : ''}</span>
     <span class="trd-sub trd-sub-p">${esc(it.kinds)}</span>
     <span class="trd-sub trd-sub-d">${price}</span>
     <span class="trd-hype"><span class="trd-hl">${esc(tt('인기', 'Buzz'))}</span><b class="trd-score num">${it.score}</b><span class="trd-up num" aria-label="${esc(tt(`${it.delta} 올라감`, `up ${it.delta}`))}">▲${it.delta}</span></span>
