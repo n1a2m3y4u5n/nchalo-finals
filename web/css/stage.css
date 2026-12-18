@@ -146,3 +146,9 @@ body.staged .canvas { padding-top: 0; }
   border-radius: var(--nc-radius-sm); background: var(--nc-surface); box-shadow: 0 2px 10px rgba(25, 31, 40, 0.15);
   font-size: var(--nc-fs-s); font-weight: 600; line-height: 1.4; color: var(--nc-text);
 }
+
+/* 지도 확대·축소 버튼 (확인 8: 흰 44px 묶음, 모서리 12, 옅은 그림자) */
+.stage-map .leaflet-control-zoom { margin: 16px 16px 0 0; border: 1px solid #e1e5ec; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 6px rgba(18, 26, 51, 0.12); background: #fff; }
+.stage-map .leaflet-control-zoom a { width: 44px; height: 44px; line-height: 44px; font-size: 22px; font-weight: 500; color: #1b2333; background: #fff; border-bottom-color: #e1e5ec; }
+.stage-map .leaflet-control-zoom a:hover { background: #f4f6f9; }
+.stage-map .leaflet-control-zoom a.leaflet-disabled { color: #b8c0cc; background: #fff; }
