@@ -284,7 +284,7 @@ def _build(nodes: list[tuple], origin, home, co) -> dict:
         ride_km += km
         secs.append({"mode": "subway", "minutes": round(mins, 1), "distance_m": round(km * 1000),
                      "lines": [line], "start": r[0][0], "end": r[-1][0], "stations": len(r) - 1,
-                     "subway_code": SUBWAY_CODE.get(line),
+                     "subway_code": SUBWAY_CODE.get(line), "direction": r[1][0],
                      "path": [[co[n][0], co[n][1]] for n, _ in r]})
     if not rides:
         return {}

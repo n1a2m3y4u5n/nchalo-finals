@@ -250,3 +250,8 @@ QR 주소 전체, `<ticket>.<sig>` 부분, 예약 번호 중 하나를 받는다
 - `home_plan.route.sections[]` — `mode: "bus"` 구간 가능(`bus_no`, `line`, `start`, `end`, `minutes`, `stations`, `path`). 지하철 경로가 없거나 모두 막차 뒤면 버스만 경로를 쓴다(ODsay, 요청당 1회·10분 단위 캐시).
 - `home_plan.last_mile` = `{mode ("walk"|"taxi"), from, distance_km, minutes, fare_won?, approx, note?, source ("route"|"estimate"), geometry ([[lat,lng],[lat,lng]] 직선)}` — 역 자료 밖(수원 등)은 대표 역, 지방 집은 도착 역·터미널 → 집.
 - `home_plan.intercity.last_departure_known` 은 여전히 `false`(KTX·SRT·고속버스 막차 자료 없음).
+- `home_plan.home_options[]` (선택, 대중교통 귀가에서만) — 집까지 가는 선택지 최대 5개(대중교통 4 + 택시). 기존 `home_plan.route`는 그대로이며 `default: true`인 선택지가 그 경로다(맨 앞).
+  - `{kind ("fastest"|"fewest_transfers"|"subway_only"|"bus_only"|"night_bus"|"recommended"|"taxi"), label ("가장 빠른 길"|"환승 적은 길"|"지하철만"|"버스만"|"심야버스"|"추천 길"|"택시"), default, depart_at, arrive_at, total_min (대기 포함), fare_won?, fare_approx?, walk_min, transfers, last_departure? ("HH:MM", 첫 승차역 막차), last_train_tight?, source ("odsay"|"seoul"|"local"|"kakao"|"estimate"), sections[]}`
+  - `sections[]` = `{mode ("walk"|"subway"|"bus"|"taxi"|"train"), minutes, distance_m?, line?, bus_no?, bus_type?, line_color?, from_name?, to_name?, direction? (방면), stops?, exit_no? (내릴 출구), start_exit_no?, path? ([[lat,lng],...]), start_point? ([lat,lng])}` — 모르는 값은 키가 없다.
+  - 같은 응답(ODsay path[]·서울시 itemList·자체 지하철 라우터)에서만 만들고 추가 외부 호출은 없다. 같은 경로는 한 번만. 심야버스는 출발 23:30~05:00에 N버스를 타는 경로만. 택시는 카카오모빌리티 요금(`home_plan.car.taxi_won`)이 있으면 kakao, 없으면 근사(estimate).
+- `home_plan.car.taxi_won` (선택) — 카카오모빌리티 길찾기가 준 택시 요금.

@@ -25,7 +25,7 @@ import re
 from datetime import timedelta
 from typing import Callable
 
-from . import carplan, data, farhome, geo, homeplan, party, subway_router
+from . import carplan, data, farhome, geo, home_options, homeplan, party, subway_router
 
 CALL_BUDGET = 1
 ROUTE_MIN_KM = 1.5
@@ -82,6 +82,11 @@ def _last_train(area: str, st: dict, home, t_ref):
 
 
 def pick_home_path(res: dict, area: str, t_dep, home) -> tuple[dict, dict] | None:
+    ranked = rank_home_paths(res, area, t_dep, home)
+    return ranked[0] if ranked else None
+
+
+def rank_home_paths(res: dict, area: str, t_dep, home) -> list[tuple[dict, dict]]:
     """(경로, {"station", "board": 승차 시각, "last_train": 막차|None, "safe": 막차 30분 전 승차}) 또는 None.
 
     순위(#406): 지하철이 있는 경로 먼저, 버스만 있는 경로(막차 모름)는 그 다음. 그 안에서 환승 사슬 막차(farhome.chain_binding)를 지킬 수 있는 경로 먼저 → 막차 BUFFER_MIN 전 승차(safe) →
@@ -105,10 +110,7 @@ def pick_home_path(res: dict, area: str, t_dep, home) -> tuple[dict, dict] | Non
         bad = bool(chain and not chain["feasible"])
         ranked.append(((1 if bus_only else 0, 1 if bad else 0, 0 if safe else 1, float(p["total_min"]), i), p,
                        {"station": st, "board": board, "last_train": last, "safe": safe, "binding": chain}))
-    if not ranked:
-        return None
-    _, p, meta = min(ranked, key=lambda x: x[0])
-    return p, meta
+    return [(p, meta) for _, p, meta in sorted(ranked, key=lambda x: x[0])]
 
 
 def _summary(p: dict, a, b) -> dict:
@@ -221,10 +223,10 @@ def _route_home(pkg: dict, q: dict, lg: dict, a: dict, b: dict, res: dict) -> No
     from . import live_transit
     home = q.get("home")
     t_dep = geo.parse_iso(a["depart"])
-    got = pick_home_path(res, pkg["area"], t_dep, (home["lat"], home["lng"]) if home else None)
-    if got is None:
+    ranked = rank_home_paths(res, pkg["area"], t_dep, (home["lat"], home["lng"]) if home else None)
+    if not ranked:
         return False
-    p, meta = got
+    p, meta = ranked[0]
     secs = p["sections"]
     k = next((j for j, s in enumerate(secs) if s["mode"] == "subway"), None)
     if k is None:
@@ -262,6 +264,9 @@ def _route_home(pkg: dict, q: dict, lg: dict, a: dict, b: dict, res: dict) -> No
     route = {k2: lg[k2] for k2 in ("source", "transfers", "transfer_text", "fare_won", "route_minutes")}
     hp["route"] = dict(route, board_station=lg.get("station"), board_at=geo.iso(meta["board"]),
                        last_train_checked=bool(meta["safe"]), approx=False, sections=route_sections(p))
+    opts = home_options.transit_options(ranked, a, b, t_dep, live_transit.ASSUMED_WAIT_MIN)   # 귀가 선택지(같은 응답)
+    if opts:
+        hp["home_options"] = opts
     b["arrive"] = b["depart"] = geo.iso(t_dep + timedelta(minutes=lg["minutes"]))
     _fare(pkg, lg["fare_won"])
     live_transit._note(pkg, f"귀가: {lg.get('station') or ''}역에서 {lg['transfer_text']}, 약 {lg['minutes']:.0f}분, "

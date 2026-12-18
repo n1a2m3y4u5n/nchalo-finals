@@ -386,6 +386,11 @@ def _section(sp: dict) -> dict | None:
     out.update({"lines": [n for n in names if n], "start": sp.get("startName"), "end": sp.get("endName"),
                 "stations": int(_num(sp.get("stationCount")) or 0),
                 "subway_code": lanes[0].get("subwayCode") if lanes and kind == "subway" else None})
+    if sp.get("way"):                                        # 방면(지하철: 다음 역 쪽), 출구 번호(있을 때만)
+        out["direction"] = str(sp["way"])
+    for src, dst in (("endExitNo", "exit_no"), ("startExitNo", "start_exit_no")):
+        if str(sp.get(src) or "").strip():
+            out[dst] = str(sp[src]).strip()
     if kind == "bus" and lanes and _num(lanes[0].get("type")) is not None:
         out["bus_type"] = int(_num(lanes[0].get("type")))   # 11 간선·12 지선·14 광역 등(노선 색, #296)
     if kind == "bus":                                        # 실시간 도착 조회용 ID(#321): 서울 노선ID·정류소 고유번호
