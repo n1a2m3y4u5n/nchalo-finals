@@ -262,3 +262,20 @@
 .bp-to .bp-edit { margin-left: 0; }
 /* 도착 칸 큰 글씨는 한 줄. 짧은 이름이 없는 옛 저장값처럼 길면 ...로 줄인다 */
 .bp-to .bp-big { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+
+/* 낮은 PC 화면(창 높이 880px 이하, 주소창 뺀 노트북 등): 뜨는 동선을 한 줄 가격으로 줄여 탑승권 · 동선 3개 · 광고 띠가 스크롤 없이 다 보이게 */
+@media (min-width: 1024px) and (max-height: 880px) {
+  .scr-bp .panel-home > .trend { margin-top: 12px; }
+  .scr-bp .panel-home > .trend .trend-head { margin-bottom: 6px; }
+  .scr-bp .panel-home > .trend .trend-list { gap: 6px; }
+  .scr-bp .panel-home > .trend .trd { grid-template-areas: "rank name hype" "rank sub hype"; padding-top: 8px; padding-bottom: 8px; row-gap: 0; }
+  .scr-bp .panel-home > .trend .trd-spark { display: none; }
+  .scr-bp .panel-home > .trend .trd-sub-d .pv-deal { display: none; }
+  .scr-bp .panel-home > .trend .trd-hype { align-self: center; }
+  .scr-bp .panel-home > .pab { min-height: 60px; margin-top: 8px; }
+  .scr-bp .panel-home > .pab .pab-s { padding: 8px 16px; }
+  .scr-bp .panel-home > .pab .pab-h { font-size: 17px; }
+  .scr-bp .panel-home > .pab .pab-s img { width: 56px; height: 42px; }
+}
+/* 아주 낮은 창(700px 이하): 잘린 광고를 보이느니 광고 띠를 뺀다 */
+@media (min-width: 1024px) and (max-height: 700px) { .scr-bp .panel-home > .pab { display: none; } }
