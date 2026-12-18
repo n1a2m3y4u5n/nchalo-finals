@@ -52,7 +52,7 @@ GAZ_EN = {"gangnam": "강남구", "hongdae": "홍대", "yeouido": "여의도", "
           "itaewon": "이태원", "sinchon": "신촌", "seongsu": "성수", "myeongdong": "명동", "pangyo": "판교"}
 
 AREA_WORDS = {
-    "jamsil": ["잠실", "송파", "석촌", "방이", "올림픽공원", "종합운동장", "롯데타워", "롯데월드", "송리단", "KSPO",
+    "jamsil": ["잠실", "송파", "석촌", "방이동", "방이역", "올림픽공원", "올림픽홀", "체조경기장", "종운", "종합운동장", "롯데타워", "롯데월드", "송리단", "KSPO",
                "kspo", "주경기장", "삼전", "jamsil", "songpa", "olympic park"],
     "mapo": ["홍대", "상암", "망원", "연남", "마포", "합정", "월드컵", "연희", "상수", "hongdae", "mapo", "mangwon"],
     "yeouido": ["여의도", "영등포", "문래", "타임스퀘어", "노량진", "신길", "당산", "선유도", "yeouido", "yeongdeungpo"],
@@ -63,13 +63,14 @@ VENUE_WORDS = {"종합운동장": "POI109", "주경기장": "POI109", "잠실실
                "불꽃": "POI105", "타임스퀘어": "POI074", "홍대": "POI007"}
 EVENT_KIND = [("concert", ["콘서트", "공연", "팬미팅", "뮤지컬", "concert", "show"]),
               ("baseball", ["야구", "경기", "축구", "농구", "game", "match"]),
-              ("festival", ["축제", "페스티벌", "불꽃", "festival", "fireworks"])]
+              ("festival", ["축제", "페스티벌", "불꽃", "크리스마스 마켓", "festival", "fireworks", "christmas market"])]
 FOREIGN_WORDS = ["외국인", "외국", "관광객", "english", "영어", "foreigner", "tourist"]
 PREF_WORDS = {
     "야경": ["야경", "night view", "view"], "조용": ["조용", "한적", "quiet"],
-    "술": ["술", "한잔", "한 잔", "맥주", "소주", "와인", "주점", "이자카야", "포차", "하이볼", "막걸리", "drink", "beer", "bar"],
+    "술": ["술", "한잔", "한 잔", "맥주", "소주", "와인", "주점", "이자카야", "포차", "하이볼", "막걸리", "치맥", "칵테일", "혼술", "drink", "beer", "bar"],
     "디저트": ["디저트", "빵", "케이크", "빙수", "dessert"], "카페": ["카페", "커피", "cafe", "coffee"],
-    "맛집": ["맛집", "밥", "식사", "저녁", "야식", "food", "dinner"], "노포": ["노포"], "산책": ["산책", "걷기", "walk"],
+    "맛집": ["맛집", "밥", "식사", "저녁 먹", "저녁먹", "야식", "먹자골목", "고기", "삼겹", "갈비", "food", "dinner"], "노포": ["노포"],
+    "산책": ["산책", "걷기", "걷고", "둘레길", "walk"],
 }
 KNUM = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "하나": 1, "둘": 2, "셋": 3, "넷": 4}
 KDIGIT = {"일": 1, "이": 2, "삼": 3, "사": 4, "오": 5, "육": 6, "칠": 7, "팔": 8, "구": 9, "십": 10}
@@ -84,6 +85,12 @@ def _amount(s: str) -> int | None:
     m = re.match(r"(\d+(?:\.\d+)?)만(?:(\d+)천)?", s)
     if m:
         return int(round(float(m.group(1)) * 10000 + (int(m.group(2)) * 1000 if m.group(2) else 0)))
+    m = re.match(r"([일이삼사오육칠팔구십]*)만([일이삼사오육칠팔구]?)천", s)   # '만오천원'·'삼만오천' (#97)
+    if m and (m.group(1) or m.group(2) or s.startswith("만")):
+        v = 0
+        for ch in m.group(1):
+            v = v * 10 + KDIGIT[ch] if ch != "십" else (v or 1) * 10
+        return (v or 1) * 10000 + (KDIGIT[m.group(2)] if m.group(2) else 1) * 1000
     m = re.match(r"([일이삼사오육칠팔구십]+)만", s)
     if m:
         v = 0
@@ -99,7 +106,7 @@ def _amount(s: str) -> int | None:
     return None
 
 
-AMOUNT_RE = r"((?:\d+(?:\.\d+)?\s*만\s*(?:\d+\s*천)?|[일이삼사오육칠팔구십]+만|\d{1,3}(?:,\d{3})+|\d{4,}|\d+\s*천)\s*원?)"
+AMOUNT_RE = r"((?:\d+(?:\.\d+)?\s*만\s*(?:\d+\s*천)?|[일이삼사오육칠팔구십]*만\s*[일이삼사오육칠팔구]천|[일이삼사오육칠팔구십]+만|\d{1,3}(?:,\d{3})+|\d{4,}|\d+\s*천)\s*원?)"
 
 
 def _find_places(text: str) -> list[tuple[int, int, str]]:
@@ -182,7 +189,8 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
 
     # ---- 모드
     mode = None
-    kind = next((k for k, ws in EVENT_KIND for w in ws if w in low), None)
+    low_ev = low.replace("경기도", "")   # '경기도 광명'의 '경기'는 경기(시합)가 아니다(#97)
+    kind = next((k for k, ws in EVENT_KIND for w in ws if w in low_ev), None)
     if kind:
         mode = "event"
     elif any(w in low for w in FOREIGN_WORDS) or ascii_ratio > 0.8:
@@ -195,20 +203,28 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
 
     # ---- 인원
     party = None
-    m = re.search(r"(\d+)\s*명", t) or re.search(r"(\d+)\s*인(?!\s*당)(?!\s*\d)(?!\s*[일이삼사오육칠팔구십]+만)", t)
+    # "5인 1인당 4만"(#97): 뒤에 'N인당'이 오면 인원. "1인 3만원"(뒤에 금액)은 1인당 예산이라 인원이 아니다
+    m = re.search(r"(\d+)\s*명", t) or re.search(r"(\d+)\s*인(?!\s*당)(?!\s*\d+\s*(?:만|천|,\d|\d{3}))(?!\s*[일이삼사오육칠팔구십]+만)", t)
     if m and not re.match(r"\s*당", t[m.end():m.end() + 2]):
         party = int(m.group(1))
     if party is None:
-        for pat, n in [(r"혼자|혼밥|나 혼자|alone|solo", 1), (r"둘이|두\s*명|커플|연인|데이트|for two|couple", 2),
+        for pat, n in [(r"혼자|혼밥|혼술|나 혼자|alone|solo|just me|by myself", 1), (r"둘이|두\s*명|커플|연인|데이트|for two|couple", 2),
                        (r"셋이|세\s*명", 3), (r"넷이|네\s*명", 4), (r"다섯\s*명|다섯이", 5), (r"여섯\s*명|여섯이", 6),
                        (r"회식|동아리|단체", 6)]:
             if re.search(pat, low):
                 party = n
                 break
     if party is None:
-        m = re.search(r"\b(\d+)\s*(?:people|persons|pax)\b", low)
+        m = re.search(r"\b(\d+)\s*(?:people|persons|pax|of us)\b", low)
         if m:
             party = int(m.group(1))
+    if party is None:   # 쉼표·끝에 홀로 쓴 "둘", "셋"(#97). '둘레길' 같은 낱말 속은 빼려고 앞뒤 구분자를 본다
+        m = re.search(r"(?:^|[\s,])(둘|셋|넷|다섯)(?=$|[\s,.!?~])", t)
+        if m:
+            party = {"둘": 2, "셋": 3, "넷": 4, "다섯": 5}[m.group(1)]
+    if party is None and (re.search(r"(?<!들)친구\s*(?:랑|와|하고|만나|데리고|한테)|여자\s*친구|남자\s*친구|여친|남친", t)
+                          or re.search(r"\bme and (?:my|a) \w+|\bmy \w+ and i\b", low)):
+        party = 2   # 나 + 친구 한 명(#97). '친구들'은 수를 모르니 넣지 않는다
     if party:
         matched["party_size"] = party
     party = int(max(1, min(12, party or d.get("party_size") or 2)))
@@ -262,8 +278,9 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
 
     # ---- 취향
     prefs = []
+    low_p = re.sub(r"(커피|차|티)\s*한\s*잔", r"\1", low)   # '커피 한잔'은 술이 아니다(#97)
     for p, ws in PREF_WORDS.items():
-        if any(w in low for w in ws):
+        if any(w in low_p for w in ws):
             prefs.append(p)
     if prefs:
         matched["prefs"] = prefs
