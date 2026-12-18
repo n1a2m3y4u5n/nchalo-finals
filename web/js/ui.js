@@ -258,7 +258,10 @@ export function homePlan(pkg) {
       sub: [train(hp), ic.message].filter(Boolean).join(' · '), alts: [] };
   }
   if (hp.mode === 'subway') {
-    return { mode: 'subway', icon: 'train', v: train(hp), sub: trainSub(hp), alts: [] };
+    const lm = hp.last_mile; // 내린 역 → 집 문 앞(#375)
+    const door = lm && lm.mode === 'walk' ? tt(`내려서 집 앞까지 도보 ${Math.max(1, Math.round(lm.minutes))}분`, `${Math.max(1, Math.round(lm.minutes))} min walk to your door`)
+      : lm && lm.mode === 'taxi' ? tt(`내려서 집 앞까지 택시 약 ${Math.max(1, Math.round(lm.minutes))}분${typeof lm.fare_won === 'number' ? ` · 약 ${won(lm.fare_won)}` : ''}`, `Taxi ~${Math.max(1, Math.round(lm.minutes))} min to your door`) : '';
+    return { mode: 'subway', icon: 'train', v: train(hp), sub: [trainSub(hp), door].filter(Boolean).join(' · '), alts: [] };
   }
   if (hp.mode === 'taxi_share') {
     const fb = hp.fallback;
