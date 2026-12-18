@@ -19,7 +19,7 @@ import json
 import re
 import sys
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -72,7 +72,7 @@ def _scale(r: np.ndarray, pick: np.ndarray) -> float:
     return max(1.4826 * float(np.median(-r[neg])), FLOOR) if neg.sum() >= 5 else FLOOR
 
 
-def detect(x: np.ndarray) -> tuple[np.ndarray, np.ndarray, bool]:
+def detect(x: np.ndarray, days: list | None = None) -> tuple[np.ndarray, np.ndarray, bool]:
     """행사 밤(z ≥ Z_EVENT), 기준선 승차(사람 수), 시즌 제외 여부.
 
     - 보통 역: 요일 중앙값 + 월 보정 기준선. 시작은 요일별 25% 분위, 깨끗한 밤(z < Z)만으로 네 번 다시 만든다.
@@ -83,8 +83,9 @@ def detect(x: np.ndarray) -> tuple[np.ndarray, np.ndarray, bool]:
     """
     lx = np.log1p(x)
     have = ~np.isnan(lx)
-    wd = np.array([d.weekday() for d in DAYS])
-    mo = np.array([d.month for d in DAYS])
+    days = days or DAYS   # x 와 같은 길이의 날짜(요일·월을 여기서 읽는다)
+    wd = np.array([d.weekday() for d in days])
+    mo = np.array([d.month for d in days])
     season = (mo >= 4) & (mo <= 10)
     q = lambda m, p: float(np.percentile(lx[m & have], p))
     jump50, jump25 = q(season, 50) - q(~season, 50), q(season, 25) - q(~season, 25)
@@ -133,20 +134,24 @@ def brier(y, p) -> float:
     return float(np.mean((np.asarray(p, float) - np.asarray(y, float)) ** 2))
 
 
-def holdout(flags: dict[str, np.ndarray]) -> dict:
-    """짝수 주 판정으로 만든 표 → 홀수 주 예측(같은 해 안에서 요일×월 표가 맞는지). 행사 밤이 10번 이상인 역."""
-    train = np.array([d.isocalendar()[1] % 2 == 0 for d in DAYS])
-    wd = np.array([d.weekday() for d in DAYS])
+def holdout(flags: dict[str, np.ndarray], days: list | None = None, cov: dict | None = None) -> dict:
+    """짝수 주 판정으로 만든 표 → 홀수 주 예측(같은 해 안에서 요일×월 표가 맞는지). 행사 밤이 10번 이상인 역.
+    cov[역] = 그 날 판정이 있는지(호선 자료 기간이 달라 빈 날이 있을 때). 빈 날은 학습·시험 모두에서 뺀다."""
+    days = days or DAYS
+    train = np.array([d.isocalendar()[1] % 2 == 0 for d in days])
+    wd = np.array([d.weekday() for d in days])
     names = [n for n, f in flags.items() if f.sum() >= 10]
-    rows = [(n, d, int(flags[n][i])) for n in names for i, d in enumerate(DAYS) if train[i]]
+    cv = {n: (cov or {}).get(n, np.ones(len(days), bool)) for n in names}
+    rows = [(n, d, int(flags[n][i])) for n in names for i, d in enumerate(days) if train[i] and cv[n][i]]
     tab = hier_table(rows, A1, A2)
     y, p_h, p_w, per = [], [], [], {}
     for n in names:
         f = flags[n]
-        wrate = [(f[train & (wd == w)].sum() + 1) / ((train & (wd == w)).sum() + 2) for w in range(7)]
+        c = cv[n]
+        wrate = [(f[train & c & (wd == w)].sum() + 1) / ((train & c & (wd == w)).sum() + 2) for w in range(7)]
         ys, ph = [], []
-        for i, d in enumerate(DAYS):
-            if not train[i]:
+        for i, d in enumerate(days):
+            if not train[i] and c[i]:
                 ys.append(int(f[i]))
                 ph.append(tab[n][d.weekday()][d.month - 1])
                 p_w.append(wrate[d.weekday()])
@@ -158,21 +163,113 @@ def holdout(flags: dict[str, np.ndarray]) -> dict:
             "weekday_only": {"auc": auc(y, p_w), "brier": brier(y, p_w)}, "per_station": per}
 
 
-def agreement(flags: dict[str, np.ndarray]) -> dict:
-    """기존 4곳: linger 2025 판정(p ≥ 0.5)과 이 표의 판정 비교."""
+def agreement(flags: dict[str, np.ndarray], days: list | None = None) -> dict:
+    """기존 4곳: linger 2025 판정(p ≥ 0.5)과 이 표의 판정 비교(기간이 2025 와 겹치는 날만)."""
+    days = days or DAYS
+    idx = [(i, (d - date(2025, 1, 1)).days) for i, d in enumerate(days) if d.year == 2025]
+    if not idx:
+        return {"note": "2025 와 겹치는 날 없음"}
+    ours_i, ref_i = [i for i, _ in idx], [j for _, j in idx]
     lg = json.loads((ROOT / "data" / "linger.json").read_text(encoding="utf-8"))["venues"]
     out = {}
     for code, st in KNOWN.items():
         if st not in flags:
             out[code] = {"station": st, "missing": True}
             continue
-        ref = np.array([(p or 0) >= 0.5 for p in lg[code]["daily"]["2025"]["p"][:365]])
-        ours = flags[st]
+        ref = np.array([(p or 0) >= 0.5 for p in lg[code]["daily"]["2025"]["p"][:365]])[ref_i]
+        ours = flags[st][ours_i]
         both = int((ref & ours).sum())
         union = int((ref | ours).sum())
-        out[code] = {"station": st, "linger": int(ref.sum()), "ours": int(ours.sum()), "both": both,
+        out[code] = {"station": st, "days": len(ref_i), "linger": int(ref.sum()), "ours": int(ours.sum()), "both": both,
                      "jaccard": round(both / union, 3) if union else None}
     return out
+
+
+def collect(files: list[bytes]) -> dict[tuple[str, str], dict[str, float]]:
+    """(역, 호선) → {날짜: 21~23시 승차}. 세 형식을 머리글로 알아본다.
+    OA-12921(1~8호선): 승하차구분 '승차', 열 22·23. data.go.kr 15099330(1~8호선, 승객유형별): '승차' 행을 유형 합, 열 23·24.
+    OA-22441(9호선 2·3단계): 구분 '순승차', 열 27·28."""
+    acc: dict = defaultdict(lambda: defaultdict(float))
+    for content in files:
+        rd = csv.reader(io.StringIO(content.decode("cp949"), newline=""))
+        head = next(rd)
+        if "승객유형" in head:
+            cols, kind, line9 = (23, 24), "승차", False
+        elif head[5] == "구분":
+            cols, kind, line9 = (27, 28), "순승차", True
+        else:
+            cols, kind, line9 = (22, 23), "승차", False
+        for r in rd:
+            if len(r) > max(cols) and r[5] == kind:
+                try:
+                    acc[(norm(r[4]), "9호선" if line9 else r[2])][r[1]] += float(r[cols[0]] or 0) + float(r[cols[1]] or 0)
+                except ValueError:
+                    continue
+    return acc
+
+
+def latest_series(acc: dict, end: date, n_days: int = 365) -> tuple[list, dict]:
+    """기간 = end 까지 365일. 호선마다 자기 자료의 마지막 날(≤ end)까지 365일로 판정하고 기간에 맞춰 놓는다.
+    → (기간 날짜들, {(역,호선): (x, flags, base, heavy, covered)}). 자기 365일 중 360일 미만이면 뺀다."""
+    days = [end - timedelta(days=n_days - 1 - i) for i in range(n_days)]
+    pos = {d.isoformat(): i for i, d in enumerate(days)}
+    out = {}
+    for key, by_day in acc.items():
+        last = min(end, max(date.fromisoformat(d) for d in by_day))
+        first = max(days[0], min(date.fromisoformat(d) for d in by_day))
+        own = [first + timedelta(days=i) for i in range((last - first).days + 1)]   # 기간 안에서 그 호선 자료가 있는 날 전부
+        x_own = np.array([by_day.get(d.isoformat(), np.nan) for d in own], dtype=float)
+        if np.isfinite(x_own).sum() < 360:
+            continue
+        f_own, b_own, heavy = detect(x_own, own)
+        x, f, b, cov = np.full(n_days, np.nan), np.zeros(n_days, bool), np.full(n_days, np.nan), np.zeros(n_days, bool)
+        for i, d in enumerate(own):
+            j = pos.get(d.isoformat())
+            if j is not None:
+                x[j], f[j], b[j], cov[j] = x_own[i], f_own[i], b_own[i], True
+        out[key] = (x, f, b, heavy, cov)
+    return days, out
+
+
+def build_latest(files: list[bytes], end: date) -> tuple[dict, dict]:
+    """최신 12개월 표(#370). 날짜마다 자료가 있는 호선 중 하나라도 튀면 행사 밤(자료 없는 호선은 그날 판정에서 빠진다)."""
+    days, series = latest_series(collect(files), end)
+    coords = {s["name"]: s for s in json.loads((ROOT / "data" / "stations_seoul.json").read_text(encoding="utf-8"))["subway"]}
+    by_name: dict[str, list] = defaultdict(list)
+    for (name, line), v in sorted(series.items()):
+        by_name[name].append((line, *v))
+    flags, covs, stations, unmatched, lines_end = {}, {}, {}, [], {}
+    for name, rows in sorted(by_name.items()):
+        cov = np.logical_or.reduce([r[5] for r in rows])
+        ev = np.logical_or.reduce([r[2] & r[5] for r in rows])
+        full = np.logical_and.reduce([r[5] for r in rows])
+        flags[name], covs[name] = ev, cov
+        s = coords.get(name) or coords.get(name.removesuffix("역"))
+        if not s:
+            unmatched.append(name)
+            continue
+        excess = np.nansum([np.where(r[5], np.clip(r[1] - r[3], 0, None), 0.0) for r in rows], axis=0)[ev]
+        x_full = np.sum([r[1] for r in rows], axis=0)[full] if full.any() else np.array([np.nan])
+        q = [int(round(v)) for v in np.percentile(excess, [50, 80, 90])] if len(excess) >= 3 else None
+        stations[name] = {"lat": s["lat"], "lng": s["lng"], "lines": s.get("lines"), "events": int(ev.sum()),
+                          "season_heavy": any(r[4] for r in rows), "base_median": int(round(float(np.nanmedian(x_full)))),
+                          "excess_q": q, "days_covered": int(cov.sum())}
+        for r in rows:
+            last = max(i for i in range(365) if r[5][i])
+            lines_end[r[0]] = max(lines_end.get(r[0], ""), days[last].isoformat())
+    rows_h = [(n, d, int(flags[n][i])) for n in stations for i, d in enumerate(days) if covs[n][i]]
+    tab = hier_table(rows_h, A1, A2)
+    for n in stations:
+        stations[n]["p"] = [[round(v, 3) for v in row] for row in tab[n]]
+    model = {"model_id": "venue-any-0.2", "built_from": "OA-12921 2025 + data.go.kr 15099330 2026-01~06 (1~8호선), "
+             "OA-22441 2025~2026-01 (9호선 2·3단계)", "period": [days[0].isoformat(), days[-1].isoformat()],
+             "line_data_until": dict(sorted(lines_end.items())),
+             "window": "21~23시 승차", "rule": f"강건 z ≥ {Z_EVENT:g}", "a1": A1, "a2": A2, "stations": stations}
+    metrics = {"model_id": model["model_id"], "period": model["period"], "line_data_until": model["line_data_until"],
+               "station_lines": len(series), "stations_matched": len(stations), "unmatched": unmatched,
+               "holdout_alt_weeks": holdout({n: flags[n] for n in stations}, days, {n: covs[n] for n in stations}),
+               "agreement_with_linger_2025": agreement(flags, days)}
+    return model, metrics
 
 
 def build(content: bytes, line9: bytes | None = None) -> tuple[dict, dict]:
@@ -210,6 +307,16 @@ def build(content: bytes, line9: bytes | None = None) -> tuple[dict, dict]:
 
 
 def main(argv: list[str]) -> None:
+    if len(argv) > 2 and argv[1] == "--latest":   # python -m ml.train_venue_any --latest YYYY-MM-DD 파일...
+        files = [Path(a).read_bytes() for a in argv[3:]]
+        model, metrics = build_latest(files, date.fromisoformat(argv[2]))
+        metrics["sha256"] = {Path(a).name: hashlib.sha256(b).hexdigest() for a, b in zip(argv[3:], files)}
+        OUT.write_text(json.dumps(model, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        OUT_METRICS.write_text(json.dumps(metrics, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        print(json.dumps({k: v for k, v in metrics.items() if k != "holdout_alt_weeks"}, ensure_ascii=False, indent=1)[:2500])
+        h = metrics["holdout_alt_weeks"]
+        print("holdout", {k: h[k] for k in ("stations", "nights", "events", "hier", "weekday_only")})
+        return
     content, sha = load(argv[1] if len(argv) > 1 else None)
     line9 = Path(argv[2]).read_bytes() if len(argv) > 2 else None
     model, metrics = build(content, line9)
