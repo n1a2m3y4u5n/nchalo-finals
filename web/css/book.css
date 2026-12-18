@@ -136,12 +136,15 @@
   .bx-done .tk-city, .bx-done .tk-city.long { font-size: 36px; line-height: 44px; }
   .bx-done-p, .bx-done-tk, .bx-done-top { padding-left: 0; padding-right: 0; }
   /* PC: 흰 단추를 탑승권 안 QR 칸 오른쪽 아래에 꼭 맞게(내 예약 목록 .my-tk-item.is-over 와 같은 배치, 예약이 여럿이어도 각 탑승권의 단추로 읽힘) */
-  .bx-done-tk { position: relative; }
-  .bx-done-tk .tk-stub { padding-bottom: 96px; }
-  .bx-done-act { position: absolute; right: 28px; bottom: 28px; z-index: 2; width: 244px; padding: 0; }
-  .bx-done-act .btn { width: 100%; min-height: 48px; border-radius: 14px; font-size: 16px; font-weight: 700; color: var(--nc-accent-ink); box-shadow: none; white-space: nowrap; }
+
 }
 .bx-fee-body > .bx-fee-grp:first-child { padding-top: 0; border-top: 0; }
 .bx-fee-row.is-apart .bx-fee-nm, .bx-fee-row.is-apart .bx-fee-v { color: #6b7280; font-weight: 400; }
 /* 택시로 귀가를 고르면 "귀가 지하철은 따로 내요" 안내는 맞지 않는다 */
 .is-taxi-home .party-imp-fare, .is-taxi-home .party-imp-sub { display: none; }
+
+/* 상세 단추: 탑승권 파란 QR 칸 맨 아래(book.js 가 칸 안으로 옮긴다) */
+.bx-done-act.in-stub { display: block; width: 100%; padding: 8px 0 0; }
+.bx-done-act.in-stub .btn { width: 100%; min-height: 48px; border-radius: 14px; font-size: 16px; font-weight: 700; color: var(--nc-accent-ink); background: #fff; box-shadow: none; white-space: nowrap; }
+@media (max-width: 1023px) { .bx-done-tk .tk-stub:has(.in-stub) { flex-wrap: wrap; } }
+@media (min-width: 1024px) { .bx-done-act.in-stub { padding-top: 12px; } }

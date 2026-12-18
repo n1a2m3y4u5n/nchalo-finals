@@ -398,6 +398,10 @@ function renderDone(root, b, src) {
   window.scrollTo(0, 0);
   const tk = root.querySelector('.tk');
   if (tk) tk.classList.add('tk-in');
+  // 상세 단추를 탑승권 안 파란 QR 칸 맨 아래로 옮긴다(예약 표 안의 단추로 읽히게, 예약이 여럿이어도 각자 자기 표 안)
+  const stub = root.querySelector('.bx-done-tk .tk-stub');
+  const act = root.querySelector('.bx-done-act');
+  if (stub && act) { stub.appendChild(act); act.classList.add('in-stub'); }
   mountTicketQRs(root);
   // 작은 화면(390×844)에서 탑승권 아래 QR이 하단 메뉴에 잘려(사용성 시험 N16) 위에서 한 번에 크게 여는 단추를 둔다
   const qrBtn = root.querySelector('[data-role="open-qr"]');
