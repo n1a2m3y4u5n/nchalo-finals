@@ -19,10 +19,10 @@ const CSS = `
 .pa-note{grid-area:note;margin:8px 0 0;font-size:15px;color:#6b7684}
 .pa-more{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .pa.pa-still .pa-img{animation:none}
-.pab{position:relative;display:grid;margin:12px 0;border-radius:16px;overflow:hidden;text-decoration:none;color:#191f28;min-height:76px}
-.pab-s{grid-area:1/1;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:12px 16px;background:var(--pab-bg);animation:pab-rot 9s infinite;opacity:0;visibility:hidden}
+.pab{position:relative;display:grid;grid-template-rows:minmax(0,1fr);margin:12px 0;border-radius:16px;overflow:hidden;text-decoration:none;color:#191f28;min-height:76px}
+.pab-s{grid-area:1/1;align-self:stretch;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;align-content:center;gap:10px;padding:12px 16px;background:var(--pab-bg);animation:pab-rot 9s infinite;opacity:0;visibility:hidden}
 .pab-s:nth-child(1){animation-delay:0s}.pab-s:nth-child(2){animation-delay:-6s}.pab-s:nth-child(3){animation-delay:-3s}
-.pab-t{display:grid;gap:2px;min-width:0}
+.pab-t{display:grid;gap:2px;min-width:0;align-content:center;align-self:center}
 .pab-k{font-size:14px;font-weight:600;color:#4e5968}
 .pab-h{font-size:18px;font-weight:800;line-height:1.3;word-break:keep-all;color:var(--pab-ink)}
 .pab-s img{width:56px;height:42px;object-fit:contain}
