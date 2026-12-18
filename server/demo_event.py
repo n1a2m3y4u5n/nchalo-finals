@@ -5,10 +5,12 @@
 """
 from __future__ import annotations
 
+import datetime as dt
 import re
 from typing import Any
 
-from .booking import DEMO_EVENT_BASE, demo_events, shift_demo_times
+from .booking import DEMO_EVENT_BASE, demo_events, parse_t, shift_demo_times
+from .clock import app_now
 from .errors import ApiError
 
 _SKIP_WORDS = ("공연", "콘서트", "행사", "특별", "1일차", "2일차")
@@ -18,11 +20,26 @@ def _events(st: Any) -> list:
     return st.store.get("events") or []
 
 
-def primary_demo(st: Any, store: Any) -> dict | None:
-    """가장 늦게 끝나는 시연 행사(없으면 None)."""
+# 시연 행사가 끝나고 이만큼 지나면 '지금 시연 중'으로 보지 않는다(#604). 코스가 공연 끝부터 3시간쯤이라 3시간.
+DEMO_STALE_AFTER = dt.timedelta(hours=3)
+
+
+def is_active_demo(e: dict, now: dt.datetime | None = None) -> bool:
+    """시연 행사가 아직 쓸 만한가: 종료가 지금 - 3시간 이후. 종료 시각을 못 읽으면 쓰지 않는다."""
+    end = parse_t(e.get("end")) if isinstance(e, dict) else None
+    return bool(end and end >= (now or app_now()) - DEMO_STALE_AFTER)
+
+
+def active_demos(store: Any, events: list, now: dt.datetime | None = None) -> list[dict]:
+    """지난 시연 행사(예: 사흘 전 초기화로 만든 demo-1215)를 뺀 시연 행사들."""
     if store is None:
-        return None
-    demos = demo_events(store, _events(st))
+        return []
+    return [e for e in demo_events(store, events) if is_active_demo(e, now)]
+
+
+def primary_demo(st: Any, store: Any) -> dict | None:
+    """가장 늦게 끝나는, 아직 지나지 않은 시연 행사(없으면 None). 지난 시연 행사로 관객 요청을 바꾸지 않는다(#604)."""
+    demos = active_demos(store, _events(st))
     return demos[0] if demos else None
 
 

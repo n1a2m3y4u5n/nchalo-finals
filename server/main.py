@@ -45,7 +45,7 @@ from .booking import DEMO_EVENT_BASE, demo_events, register_booking_routes, reme
 from . import multi_event  # noqa: E402  (행사 여러 개: 오늘 밤 목록·같은 밤 합산 #95)
 from .places import attach_real_places  # noqa: E402  (실제 가게 참고 정보, 상세 응답 전용)
 from .live_hooks import install as install_live_hooks  # noqa: E402  (#230)
-from .demo_event import plan_with_demo, prefer_demo_event  # noqa: E402  (시연 행사 규칙 #62·#83)
+from .demo_event import active_demos, plan_with_demo, prefer_demo_event  # noqa: E402  (시연 행사 규칙 #62·#83·#604)
 from .preference import register_preference_routes  # noqa: E402  (취향 모델 연결, #127)
 from .jsonutil import KoreanJSONResponse, ok  # noqa: E402
 from .realtime import CODE_RE, RealtimeService  # noqa: E402
@@ -492,7 +492,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
         if when == "tonight":
             return ok(multi_event.tonight(st, booking_store, area, app_now()))
         rows = filter_area(st.store.get("events"), area)
-        demos = demo_events(booking_store, st.store.get("events") or [])  # 시연 행사가 있으면 맨 위에(#40)
+        demos = active_demos(booking_store, st.store.get("events") or [])  # 시연 행사가 있으면 맨 위에(#40), 지난 것은 빼고(#604)
         demos = [e for e in demos if not area or e.get("area") == area]
         return ok([{**e, "virtual": multi_event.is_virtual(e)} for e in demos + (rows if isinstance(rows, list) else [])])
 
