@@ -49,6 +49,7 @@ LIGHT_ACTS = ("walk", "photo")
 ACT_SLACK_MIN = 30
 PREF_KINDS = {"술": {"bar"}, "디저트": {"dessert"}, "카페": {"cafe"}, "맛집": {"restaurant"}, "노포": {"restaurant"},
               "야경": {"spot"}, "산책": {"spot"}, "조용": {"cafe", "dessert"}}
+LOUD_KINDS = {"karaoke", "game", "bowling", "billiards"}
 NOPO_WORDS = ("국밥", "순대", "노포", "칼국수", "곱창", "보쌈", "생선", "냉면", "설렁탕", "해장", "족발", "백반")
 NIGHT_SPOT_WORDS = ("호수", "한강", "타워", "공원", "광장", "야경", "서로")
 THEMES = [
@@ -349,8 +350,8 @@ def _util(q, node, theme) -> float:
     prefs = q["prefs"]
     if any(kind in PREF_KINDS.get(p, ()) for p in prefs):
         u += 0.8
-    if "조용" in prefs:
-        u += 0.3 if kind in ("cafe", "dessert") else (-0.3 if kind == "bar" else 0.0)
+    if "조용" in prefs:   # 조용한 곳을 원하면 시끄러운 놀거리(노래방·오락실 등)는 첫 자리에 오지 않게 크게 뺀다(사용성 시험 N10)
+        u += 0.3 if kind in ("cafe", "dessert") else (-0.3 if kind == "bar" else (-1.0 if kind in LOUD_KINDS else 0.0))
     if "노포" in prefs and kind == "restaurant" and any(w in str(node.get("name")) for w in NOPO_WORDS):
         u += 0.5
     if theme["quiet"] and kind in ("cafe", "dessert"):
