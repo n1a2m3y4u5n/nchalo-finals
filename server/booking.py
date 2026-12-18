@@ -1659,15 +1659,6 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
             "server_time": iso(now()), "demo": demo_view,
         })
 
-    @app.get("/api/organizer/exit-wave-bookings")
-    def exit_wave_bookings(request: Request, event_id: str | None = None):
-        """파동별 N차로 예약 수·인원·정원(#688). 읽기 전용."""
-        require_org(store, request)
-        ev = org_event(event_id)
-        with store.lock:
-            rows = _ewb.summary(store.db, ev["id"], _ewb.hold_from(now(), PENDING_HOLD_MIN))
-        return ok({"event_id": ev["id"], "waves": rows, "assumption": _ewb.exit_pkg.ASSUMPTION})
-
     @app.get("/api/organizer/events")
     def org_events(request: Request):
         """콘솔 맨 위 '행사 고르기'. 주최사 지역의 오늘 밤 행사(없으면 가장 가까운 다음 밤)와 각 행사의 같은 밤 행사."""

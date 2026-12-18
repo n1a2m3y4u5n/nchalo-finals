@@ -60,9 +60,5 @@ def test_booking_overflow_moves_wave(app, monkeypatch):
     assert "다 찼어요" in got["note"]
     assert r.json()["package"]["leave_at"] == got["leave_at"]
     # 다음 계획은 찬 파동을 미리 옮겨 표시한다
-    p2 = next(p for p in _plan(c, eid)["packages"] if p["id"].split("-")[2:4] == pkg["id"].split("-")[2:4]) \
-        if False else None
-    rows = o.get(f"/api/organizer/exit-wave-bookings?event_id={eid}").json()
-    by = {w["wave"]: w for w in rows["waves"]}
-    assert by[ew["wave"]]["people"] == filled and by[got["wave"]]["moved_in"] >= 1
-    assert "가정" in rows["assumption"]
+    marked = [p["exit_wave"] for p in _plan(c, eid)["packages"] if (p.get("exit_wave") or {}).get("moved_from") == ew["wave"]]
+    assert marked and all("다 찼어요" in m["note"] for m in marked)

@@ -2,7 +2,7 @@
 
 계획(engine.exit_pkg)이 패키지마다 퇴장 파동(exit_wave)을 배정한다. 예약할 때 그 파동의 N차로 정원
 (파동 구역 관객 × exit_pkg.NCHALO_SHARE, 가정)이 이미 찼으면 다음 파동으로 옮겨 예약하고, 파동별 인원을
-exit_wave_bookings 표에 남긴다. 계획을 저장할 때도 같은 규칙으로 '다 찼어요 → 다음 순서'를 미리 표시한다.
+exit_wave_bookings 표에 남긴다(콘솔 화면은 메뉴에서 빠져 읽기 API 는 두지 않는다). 계획을 저장할 때도 같은 규칙으로 '다 찼어요 → 다음 순서'를 미리 표시한다.
 SQL 은 모두 ? 자리표시자만 쓴다.
 """
 from __future__ import annotations
@@ -84,16 +84,6 @@ def record(db: sqlite3.Connection, booking_id: str, event_id: str, ew: dict | No
     db.execute("INSERT OR REPLACE INTO exit_wave_bookings(booking_id, event_id, wave, leave_at, party, capacity, moved_from, "
                "created_at) VALUES(?,?,?,?,?,?,?,?)",
                (booking_id, event_id, int(ew["wave"]), ew.get("leave_at"), int(party), cap, ew.get("moved_from"), t))
-
-
-def summary(db: sqlite3.Connection, event_id: str, hold_from: str) -> list[dict]:
-    """콘솔용: 파동별 예약 수·인원·정원."""
-    rows = db.execute("SELECT w.wave, MIN(w.leave_at) leave_at, MAX(w.capacity) capacity, COUNT(*) bookings, "
-                      "COALESCE(SUM(w.party), 0) people, COALESCE(SUM(CASE WHEN w.moved_from IS NOT NULL THEN 1 ELSE 0 END), 0) moved "
-                      "FROM exit_wave_bookings w JOIN bookings b ON b.id=w.booking_id WHERE w.event_id=? AND " + LIVE +
-                      " GROUP BY w.wave ORDER BY w.wave", (event_id, hold_from)).fetchall()
-    return [{"wave": r["wave"], "leave_at": r["leave_at"], "capacity": r["capacity"], "bookings": r["bookings"],
-             "people": r["people"], "moved_in": r["moved"]} for r in rows]
 
 
 def hold_from(now_t: dt.datetime, hold_min: int) -> str:
