@@ -17,6 +17,7 @@ import { ticketHTML, lastTrainBlock, dayText } from '../my-ticket.js';
 import { labelForName } from '../place-label.js';
 import { withHomePick } from '../course-b.js';
 import { bookingFromPackage, ordinal, startNameOf, departOf, homeArriveOf, tripSpan, shortPlace } from '../trip.js';
+import { partnerSlotHTML } from '../partner-ads.js';
 
 const NICK_KEY = 'nchalo.nickname';
 const HOLD_MIN = 30; // server/booking.py PENDING_HOLD_MIN: 결제 대기 예약이 자리를 잡아 두는 시간
@@ -357,6 +358,7 @@ function renderDone(root, b, src) {
   root.innerHTML = `<div class="bx bx-done">
     <p class="bx-done-p">${esc(tt(`${won(total)} 결제를 마쳤어요.`, `${won(total)} paid.`))}</p>
     <div class="bx-done-tk">${ticketHTML(b)}</div>
+    ${partnerSlotHTML('done', b.package)}
     <div class="bx-done-act">
       <a class="btn btn-primary btn-cta btn-block" href="#/my" data-role="to-my">${esc(tt('내 예약에서 보기', 'See it in My bookings'))}</a>
       <p>${esc(tt('길 안내도 내 예약에서 미리 볼 수 있어요.', 'You can preview the route guide in My bookings too.'))}</p>

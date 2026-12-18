@@ -12,7 +12,8 @@ import { stageMap, chip, frame } from '../stage.js';
 import { routeArrows } from '../route-arrows.js';
 import { routeOf, refineLegs, drawRoutes, venuePin, pointsOf, stopKind } from '../routes-map.js';
 import { routeTags, placeLabels } from '../route-tags.js';
-import { routeLineHTML, switcherHTML, timelineHTML, homeChooserHTML, priceSummaryHTML, payListHTML, homeMapOf, pickedIndex } from '../course-b.js';
+import { routeLineHTML, switcherHTML, timelineHTML, homeChooserHTML, priceSummaryHTML, payListHTML, homeMapOf, pickedIndex, homeOptions } from '../course-b.js';
+import { partnerPickHTML } from '../partner-ads.js';
 import { sectionMarks, addMarks } from '../mode-marks.js';
 import { lineColor } from '../line-color.js';
 import { placeSheetHTML, bindPlaceSheet, stopName } from '../place-sheet.js';
@@ -521,7 +522,7 @@ export async function render(root) {
           ${priceSummaryHTML(pr)}
         </div>
         <div class="ps-detail cb-detail" id="pk-detail">
-          ${homeChooserHTML(cur, choices[cur.id])}
+          ${homeChooserHTML(cur, choices[cur.id])}${partnerPickHTML(homeOptions(cur), pickedIndex(cur, choices[cur.id]))}
           <section class="cb-sec" aria-labelledby="cb-tl-h"><h2 class="cb-h" id="cb-tl-h">${esc(tt('일정', 'Schedule'))}</h2>${timelineHTML(cur, choices[cur.id])}</section>
           <div class="cb-rule"></div>
           <div class="cb-paysec">${payListHTML(cur, pr, (n) => eachOf(cur, n, party), choices[cur.id])}</div>
