@@ -268,10 +268,51 @@ def _event_for(area: str | None, kind: str | None, venue: str | None, day, now):
 NO_SHOW_RE = re.compile(r"(공연|콘서트|경기|행사|팬미팅)\s*(은|는|을|를)?\s*(안\s*봐|안\s*보|않|없|말고)|(공연|콘서트|경기|행사)\s*없이|no\s+(show|event|concert|game)", re.I)
 
 
+_KANA = re.compile(r"[\u3040-\u30ff]")
+_HAN = re.compile(r"[\u4e00-\u9fff]")
+_ZH_NUM = {"一": 1, "两": 2, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
+_CJK_PLACES = [("弘大入口", "홍대입구"), ("弘大", "홍대"), ("ホンデ", "홍대"), ("江南", "강남"), ("カンナム", "강남"), ("蚕室", "잠실"), ("蠶室", "잠실"),
+               ("チャムシル", "잠실"), ("汝矣岛", "여의도"), ("汝矣島", "여의도"), ("ヨイド", "여의도"), ("明洞", "명동"), ("ミョンドン", "명동"),
+               ("圣水", "성수"), ("聖水", "성수"), ("ソンス", "성수"), ("合井", "합정"), ("望远", "망원"), ("延南", "연남"), ("梨泰院", "이태원"),
+               ("イテウォン", "이태원"), ("钟路", "종로"), ("鍾路", "종로"), ("首尔站", "서울역"), ("ソウル駅", "서울역"), ("奥林匹克公园", "올림픽공원"),
+               ("オリンピック公園", "올림픽공원"), ("乐天世界", "롯데월드"), ("ロッテワールド", "롯데월드")]
+
+
+def _cjk_lang(t: str) -> str | None:
+    """일본어(가나가 있음) → 'ja', 한글 없이 한자 위주 → 'zh', 아니면 None."""
+    if _KANA.search(t):
+        return "ja"
+    han = len(_HAN.findall(t))
+    if han >= 2 and not re.search(r"[가-힣]", t):
+        return "zh"
+    return None
+
+
+def _cjk_to_ko(t: str) -> str:
+    """중국어·일본어의 인원·예산·시간·지명 표현을 한국어로 바꾼다. 모르는 말은 그대로 둔다(규칙이 읽지 못하면 다시 묻는다)."""
+    def n(x: str) -> str:
+        return str(_ZH_NUM.get(x, x))
+    for a, b in _CJK_PLACES:
+        t = t.replace(a, f" {b} ")
+    t = re.sub(r"(?:万|萬)\s*(?:韩元|韓元|韩币|ウォン|won)", "만원", t, flags=re.I)
+    t = re.sub(r"(?:韩元|韓元|韩币|ウォン)", "원", t)
+    t = re.sub(r"(\d+(?:\.\d+)?)\s*(?:万|萬)", r"\1만", t)
+    t = re.sub(r"每人|人均|每个人|一人あたり|1人あたり|一人当たり|ひとり(?:あたり)?|一人(?=\s*\d)", " 1인당 ", t)
+    t = re.sub(r"一共|总共|總共|合计|合計|全部で|総額|总预算|总共预算|全部", " 총 ", t)
+    t = re.sub(r"([一两二三四五六七八九十]|\d+)\s*(?:个人|個人|位|名|人)(?!民)", lambda m: f" {n(m.group(1))}명 ", t)
+    t = re.sub(r"(一|二|三|四|五|\d+)\s*(?:个|個)?\s*(?:小时|小時|時間)", lambda m: f" {n(m.group(1))}시간 ", t)
+    t = re.sub(r"(\d{1,2})\s*(?:点|點|時)(?:半)?", lambda m: f" {m.group(1)}시 ", t)
+    t = re.sub(r"预算|預算|予算", " 예산 ", t)
+    t = re.sub(r"不喝酒|お酒は飲まない|お酒なし", " 술 안 마셔요 ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
 def parse_request(text: str, defaults: dict | None = None) -> dict:
     """규칙 기반 파서. defaults 의 값은 문장에서 못 찾은 필드에 쓴다(예: {"area":"jamsil","now":iso})."""
     d = dict(defaults or {})
-    t = str(text or "").strip()
+    raw = str(text or "").strip()
+    cjk = _cjk_lang(raw)              # 중국어·일본어 문장(사용성 시험 N15): 인원·예산·시간·지명을 한국어 표현으로 옮겨 같은 규칙으로 읽는다
+    t = _cjk_to_ko(raw) if cjk else raw
     low = t.lower()
     matched: dict = {}
     now = geo.parse_iso(d["now"]) if d.get("now") else geo.now_kst()
@@ -328,11 +369,11 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
         kind = None
     if kind:
         mode = "event"
-    elif any(w in low for w in FOREIGN_WORDS) or ascii_ratio > 0.8:
+    elif any(w in low for w in FOREIGN_WORDS) or ascii_ratio > 0.8 or cjk:
         mode = "foreign"
     if mode:
         matched["mode"] = mode
-    lang = "en" if (ascii_ratio > 0.8 or "english" in low or "영어" in t) else d.get("lang", "ko")
+    lang = cjk or ("en" if (ascii_ratio > 0.8 or "english" in low or "영어" in t) else d.get("lang", "ko"))
     if mode == "foreign" and "외국인" in t and ascii_ratio <= 0.8:
         lang = d.get("lang") or "en"
 
@@ -356,6 +397,10 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
         m = re.search(r"\b(\d+)\s*(?:people|persons|pax|of us)\b", low)
         if m:
             party = int(m.group(1))
+        else:   # 'two of us'·'three people'(N15)
+            w = re.search(r"\b(two|three|four|five|six)\s+(?:of us|people|persons|friends)\b", low)
+            if w:
+                party = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6}[w.group(1)]
     if party is None:   # 쉼표·끝에 홀로 쓴 "둘", "셋"(#97). '둘레길' 같은 낱말 속은 빼려고 앞뒤 구분자를 본다
         m = re.search(r"(?:^|[\s,])(둘|셋|넷|다섯)(?=$|[\s,.!?~])", tp)
         if m:
@@ -381,7 +426,7 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
         if m and ("원" in m.group(1) or "만" in m.group(1)):
             v = _amount(m.group(1))
             if v:
-                total = re.search(r"총|합쳐|전체|다\s*해서|합계|in total", t[max(0, m.start() - 8):m.end() + 6])
+                total = re.search(r"총|합쳐|전체|다\s*해서|합계|in total|total|altogether|combined|for all of us", t[max(0, m.start() - 20):m.end() + 12], re.I)
                 # '둘이 6만원'·'세 명이서 9만원'처럼 일행을 주어로 금액을 말하면 일행 전체 금액이다(#758, 사용성 시험 N05).
                 # '1인·인당·각자'가 붙은 금액은 위에서 이미 1인 금액으로 읽었다
                 group = re.search(r"(?:둘|셋|넷|다섯|두\s*명|세\s*명|네\s*명|\d+\s*명|우리|일행)\s*(?:이서|이서는|이|에서|이랑|끼리|가|은|는)?\s*(?:합쳐서?|같이|함께)?\s*(?:약|대략|한)?\s*$",
@@ -394,6 +439,11 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
         m2 = re.search(r"(\d[\d,]*)\s*(?:krw|won)", low)
         if budget is None and m2:
             budget = int(m2.group(1).replace(",", ""))
+            # 'budget of 100,000 won total'·'200,000 won for all of us'(N15): 일행 전체 금액
+            if party > 1 and re.search(r"in total|total|altogether|combined|for all of us|for the group", low[max(0, m2.start() - 30):m2.end() + 20]) \
+                    and not re.search(r"each|per person|a head|pp\b", low[max(0, m2.start() - 20):m2.end() + 20]):
+                matched["budget_total"] = budget
+                budget = int(budget / party)
     if budget:
         matched["budget_per_person"] = budget
 
