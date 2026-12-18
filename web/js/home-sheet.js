@@ -106,10 +106,15 @@ export function wireHomeSheet({ scr, bp, relayout }) {
   const step = (dir) => go(STATES[clamp(STATES.indexOf(state) + dir, 0, 2)]);
 
   // ------------------------------------------------------------ 누르기·키보드: peek ↔ default (full 에서 누르면 default)
-  btn.addEventListener('click', () => {
+  // 손잡이(24px)만으로는 눌리는 칸이 좁아(12-19) 머리줄의 'N차로 탑승권' 글자 칸도 같은 손잡이로 쓴다
+  const brand = bp.querySelector('.bp-brand');
+  const zones = [btn, brand].filter(Boolean);
+  if (brand) brand.classList.add('hs-zone');
+  zones.forEach((z) => z.addEventListener('click', () => {
     if (noClick) { noClick = false; return; }
+    if (mq.matches) return;
     go(state === 'peek' ? 'default' : state === 'full' ? 'default' : 'peek');
-  });
+  }));
   btn.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowUp') { e.preventDefault(); step(1); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); step(-1); }
@@ -117,14 +122,14 @@ export function wireHomeSheet({ scr, bp, relayout }) {
 
   // ------------------------------------------------------------ 끌기: 손가락을 따라 지도 칸이 늘고 줄고, 놓으면 가까운 높이로 붙는다
   const nearest = (h) => STATES.reduce((a, b) => (Math.abs(snaps[b] - h) < Math.abs(snaps[a] - h) ? b : a), 'default');
-  btn.addEventListener('pointerdown', (e) => {
+  zones.forEach((z) => z.addEventListener('pointerdown', (e) => {
     if (e.button || mq.matches) return;
     measure();
-    btn.setPointerCapture(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
     const h0 = Math.round(stage.getBoundingClientRect().height);
     drag = { id: e.pointerId, y0: e.clientY, h0, h: h0, moved: false, s: [{ y: e.clientY, t: e.timeStamp }] };
-  });
-  btn.addEventListener('pointermove', (e) => {
+  }));
+  zones.forEach((z) => z.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     const dy = e.clientY - drag.y0;
     if (!drag.moved && Math.abs(dy) < 6) return;
@@ -135,7 +140,7 @@ export function wireHomeSheet({ scr, bp, relayout }) {
     if (drag.s.length > 5) drag.s.shift();
     const near = nearest(drag.h); // 지나가는 중에도 접힌 칸이 따라 열고 닫힌다
     if (scr.dataset.sheet !== near) { state = near; paint(); }
-  });
+  }));
   const end = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     const d = drag;
@@ -150,8 +155,7 @@ export function wireHomeSheet({ scr, bp, relayout }) {
     scr.removeAttribute('data-hs-drag'); // 지도 칸이 손 놓은 높이에서 붙는 높이로 부드럽게 간다
     go(target);
   };
-  btn.addEventListener('pointerup', end);
-  btn.addEventListener('pointercancel', end);
+  zones.forEach((z) => { z.addEventListener('pointerup', end); z.addEventListener('pointercancel', end); });
 
   // ------------------------------------------------------------ 크기가 바뀔 때: 다시 잰다
   let rt = 0;
