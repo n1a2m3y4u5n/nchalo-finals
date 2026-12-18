@@ -18,6 +18,7 @@ import { qrSvg } from './qr.js';
 import { loadMove, canUndo } from './my-move.js';
 import { attachDot, mountLocCtl, isNear } from './live-loc.js';
 import { partnerPinHTML, dismissPin } from './partner-ads.js';
+import { isRide, rideMin } from './ride-choice.js';
 
 const MIN = 60000;
 const ms = (x) => (x ? new Date(x).getTime() : NaN);
@@ -38,8 +39,13 @@ const legEnds = (b, k) => {
   const s = (p.stops || []);
   return [k === 0 ? p.origin : s[k - 1], s[k]];
 };
-/** 출발지·가게 사이 걷는 분. 경로 값이 오기 전에는 직선 거리 × 1.3 ÷ 분당 70m. */
+/** 출발지·가게 사이 이동 분. 지쿠 킥보드를 고른 구간(#710)이면 킥보드 분. */
 export function legMin(b, k) {
+  const w = walkMin(b, k);
+  return b && isRide(b.booking_id, k) ? rideMin(w) : w;
+}
+/** 출발지·가게 사이 걷는 분. 경로 값이 오기 전에는 직선 거리 × 1.3 ÷ 분당 70m. */
+export function walkMin(b, k) {
   const c = legCache.get(`${b.booking_id}|${k}`);
   if (ok(c)) return c;
   const [a, z] = legEnds(b, k);
@@ -197,7 +203,7 @@ export function nowHTML(b, m, now = Date.now()) {
   const nk = m.phase === 'before' ? 0 : m.phase === 'go' ? m.k + 1 : m.phase === 'stay' ? m.k + 1 : -1;
   const nx = nk >= 0 ? st[nk] : null;
   const rows = [];
-  if (nx) rows.push(kvRow(tt('다음', 'Next'), `${shopName(nx)} ${hm(isoOf(nx.at))} · ${tt(`걸어서 ${fmtDur(legMin(b, nk))}`, `${fmtDur(legMin(b, nk))} walk`)}`));
+  if (nx) rows.push(kvRow(tt('다음', 'Next'), `${shopName(nx)} ${hm(isoOf(nx.at))} · ${isRide(b.booking_id, nk) ? tt(`킥보드로 ${fmtDur(legMin(b, nk))}`, `${fmtDur(legMin(b, nk))} by scooter`) : tt(`걸어서 ${fmtDur(legMin(b, nk))}`, `${fmtDur(legMin(b, nk))} walk`)}`));
   const tr = trainOf(b);
   if (tr && tr.set) rows.push(`<a class="mn-kv mn-kv-a" data-sethome href="#/start"><span class="mn-k">${esc(tt('막차', 'Last train'))}</span><span class="mn-v">${esc(tr.title)}</span>${ICON.chevR}</a>`);
   else if (tr && tr.time) rows.push(kvRow(tt('막차', 'Last train'), `${tr.title} ${tr.time}`, ok(tr.at) && tr.at > now ? tt(`${fmtDur(leftMin(tr.at, now))} 남음`, `${fmtDur(leftMin(tr.at, now))} left`) : ''));
@@ -217,7 +223,7 @@ function planOf(b, m) {
   const legs = [];
   m.stops.forEach((x, i) => {
     stops.push({ kind: 'alley', order: i + 1, name: shopName(x), biz: x.s.category || '', arrive: isoOf(x.at), depart: isoOf(x.out), lat: x.s.lat, lng: x.s.lng });
-    legs.push({ from: i, to: i + 1, mode: 'walk', minutes: legMin(b, i) });
+    legs.push({ from: i, to: i + 1, mode: isRide(b.booking_id, i) ? 'scooter' : 'walk', minutes: legMin(b, i) });
   });
   const h = p.home;
   const arr = homeArriveOf(b);

@@ -46,7 +46,7 @@ test('준비 시각: 예정이면 나서는 시각+걷기, 예정이 지나면 �
 
 test('칸: 광고·시연 예시 표시, 픽업 저장·취소', () => {
   const h = R.perksHTML(B(), { walks: [{ k: 0, from: '공연장', to: '1차', walk: 40, ride: 12 }], store: { name: '배스킨라빈스 가까운점', walk: 2 } });
-  assert.match(h, /광고/); assert.match(h, /시연 예시\(제휴 전\)/); assert.match(h, /킥보드로 약 12분/); assert.match(h, /픽업 요청/); assert.doesNotMatch(h, /파인트|쿼터/);
+  assert.match(h, /광고/); assert.match(h, /시연 예시\(제휴 전\)/); assert.match(h, /킥보드로 약 12분/); assert.match(h, /픽업 요청/); assert.doesNotMatch(h, /type="radio"/); // 메뉴 고르기 없음
   R.savePickup('b1', { store: { name: '배스킨라빈스 가까운점', walk: 2 } });
   assert.equal(R.loadPickup('b1').store.name, '배스킨라빈스 가까운점');
   R.savePickup('b1', null);
@@ -75,4 +75,24 @@ test('픽업을 요청하면 마지막 가게 뒤 정거장으로 들어가고, 
   assert.equal(R.withPickup(v).package.stops.filter((s) => s.pickup).length, 1); // 두 번 넣지 않는다
   R.savePickup('b1', null);
   assert.equal(R.withPickup(b).package.stops.length, 3);
+});
+
+test('킥보드 탈게요: 그 구간 분이 줄고(앞 가게에 더 머묾), 예상 요금은 사람 수만큼, 걷기로 되돌리기', async () => {
+  const RC = await import('../web/js/ride-choice.js');
+  const N = await import('../web/js/my-night.js');
+  const b = { ...B(), party_size: 2 };
+  const walk = N.walkMin(b, 0);
+  assert.equal(N.legMin(b, 0), walk);
+  assert.equal(RC.toggleRide('b1', 0), true);
+  assert.equal(N.legMin(b, 0), RC.rideMin(walk));
+  assert.ok(N.legMin(b, 0) < walk || walk <= 3);
+  const w = R.longWalks(b, () => 40);
+  assert.equal(w[0].on, true); assert.equal(w[0].ride, RC.rideMin(40));
+  const h = R.perksHTML(b, { walks: w, pk: { store: { name: '배스킨라빈스', walk: 3 } } });
+  assert.match(h, /지쿠 킥보드 \d+분 · 코스에 넣었어요/); assert.match(h, /걸어갈게요/);
+  assert.match(h, new RegExp(`예상 ${RC.rideFare(RC.rideMin(40), 2).toLocaleString('ko-KR')}원\\(2대\\)`));
+  assert.match(h, /가는 길 예상 비용/); assert.match(h, /픽업 19,900원\(쿼터 기준\)/); assert.match(h, /출처/);
+  assert.equal(RC.toggleRide('b1', 0), false);
+  assert.equal(N.legMin(b, 0), walk);
+  assert.equal(RC.rideFare(10, 2), 3600);
 });

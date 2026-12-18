@@ -216,10 +216,10 @@ function legRow(p, a, b) {
   const mode = (l && l.mode) || 'walk';
   const m = Math.max(1, Math.round(l && isNum(l.minutes) ? l.minutes : (msOf(b.arrive) - msOf(a.depart || a.arrive)) / 60000));
   const d = l && isNum(l.distance_km) ? dist(l.distance_km * 1000) : '';
-  const word = mode === 'walk' ? tt(`걷기 ${fmtDur(m)}`, `Walk ${fmtDur(m)}`) : mode === 'bike' ? tt(`따릉이 ${fmtDur(m)}`, `Bike ${fmtDur(m)}`) : /taxi/.test(mode) ? tt(`택시 ${fmtDur(m)}`, `Taxi ${fmtDur(m)}`) : tt(`이동 ${fmtDur(m)}`, `${fmtDur(m)}`);
+  const word = mode === 'walk' ? tt(`걷기 ${fmtDur(m)}`, `Walk ${fmtDur(m)}`) : mode === 'scooter' ? tt(`지쿠 킥보드 ${fmtDur(m)}`, `GCOO scooter ${fmtDur(m)}`) : mode === 'bike' ? tt(`따릉이 ${fmtDur(m)}`, `Bike ${fmtDur(m)}`) : /taxi/.test(mode) ? tt(`택시 ${fmtDur(m)}`, `Taxi ${fmtDur(m)}`) : tt(`이동 ${fmtDur(m)}`, `${fmtDur(m)}`);
   const seg = /taxi/.test(mode) ? { c: TAXI, w: 6 } : { c: GREY, w: 3 };
   const bk = bikeDockText(l);
-  return { type: 'move', mode: /taxi/.test(mode) ? 'taxi' : mode === 'bike' ? 'bike' : 'walk', seg, body: `<p class="cb-mv">${esc(word)}${d ? ` · ${esc(d)}` : ''}</p>${bk ? `<p class="cb-bk">${esc(bk)}</p>` : ''}` };
+  return { type: 'move', mode: /taxi/.test(mode) ? 'taxi' : mode === 'bike' || mode === 'scooter' ? 'bike' : 'walk', seg, body: `<p class="cb-mv">${esc(word)}${d ? ` · ${esc(d)}` : ''}</p>${bk ? `<p class="cb-bk">${esc(bk)}</p>` : ''}` };
 }
 
 /** 고른 코스의 모든 줄(자세히 기준). compact 는 정류장 줄만 남긴다. */
