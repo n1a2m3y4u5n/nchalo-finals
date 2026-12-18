@@ -607,7 +607,7 @@ def _stop_dict(ctx: _Ctx, n: dict, order: int, arr, dep, lang: str) -> dict:
     return {"order": order, "kind": n["kind"], "role": n.get("role"), "ref": n["ref"], "name": name,
             "name_ko": n["name"], "lat": round(n["lat"], 6), "lng": round(n["lng"], 6),
             "arrive": geo.iso(arr), "depart": geo.iso(dep), "dwell_min": round(geo.minutes_between(arr, dep), 1),
-            "congestion": cg, "item": None, "poi_kind": n.get("poi_kind"), "list_price": n.get("list", 0),
+            "congestion": cg, "item": None, "poi_kind": n.get("poi_kind"), "biz": n.get("biz"), "list_price": n.get("list", 0),
             "alley_code": n.get("alley_code"), "alley_name": n.get("alley_name"), "alley_type": n.get("alley_type"),
             "potential": n.get("potential"), "close_by": n.get("close_by"), "res": n.get("res"),
             "cong_code": code, "course_id": n.get("course_id")}

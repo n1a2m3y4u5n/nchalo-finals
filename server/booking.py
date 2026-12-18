@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS shops(id TEXT PRIMARY KEY, event_id TEXT, ref TEXT, n
   UNIQUE(event_id, ref));
 CREATE TABLE IF NOT EXISTS bookings(id TEXT PRIMARY KEY, code TEXT UNIQUE, session_id TEXT, event_id TEXT,
   plan_id TEXT, package_id TEXT, package_json TEXT, party_size INTEGER, nickname TEXT, price_json TEXT,
-  status TEXT, paid_at TEXT, created_at TEXT, updated_at TEXT, idem_key TEXT, idem_fp TEXT);
+  status TEXT, paid_at TEXT, created_at TEXT, updated_at TEXT, idem_key TEXT, idem_fp TEXT, cancelled_at TEXT);
 CREATE TABLE IF NOT EXISTS booking_sessions(booking_id TEXT, session_id TEXT, PRIMARY KEY(booking_id, session_id));
 CREATE TABLE IF NOT EXISTS tickets(id TEXT PRIMARY KEY, booking_id TEXT UNIQUE, sig TEXT, created_at TEXT);
 CREATE TABLE IF NOT EXISTS departures(booking_id TEXT PRIMARY KEY, section_id TEXT, depart_at TEXT, gate TEXT,
@@ -108,7 +108,7 @@ class Store:
         """기존 DB 파일에 새 칸을 덧붙인다(#98). 새 DB 는 SCHEMA 에 이미 있다."""
         for tbl, col, typ in (("shops", "capacity", "INTEGER"), ("shops", "capacity_basis", "TEXT"),
                               ("bookings", "idem_key", "TEXT"),
-                              ("bookings", "idem_fp", "TEXT")):
+                              ("bookings", "idem_fp", "TEXT"), ("bookings", "cancelled_at", "TEXT")):
             if col not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({tbl})")}:
                 self.db.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {typ}")
         # 같은 세션이 같은 키로 예약을 두 번 만들 수 없다(재전송 중복 방지의 마지막 방어선)
@@ -173,6 +173,9 @@ class BookingBody(BaseModel):
     package_id: str
     party_size: int = Field(ge=1, le=8)
     nickname: str = Field(min_length=1, max_length=20)
+    # 탑승권 도착지(집, 확인 10). 없으면 plan 요청의 home/home_name, 그것도 없으면 집 없이 예약한다.
+    home: dict | None = None          # {lat, lng, name?}
+    home_name: str | None = Field(None, max_length=40)
 
 
 class PayBody(BaseModel):
@@ -323,6 +326,51 @@ def shop_name(stop: dict, lang: str = "ko") -> str:
     return f"{alley} {kind} {n}호"
 
 
+_FALLBACK_NAME = re.compile(r"^.+ (?:식당|주점|카페|디저트 가게|빵집|노래방|오락실|문화 공간|가게) \d{2}호$")
+_POI_IDX: dict | None = None
+
+
+def poi_of(ref) -> dict | None:
+    """data/pois.json(인허가 상호) 한 곳. ref = POI id. 없으면 None."""
+    global _POI_IDX
+    if _POI_IDX is None:
+        try:
+            from engine import data as _edata
+            _POI_IDX = {str(p.get("id")): p for p in _edata.pois() if isinstance(p, dict) and p.get("id")}
+        except Exception:  # noqa: BLE001  데이터가 없으면 이름 보정 없이 간다
+            _POI_IDX = {}
+    return _POI_IDX.get(str(ref)) if ref else None
+
+
+_VAGUE_BIZ = {"기타", "기타 휴게음식점", "일반조리판매", "식품소분업", "편의점"}
+
+
+def stop_category(stop: dict, poi: dict | None = None) -> str | None:
+    """탑승권 순서 줄의 업종('커피숍', '한식'). 인허가 업태(biz) → 카카오 분류 끝 → 종류(카페·식당). 모르면 None."""
+    poi = poi or poi_of(stop.get("ref")) or {}
+    for b in (stop.get("biz"), poi.get("biz"), (stop.get("real_place") or {}).get("category")):
+        b = str(b or "").split(">")[-1].strip()
+        if b and b not in _VAGUE_BIZ:
+            return b
+    return _KIND_KO.get(str(stop.get("poi_kind") or poi.get("kind") or "")) or None
+
+
+def _kind_en(stop: dict) -> str | None:
+    from engine import enlocal
+    return enlocal.kind_en(stop.get("poi_kind")) if stop.get("poi_kind") else None
+
+
+def real_stop_name(stop: dict) -> str:
+    """정거장 실제 상호: 정거장 이름 → data/pois.json 의 같은 ref 이름 → real_place. 다 없을 때만 shop_name 대체 이름."""
+    nm = clean_name(stop.get("name"))
+    if nm and not _FALLBACK_NAME.match(nm):
+        return nm
+    poi = poi_of(stop.get("ref"))
+    if poi and clean_name(poi.get("name")):
+        return clean_name(poi.get("name"))
+    return shop_name(stop)
+
+
 def virtualize_names(packages, lang: str = "ko"):
     """패키지 정거장 이름을 화면용으로 다듬은 사본(#51 → #225). 예전에는 실제 상호를 가상 거점 이름으로 바꿨지만,
     이제는 실제 상호를 그대로 두고 이름이 없는 골목 정거장만 채운다. 이름 속 '(가상)' 표식은 지운다."""
@@ -337,7 +385,7 @@ def virtualize_names(packages, lang: str = "ko"):
         stops = []
         for s in p.get("stops") or []:
             if isinstance(s, dict) and (s.get("kind") == "alley" or str(s.get("ref") or "").startswith("OA16094")):
-                s = {**s, "name": shop_name(s, lang)}
+                s = {**s, "name": real_stop_name(s) if lang != "en" else shop_name(s, lang)}
             stops.append(s)
         if "stops" in p:
             q["stops"] = stops
@@ -401,8 +449,10 @@ def ensure_shop(store: Store, event_id: str, stop: dict) -> sqlite3.Row:
     ref = str(stop.get("ref") or f"{stop.get('lat')},{stop.get('lng')}")
     row = store.one("SELECT * FROM shops WHERE event_id=? AND ref=?", (event_id, ref))
     if row:
-        name = shop_name(stop)
-        if row["name"] != name and (row["name"] or "").endswith("(가상)"):  # 예전 가상 이름은 실제 상호로 고친다(#225)
+        name = real_stop_name(stop)
+        old = row["name"] or ""
+        # 예전 가상 이름·대체 이름('골목 카페 36호')은 실제 상호로 고친다(#225, 확인 10)
+        if old != name and (old.endswith("(가상)") or (_FALLBACK_NAME.match(old) and not _FALLBACK_NAME.match(name))):
             store.x("UPDATE shops SET name=? WHERE id=?", (name, row["id"]))
             row = store.one("SELECT * FROM shops WHERE id=?", (row["id"],))
         return row
@@ -411,7 +461,7 @@ def ensure_shop(store: Store, event_id: str, stop: dict) -> sqlite3.Row:
     cap, basis = shop_capacity_for(stop)
     store.x("INSERT OR IGNORE INTO shops(id, event_id, ref, name, alley_code, alley_name, lat, lng, pin, capacity, "
             "capacity_basis) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-            (sid, event_id, ref, shop_name(stop), stop.get("alley_code"), stop.get("alley_name"),
+            (sid, event_id, ref, real_stop_name(stop), stop.get("alley_code"), stop.get("alley_name"),
              stop.get("lat"), stop.get("lng"), pin, cap, basis))
     return store.one("SELECT * FROM shops WHERE event_id=? AND ref=?", (event_id, ref))
 
@@ -457,6 +507,7 @@ def booking_doc(store: Store, b: sqlite3.Row, base: str) -> dict:
     if d:
         pkg = shift_to_departure(pkg, d["depart_at"])
     cks = store.q("SELECT * FROM checkins WHERE booking_id=? ORDER BY stop_index", (b["id"],))
+    pkg = _repair_stops(store, pkg)
     return {
         "booking_id": b["id"], "code": b["code"], "status": b["status"], "nickname": b["nickname"],
         "party_size": b["party_size"], "event_id": b["event_id"],
@@ -468,7 +519,27 @@ def booking_doc(store: Store, b: sqlite3.Row, base: str) -> dict:
         "checkins": [{"stop_index": c["stop_index"], "shop_id": c["shop_id"], "at": c["at"],
                       "discount_won": c["discount_won"]} for c in cks],
         "created_at": b["created_at"], "updated_at": b["updated_at"],
+        "cancelled_at": b["cancelled_at"] if "cancelled_at" in b.keys() else None,
     }
+
+
+def _repair_stops(store: Store, pkg: dict) -> dict:
+    """예전 예약의 대체 이름('골목 카페 36호')을 거점 ref 의 실제 상호로, 업종(category)이 없으면 채운다(확인 10). 저장값은 그대로."""
+    stops = pkg.get("stops") or []
+    if not any(isinstance(s, dict) and (not s.get("category") or _FALLBACK_NAME.match(str(s.get("name") or ""))) for s in stops):
+        return pkg
+    out = []
+    for s in stops:
+        if isinstance(s, dict) and s.get("shop_id"):
+            r = store.one("SELECT ref, name FROM shops WHERE id=?", (s["shop_id"],))
+            poi = poi_of(r["ref"]) if r else None
+            s = dict(s)
+            if poi and clean_name(poi.get("name")) and _FALLBACK_NAME.match(str(s.get("name") or "")):
+                s["name"] = clean_name(poi["name"])
+            if not s.get("category") and re.search(r"[가-힣]", str(s.get("name") or "")):  # 영어 예약은 한글 업종을 넣지 않는다
+                s["category"] = stop_category({"ref": r["ref"] if r else None}, poi)
+        out.append(s)
+    return {**pkg, "stops": out}
 
 
 def touch(store: Store, booking_id: str, status: str | None = None) -> None:
@@ -489,32 +560,87 @@ def origin_of(pkg: dict) -> dict:
     return out
 
 
-def home_of(pkg: dict) -> dict | None:
-    """귀가 도착지 {name, arrive(HH:MM), arrive_iso}. 계획의 'home' 정거장(귀가 동네를 입력했을 때만 생긴다)에서 그대로 가져오고,
-    없으면 None(지어내지 않는다)."""
-    for s in reversed(pkg.get("stops") or []):
-        if isinstance(s, dict) and s.get("kind") == "home":
-            try:
-                t = parse_t(s.get("arrive"))
-            except (TypeError, ValueError):
-                t = None
-            if not s.get("name") or not t:
-                return None
-            out = {"name": s["name"], "arrive": t.astimezone(KST).strftime("%H:%M"), "arrive_iso": iso(t)}
-            if isinstance(s.get("lat"), (int, float)) and isinstance(s.get("lng"), (int, float)):
-                out.update(lat=s["lat"], lng=s["lng"])   # 이동 화면 귀가 경로의 끝점(#296)
-            return out
+def _ll_of(x) -> tuple[float, float] | None:
+    if isinstance(x, dict) and isinstance(x.get("lat"), (int, float)) and isinstance(x.get("lng"), (int, float)):
+        return float(x["lat"]), float(x["lng"])
     return None
 
 
-def snapshot_package(store: Store, event_id: str, pkg: dict, party: int) -> tuple[dict, dict]:
+def _home_station(ll: tuple[float, float]) -> tuple[dict | None, float | None]:
+    """집에서 가장 가까운 지하철역(stations_seoul.json)과 걸어서 걸리는 분. 3km 밖이면 (None, None)."""
+    try:
+        from engine import data as _edata, geo as _geo
+        sts = _edata.seoul_stations()
+    except Exception:  # noqa: BLE001
+        return None, None
+    if not sts:
+        return None, None
+    st = min(sts, key=lambda x: _geo.dist_km(ll, (x["lat"], x["lng"])))
+    if _geo.dist_km(ll, (st["lat"], st["lng"])) > 3.0:
+        return None, None
+    return st, round(_geo.walk_minutes((st["lat"], st["lng"]), ll))
+
+
+def home_of(pkg: dict, req: dict | None = None, given: dict | None = None, given_name: str | None = None) -> dict | None:
+    """탑승권 도착지(집) {name, label:'집', lat, lng, arrive(HH:MM), arrive_iso, station?, walk_min?} (확인 10).
+
+    어디서: 예약 요청의 home/home_name → plan 요청(req)의 home/home_name → 계획의 'home' 정거장. 좌표도 이름도 없으면 None
+    (막차 역을 도착지로 지어내지 않는다). 도착 시각 = 막차 시각 + 지하철 이동(직선×1.3, 시속 30km) + 내린 역에서 집까지 걸음.
+    막차로 가지 않는 귀가(택시 등)는 계획의 집 정거장 도착 시각을 쓴다."""
+    req = req or {}
+    en = (pkg.get("meta") or {}).get("lang") == "en"
+    stop = next((s for s in reversed(pkg.get("stops") or []) if isinstance(s, dict) and s.get("kind") == "home"), None)
+    ll = _ll_of(given) or _ll_of(req.get("home")) or _ll_of(stop)
+    generic = {"집", "Home", "home", ""}
+    names = [given_name, (given or {}).get("name"), req.get("home_name"),
+             (req.get("home") or {}).get("name") if isinstance(req.get("home"), dict) else None]
+    names = [(stop or {}).get("name")] + names if en else names + [(stop or {}).get("name")]  # 영어 계획은 정거장 이름이 이미 영어
+    name = next((clean_name(n) for n in names if clean_name(n) not in generic), None)
+    if not ll and not name:
+        return None
+    out: dict = {"name": name, "label": "Home" if en else "집"}
+    if ll:
+        out.update(lat=ll[0], lng=ll[1])
+        st, walk = _home_station(ll)
+        if st:
+            stn = str(st.get("name") or "").removesuffix("역") or None
+            if en and stn:
+                from engine import textutil
+                stn = textutil.to_english(stn)
+            out.update(station=stn, walk_min=walk)
+            if not name:  # 이름을 모르면 가까운 역 동네 이름으로 부른다(마곡나루 → 마곡나루)
+                out["name"] = out["station"]
+    out["name"] = out.get("name") or ("Home" if en else "집")
+    t = None
+    hp = pkg.get("home_plan") or (pkg.get("ride_home") or {}).get("home_plan") or {}
+    d = hp.get("detail") or {}
+    if hp.get("mode") == "subway" and ll and d.get("last_train_iso") and _ll_of(d):
+        try:
+            from engine import geo as _geo
+            ride = _geo.dist_km(_ll_of(d), ll) * _geo.ROUTE_FACTOR / 30.0 * 60.0
+            t = parse_t(d["last_train_iso"]) + dt.timedelta(minutes=round(ride + (out.get("walk_min") or 10)))
+        except (TypeError, ValueError):
+            t = None
+    if t is None and stop:
+        try:
+            t = parse_t(stop.get("arrive"))
+        except (TypeError, ValueError):
+            t = None
+    if t is not None:
+        out.update(arrive=t.astimezone(KST).strftime("%H:%M"), arrive_iso=iso(t))
+    return out
+
+
+def snapshot_package(store: Store, event_id: str, pkg: dict, party: int, req: dict | None = None,
+                     home: dict | None = None, home_name: str | None = None) -> tuple[dict, dict]:
     """예약에 남길 패키지 요약과 가격. 가격은 서버가 plan 결과로 다시 계산한다(1인 가격 × 인원)."""
     stops = []
     en = (pkg.get("meta") or {}).get("lang") == "en"
     for i, s in enumerate(check_stops(pkg)):
         shop = ensure_shop(store, event_id, s)
         item = s.get("item") or {}
-        stops.append({"index": i, "shop_id": shop["id"], "name": (s.get("name") or shop["name"]) if en else shop["name"], "alley_name": s.get("alley_name"),
+        stops.append({"index": i, "shop_id": shop["id"], "name": (s.get("name") or shop["name"]) if en else real_stop_name(s),
+                      "category": _kind_en(s) if en else stop_category(s), "alley_name": s.get("alley_name"),
                       "item": item.get("name"), "eta": s.get("arrive"), "lat": s.get("lat"), "lng": s.get("lng"),
                       "discount_won": max(0, int(item.get("list", 0)) - int(item.get("package", 0))) * party})
     p = pkg.get("price") or {}
@@ -526,7 +652,7 @@ def snapshot_package(store: Store, event_id: str, pkg: dict, party: int) -> tupl
     snap = {"package_id": pkg.get("id"), "title": (pkg.get("title") if en else pkg.get("title_ko") or pkg.get("title")), "area": pkg.get("area"),
             "stops": stops, "ride_home": pkg.get("ride_home"), "home_plan": pkg.get("home_plan"),
             "after_last_train": pkg.get("after_last_train"), **origin_of(pkg)}
-    home = home_of(pkg)
+    home = home_of(pkg, req, home, home_name)
     if home:
         snap["home"] = home
     return snap, price
@@ -632,7 +758,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
             found = replay(store.db)
         if found:
             return ok(booking_doc(store, found, public_base(request)), status_code=200)
-        snap, price = snapshot_package(store, event_id, pkg, body.party_size)
+        snap, price = snapshot_package(store, event_id, pkg, body.party_size, req, body.home, body.home_name)
         bid, code = "b_" + secrets.token_hex(8), new_code(store)
 
         def write(db):
@@ -712,6 +838,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         if b["status"] not in ("confirmed", "pending_payment"):
             raise err(409, "not_cancellable", "체크인을 시작했거나 끝난 예약은 취소할 수 없습니다.")
         touch(store, booking_id, "cancelled")
+        store.x("UPDATE bookings SET cancelled_at=? WHERE id=?", (iso(now()), booking_id))
         store.audit(b["session_id"], "booking.cancel", {"booking_id": booking_id})
         return ok(booking_doc(store, store.one("SELECT * FROM bookings WHERE id=?", (booking_id,)), public_base(request)))
 

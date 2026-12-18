@@ -3,7 +3,7 @@
 // 화면은 Figma 확정안(64:119, 12-16): 왼쪽 단계 카드(1 인원·닉네임, 2 결제 수단, 3 예약 검토) + 오른쪽 요약 카드.
 // 폰에서는 같은 카드를 한 줄로 쌓는다. 두 경로가 같은 틀(.bx)을 쓰고 열려 있는 단계만 다르다.
 import { tt } from '../i18n.js';
-import { findPackage, getState } from '../state.js';
+import { findPackage, getState, HOMES } from '../state.js';
 import { esc, won, dateLabel, people, hm } from '../format.js';
 import { emptyBlock, errorBlock, ICON, spanText, homePlan } from '../ui.js';
 import { createBooking, newIdempotencyKey, payBooking, myBookings, isLocal, localNoteHTML } from '../booking.js';
@@ -19,6 +19,20 @@ const PAY_ICON = {
   easy: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11.5 18h1"/></svg>',
   bank: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 9.5 12 4l8.5 5.5M5.5 10v7M9.5 10v7M14.5 10v7M18.5 10v7M3.5 20h17"/></svg>',
 };
+/** 탑승권 도착지(집, 확인 10): 이번 검색 요청의 집 좌표와 이름(홈 탑승권에서 고른 집). 집을 정하지 않았으면 보내지 않는다. */
+function homeForBooking() {
+  const st = getState();
+  const req = st.request || {};
+  const form = st.form || {};
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('nchalo.home.v1')); } catch (_) { /* 무시 */ }
+  const ll = req.home && typeof req.home.lat === 'number' ? req.home : !st.request && saved && typeof saved.lat === 'number' ? saved : null;
+  if (!ll) return {};
+  const preset = HOMES.find((h) => h.id === form.home);
+  const near = saved && typeof saved.lat === 'number' && Math.hypot(saved.lat - ll.lat, saved.lng - ll.lng) < 0.01 ? saved.name : null;
+  const name = req.home_name || ll.name || (preset ? preset.ko.replace(/\s*\(.*\)$/, '') : null) || (form.customHome && form.customHome.name) || near || null;
+  return { home: { lat: ll.lat, lng: ll.lng }, ...(name ? { home_name: String(name).slice(0, 40) } : {}) };
+}
 const startOver = () => `<a class="btn btn-primary btn-cta" href="#/start">${esc(tt('패키지 다시 만들기', 'Build packages again'))}</a>`;
 const slotOf = (pkg) => `nc_idem_${pkg.plan_id || ''}_${pkg.id}`;
 const store = {
@@ -222,7 +236,7 @@ async function renderForm(root, pkgId) {
     btn.disabled = true;
     btn.classList.add('is-busy');
     try {
-      const body = { plan_id: pkg.plan_id || null, package_id: pkg.id, party_size: party, nickname: nick };
+      const body = { plan_id: pkg.plan_id || null, package_id: pkg.id, party_size: party, nickname: nick, ...homeForBooking() };
       let b;
       try { b = await createBooking(body, idemKey); } catch (err) {
         if (err.code !== 'idempotency_conflict') throw err;

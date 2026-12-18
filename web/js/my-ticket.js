@@ -1,5 +1,5 @@
-// 내 예약의 탑승권형 티켓 (Figma 86:627 / 86:730). 값은 모두 예약 API(Booking)에서 온다. 없는 칸은 그리지 않는다.
-// 서버 예약에는 도착지(집) 이름·도착 시각이 아직 없다. package.home = {name, arrive}가 오면 쓰고, 없으면 막차 역·막차 시각으로 대신한다.
+// 내 예약의 탑승권 (Figma 확인 10 · 217:465). 값은 모두 예약 API(Booking)에서 온다. 없는 칸은 그리지 않는다.
+// 도착지는 집(package.home)뿐이다. 집이 없으면 막차 역으로 대신하지 않고 "집 정하기" 버튼을 둔다. 막차는 한 칸에 한 번만 보인다.
 import { tt } from './i18n.js';
 import { esc, hm, dateLabel, people, fixJosa, dayKey, diffMin } from './format.js';
 import { ICON } from './ui.js';
@@ -50,31 +50,6 @@ export function leftText(iso) {
   return '';
 }
 
-const gateName = (g) => String(g || '').replace(/\s*출구$/, '').replace(/^Exit\s+/i, '');
-const gateLabel = (g) => (/출구$/.test(g) ? g : tt(`${g} 출구`, `Exit ${g}`));
-
-function orderRows(b) {
-  const done = new Map((b.checkins || []).map((c) => [c.stop_index, c]));
-  const rows = (b.package.stops || []).map((s, i) => {
-    const c = done.get(s.index);
-    return { t: okT(s.eta) ? hm(s.eta) : '', text: `${ordinal(i + 1)} ${s.name}`, done: !!c, note: c ? tt(`체크인 ${hm(c.at)}`, `Checked in ${hm(c.at)}`) : '' };
-  });
-  const hp = homePlanOf(b);
-  const r = b.package.ride_home || {};
-  if (hp && hp.mode === 'subway' && hp.station && hp.last_train) {
-    const lines = ((hp.detail && hp.detail.lines) || []).join('·');
-    rows.push({ t: hp.last_train, text: lines ? tt(`${station(hp.station)} ${lines}호선 막차`, `${station(hp.station)} line ${lines} last train`) : tt(`${station(hp.station)} 막차`, `Last train, ${station(hp.station)}`), last: true });
-  } else if (hp && hp.mode === 'taxi_share' && r.depart) {
-    rows.push({ t: hm(r.depart), text: tt('동승 택시 출발', 'Shared taxi leaves'), last: true });
-  }
-  const d = destOf(b);
-  if (d && d.kind === 'home' && okT(d.at)) rows.push({ t: hm(d.at), text: tt(`${d.full} 도착`, `Arrive ${d.full}`) });
-  return rows;
-}
-
-const MARK = '<svg viewBox="0 0 26 18" aria-hidden="true"><path d="M2 3h22v4.2a2.6 2.6 0 0 0 0 5.2V16H2v-3.6a2.6 2.6 0 0 0 0-5.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M17 4.5v9" stroke="currentColor" stroke-width="2" stroke-dasharray="1.8 2.4"/></svg>';
-const ROUTE = '<svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="14" fill="#fff"/><circle cx="9.5" cy="18.5" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18.5" cy="9.5" r="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11.4 17.6c3-1 1.5-3.6 3-4.6 1.3-.9 2.6-.9 2.6-1.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-
 /** 예약 상태에 맞는 안내(티켓 위): 결제 대기, 배정 대기, 출발 문장. 티켓과 같은 화면에 있어야 할 말만. */
 export function leadHTML(b, st) {
   const live = b.status === 'confirmed' || b.status === 'in_progress';
@@ -86,48 +61,140 @@ export function leadHTML(b, st) {
   return `<p class="tk-state">${esc(st.label)}</p>`;
 }
 
+const gateLabel = (g) => (/출구$/.test(g) ? g : tt(`${g} 출구`, `Exit ${g}`));
+
+// ------------------------------------------------------------------ 탑승권 (Figma 확인 10 · 217:465, 홈 탑승권 190:258과 같은 문법)
+const WD = ['일', '월', '화', '수', '목', '금', '토'];
+const kst = (iso) => { const d = new Date(new Date(iso).getTime() + 9 * 3600000); return Number.isNaN(d.getTime()) ? null : d; };
+/** "12월 16일 수" */
+export function dayText(iso) {
+  const d = okT(iso) && kst(iso);
+  return d ? tt(`${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${WD[d.getUTCDay()]}`, dateLabel(iso)) : '';
+}
+const monthDay = (iso) => { const d = okT(iso) && kst(iso); return d ? tt(`${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`, dateLabel(iso)) : ''; };
+const lineText = (l) => (l == null || l === '' ? '' : /^\d+$/.test(String(l)) ? tt(`${l}호선`, `Line ${l}`) : String(l));
+const MARK_IMG = '<img src="assets/mark-ticket-sm.svg" alt="" width="28" height="20">';
+
+/** 큰 출발 글자: 첫 가게 골목의 앞말("봉은사역 골목" → "봉은사"), 없으면 지역, 없으면 출발지. 작은 줄은 골목 이름 그대로. */
+function fromOf(p) {
+  const first = (p.stops || [])[0];
+  const alley = String((first && first.alley_name) || '').split('(')[0].trim();
+  if (alley) return { big: alley.replace(/역.*$/, '').split(/\s+/)[0] || alley, sub: alley };
+  const area = AREA[p.area];
+  if (area) return { big: tt(area[0], area[1]), sub: '' };
+  return { big: bare((p.origin || {}).name || ''), sub: '' };
+}
+
+/**
+ * 막차 한 칸(한 번만). 역·노선·방면·막차·여유. 수도권 집은 binding(#318)을 먼저, 지방 집(intercity)은 터미널 안내,
+ * 집이 없으면 "집을 정하면 막차를 알려 드려요". 모르면 null.
+ */
+export function lastTrainBlock(b) {
+  const hp = homePlanOf(b);
+  const home = b.package.home;
+  if (hp && hp.mode === 'intercity') {
+    const t = hp.intercity || {};
+    if (!t.terminal) return null;
+    return { title: tt(`${t.terminal}까지 안내해요`, `We take you to ${t.terminal}`), sub: [t.kind, t.lines].filter(Boolean).join(' · ') + tt(' · 막차는 운영사 앱에서 확인해 주세요', ' · check the last departure with the operator') };
+  }
+  const d = (hp && hp.detail) || {};
+  if (!home || !home.name) {
+    const stn = (hp && hp.station) || d.station;
+    const ln = (d.lines || []).map(lineText).filter(Boolean).join('·');
+    return { title: tt('집을 정하면 막차를 알려 드려요', 'Set your home to see the last train'), sub: stn ? tt(`가까운 역은 ${station(stn)}${ln ? `(${ln})` : ''}이에요.`, `The nearest station is ${station(stn)}${ln ? ` (${ln})` : ''}.`) : '' };
+  }
+  const bd = hp && hp.binding && hp.binding.station && hp.binding.last_train ? hp.binding : null;
+  const stn = bd ? bd.station : hp && hp.mode === 'subway' ? hp.station : null;
+  const time = bd ? bd.last_train : hp && hp.last_train;
+  if (!stn || !time) return null;
+  const ln = bd ? lineText(bd.line) : (d.lines || []).map(lineText).filter(Boolean).join('·');
+  const dir = bd ? bd.direction : (d.direction || hp.direction);
+  const by = (bd && bd.leave_by) || hp.leave_by;
+  const at = lastTrainAt({ ...hp, last_train: time, leave_by: by });
+  const m = at && okT(by) ? diffMin(by, at) : null;
+  return { title: tt(`${station(stn)} ${ln ? `${ln} ` : ''}막차`, `Last train, ${station(stn)}${ln ? ` ${ln}` : ''}`), dir: dir ? tt(`${bare(dir)} 방면`, `towards ${bare(dir)}`) : '', margin: m != null && m > 0 ? tt(`${m}분 여유`, `${m} min spare`) : '', time };
+}
+
+function orderRows(b) {
+  const p = b.package;
+  const cks = b.checkins || [];
+  const done = new Map(cks.map((c) => [c.stop_index, c]));
+  const nowIdx = b.status === 'in_progress' && cks.length ? Math.max(...cks.map((c) => c.stop_index)) : null;
+  const rows = (p.stops || []).map((s, i) => {
+    const c = done.get(s.index);
+    const now = s.index === nowIdx;
+    const sub = [ordinal(i + 1), now ? tt('지금 여기', 'You are here') : null, c ? tt(`${hm(c.at)} 체크인`, `in ${hm(c.at)}`) : s.category].filter(Boolean).join(' · ');
+    return { t: okT(s.eta) ? hm(s.eta) : '', name: s.name, sub, cls: now ? 'now' : c ? 'done' : '' };
+  });
+  const h = p.home;
+  if (h && h.name && b.status !== 'cancelled') {
+    const at = h.arrive_iso || h.arrive;
+    rows.push({ t: okT(at) ? hm(at) : (h.arrive || ''), name: h.name === '집' ? tt('집 도착', 'Home') : tt(`${h.name} 집 도착`, `Home, ${h.name}`),
+      sub: h.station && h.walk_min != null ? tt(`${station(h.station)}에서 걸어서 ${h.walk_min}분`, `${h.walk_min} min walk from ${station(h.station)}`) : '', cls: 'end' });
+  }
+  return rows;
+}
+
+function stubHTML(b) {
+  const live = b.status === 'confirmed' || b.status === 'in_progress';
+  if (b.status === 'cancelled') {
+    const when = okT(b.cancelled_at) ? tt(`${monthDay(b.cancelled_at)} ${hm(b.cancelled_at)} 취소`, `Cancelled ${monthDay(b.cancelled_at)} ${hm(b.cancelled_at)}`) : tt('취소한 예약', 'Cancelled');
+    const money = b.paid_at ? tt('결제 금액은 모두 돌려 드렸어요', 'Your payment was refunded in full') : tt('결제 전에 취소했어요', 'Cancelled before payment');
+    return `<div class="tk-stub tk-stub-off">
+      <p class="tk-stamp" role="img" aria-label="${esc(tt('취소됨', 'Cancelled'))}"><i></i><b aria-hidden="true">${esc(tt('취소됨', 'CANCELLED'))}</b><i></i></p>
+      <p class="tk-off-note">${esc(when)}<br>${esc(money)}</p>
+      <p class="tk-off-code num">${esc(tt('예약 번호', 'Booking no.'))} ${esc(b.code)}</p>
+    </div>`;
+  }
+  const qr = live && b.qr;
+  return `<div class="tk-stub">
+    ${qr ? `<div class="tk-qr"><div data-qr="${esc(b.qr.url)}"></div></div>` : ''}
+    <div class="tk-code"><p class="tk-code-k">${esc(tt('예약 번호', 'Booking no.'))}</p><p class="tk-code-v num">${esc(b.code)}</p>
+      ${qr ? `<p class="tk-code-n">${esc(tt('거점에서 이 QR을 보여 주세요', 'Show this QR at the shop'))}</p>` : ''}</div>
+  </div>`;
+}
+
 export function ticketHTML(b) {
   const p = b.package;
   const d = b.departure;
-  const o = p.origin || {};
-  const dest = destOf(b);
-  const hp = homePlanOf(b);
+  const off = b.status === 'cancelled';
   const first = (p.stops || [])[0];
-  const area = AREA[p.area];
-  // 큰 출발 글자와 작은 줄은 같은 곳: 첫 가게의 골목, 없으면 지역, 없으면 출발지 이름
-  const bigFrom = bare((first && first.alley_name) || '') || (area ? tt(area[0], area[1]) : bare(o.name || '')) || '';
-  const date = d ? d.depart_at : first && first.eta;
-  const gate = d && d.gate ? gateName(d.gate) : '';
-  const fromLabel = gate ? tt(`출발 · ${gateLabel(d.gate)}`, `From · ${gateLabel(d.gate)}`) : bigFrom ? tt(`출발 · ${bigFrom}`, `From · ${bigFrom}`) : '';
-  const toLabel = dest ? (dest.kind === 'home' ? tt(`도착 · ${dest.full}`, `To · ${dest.full}`) : tt(`막차 · ${dest.full}`, `Last train · ${dest.full}`)) : '';
-  const t0 = d && okT(d.depart_at) ? hm(d.depart_at) : '';
-  const t1 = dest && dest.at ? hm(dest.at) : '';
-  const dur = d && dest && dest.at ? durationText(d.depart_at, dest.at) : '';
+  const from = fromOf(p);
+  const home = p.home && p.home.name ? p.home : null;
+  const t0 = d && okT(d.depart_at) ? d.depart_at : first && okT(first.eta) ? first.eta : null;
+  const t1 = home && okT(home.arrive_iso) ? home.arrive_iso : null;
+  const dur = t0 && t1 ? durationText(t0, t1) : '';
+  const prog = b.status === 'in_progress';
   const facts = [
-    b.party_size ? [tt('인원', 'Party'), people(b.party_size), ''] : null,
-    gate ? [tt('출구', 'Exit'), gate, ''] : null,
-    hp && hp.last_train && hp.mode === 'subway' ? [tt('막차', 'Last train'), hp.last_train, 'acc'] : null,
+    t0 ? [tt('출발', 'Leave'), hm(t0)] : null,
+    b.party_size ? [tt('인원', 'Party'), people(b.party_size)] : null,
+    (p.stops || []).length ? [tt('거점', 'Stops'), tt(`${p.stops.length}곳`, `${p.stops.length}`)] : null,
+    home ? [tt('도착', 'Home'), t1 ? hm(t1) : (home.arrive || '—')] : null,
   ].filter(Boolean);
+  const lt = off ? null : lastTrainBlock(b);
   const rows = orderRows(b);
-  const live = b.status === 'confirmed' || b.status === 'in_progress';
-  return `<article class="tk" data-id="${esc(b.booking_id)}" aria-labelledby="bk-h-${esc(b.booking_id)}">
-    <div class="tk-top">
-      <div class="tk-head"><span class="tk-logo">${MARK}<b>N차로</b></span>${date ? `<b class="tk-date">${esc(dateLabel(date))}</b>` : ''}</div>
-      ${fromLabel || toLabel ? `<div class="tk-names"><span>${esc(fromLabel)}</span><span>${esc(toLabel)}</span></div>` : ''}
-      ${bigFrom ? `<div class="tk-route"><b class="tk-city">${esc(bigFrom)}</b>${dest ? `<span class="tk-line" aria-hidden="true"><i></i>${ROUTE}<i></i></span><b class="tk-city">${esc(dest.name)}</b>` : ''}</div>` : ''}
-      ${t0 || t1 ? `<div class="tk-times num"><b data-tick="t0">${esc(t0)}</b><span data-tick="dur">${esc(dur)}</span><b data-tick="t1">${esc(t1)}</b></div>` : ''}
+  const name = `${from.sub || from.big} ${(p.stops || []).map((_, i) => i + 2).join('·')}${tt('차', '')}`;
+  const to = home
+    ? `<div class="tk-end tk-to"><b class="tk-city${from.big.length + home.name.length > 6 ? ' long' : ''}">${esc(home.name === '집' ? tt('집', 'Home') : home.name)}</b><span class="tk-sub">${esc(tt('집', 'Home'))}</span></div>`
+    : off ? '' : `<a class="tk-sethome" href="#/start"><span class="tk-plus" aria-hidden="true">+</span>${esc(tt('집 정하기', 'Set home'))}</a>`;
+  return `<article class="tk${off ? ' tk-off' : ''}" data-id="${esc(b.booking_id)}" aria-label="${esc(name)}">
+    <div class="tk-main">
+      <div class="tk-head"><span class="tk-logo">${MARK_IMG}<b>${esc(tt('N차로 탑승권', 'N-charo boarding pass'))}</b></span>${t0 ? `<span class="tk-date">${esc(dayText(t0))}</span>` : ''}</div>
+      <div class="tk-cols">
+        <div class="tk-left">
+          <div class="tk-route">
+            <div class="tk-end"><b class="tk-city${from.big.length + (home ? home.name.length : 4) > 6 ? ' long' : ''}">${esc(from.big)}</b>${from.sub ? `<span class="tk-sub">${esc(from.sub)}</span>` : ''}</div>
+            <div class="tk-mid"><span class="tk-line${prog ? ' prog' : ''}" aria-hidden="true"><i></i>${MARK_IMG}<i></i></span>${dur ? `<span class="tk-dur" data-tick="dur">${esc(dur)}</span>` : ''}</div>
+            ${to}
+          </div>
+          <hr class="tk-rule">
+          ${facts.length ? `<dl class="tk-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd class="num">${esc(v)}</dd></div>`).join('')}</dl>` : ''}
+          ${lt ? `<div class="tk-last${lt.time ? '' : ' plain'}"><div><p class="tk-last-h">${esc(lt.title)}</p>${lt.time ? `<p class="tk-last-s">${esc(lt.dir)}${lt.dir && lt.margin ? ' · ' : ''}${lt.margin ? `<b>${esc(lt.margin)}</b>` : ''}</p>` : lt.sub ? `<p class="tk-last-s">${esc(lt.sub)}</p>` : ''}</div>${lt.time ? `<b class="tk-last-t num">${esc(lt.time)}</b>` : ''}</div>` : ''}
+        </div>
+        ${rows.length ? `<ol class="tk-order" aria-label="${esc(tt('오늘 밤 순서', 'Tonight'))}">${rows.map((r) => `<li class="${r.cls}"><b class="tk-t num">${esc(r.t || ' ')}</b><i class="tk-dot" aria-hidden="true"></i><span class="tk-nm"><b>${esc(r.name)}</b>${r.sub ? `<span>${esc(r.sub)}</span>` : ''}</span></li>`).join('')}</ol>` : ''}
+      </div>
     </div>
-    <div class="tk-body">
-      <h2 id="bk-h-${esc(b.booking_id)}">${esc(p.title)}</h2>
-      ${facts.length ? `<dl class="tk-facts">${facts.map(([k, v, c]) => `<div><dt>${esc(k)}</dt><dd class="num ${c}">${esc(v)}</dd></div>`).join('')}</dl>` : ''}
-      ${rows.length ? `<ol class="tk-order" aria-label="${esc(tt('오늘 밤 순서', 'Tonight'))}">${rows.map((r) => `<li class="${r.last ? 'last' : ''}${r.done ? ' done' : ''}"><b class="tk-t num">${esc(r.t || ' ')}</b><i class="tk-dot" aria-hidden="true"></i><span class="tk-nm">${esc(r.text)}${r.note ? `<em>${esc(r.note)}</em>` : ''}</span></li>`).join('')}</ol>` : ''}
-    </div>
-    <div class="tk-perf" aria-hidden="true"><i></i><i></i></div>
-    <div class="tk-stub">
-      ${live && b.qr ? `<div class="tk-qr" data-qr="${esc(b.qr.url)}"></div>` : ''}
-      <div class="tk-code"><p class="tk-code-k">${esc(tt('예약 번호', 'Booking no.'))}</p><p class="tk-code-v num">${esc(b.code)}</p>
-        ${live && b.qr ? `<p class="tk-code-n">${esc(tt('거점에서 이 QR을 보여 주세요. 스캔이 안 되면 번호를 알려 주세요.', 'Show this QR at the shop. If it will not scan, read out the number.'))}</p>` : ''}</div>
-    </div>
+    ${stubHTML(b)}
   </article>`;
 }
 
