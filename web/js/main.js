@@ -1,5 +1,5 @@
 // Hash router and shell wiring. Views are ES modules loaded on first visit; Leaflet and Chart.js are
-// loaded only for the routes that draw maps or charts. #/dashboard stays the policy console (W2).
+// loaded only for the routes that draw maps or charts. #/dashboard(정책 콘솔)는 12-18 메뉴에서 뺐다: 주소로만 열린다.
 // v3 shell: one top bar (phone 56px, desktop 64px with the three sections inline), a 3-tab bar on phones (홈 · AI 상담 · 내 예약),
 // and a menu sheet for data sources, language and mock mode.
 import './version-check.js';
@@ -208,7 +208,6 @@ function menuBody() {
     <ul class="rows rows-flush">
       <li><button type="button" class="row row-taste" data-role="taste"><span class="row-ico">${ICON.chat}</span><span class="row-text"><span class="row-title">${esc(en ? 'Change my taste' : '내 취향 바꾸기')}</span></span>${tasteSummary() ? `<span class="row-val">${esc(tasteSummary())}</span>` : ''}${ICON.chevR}</button></li>
       <li><button type="button" class="row" data-role="tour"><span class="row-ico">${ICON.info}</span><span class="row-text"><span class="row-title">사용법 다시 보기</span></span>${ICON.chevR}</button></li>
-      <li class="menu-phone"><a class="row" href="#/dashboard" data-go><span class="row-ico">${ICON.grid}</span><span class="row-text"><span class="row-title">${esc(t('nav.console'))}</span></span>${ICON.chevR}</a></li>
       <li><a class="row" href="#/partners" data-go><span class="row-ico">${ICON.ticket}</span><span class="row-text"><span class="row-title">${esc(en ? 'Partners & perks' : '제휴·혜택')}</span></span>${ICON.chevR}</a></li>
       <li><a class="row" href="#/shop" data-go><span class="row-ico">${ICON.store}</span><span class="row-text"><span class="row-title">${esc(en ? 'Shop check-in' : '거점 체크인')}</span></span>${ICON.chevR}</a></li>
       <li><a class="row" href="#/sources" data-go><span class="row-ico">${ICON.db}</span><span class="row-text"><span class="row-title">${esc(t('nav.sources'))}</span></span>${ICON.chevR}</a></li>
@@ -228,7 +227,6 @@ function renderSide() {
     + sideRow('#/partners', ICON.ticket, en ? 'Partners & perks' : '제휴·혜택')
     + sideRow('#/shop', ICON.store, en ? 'Shop check-in' : '거점 체크인')
     + sideRow('#/sources', ICON.db, t('nav.sources'))
-    + sideRow('#/dashboard', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>', t('nav.console'))
     + (getAuth() ? sideRow('', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l4-4-4-4M14 12H4"/></svg>', tt('로그아웃', 'Log out'), 'data-side="logout"') : '');
   host.querySelectorAll('.side-row').forEach((a) => {
     const href = a.getAttribute('href');
