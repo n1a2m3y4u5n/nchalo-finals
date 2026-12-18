@@ -8,6 +8,7 @@ import { esc, hm, fixJosa, won, fmtDur } from './format.js';
 import { ICON, toast } from './ui.js';
 import { api } from './api.js';
 import { stageMap, frame } from './stage.js';
+import { routeArrows } from './route-arrows.js';
 import { drawPath, fadeIn, countUp, tickScan, reduced, dur } from './motion.js';
 import { phaseOf, afterStop, nightModel, barHTML, needlePct, endsText, spanText, updateMove } from './my-move.js';
 import { homePlanOf } from './my-ticket.js';
@@ -217,12 +218,15 @@ export function mountWalk(el, b) {
   }
   const fit = () => { if (map && pts.length) { const p = pad(); frame(map, pts, { top: p.top, under: p.under, side: 48, right: p.right, maxZoom: 17 }); } if (homeDraw) homeDraw.place(); };
   if (map) map.on('zoomstart', () => anims.splice(0).forEach((a) => a.skip())); // 확대가 시작되면 바로 끝 모습
+  const arrowSrc = [];
+  const arrows = map ? routeArrows(map, () => arrowSrc.map((p) => ({ pts: p.getLatLngs() })), { gap: 110 }) : null;
   const draw = (line, cls, weight) => {
     if (!map || !line) return;
     const halo = L.polyline(line, { className: 'rt-halo', weight: weight + 5, interactive: false });
     const ln = L.polyline(line, { className: cls, weight, interactive: false });
     layer.addLayer(halo);
     layer.addLayer(ln);
+    if (!/rest|approx/.test(cls)) { arrowSrc.push(ln); arrows.update(); }
     if (/rest|approx/.test(cls)) { fadeIn(halo._path); fadeIn(ln._path); return; } // 점선은 길이로 그을 수 없어 옅게 나타낸다
     const delay = lineN * 120;
     lineN += 1;

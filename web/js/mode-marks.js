@@ -88,7 +88,7 @@ export function addMarks(L, map, layer, marks, { avoid = [] } = {}) {
   let resync = () => {};
   marks.forEach((m) => {
     const mk = L.marker(m.ll, {
-      interactive: false, keyboard: false, zIndexOffset: -3000,
+      interactive: false, keyboard: false, zIndexOffset: m.kind === 'subway' ? 1500 : -3000, // 역 이름표는 가게 이름표보다 위
       icon: L.divIcon({ className: 'mm-wrap', html: html(m), iconSize: [30, 30], iconAnchor: [15, 15] }),
     });
     layer.addLayer(mk);
