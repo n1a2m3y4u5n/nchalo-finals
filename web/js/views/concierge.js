@@ -434,7 +434,8 @@ export async function render(root) {
     let said = null;
     chat.forEach((m) => { if (m.role === 'user') said = showIntent(m.content) || said; });
     const daily = (said || f.mode) === 'daily';
-    const at = daily ? null : eventArea(events.find((e) => e.id === f.event_id));
+    const sp = f.startPlace; // 공연 없이 고른 출발지(전국, #375)
+    const at = daily ? (sp && typeof sp.lat === 'number' ? { area: 'auto', center: { lat: sp.lat, lng: sp.lng, ...(sp.name ? { name: sp.name } : {}) } } : null) : eventArea(events.find((e) => e.id === f.event_id));
     const body = { messages, area: (at && at.area) || 'jamsil', ...(at && at.center ? { center: at.center } : {}), lang: getLang(), event_id: !daily && f.event_id ? f.event_id : null, ...ticketContext(f) };
     const t0 = Date.now();
     if (onEvent) {

@@ -137,7 +137,9 @@ export function packageArea(pkg) {
 export function requestFromForm(form, events, base = {}) {
   const home = HOMES.find((h) => h.id === form.home);
   const ev = (events || []).find((x) => x.id === form.event_id);
-  const at = form.mode === 'event' ? eventArea(ev) : null;
+  const sp = form.startPlace; // 공연 없이: 전국 어디서나 고른 출발지(#375)
+  const at = form.mode === 'event' ? eventArea(ev)
+    : form.mode === 'daily' && sp && typeof sp.lat === 'number' && typeof sp.lng === 'number' ? { area: 'auto', center: { lat: sp.lat, lng: sp.lng, ...(sp.name ? { name: sp.name } : {}) } } : null;
   return {
     // 문장에서 읽은 동네가 고른 공연 동네를 바꾸지 않게. 공연 없이(daily)도 이 앱의 동네(잠실)에서 시작한다("홍대 귀가"의 홍대는 귀가지)
     // 3개 지역 밖 공연은 area:'auto' + center(공연장 좌표)로 보낸다(#308, 서버 #309)
