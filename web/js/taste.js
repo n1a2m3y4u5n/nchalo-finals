@@ -18,7 +18,10 @@ export const BUDGET_STEP = 5000;
 export const NOTE_MAX = 200;
 // [키, 한국어, 영어]
 export const MOODS = [['quiet', '조용한', 'Quiet'], ['talk', '대화하기 좋은', 'Good for talking'], ['lively', '시끌벅적', 'Lively'], ['emotional', '감성', 'Cozy & stylish'], ['oldschool', '노포', 'Old-school'], ['rooftop', '루프탑·야외', 'Rooftop & outdoor'], ['solo', '혼자도 편한', 'Easy to go solo']];
-export const EATS = [['korean', '한식', 'Korean'], ['meat', '고기', 'Meat'], ['seafood', '해산물', 'Seafood'], ['japanese', '일식', 'Japanese'], ['chinese', '중식', 'Chinese'], ['western', '양식', 'Western'], ['bunsik', '분식', 'Snack bar'], ['chicken', '치킨·호프', 'Chicken & pub'], ['pizzaburger', '피자·버거', 'Pizza & burgers'], ['asian', '아시안', 'Asian'], ['dessert', '디저트', 'Dessert'], ['cafe', '카페', 'Café'], ['bakery', '베이커리', 'Bakery']];
+// 앞의 8개만 먼저 보이고 나머지는 "더 보기" 뒤에 둔다(EAT_SHOWN).
+export const EATS = [['korean', '한식', 'Korean'], ['meat', '고기', 'Meat'], ['seafood', '해산물', 'Seafood'], ['japanese', '일식', 'Japanese'], ['chinese', '중식', 'Chinese'], ['western', '양식', 'Western'], ['dessert', '디저트', 'Dessert'], ['cafe', '카페', 'Café'], ['bunsik', '분식', 'Snack bar'], ['chicken', '치킨·호프', 'Chicken & pub'], ['pizzaburger', '피자·버거', 'Pizza & burgers'], ['asian', '아시안', 'Asian'], ['bakery', '베이커리', 'Bakery']];
+const EAT_SHOWN = 8;
+const DRINK_SHOWN = 6;
 export const DRINKS = [['none', '술 안 마셔요', 'No alcohol'], ['light', '가볍게 한두 잔', 'A glass or two'], ['full', '제대로', 'Properly'], ['wine', '와인', 'Wine'], ['cocktail', '칵테일', 'Cocktails'], ['beer', '맥주', 'Beer'], ['soju', '소주', 'Soju'], ['highball', '하이볼·위스키', 'Highball & whisky'], ['traditional', '전통주', 'Traditional liquor']];
 export const WALKS = [['lots', '많이 걸어도 괜찮아요', 'A lot of walking is fine'], ['little', '조금만 걷고 싶어요', 'Not much walking'], ['taxi', '택시도 괜찮아요', 'A taxi is fine']];
 export const AVOIDS = [['spicy', '매운 것', 'Spicy food'], ['seafood', '해산물', 'Seafood'], ['raw', '날것', 'Raw food'], ['meat', '고기', 'Meat'], ['pub', '술집', 'Pubs'], ['queue', '줄 서는 곳', 'Places with queues']];
@@ -150,7 +153,12 @@ function tile(name, type, value, label, on, cls = '') {
     <span class="tt-l">${esc(label)}</span><span class="tt-on" aria-hidden="true">${icon('check', 16)}</span></label>`;
 }
 const group = (title, hint, body) => `<fieldset class="tt-q"><legend class="tt-qh"><span>${esc(title)}</span>${hint ? `<span class="tt-hint">${esc(hint)}</span>` : ''}</legend>${body}</fieldset>`;
-const multi = (name, table, picked) => `<div class="tt-row tt-opts">${table.map((r) => tile(name, 'checkbox', r[0], L(r), picked.includes(r[0]), 'tt-multi')).join('')}</div>`;
+// shown 개만 먼저 보이고 나머지는 "더 보기" 칸 뒤에 둔다. 접힌 칸에 고른 값이 있으면 처음부터 펼친다. 긴 이름은 두 칸을 차지한다.
+const multi = (name, table, picked, shown = table.length) => {
+  const open = table.slice(shown).some((r) => picked.includes(r[0]));
+  const cell = (r, i) => `${i === shown && !open ? `<button type="button" class="tt-more" data-more="${name}">${esc(tt(`더 보기 ${table.length - shown}개`, `${table.length - shown} more`))}</button>` : ''}${tile(name, 'checkbox', r[0], L(r), picked.includes(r[0]), `tt-multi${L(r).length > 7 ? ' tt-wide' : ''}${i >= shown && !open ? ' tt-folded' : ''}`)}`;
+  return `<div class="tt-row tt-opts" data-group="${name}">${table.map(cell).join('')}</div>`;
+};
 
 /** 질문 일곱 개. t = 처음 값. */
 export function surveyHTML(t = {}) {
@@ -159,8 +167,8 @@ export function surveyHTML(t = {}) {
   const any = tt('여러 개 골라도 돼요', 'Pick any');
   return `<div class="tt-qs">
     ${group(tt('분위기', 'Mood'), any, multi('tt-mood', MOODS, t.mood || []))}
-    ${group(tt('먹고 싶은 것', 'Food'), any, multi('tt-eat', EATS, t.eat || []))}
-    ${group(tt('마실 것', 'Drinks'), any, multi('tt-drink', DRINKS, t.drink || []))}
+    ${group(tt('먹고 싶은 것', 'Food'), any, multi('tt-eat', EATS, t.eat || [], EAT_SHOWN))}
+    ${group(tt('마실 것', 'Drinks'), any, multi('tt-drink', DRINKS, t.drink || [], DRINK_SHOWN))}
     ${group(tt('1인 예산', 'Budget per person'), '', `<div class="tt-row tt-budgets">${BUDGETS.map((r) => tile('tt-budget', 'radio', String(r[0]), L(r), budget === r[0], 'tt-center')).join('')}${tile('tt-budget', 'radio', 'custom', tt('직접 입력', 'Other amount'), custom, 'tt-center tt-custom')}</div>
       <div class="tt-money-box" data-role="money-box"${custom ? '' : ' hidden'}>
         <label class="tt-money-l" for="tt-money">${esc(tt('1인 예산', 'Budget per person'))}</label>
@@ -218,8 +226,7 @@ export function reactionText(t) {
   if (conflict(t)) return { text: tt('조금만 걸으면 루프탑·야외는 뒤로 밀려요', 'With little walking, rooftop and outdoor places move down'), warn: true };
   if (t.budgetBad) return { text: tt('예산은 5,000원 단위로 5,000~300,000원이에요', 'Budget: 5,000 to 300,000 won in steps of 5,000'), warn: true };
   const n = pickedCount(t);
-  if (!n) return { text: '', warn: false }; // 안내는 위 설명 문구가 이미 한다. 같은 말을 한 번 더 보이지 않는다
-  return { text: tt(`좋아요, 고른 ${n}개를 추천에 쓸게요`, `Got it, we will use your ${n} picks`), warn: false };
+  return { text: '', warn: false }; // 안내는 위 설명 한 줄이 한다. 같은 말을 한 번 더 보이지 않는다
 }
 
 // ------------------------------------------------------------------ 말랑이 토스트 (262:1478, 262:1518)

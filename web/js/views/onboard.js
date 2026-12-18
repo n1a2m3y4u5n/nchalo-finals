@@ -16,7 +16,7 @@ import { evTitle, isNoShow, DEFAULT_FORM } from '../conditions.js';
 import { stagger } from '../motion.js';
 import { pickerHTML, sideHTML, wirePicker } from '../place-picker.js';
 import { josaEul, josaRo, placeLabel, homeLabel, fitBig } from '../place-label.js';
-import { tasteAsked, savedTaste, surveyHTML, readSurvey, settleSurvey, formatMoneyInput, reactionText, conflict, submitTaste, skipTaste, formPatch, rememberRows, icon, NOTE_MAX } from '../taste.js';
+import { tasteAsked, savedTaste, surveyHTML, readSurvey, settleSurvey, formatMoneyInput, reactionText, submitTaste, skipTaste, formPatch, rememberRows, icon, NOTE_MAX } from '../taste.js';
 
 const HOME_KEY = 'nchalo.home.v1';
 const ICO = (n, w = 20, h = w) => `<img src="assets/icons/onb-${n}.svg" alt="" width="${w}" height="${h}">`;
@@ -640,9 +640,8 @@ export function runOnboarding(need, { single = false } = {}) {
           ${total > 1 ? `<div class="onb-bars" aria-hidden="true">${bars}</div>` : ''}
           <div class="tt-grid">
             <div class="tt-intro">
-              <img class="tt-malang" data-role="malang" src="assets/mascot/malang-home.svg" alt="" width="76" height="76">
               <h1 id="onb-h" class="onb-h" tabindex="-1">${esc(tt('어떤 밤을 좋아하세요?', 'What kind of night do you like?'))}</h1>
-              <p class="tt-lead">${esc(tt('취향과 피하고 싶은 것은 후보를 고르고 순서를 정할 때, 예산과 이동은 조건으로 써요', 'Tastes and things to avoid shape the options and order; budget and getting around are conditions'))}</p>
+              <p class="tt-lead">${esc(tt('고른 만큼 코스에 반영해요. 안 골라도 괜찮아요', 'We use what you pick. Skipping is fine'))}</p>
               <p class="tt-react" data-role="react" aria-live="polite"></p>
             </div>
             <form class="tt-card" data-role="survey">
@@ -659,7 +658,6 @@ export function runOnboarding(need, { single = false } = {}) {
         const el = dlg.querySelector('[data-role="react"]');
         el.textContent = r.text;
         el.classList.toggle('warn', r.warn);
-        dlg.querySelector('[data-role="malang"]').src = `assets/mascot/${conflict(t) ? 'malang-oops' : 'malang-home'}.svg`;
         form.querySelectorAll('.tt-tile').forEach((x) => x.classList.toggle('on', x.querySelector('input').checked));
       };
       const money = form.querySelector('[data-role="money"]');
@@ -679,6 +677,13 @@ export function runOnboarding(need, { single = false } = {}) {
         moneyHint.textContent = bad ? (money.value ? tt('5,000원 단위로 5,000원부터 300,000원까지 입력해 주세요', 'Enter 5,000 to 300,000 won in steps of 5,000') : tt('금액을 입력해 주세요', 'Enter an amount')) : hintText;
         return !t.budgetBad;
       };
+      form.addEventListener('click', (e) => {
+        const more = e.target.closest('.tt-more');
+        if (!more) return;
+        const grid = more.closest('.tt-row');
+        grid.querySelectorAll('.tt-folded').forEach((x) => x.classList.remove('tt-folded'));
+        more.remove();
+      });
       form.addEventListener('change', (e) => {
         if (e.target.name === 'tt-budget') showMoney(true);
         else settleSurvey(form, e.target);
@@ -721,7 +726,6 @@ export function runOnboarding(need, { single = false } = {}) {
       dlg.innerHTML = `<div class="onb-page onb-page-remember">
         <div class="onb-col">
           <div class="tt-done">
-            <img class="tt-malang-l" src="assets/mascot/malang-home.svg" alt="" width="120" height="120">
             <h1 id="onb-h" class="onb-h" tabindex="-1">${esc(seeded ? tt('취향을 반영했어요', 'Got your taste') : tt('취향을 기억해 둘게요', 'Saved your taste'))}</h1>
             <p class="onb-lead">${esc(seeded ? tt('다음 추천부터 후보를 고르고 순서를 정할 때 써요', 'From the next search it shapes the options and their order') : tt('예산과 이동은 조건에 넣었어요', 'Budget and getting around went into your conditions'))}</p>
             <section class="tt-mem" aria-labelledby="tt-mem-h">
