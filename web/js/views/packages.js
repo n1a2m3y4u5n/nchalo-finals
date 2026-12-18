@@ -391,7 +391,7 @@ export async function render(root) {
     refit = () => { map.invalidateSize(); frame(map, [...(o ? [[o.lat, o.lng]] : []), ...ctl.points()], pad()); tags.layout(); };
     refit();
     const my = ++mapSeq;
-    Promise.all(routes.map((r) => refineLegs(r, () => { if (my === mapSeq) { ctl.sync(r); tags.layout(); } }))).then(() => { if (my === mapSeq) { routes.forEach((r) => ctl.sync(r)); refit(); } });
+    Promise.all(routes.map((r) => refineLegs(r, () => { if (my === mapSeq) { ctl.sync(r); tags.layout(); } }, { alive: () => my === mapSeq }))).then(() => { if (my === mapSeq) { routes.forEach((r) => ctl.sync(r)); refit(); } });
   }
 
   /** 코스를 바꾼다: 목록·탭을 다시 그리고 지도는 다시 그리지 않고 색과 꼬리표만 바꾼다. */

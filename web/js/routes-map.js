@@ -3,7 +3,7 @@
 // 서버가 직선 근사(parts[].approx, line_approx)로 준 조각은 길 따라 다시 받아 오고(서버는 외부 도보 라우터까지 씀, #377),
 // 끝내 못 받으면 점선 대신 얇고 옅은 실선으로 그린다(실제 길과 헷갈리지 않게 옅게만, #302·#377).
 // 지도 뼈대(타일·틀 맞추기)는 stage.js, 한 패키지를 번호로 그리는 일은 map.js가 하고 여기서는 건드리지 않는다.
-import { api } from './api.js';
+import { api, goodRoute } from './api.js';
 import { esc, won } from './format.js';
 import { getLang } from './i18n.js';
 import { HOMES } from './state.js';
@@ -84,22 +84,19 @@ export function routeOf(pkg) {
   };
 }
 
-const realLine = (r) => r && Array.isArray(r.line) && r.line.length >= 2 && r.fallback !== true && r.approximate !== true;
-/** 길 따라 받은 선. 첫 시도가 비면(외부 라우터가 느릴 때) 잠시 뒤 한 번 더 묻는다(api.route 는 빈 결과도 기억해서 두 번째는 직접 부른다). */
-async function legRoute(area, a, b, mode) {
-  const r = await api.route(area, a, b, mode);
-  if (realLine(r)) return r;
-  await new Promise((ok) => setTimeout(ok, 1500));
-  const again = await api.optional('POST', '/api/route', { area, a: { lat: a.lat, lng: a.lng }, b: { lat: b.lat, lng: b.lng }, mode }).catch(() => null);
-  return realLine(again) ? again : null;
-}
-
-/** 대충 그어 둔 구간(점 4개 이하)을 길 따라 다시 받아 온다. 하나 받을 때마다 onChange. 서버가 직선 근사(fallback)로 답하면 받지 않는다. */
-export function refineLegs(route, onChange) {
-  return Promise.all(route.legs.filter((l) => l.rough && ON_FOOT[l.mode]).map(async (l) => {
-    const r = await legRoute(route.area, l.a, l.b, ON_FOOT[l.mode]);
-    if (r) { l.line = r.line; l.rough = false; if (onChange) onChange(route); }
-  }));
+/** 대충 그어 둔 구간(점 4개 이하)을 길 따라 다시 받아 온다. 하나 받을 때마다 onChange. 서버가 직선 근사(fallback)로 답하면 받지 않는다.
+ * 첫 시도가 비면(외부 라우터가 잠깐 실패) 4·12·30초 뒤에 다시 묻는다(서버 캐시를 거치므로 공개 서버 부담 없음, #404).
+ * 반환 promise 는 첫 시도까지만 기다린다(화면은 곧 그려진다). 다시 묻기까지 끝나면 반환값의 .all 이 끝난다. alive()가 false 면 그만둔다. */
+export function refineLegs(route, onChange, { alive = () => true } = {}) {
+  const apply = (l, r) => { l.line = r.line; l.rough = false; if (onChange) onChange(route); };
+  const later = [];
+  const first = Promise.all(route.legs.filter((l) => l.rough && ON_FOOT[l.mode]).map(async (l) => {
+    const r = await api.route(route.area, l.a, l.b, ON_FOOT[l.mode]);
+    if (goodRoute(r)) { apply(l, r); return; }
+    later.push(api.routeRetry(route.area, l.a, l.b, ON_FOOT[l.mode], { alive }).then((x) => { if (x && alive()) apply(l, x); }));
+  })).then(() => undefined);
+  first.all = first.then(() => Promise.all(later)).then(() => !route.legs.some((l) => l.rough));
+  return first;
 }
 
 function pinIcon(kind, color) {
@@ -280,7 +277,7 @@ const unstash = (k) => { try { return JSON.parse(sessionStorage.getItem(k)); } c
  * 서로 다른 골목 조합만 모은다. 결과는 10분간 이 브라우저 세션에 저장한다. 하나도 못 받으면 [].
  * onChange(route)는 길 따라 다시 그린 구간이 생길 때마다 불린다.
  */
-export async function loadSampleRoutes(ev, { max = 8, onChange, home: at } = {}) {
+export async function loadSampleRoutes(ev, { max = 8, onChange, home: at, alive } = {}) {
   if (!ev) return [];
   // 귀가지: 홈이 정한 집(저장·현재 위치), 없으면 마곡 기준 예시
   const home = at && typeof at.lat === 'number' ? at : HOMES.find((h) => h.id === 'magok');
@@ -304,6 +301,10 @@ export async function loadSampleRoutes(ev, { max = 8, onChange, home: at } = {})
       routes.push(routeOf(pkg));
     }
   }
-  routes.done = Promise.all(routes.map((r) => refineLegs(r, onChange))).then(() => { if (routes.length) stash(key, { t: Date.now(), routes: [...routes] }); });
+  // 길을 못 받아 아직 직선인 구간이 남은 동선은 저장하지 않는다(직선이 10분 동안 굳는 것을 막는다). 다시 묻기까지 다 끝나 직선이 없어졌을 때만 저장한다(#404).
+  const refined = routes.map((r) => refineLegs(r, onChange, { alive }));
+  const settle = () => { if (routes.length && !routes.some((r) => r.legs.some((l) => l.rough))) stash(key, { t: Date.now(), routes: [...routes] }); };
+  routes.done = Promise.all(refined).then(settle);
+  Promise.all(refined.map((p) => p.all)).then(settle);
   return routes;
 }

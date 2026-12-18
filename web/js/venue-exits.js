@@ -1,6 +1,6 @@
 // 공연장 실제 출구를 지도에 그린다(#348). 출구 자료: GET /api/venue-exits (data/venue_exits.json, OSM·공식 안내).
 // 배정된 출구(예약 departure.exit)는 파란 칸으로 강조하고 "여기로 나가요 · 22:18" 라벨과 첫 가게까지 길 따라 걷는 선을 붙인다.
-import { api, MOCK } from './api.js';
+import { api, MOCK, goodRoute } from './api.js';
 import { tt } from './i18n.js';
 import { esc, hm } from './format.js';
 
@@ -68,13 +68,19 @@ export function drawExits(L, layer, doc, { assigned = null, departAt = null, wal
     const b = { lat: walkTo[0], lng: walkTo[1] };
     const halo = L.polyline([], { weight: 8, color: '#fff', opacity: 0.9, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(layer);
     const ln = L.polyline([], { className: 'vx-walk', weight: 4, opacity: 0.9, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(layer);
-    api.route(area || 'auto', a, b, 'walk').then((r) => {
+    const paint = (r) => {
       if (!layer.hasLayer(ln)) return;
-      const real = r && Array.isArray(r.line) && r.line.length >= 2 && r.fallback !== true && r.approximate !== true;
+      const real = goodRoute(r);
       const path = real ? r.line : [[a.lat, a.lng], walkTo];
       ln.setLatLngs(path);
       halo.setLatLngs(real ? path : []);
-      if (!real) ln.setStyle({ weight: 2.5, opacity: 0.5 });
+      if (real) ln.setStyle({ weight: 4, opacity: 0.9 });
+      else ln.setStyle({ weight: 2.5, opacity: 0.5 });
+    };
+    api.route(area || 'auto', a, b, 'walk').then((r) => {
+      paint(r);
+      // 외부 라우터가 잠깐 실패했으면 4·12·30초 뒤에 다시 묻는다(#404)
+      if (!goodRoute(r)) api.routeRetry(area || 'auto', a, b, 'walk', { alive: () => layer.hasLayer(ln) }).then((x) => { if (x) paint(x); });
     });
   }
   const t = departAt ? hm(departAt) : '';

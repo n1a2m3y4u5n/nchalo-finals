@@ -6,7 +6,7 @@
 import { t, tt } from './i18n.js';
 import { esc, hm, won, mins, km } from './format.js';
 import { legLabel } from './ui.js';
-import { api } from './api.js';
+import { api, goodRoute } from './api.js';
 
 export const leafletReady = () => typeof window.L !== 'undefined';
 
@@ -147,8 +147,8 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
     const el = line.getElement && line.getElement();
     if (el) el.setAttribute('tabindex', '-1');
     if (straight && a && b && ROUTE_MODE[leg.mode]) {
-      upgrades.push(api.route(pkg.area || 'jamsil', a, b, ROUTE_MODE[leg.mode]).then((r) => {
-        if (!r || !map._loaded) return 0;
+      const apply = (r) => {
+        if (!r || !map._loaded || !goodRoute(r)) return 0;
         straightLeft -= 1;
         halo.setLatLngs(r.line);
         line.setLatLngs(r.line);
@@ -156,6 +156,12 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
         if (el) el.classList.remove('leg-approx');
         line.setTooltipContent(`${legLabel(leg.mode)} · ${mins(r.minutes ?? leg.minutes)} · ${km(r.distance_km ?? leg.distance_km)}${typeof r.lit_ratio === 'number' ? tt(` · 밝은 길 ${Math.round(r.lit_ratio * 100)}%`, ` · ${Math.round(r.lit_ratio * 100)}% lit`) : ''}`);
         return 1;
+      };
+      upgrades.push(api.route(pkg.area || 'jamsil', a, b, ROUTE_MODE[leg.mode]).then((r) => {
+        if (goodRoute(r)) return apply(r);
+        // 외부 라우터가 잠깐 실패했으면 4·12·30초 뒤에 다시 묻는다(화면을 막지 않고 뒤에서, #404)
+        api.routeRetry(pkg.area || 'jamsil', a, b, ROUTE_MODE[leg.mode], { alive: () => map._loaded && group._map }).then(apply);
+        return 0;
       }));
     }
   }

@@ -3,6 +3,7 @@
 // sections 가 없으면(approx: true, 또는 route 자체가 없음) 회색 파선 직선과 "대략 계산"으로 그린다. 없는 값은 지어내지 않는다.
 import { tt } from './i18n.js';
 import { esc } from './format.js';
+import { api, goodRoute } from './api.js';
 import { ICON } from './ui.js';
 
 const WALK = '#6F82AB';
@@ -221,18 +222,34 @@ export function drawHome(L, layer, hr, map) {
     return { pts: [hr.from, [hr.from[0] + (hr.to[0] - hr.from[0]) * k, hr.from[1] + (hr.to[1] - hr.from[1]) * k]], place };
   }
   const secs = hr.sections;
-  // 도보 구간은 좌표가 없어 앞뒤 구간 끝점을 잇는다.
+  // 도보 구간은 좌표가 없어 앞뒤 구간 끝점을 잇는다. 먼저 직선으로 그려 두고, 서버 길찾기(/api/route)로 길 따라 받으면 같은 모양(점선)을 그 길 위로 옮긴다(#404).
   const ends = secs.map((s) => (s.mode === 'walk' ? null : [s.path[0], s.path[s.path.length - 1]]));
   const rides = [];
+  const follow = (poly, a, z, mode) => { // 걷는 길·택시 도로를 받으면 poly 를 그 선으로 바꾼다. 못 받으면 직선 그대로(4·12·30초 뒤 다시 시도)
+    const m = Math.hypot(a[0] - z[0], (a[1] - z[1]) * 0.8) * 111000;
+    if (!poly || m < 60 || (mode === 'walk' && m > 5500)) return; // 60m 안(역 안 환승)은 따라갈 길이 없고, 5.5km 넘는 도보는 서버가 길을 찾지 않는다
+    const apply = (r) => { if (goodRoute(r) && layer.hasLayer(poly)) poly.setLatLngs(r.line); };
+    const ar = { lat: a[0], lng: a[1] };
+    const zr = { lat: z[0], lng: z[1] };
+    api.route('auto', ar, zr, mode).then((r) => {
+      if (goodRoute(r)) { apply(r); return; }
+      api.routeRetry('auto', ar, zr, mode, { alive: () => layer.hasLayer(poly) }).then(apply);
+    });
+  };
   secs.forEach((s, i) => {
     if (s.mode === 'walk') {
       const a = i === 0 ? hr.from : (ends[i - 1] || [])[1];
       const z = i === secs.length - 1 ? hr.to : (ends[i + 1] || [])[0];
-      if (a && z) add(L.polyline([a, z], { ...pane, color: WALK, weight: 6, opacity: 1, dashArray: '0.1 11', lineCap: 'round' }));
+      if (a && z) follow(add(L.polyline([a, z], { ...pane, color: WALK, weight: 6, opacity: 1, dashArray: '0.1 11', lineCap: 'round' })), a, z, 'walk');
       return;
     }
     if (s.path.length < 2) return;
-    if (s.mode === 'taxi') { add(L.polyline(s.path, { ...pane, color: GRAY, weight: 5, opacity: 1, dashArray: '10 8', lineCap: 'butt' })); return; }
+    if (s.mode === 'taxi') {
+      const a = s.path[0];
+      const z = s.path[s.path.length - 1];
+      follow(add(L.polyline(s.path, { ...pane, color: GRAY, weight: 5, opacity: 1, dashArray: '10 8', lineCap: 'butt', lineJoin: 'round' })), a, z, 'car');
+      return;
+    }
     rides.push(s);
   });
   rides.forEach((s) => add(L.polyline(s.path, { ...pane, color: '#fff', weight: 12, opacity: 1, lineCap: 'round', lineJoin: 'round' })));

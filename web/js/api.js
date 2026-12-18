@@ -276,19 +276,36 @@ async function events(area) {
 }
 
 const routeCache = new Map();
+/** 길 따라 받은 진짜 선인가(서버가 직선 근사 fallback·approximate 로 답한 것은 아니다). */
+export const goodRoute = (r) => !!r && Array.isArray(r.line) && r.line.length > 1 && r.fallback !== true && r.approximate !== true;
 /**
- * Real walking/bike route between two points via POST /api/route {area, a, b, mode} -> {line, distance_km, minutes, ...}.
- * Resolves to null when the endpoint does not exist or fails, so the map can draw a straight line.
+ * Real walking/bike/car route between two points via POST /api/route {area, a, b, mode} -> {line, distance_km, minutes, ...}.
+ * mode: walk|night_safe|run, car(택시, #404). Resolves to null when the endpoint does not exist or fails, so the map can draw a straight line.
+ * 못 받은 것·서버가 직선 근사로 답한 것은 기억하지 않는다(외부 라우터가 잠깐 실패해도 다음 요청에서 다시 받는다, #404).
  */
 function route(area, a, b, mode = 'walk') {
   const k = `${area}|${a.lat.toFixed(5)},${a.lng.toFixed(5)}|${b.lat.toFixed(5)},${b.lng.toFixed(5)}|${mode}`;
   if (routeCache.has(k)) return routeCache.get(k);
-  // 임시 지역(g_…, 3개 지역 밖·전국 #375)은 서버 보행망이 없어 묻지 않는다(422 대신 바로 직선·leg 좌표)
-  const p = (MOCK || /^g_/.test(String(area)) ? Promise.resolve(null) : optional('POST', '/api/route', { area, a: { lat: a.lat, lng: a.lng }, b: { lat: b.lat, lng: b.lng }, mode }))
+  // 임시 지역(g_…)도 그대로 묻는다: 서버가 그 지역의 로컬 보행망(없으면 외부 라우터)으로 길을 찾는다(서버 #377·#404)
+  const p = (MOCK ? Promise.resolve(null) : optional('POST', '/api/route', { area, a: { lat: a.lat, lng: a.lng }, b: { lat: b.lat, lng: b.lng }, mode }))
     .then((r) => (r && Array.isArray(r.line) && r.line.length > 1 ? r : null))
-    .catch(() => null);
+    .catch(() => null)
+    .then((r) => { if (!goodRoute(r)) routeCache.delete(k); return r; });
   routeCache.set(k, p);
   return p;
+}
+
+/** 외부 라우터가 잠깐 실패했을 때 물러서며(4초, 12초, 30초 뒤) 다시 묻는다. 서버 캐시를 거치므로 공개 서버에는 부담이 없다. 진짜 선이 오면 그것, 끝내 못 받으면 null. alive()가 false 면 그만둔다. */
+const RETRY_MS = [4000, 12000, 30000];
+async function routeRetry(area, a, b, mode = 'walk', { alive = () => true, delays = RETRY_MS } = {}) {
+  if (MOCK) return null;
+  for (const ms of delays) {
+    await new Promise((ok) => setTimeout(ok, ms));
+    if (!alive()) return null;
+    const r = await route(area, a, b, mode);
+    if (goodRoute(r)) return r;
+  }
+  return null;
 }
 
 export const api = {
@@ -298,6 +315,7 @@ export const api = {
   optional,
   events,
   route,
+  routeRetry,
   /** The in-browser booking API, for a live server that has no booking routes yet. */
   fake: async (method, path, body) => {
     const r = await fakeCall(method, path, body);
