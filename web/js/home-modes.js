@@ -1,0 +1,61 @@
+// 집까지 이동 수단 비교(#419): 네이버·카카오 길찾기처럼 대중교통 · 자차 · 택시를 한 줄에, 아래에 집 문 앞 구간.
+// 값은 home_plan(#406·#413): route{route_minutes, fare_won, transfer_text, sections[mode subway|bus|walk]},
+// car{minutes, distance_km, toll_won, fuel_won, source kakao|estimate, approx}, taxi{fare_won, minutes, to?},
+// last_mile{mode walk|taxi, from, minutes, fare_won?, note?}, intercity{terminal, kind}.
+import { tt } from './i18n.js';
+import { esc } from './format.js';
+
+const num = (v) => typeof v === 'number' && Number.isFinite(v);
+const m0 = (v) => Math.round(v);
+const won = (v) => `${Math.round(v).toLocaleString('ko-KR')}${tt('원', ' KRW')}`;
+const dur = (m) => (m >= 60 ? tt(`${Math.floor(m / 60)}시간 ${m0(m % 60) ? `${m0(m % 60)}분` : ''}`.trim(), `${Math.floor(m / 60)} h ${m0(m % 60)} min`) : tt(`${m0(m)}분`, `${m0(m)} min`));
+
+export const homePlanOf = (pkg) => (pkg && (pkg.home_plan || (pkg.ride_home && pkg.ride_home.home_plan))) || null;
+
+/** 수단별 {key, label, time, cost, note}. 값이 없는 수단은 뺀다. */
+export function homeModes(hp) {
+  if (!hp) return [];
+  const out = [];
+  const lm = hp.last_mile && num(hp.last_mile.minutes) ? hp.last_mile : null;
+  const r = hp.route || {};
+  const secs = Array.isArray(r.sections) ? r.sections : [];
+  const bus = secs.filter((s) => s && s.mode === 'bus');
+  const ic = hp.intercity || null;
+  if (num(r.route_minutes)) {
+    const total = r.route_minutes + (lm && lm.mode === 'walk' ? lm.minutes : 0);
+    const via = ic ? tt(`${ic.terminal}까지${ic.kind ? `, ${ic.kind} 따로` : ''}`, `to ${ic.terminal}${ic.kind ? `, ${ic.kind} extra` : ''}`)
+      : bus.length ? tt(`버스 ${bus.map((b) => b.bus_no || b.line).filter(Boolean).slice(0, 2).join('·')} 포함`, `incl. bus ${bus.map((b) => b.bus_no || b.line).filter(Boolean).slice(0, 2).join('·')}`)
+        : r.transfer_text || '';
+    out.push({ key: 'transit', label: tt('대중교통', 'Transit'), time: dur(total), cost: num(r.fare_won) ? won(r.fare_won) : '', note: via });
+  } else if (hp.mode === 'subway' || hp.mode === 'intercity') {
+    out.push({ key: 'transit', label: tt('대중교통', 'Transit'), time: tt('경로 어림', 'approx.'), cost: '', note: hp.station ? tt(`${hp.station}역에서`, `from ${hp.station}`) : '' });
+  }
+  const c = hp.car;
+  if (c && num(c.minutes)) {
+    const cost = (num(c.fuel_won) ? c.fuel_won : 0) + (num(c.toll_won) ? c.toll_won : 0);
+    out.push({ key: 'car', label: tt('자차', 'Car'), time: `${c.approx ? tt('약 ', '~') : ''}${dur(c.minutes)}`, cost: cost ? won(cost) : '',
+      note: [num(c.distance_km) ? `${c.distance_km.toFixed(c.distance_km < 10 ? 1 : 0)}km` : '', num(c.toll_won) && c.toll_won > 0 ? tt(`통행료 ${won(c.toll_won)}${c.toll_approx ? '쯤' : ''}`, `toll ${won(c.toll_won)}`) : '', tt('기름값', 'fuel')].filter(Boolean).join(' · ') });
+  }
+  const t = hp.taxi;
+  if (t && num(t.minutes) && num(t.fare_won)) {
+    out.push({ key: 'taxi', label: tt('택시', 'Taxi'), time: `${t.approx ? tt('약 ', '~') : ''}${dur(t.minutes)}`, cost: won(t.fare_won),
+      note: t.to ? tt(`${t.to}까지`, `to ${t.to}`) : t.out_of_city_surcharge ? tt('시계 외 할증', 'out-of-city surcharge') : '' });
+  }
+  return out;
+}
+
+export function homeModesHTML(pkg) {
+  const hp = homePlanOf(pkg);
+  const modes = homeModes(hp);
+  if (modes.length < 2) return '';
+  const lm = hp.last_mile && num(hp.last_mile.minutes) ? hp.last_mile : null;
+  const lmText = lm ? tt(`${lm.from || '내린 곳'}에서 집 문 앞까지 ${lm.mode === 'taxi' ? '택시' : '걸어서'} ${dur(lm.minutes)}${num(lm.fare_won) ? ` · ${won(lm.fare_won)}` : ''}`,
+    `${lm.from || 'Stop'} to your door: ${lm.mode === 'taxi' ? 'taxi' : 'walk'} ${dur(lm.minutes)}`) : '';
+  const carSrc = hp.car && hp.car.source === 'kakao' ? tt('자차: 카카오모빌리티', 'Car: Kakao Mobility') : hp.car ? tt('자차: 거리 기준 어림', 'Car: estimated from distance') : '';
+  return `<section class="hm" aria-label="${esc(tt('집까지 가는 방법', 'Ways home'))}">
+    <h3 class="hm-h">${esc(tt('집까지 가는 방법', 'Ways home'))}</h3>
+    <ul class="hm-grid">${modes.map((m) => `<li class="hm-c is-${m.key}"><span class="hm-l">${esc(m.label)}</span><b class="hm-t num">${esc(m.time)}</b>${m.cost ? `<span class="hm-cost num">${esc(m.cost)}</span>` : ''}${m.note ? `<span class="hm-n">${esc(m.note)}</span>` : ''}</li>`).join('')}</ul>
+    ${lmText ? `<p class="hm-lm">${esc(lmText)}${lm.note ? `<span>${esc(lm.note)}</span>` : ''}</p>` : ''}
+    ${carSrc ? `<p class="hm-src">${esc(carSrc)}</p>` : ''}
+  </section>`;
+}

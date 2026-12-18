@@ -3,6 +3,7 @@
 //  B2차-2 286:15 / 286:130 장소 시트: 위 지도 + 개요·메뉴 탭(줄은 "아이콘 · 이름 · 값(오른쪽)")
 //  B2차-4 288:19 길 단계: 막차 여유 한 줄 + 숫자 셋 + 수단 막대 + 시각 목록. PC 288:415 는 오른쪽 패널
 // 서버가 준 패키지 값만 쓴다. 사진·별점·리뷰 수·영업시간은 서버에 없으니 그리지 않는다(없는 칸은 줄째 뺀다).
+import { homeModesHTML } from '../home-modes.js';
 import { tt } from '../i18n.js';
 import { esc, hm, won } from '../format.js';
 import { ICON, homePlan, openSheet, closeSheet, toast } from '../ui.js';
@@ -161,6 +162,7 @@ export function itinHTML(pkg, i, { more = '', party = null, sources = 0 } = {}) 
         <ol class="ci-list">${rows.join('')}</ol>
         <div class="ci-sum">${sources > 0 ? `<span class="ci-src-n">${ico('doc')}${esc(tt(`자료 ${sources}곳`, `${sources} sources`))}</span>` : '<span></span>'}
           <button type="button" class="ci-more" data-itin-route="${i}" aria-haspopup="dialog">${esc(tt('길 단계 보기', 'Route steps'))}${ico('chevR')}</button></div>
+        ${homeModesHTML(pkg)}
       </div>
     </div>
     <a class="ci-go" href="#/package/${encodeURIComponent(pkg.id)}" data-open="${esc(pkg.id)}" data-msg="${i}">${esc(tt('이 코스로 정하기', 'Choose this plan'))}</a>

@@ -307,3 +307,17 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 .home-vn:empty, .ac-vn:empty { display: none; }
 .home-vn .vn { margin: 12px 0; }
 .ac-vn .vn { margin: 8px 0 12px; }
+/* 집까지 가는 방법(#419): 대중교통 | 자차 | 택시 */
+.hm { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--nc-border); border-radius: 14px; background: var(--nc-surface); }
+.hm-h { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: var(--nc-text); }
+.hm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.hm-c { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px; border-radius: 10px; background: var(--nc-surface-2); }
+.hm-c.is-transit { background: var(--nc-accent-soft); }
+.hm-l { font-size: 12px; font-weight: 700; color: var(--nc-text-muted); }
+.hm-c.is-transit .hm-l { color: var(--nc-accent-ink); }
+.hm-t { font-size: 17px; font-weight: 800; color: var(--nc-text); line-height: 1.25; }
+.hm-cost { font-size: 13px; font-weight: 600; color: var(--nc-text); }
+.hm-n { font-size: 11px; line-height: 1.35; color: var(--nc-text-muted); }
+.hm-lm { margin: 8px 0 0; font-size: 13px; color: var(--nc-text); }
+.hm-lm span { display: block; font-size: 11px; color: var(--nc-text-muted); }
+.hm-src { margin: 4px 0 0; font-size: 11px; color: var(--nc-text-muted); }
