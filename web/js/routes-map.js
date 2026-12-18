@@ -1,12 +1,14 @@
 // 홈 지도(Figma 확정안 79:431·98:791): 여러 동선을 한 지도에 색깔별로 겹쳐 그린다.
 // 선은 서버가 준 패키지의 걷기·따릉이 구간(필요하면 POST /api/route로 길 따라 다시 그림), 핀은 가게 종류 아이콘이다.
-// 서버가 직선 근사(parts[].approx, line_approx)로 준 조각은 점선으로 그려 실제 길과 헷갈리지 않게 한다(#302).
+// 서버가 직선 근사(parts[].approx, line_approx)로 준 조각은 길 따라 다시 받아 오고(서버는 외부 도보 라우터까지 씀, #377),
+// 끝내 못 받으면 점선 대신 얇고 옅은 실선으로 그린다(실제 길과 헷갈리지 않게 옅게만, #302·#377).
 // 지도 뼈대(타일·틀 맞추기)는 stage.js, 한 패키지를 번호로 그리는 일은 map.js가 하고 여기서는 건드리지 않는다.
 import { api } from './api.js';
 import { esc, won } from './format.js';
 import { getLang } from './i18n.js';
 import { HOMES } from './state.js';
 import { drawPath, fadeIn, popIn, reduced, dur } from './motion.js';
+import { eventArea } from './conditions.js';
 
 const FALLBACK = ['#1f5bff', '#e5484d', '#f76b15', '#d6409f', '#12a594', '#30a46c', '#1b2a4a', '#e09b00'];
 /** 동선 색 n번(1부터). 토큰 --nc-route-n, 없으면 기본값. */
@@ -28,6 +30,8 @@ export function inkOn(hex) {
 
 const PIN_ICON = { restaurant: 'meat', food: 'meat', bar: 'bar', pub: 'bar', izakaya: 'izakaya', cafe: 'dessert', dessert: 'dessert', bakery: 'dessert', venue: 'venue' };
 const ON_FOOT = { walk: 'night_safe', bike: 'walk', run: 'run' }; // 서버 /api/route 모드
+const APPROX_W = 2.5;
+const APPROX_O = 0.55;
 const flat = (route) => route.legs.flatMap((l) => l.line);
 const solidOf = (route) => route.legs.filter((l) => !l.rough).map((l) => l.line);
 const roughOf = (route) => route.legs.filter((l) => l.rough).map((l) => l.line);
@@ -80,11 +84,21 @@ export function routeOf(pkg) {
   };
 }
 
-/** 대충 그어 둔 구간(점 4개 이하)을 길 따라 다시 받아 온다. 하나 받을 때마다 onChange. */
+const realLine = (r) => r && Array.isArray(r.line) && r.line.length >= 2 && r.fallback !== true && r.approximate !== true;
+/** 길 따라 받은 선. 첫 시도가 비면(외부 라우터가 느릴 때) 잠시 뒤 한 번 더 묻는다(api.route 는 빈 결과도 기억해서 두 번째는 직접 부른다). */
+async function legRoute(area, a, b, mode) {
+  const r = await api.route(area, a, b, mode);
+  if (realLine(r)) return r;
+  await new Promise((ok) => setTimeout(ok, 1500));
+  const again = await api.optional('POST', '/api/route', { area, a: { lat: a.lat, lng: a.lng }, b: { lat: b.lat, lng: b.lng }, mode }).catch(() => null);
+  return realLine(again) ? again : null;
+}
+
+/** 대충 그어 둔 구간(점 4개 이하)을 길 따라 다시 받아 온다. 하나 받을 때마다 onChange. 서버가 직선 근사(fallback)로 답하면 받지 않는다. */
 export function refineLegs(route, onChange) {
   return Promise.all(route.legs.filter((l) => l.rough && ON_FOOT[l.mode]).map(async (l) => {
-    const r = await api.route(route.area, l.a, l.b, ON_FOOT[l.mode]);
-    if (r && Array.isArray(r.line) && r.line.length > 2) { l.line = r.line; l.rough = false; if (onChange) onChange(route); }
+    const r = await legRoute(route.area, l.a, l.b, ON_FOOT[l.mode]);
+    if (r) { l.line = r.line; l.rough = false; if (onChange) onChange(route); }
   }));
 }
 
@@ -136,7 +150,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
     const opt = { interactive: false, lineCap: 'round', lineJoin: 'round' };
     const halo = L.polyline(solidOf(r), { ...opt, color: '#fff', weight: 8, opacity: 0.95 }).addTo(layer);
     const line = L.polyline(solidOf(r), { ...opt, color, weight: 4.5 }).addTo(layer);
-    const approx = L.polyline(roughOf(r), { ...opt, color, weight: 3.5, opacity: 0.85, dashArray: '2 8' }).addTo(layer); // 직선 근사(#302)
+    const approx = L.polyline(roughOf(r), { ...opt, color, weight: APPROX_W, opacity: APPROX_O }).addTo(layer); // 끝내 길을 못 받은 직선 근사: 점선 대신 얇고 옅은 실선(#377)
     const pins = r.pins.map((p) => L.marker([p.lat, p.lng], { icon: pinIcon(p.kind, color), interactive: false, keyboard: false, zIndexOffset: 100 + (routes.length - i) }).addTo(layer));
     let bubble = null;
     if (bubbles && r.price != null && path.length) {
@@ -168,7 +182,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
       const dim = sel >= 0 && !on;
       it.line.setStyle({ weight: on ? 7 : 4.5, opacity: dim ? 0.8 : 1 });
       it.halo.setStyle({ weight: on ? 11 : 8, opacity: dim ? 0.8 : 0.95 });
-      it.approx.setStyle({ weight: on ? 5 : 3.5, opacity: dim ? 0.7 : 0.85 });
+      it.approx.setStyle({ weight: on ? 3.5 : APPROX_W, opacity: dim ? 0.4 : APPROX_O });
       it.pins.forEach((p, k) => { p.setZIndexOffset((on ? 700 : 100) + k); const el = p.getElement(); if (el) el.style.opacity = dim ? '0.85' : ''; });
       if (it.bubble) it.bubble.setZIndexOffset(on ? 900 : 800);
     });
@@ -230,7 +244,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
       const h = drawPath(it.halo, { delay });
       const l = drawPath(it.line, { delay });
       it.anims = [h, l];
-      if (it.approx._path) fadeIn(it.approx._path, { delay }); // 점선은 길이로 그을 수 없어 옅게 나타낸다
+      if (it.approx._path) fadeIn(it.approx._path, { delay }); // 직선 근사 조각은 길이로 긋지 않고 옅게 나타낸다
       const ms = l.ms || dur('--nc-dur-draw', 900);
       it.pins.forEach((p, k) => { const el = p.getElement(); if (el && !el.classList.contains('is-dup')) popIn(el, { delay: delay + (ms * (k + 1)) / (it.pins.length + 1) + k * 80 }); }); // 확인 12: 선이 닿을 때 핀 팝, 80ms 간격
       const be = it.bubble && it.bubble.getElement();
@@ -265,8 +279,9 @@ export async function loadSampleRoutes(ev, { max = 8, onChange, home: at } = {})
   const key = `nchalo.home.routes.v2:${ev.id}:${home ? `${home.lat.toFixed(3)},${home.lng.toFixed(3)}` : '-'}:${getLang()}`;
   const hit = unstash(key);
   if (hit && Date.now() - hit.t < TTL && Array.isArray(hit.routes)) return hit.routes;
+  const evArea = eventArea(ev); // 3개 지역 밖 공연은 area:'auto' + 공연장 좌표(서버 #309)
   const base = {
-    area: ev.area || 'jamsil', mode: 'event', event_id: ev.id, start: ev.end || undefined, duration_min: 180, party_size: 2,
+    ...(evArea || { area: ev.area || 'jamsil' }), mode: 'event', event_id: ev.id, start: ev.end || undefined, duration_min: 180, party_size: 2,
     home: home ? { lat: home.lat, lng: home.lng } : null, gender: null, lang: getLang(),
   };
   const plans = await Promise.allSettled(VARIANTS.map((v) => api.post('/api/plan?k=5', { ...base, ...v })));

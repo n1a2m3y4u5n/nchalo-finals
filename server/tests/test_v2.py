@@ -168,6 +168,14 @@ class RouteTests(V2Base):
         self.assertEqual(r.json()["echo"]["mode"], "walk")
         self.assertEqual(r.json()["echo"]["a"], {"lat": 37.511, "lng": 127.098})
 
+    def test_route_accepts_temp_area_and_auto(self):
+        """임시 지역(g_…)과 auto 는 지역 목록에 없어도 길찾기를 받는다(#377). 모르는 일반 id 는 그대로 422."""
+        for area in ("g_37498_127028", "auto"):
+            r = self.c.post("/api/route", json={"area": area, "a": [37.4979, 127.0276], "b": [37.5005, 127.036]})
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertEqual(r.json()["echo"]["area"], area)
+        self.assertError(self.c.post("/api/route", json={"area": "g_abc", "a": [37.5, 127.0], "b": [37.5, 127.0]}), 422, "지역")
+
     def test_route_errors(self):
         self.assertError(self.c.post("/api/route", json={"a": {"lat": 37.5, "lng": 127.0}}), 422, "도착")
         self.assertError(self.c.post("/api/route", json={"a": [37.5, 127.0], "b": [37.5, 127.0],

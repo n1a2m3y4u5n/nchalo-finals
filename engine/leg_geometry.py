@@ -94,7 +94,12 @@ def _road(area: str, a, b) -> list | None:
     except Exception:  # noqa: BLE001 - 경로 실패는 직선 근사로
         return None
     line = (r or {}).get("line")
-    return line if isinstance(line, list) and len(line) >= 2 else None
+    if isinstance(line, list) and len(line) >= 2:
+        return line
+    # 그래프가 없는 곳(임시 지역·그래프 밖 좌표): 외부 보행 라우터(캐시·시간 제한 있음), 안 되면 직선 근사(#377)
+    from . import extroute
+    ext = extroute.foot_route(a, b)
+    return ext["line"] if ext else None
 
 
 def _piece(mode: str, line: list | None, a, b, approx: bool | None = None) -> dict:

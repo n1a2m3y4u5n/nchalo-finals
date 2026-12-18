@@ -8,7 +8,9 @@ apply(packages, q): 완성된 패키지에 선택 기능 결과(실내 택시 �
 """
 from __future__ import annotations
 
-from . import carplan, farhome, lastmile, leg_geometry, live_transit, party, transit_route, weather_pref
+from concurrent.futures import ThreadPoolExecutor
+
+from . import carplan, extroute, farhome, lastmile, leg_geometry, live_transit, party, transit_route, weather_pref
 
 
 def route_ok(q: dict, route: list[dict], legs: list[dict]) -> bool:
@@ -28,4 +30,9 @@ def apply(packages: list[dict], q: dict) -> list[dict]:
     packages = [lastmile.apply(p, q) for p in packages]   # 내린 역 → 집 문 앞(도보·택시, #375)
     packages = [farhome.finalize(live_transit.apply(p, q), q) for p in packages]   # 서울 밖 집(#318)
     packages = party.apply(packages, q)   # 청소년·어린이 동행 설명(#379)
-    return [leg_geometry.apply(p) for p in packages]   # 지도 선을 길 따라(walknet·ODsay), 없으면 approx(#302)
+    # 지도 선을 길 따라(walknet·ODsay), 그래프 밖은 외부 도보 라우터(#377), 없으면 approx(#302).
+    # 외부 호출이 끼면 패키지마다 기다리지 않도록 나란히 돌린다(패키지끼리 공유하는 값은 락 있는 캐시뿐).
+    if len(packages) > 1 and not extroute.disabled():
+        with ThreadPoolExecutor(max_workers=min(5, len(packages))) as pool:
+            return list(pool.map(leg_geometry.apply, packages))
+    return [leg_geometry.apply(p) for p in packages]
