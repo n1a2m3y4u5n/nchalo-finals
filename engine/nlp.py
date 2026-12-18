@@ -264,6 +264,10 @@ def _event_for(area: str | None, kind: str | None, venue: str | None, day, now):
     return sorted(up or evs, key=lambda e: (e["start"][:10], -(e.get("expected_attendance") or 0), e["start"]))[0]
 
 
+# 공연·경기를 보지 않는다는 말(#756). web/js/conditions.js NO_SHOW_RE 와 같은 뜻
+NO_SHOW_RE = re.compile(r"(공연|콘서트|경기|행사|팬미팅)\s*(은|는|을|를)?\s*(안\s*봐|안\s*보|않|없|말고)|(공연|콘서트|경기|행사)\s*없이|no\s+(show|event|concert|game)", re.I)
+
+
 def parse_request(text: str, defaults: dict | None = None) -> dict:
     """규칙 기반 파서. defaults 의 값은 문장에서 못 찾은 필드에 쓴다(예: {"area":"jamsil","now":iso})."""
     d = dict(defaults or {})
@@ -320,6 +324,8 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
     mode = None
     low_ev = low.replace("경기도", "")   # '경기도 광명'의 '경기'는 경기(시합)가 아니다(#97)
     kind = next((k for k, ws in EVENT_KIND for w in ws if w in low_ev), None)
+    if kind and NO_SHOW_RE.search(t):   # '공연 없이'·'공연은 안 봐요'는 행사 모드가 아니다(#756)
+        kind = None
     if kind:
         mode = "event"
     elif any(w in low for w in FOREIGN_WORDS) or ascii_ratio > 0.8:

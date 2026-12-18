@@ -1046,7 +1046,8 @@ def conversation_slots(deps: ServerDeps, external: ExternalService, body: Concie
 def known_home(body: ConciergeRequest) -> dict:
     """앱(홈 탑승권)이 보낸 귀가지 → slot_state 인자(#275)."""
     return {"home": body.home.model_dump() if body.home else None, "home_name": body.home_name,
-            "party_ages": body.party_ages.model_dump() if body.party_ages else None}
+            "party_ages": body.party_ages.model_dump() if body.party_ages else None,
+            "app_start": body.start if body.mode != "event" else None}   # 앱이 고른 날짜·시작 시각(#756, N01)
 
 
 def ask_of(state: SlotState, lang: str, suggestions: list[str] | None = None) -> dict:
