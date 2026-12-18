@@ -1,6 +1,7 @@
 """O8 Claude AI 기능 (SPEC-v2 §2 O8).
 
 - POST /api/concierge            Claude 도구 호출 컨시어지(엔진 함수가 도구). 키 없으면 규칙 기반.
+- POST /api/concierge/stream     같은 답을 SSE 로, 도구 호출·생각 과정을 먼저 보낸다(#378, ai_live.py).
 - POST /api/plogging/verify-ai   Claude 비전 판정 + engine.plogging.verify 규칙 판정, 둘 다 통과해야 인증.
 - POST /api/ai/describe-alley    골목 데이터로 2~3문장 소개(가벼운 모델). 키 없으면 템플릿 문장.
 
@@ -41,6 +42,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import anyvenue
 from .ai_budget import AiBudget
+from .ai_live import CONCIERGE_STREAM_PATH, emit_to, step_label, stream_response, thinking_excerpt, tool_summary
 from .clock import app_now, app_now_iso
 from .cards import (collect_sources, last_train_cards, places_card, plan_cards, sources_card, weather_card,
                     web_search_calls)
@@ -68,6 +70,8 @@ DEFAULT_LIGHT_MODEL = "claude-haiku-5-5"
 # 서버 측 거절 대체(fallbacks="default")를 받는 모델(claude-api 스킬: Sonnet 5.5 는 "default" 형식만, Claude API 에서만)
 SERVER_FALLBACK_MODELS = {"claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-5", "claude-fable-5-1"}
 SERVER_FALLBACK_BETA = "server-side-fallback-2026-07-01"
+THINKING_UPDATES_BETA = "thinking-display-updates-2026-08-18"  # 도구 호출 사이 진행 메모(실시간 화면, #378)
+THINKING_UPDATES_MODELS = {"claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5", "claude-fable-5-1"}
 
 # Anthropic 서버 측 웹 검색(서버가 실행하므로 우리 쪽 run_tool 을 거치지 않는다). NCHALO_WEB_SEARCH=0 이면 뺀다
 WEB_SEARCH_TOOL = {"type": "web_search_20250305", "name": "web_search", "max_uses": 3,
@@ -264,7 +268,7 @@ class AiService:
     def create(self, kind: str, *, model: str, timeout: float, **kw) -> Any:
         client = self._get_client()
         if self.server_fallback and model in SERVER_FALLBACK_MODELS:
-            kw["betas"] = [SERVER_FALLBACK_BETA]
+            kw["betas"] = [*kw.get("betas", []), SERVER_FALLBACK_BETA]
             kw["fallbacks"] = "default"
         t0 = time.monotonic()
         try:
@@ -299,10 +303,11 @@ class AiService:
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
     def concierge(self, deps: ServerDeps, external: ExternalService, body: ConciergeRequest,
-                  client: str | tuple[str, str], trip: Any = None, party: str | None = None) -> dict:
+                  client: str | tuple[str, str], trip: Any = None, party: str | None = None,
+                  emit: Callable[[dict], None] | None = None) -> dict:
         """party: 세션 id(취향 모델 일행). 있으면 /api/plan 과 같이 후보 순서를 취향으로 바꾼다(#127)."""
         ctx = ToolCtx(deps=deps, external=external, lang=body.lang, area=body.area, event_id=body.event_id, trip=trip,
-                      center=body.center.model_dump() if body.center else None, party=party)
+                      center=body.center.model_dump() if body.center else None, party=party, emit=emit)
         out = self._concierge(ctx, deps, external, body, client, trip)
         if isinstance(out, dict) and ctx.ranked is not None and "_ranked" not in out:
             out = {**out, "_ranked": ctx.ranked}  # 라우트가 plan_id 를 정한 뒤 노출을 기록하고 지운다
@@ -364,21 +369,37 @@ class AiService:
             }
             if rnd == MAX_TOOL_ROUNDS:
                 kw["tool_choice"] = {"type": "none"}  # 라운드 상한: 도구 없이 지금까지 결과로 답한다
+            if ctx.emit is not None and self.model in THINKING_UPDATES_MODELS:  # 실시간 화면(#378): 도구 호출 사이 진행 메모를 받아 짧게 보인다. 비용은 같다(표시만 바뀜)
+                kw["thinking"] = {"type": "adaptive", "display": "updates"}
+                kw["betas"] = [THINKING_UPDATES_BETA]
             t_round = time.monotonic()
+            step = "model" if rnd == 0 else "model_more"
+            sid = live_start(ctx, step)
             try:
                 resp = self.create("concierge", model=self.model, timeout=min(self.call_timeout, remaining), **kw)
             except AiCallError as e:
+                live_done(ctx, sid, step, ok=False)
                 return rule_concierge(ctx, body, e.reason, tool_calls=tool_calls, sources=(found_src, cited_src))
             served = getattr(resp, "model", None) or self.model
             stop_reason = getattr(resp, "stop_reason", None)
             if stop_reason == "refusal":
                 return rule_concierge(ctx, body, "refusal", tool_calls=tool_calls, sources=(found_src, cited_src))
             content = list(getattr(resp, "content", None) or [])
+            live_done(ctx, sid, step)
+            thought = [_battr(b, "thinking", "") or "" for b in content if _btype(b) == "thinking"]
+            if stop_reason == "tool_use":  # 도구를 부르기 전에 한 말("막차부터 볼게요")도 진행 메모로
+                thought += [_battr(b, "text", "") or "" for b in content if _btype(b) == "text"]
+            said = thinking_excerpt(thought)
+            if ctx.emit is not None:
+                log.debug("concierge live round=%d thinking_chars=%d shown=%d", rnd, sum(map(len, thought)), len(said))
+            if said:
+                emit_to(ctx.emit, {"type": "thinking", "text": said})
             # thinking·server_tool_use·web_search_tool_result 블록 포함 그대로(서버 도구 블록은 바꾸면 400)
             messages.append({"role": "assistant", "content": content})
             for ws in web_search_calls(content):  # 웹 검색 호출도 tool_calls 에 남긴다(ms 는 그 API 호출 한 번의 전체 시간)
                 tool_calls.append({"name": "web_search", "input_summary": summarize_input({"query": ws["query"]}),
                                    "ok": ws["ok"], "ms": int((time.monotonic() - t_round) * 1000)})
+                live_done(ctx, live_start(ctx, "web_search"), "web_search", ws["ok"])
             collect_sources(content, found_src, cited_src)
             uses = [b for b in content if _btype(b) == "tool_use"]
             if stop_reason == "tool_use" and uses:
@@ -518,6 +539,20 @@ class ToolCtx:
     center: dict | None = None         # area="auto"(핵심 3개 지역 밖 공연, #309)일 때 동선 중심 {lat,lng,name?}
     party: str | None = None           # 세션 id. 취향 모델이 후보 순서를 바꿀 때 쓴다(#127)
     ranked: Any = None                 # preference.Ranked: 마지막 plan_packages 결과의 취향 순서(노출 기록용)
+    emit: Callable[[dict], None] | None = None  # 실시간 진행(#378). 없으면 보내지 않는다
+    seq: int = 0                       # 진행 줄 id
+
+
+def live_start(ctx: ToolCtx, name: str) -> str:
+    ctx.seq += 1
+    sid = f"s{ctx.seq}"
+    emit_to(ctx.emit, {"type": "tool_start", "id": sid, "name": name, "label": step_label(name)})
+    return sid
+
+
+def live_done(ctx: ToolCtx, sid: str, name: str, ok: bool = True, summary: str = "") -> None:
+    emit_to(ctx.emit, {"type": "tool_done", "id": sid, "name": name, "ok": ok, "summary": summary if ok else "받지 못했어요",
+                       "label": step_label(name, done=True)})
 
 
 @dataclass
@@ -1010,6 +1045,7 @@ def run_tool(ctx: ToolCtx, by_name: dict[str, Tool], block: Any, log_calls: list
     name = _battr(block, "name")
     inp = _battr(block, "input") or {}
     tid = _battr(block, "id")
+    sid = live_start(ctx, str(name))
     t0 = time.monotonic()
     tool = by_name.get(name) or next((t for n, t in by_name.items() if n.lower() == str(name).lower()), None)
     err: str | None = None
@@ -1033,6 +1069,7 @@ def run_tool(ctx: ToolCtx, by_name: dict[str, Tool], block: Any, log_calls: list
             err = f"도구 실행 오류: {type(e).__name__}"
     log_calls.append({"name": name, "input_summary": summarize_input(inp), "ok": err is None,
                       "ms": int((time.monotonic() - t0) * 1000)})
+    live_done(ctx, sid, str(name), err is None, tool_summary(str(name), result) if err is None else "")
     if err is not None:
         return {"type": "tool_result", "tool_use_id": tid, "content": err, "is_error": True}
     text = json.dumps(to_jsonable(result), ensure_ascii=False, separators=(",", ":"))
@@ -1200,6 +1237,8 @@ def rule_concierge(ctx: ToolCtx, body: ConciergeRequest, reason: str, tool_calls
     다 모였으면 plan_packages → 템플릿 답변."""
     if ctx.trip is not None:  # 여행 중 도움(#276): 규칙 기반도 계획 질문이 아니라 일정·이동 수단 답을 낸다
         r = trip_mod.rule_reply(ctx.trip, ctx.deps, body.messages[-1].content)
+        for c in r["tool_calls"]:
+            live_done(ctx, live_start(ctx, str(c.get("name"))), str(c.get("name")), c.get("ok") is not False)
         return {"model": "rule-based", "fallback": True, "fallback_reason": reason, "lang": body.lang,
                 "packages": None, "request": None, "reply": r["reply"], "cards": ctx.cards + r["cards"],
                 "tool_calls": list(tool_calls or []) + r["tool_calls"]}
@@ -1213,9 +1252,11 @@ def rule_concierge(ctx: ToolCtx, body: ConciergeRequest, reason: str, tool_calls
     try:
         if packages is None:
             text = body.messages[-1].content
+            sid = live_start(ctx, "parse_request")
             state = slot_state(deps, body.messages, area=slot_area(body.area), event_id=ctx.event_id, mode=body.mode,
                                weather=tonight_weather(deps, ctx.external, body.area), **known_home(body))
             calls.append({"name": "parse_request", "input_summary": summarize_input({"text": text}), "ok": True, "ms": 0})
+            live_done(ctx, sid, "parse_request")
             note = waived_clause(state.waived_now, body.lang)
             if state.missing:
                 if is_opening(body, state):  # 첫 턴 오프닝(#275): 아는 것 -> 오늘 밤 요약 카드 -> 시작 제안 -> 질문 하나
@@ -1235,8 +1276,10 @@ def rule_concierge(ctx: ToolCtx, body: ConciergeRequest, reason: str, tool_calls
                 req.setdefault("area", body.area or "jamsil")
                 req.setdefault("start", default_start(ctx, req))
             t0 = time.monotonic()
+            sid = live_start(ctx, "plan_packages")
             packages, _ = plan_with_demo(deps.st, deps.booking_store, req, 3)
             packages = rank_for_party(ctx, req, packages, 3)  # 답 문장의 번호도 취향 순서를 따른다
+            live_done(ctx, sid, "plan_packages", summary=tool_summary("plan_packages", packages))
             calls.append({"name": "plan_packages", "input_summary": summarize_input(
                 {k: req.get(k) for k in ("area", "mode", "event_id", "party_size", "budget_per_person")}),
                 "ok": True, "ms": int((time.monotonic() - t0) * 1000)})
@@ -1531,18 +1574,33 @@ def register_ai_routes(app: FastAPI, deps: ServerDeps, service: AiService | None
         app.state.external = ExternalService()
     limiter = getattr(app.state, "limiter", None)
     if limiter is not None:  # POST 전체 토큰 버킷에서 AI 경로의 비용을 높인다(guards.py 재사용)
-        for path, cost in ((CONCIERGE_PATH, 5.0), (AI_UPLOAD_PATH, 5.0), (DESCRIBE_PATH, 2.0)):
+        for path, cost in ((CONCIERGE_PATH, 5.0), (CONCIERGE_STREAM_PATH, 5.0), (AI_UPLOAD_PATH, 5.0), (DESCRIBE_PATH, 2.0)):
             limiter.config.costs.setdefault(path, cost)
 
-    @app.post(CONCIERGE_PATH)
-    def concierge(body: ConciergeRequest, request: Request):
+    def concierge_extra(body: ConciergeRequest, request: Request) -> dict:
         extra = {"trip": trip_mod.load_trip(deps, request, body)} if body.booking_id else {}  # 내 예약만(아니면 401/404)
-        store = getattr(app.state, "booking_store", None)  # 본선: 컨시어지 패키지도 바로 예약할 수 있게 plan_id
+        store = getattr(app.state, "booking_store", None)
         pref = getattr(app.state, "preference", None)
         if store is not None and pref is not None:  # 세션이 있으면 /api/plan 과 같이 취향 순서(#127)
             from .booking import session_id
             extra["party"] = session_id(store, request)
-        out = app.state.ai.concierge(deps, app.state.external, body, request_client(request.scope), **extra)
+        return extra
+
+    @app.post(CONCIERGE_PATH)
+    def concierge(body: ConciergeRequest, request: Request):
+        return ok(concierge_answer(body, request, concierge_extra(body, request)))
+
+    @app.post(CONCIERGE_STREAM_PATH)
+    async def concierge_stream(body: ConciergeRequest, request: Request):
+        """같은 요청·같은 답을 SSE 로: 도구 호출·생각 과정을 먼저 한 줄씩 보낸다(#378). ai_live 문서 참고."""
+        extra = await run_in_threadpool(concierge_extra, body, request)  # 401/404 는 스트림 전에 그대로
+        return stream_response(lambda emit: concierge_answer(body, request, extra, emit))
+
+    def concierge_answer(body: ConciergeRequest, request: Request, extra: dict, emit=None) -> dict:
+        store = getattr(app.state, "booking_store", None)  # 본선: 컨시어지 패키지도 바로 예약할 수 있게 plan_id
+        pref = getattr(app.state, "preference", None)
+        out = app.state.ai.concierge(deps, app.state.external, body, request_client(request.scope), **extra,
+                                     **({"emit": emit} if emit is not None else {}))
         ranked = out.pop("_ranked", None) if isinstance(out, dict) else None
         if isinstance(out, dict):  # 옛 화면은 cards 를 무시한다. 항상 리스트로 둔다(없으면 [])
             out = {**out, "cards": list(out.get("cards") or [])}
@@ -1563,7 +1621,7 @@ def register_ai_routes(app: FastAPI, deps: ServerDeps, service: AiService | None
             out = {**out, "packages": attach_real_places(out["packages"])}  # 저장 뒤에 붙인다: 예약에는 가지 않음
         if isinstance(out, dict) and out.get("packages"):  # 화면에 나가는 최종 이름(가상 가게명)으로 plan 카드
             out = {**out, "cards": plan_cards(out["packages"], out.get("request"), body.lang) + out["cards"]}
-        return ok(out)
+        return out
 
     @app.post(AI_UPLOAD_PATH)
     async def plogging_verify_ai(request: Request,
