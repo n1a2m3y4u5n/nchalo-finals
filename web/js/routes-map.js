@@ -317,7 +317,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
     const hit = (a, b) => a.x < b.x + b.w + 4 && a.x + a.w + 4 > b.x && a.y < b.y + b.h + 4 && a.y + a.h + 4 > b.y;
     /** 이름표 하나: 오른쪽·왼쪽·위·아래 순으로 비는 자리에 놓는다. force 가 아니면 자리가 없을 때 그리지 않는다(낮은 우선순위는 숨김). */
     const label = (ll, html, color, force) => {
-      const m = L.marker(ll, { icon: L.divIcon({ className: 'rend-wrap', iconSize: [0, 0], html: `<span class="rlbl" style="--c:${color}">${html}</span>` }), interactive: false, keyboard: false, zIndexOffset: 1200 }).addTo(epLayer);
+      const m = L.marker(ll, { icon: L.divIcon({ className: 'rend-wrap', iconSize: [0, 0], html: `<span class="rlbl" style="--c:${color}">${html}</span>` }), interactive: false, keyboard: false, zIndexOffset: 2500 }).addTo(epLayer);
       const el = m.getElement() && m.getElement().firstElementChild;
       if (!el) return;
       const w = el.offsetWidth;
@@ -341,6 +341,14 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
     const ends = items.map((it) => (it ? endOf(it.r) : null));
     // showEnds=false: 귀가 구간·도착 이름표는 부르는 쪽이 고른 귀가 선택지대로 그린다(코스 후보 시트)
     const curEnd = showEnds && cur >= 0 ? ends[cur] : null;
+    if (curEnd && curEnd.kind === 'station' && curEnd.name) { // 같은 역을 가리키는 다른 이름표(코스 시트의 "역 · 막차")는 이 알약이 대신한다
+      const ec = map.latLngToContainerPoint(curEnd.ll);
+      others.forEach((o) => {
+        if (!o.e.textContent.includes(curEnd.name) || Math.hypot(o.rect.x + o.rect.w / 2 - ec.x, o.rect.y + o.rect.h / 2 - ec.y) > 140) return;
+        o.e.style.visibility = 'hidden'; o.e.dataset.epHid = '1';
+        const k = taken.indexOf(o.rect); if (k >= 0) taken.splice(k, 1);
+      });
+    }
     if (curEnd) {
       const on = items[cur];
       const m = curEnd.kind === 'station' ? near(curEnd.ll, 40, 'mm-subway') : null;
