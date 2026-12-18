@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>N차로 모션 시안</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --blue: #1f5bff;
+  --blue-ink: #1747d1;
+  --navy: #1b2333;
+  --sky: #edf2ff;
+  --wave-back: #c7d6ff;
+  --wave-mid: #6f95ff;
+  --white: #ffffff;
+  --sub: #4e5968;
+  --line: #e5e8eb;
+  --well: #f2f4f6;
+
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 320ms;
+  --dur-4: 600ms;
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --ease-emph: cubic-bezier(.3, 0, 0, 1);
+  --ease-pop: cubic-bezier(.34, 1.56, .64, 1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--white);
+  color: var(--navy);
+  font: 400 16px/1.55 "Noto Sans KR", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 1120px; margin: 0 auto; padding: 48px 16px 96px; }
+h1 { font-size: 30px; line-height: 1.3; margin: 0 0 8px; letter-spacing: -0.02em; }
+h2 { font-size: 22px; margin: 64px 0 6px; letter-spacing: -0.01em; }
+h3 { font-size: 17px; margin: 0 0 4px; }
+.lead, .note { color: var(--sub); font-size: 16px; margin: 0; }
+.note { font-size: 15px; }
+
+/* ---------- buttons (ledge 4 -> 1px) ---------- */
+.btn {
+  font: 700 16px/1 "Noto Sans KR", sans-serif;
+  border: 0; border-radius: 14px; cursor: pointer;
+  padding: 16px 22px;
+  color: var(--white); background: var(--blue);
+  box-shadow: 0 4px 0 var(--blue-ink);
+  transform: translateY(0);
+  transition: transform 120ms var(--ease-standard), box-shadow 120ms var(--ease-standard);
+}
+.btn.ghost { color: var(--navy); background: var(--well); box-shadow: 0 4px 0 #d5dae0; }
+.btn:active, .btn.is-pressed {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--blue-ink);
+  transition-duration: 80ms;
+}
+.btn.ghost:active, .btn.ghost.is-pressed { box-shadow: 0 1px 0 #d5dae0; }
+.btn:focus-visible { outline: 3px solid var(--navy); outline-offset: 3px; }
+.btn.small { padding: 11px 16px; font-size: 15px; border-radius: 12px; }
+
+/* ---------- loader stage ---------- */
+.loader-row { display: grid; grid-template-columns: 390px 1fr; gap: 40px; margin-top: 24px; align-items: start; }
+.phone {
+  position: relative; width: 390px; height: 720px; border-radius: 32px; overflow: hidden;
+  border: 1px solid var(--line); background: var(--white); isolation: isolate;
+}
+.app { position: absolute; inset: 0; padding: 72px 24px 24px; }
+.app .eyebrow { color: var(--sub); font-size: 15px; margin: 0; }
+.app .title { font-size: 26px; font-weight: 700; margin: 2px 0 6px; letter-spacing: -0.02em; }
+.app .meta { color: var(--sub); font-size: 15px; margin: 0 0 22px; }
+.app .meta b { color: var(--blue-ink); font-weight: 700; }
+.stop { display: flex; gap: 14px; align-items: center; padding: 16px; border-radius: 16px; background: var(--sky); margin-bottom: 12px; }
+.stop .n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--blue); color: var(--white); font-weight: 700; font-size: 15px; display: grid; place-items: center; }
+.stop .t { font-weight: 700; font-size: 16px; }
+.stop .s { color: var(--sub); font-size: 15px; }
+.app.reveal > * { animation: rise var(--dur-3) var(--ease-standard) both; }
+.app.reveal > *:nth-child(2) { animation-delay: 40ms; }
+.app.reveal > *:nth-child(3) { animation-delay: 80ms; }
+.app.reveal > *:nth-child(4) { animation-delay: 120ms; }
+.app.reveal > *:nth-child(5) { animation-delay: 160ms; }
+.app.reveal > *:nth-child(6) { animation-delay: 200ms; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+.loader { position: absolute; inset: 0; z-index: 5; background: var(--white); pointer-events: none; opacity: 0; visibility: hidden; }
+.loader.on { opacity: 1; visibility: visible; pointer-events: auto; }
+.loader.out { background: transparent; }
+.loader .msg {
+  position: absolute; left: 0; right: 0; text-align: center;
+  font-size: 17px; font-weight: 500; color: var(--navy);
+  will-change: transform;
+}
+.loader .msg span { display: inline-block; transition: opacity var(--dur-2) var(--ease-standard), transform var(--dur-2) var(--ease-standard); }
+.loader .msg span.swap { opacity: 0; transform: translateY(-6px); }
+.loader .sea { position: absolute; left: 0; right: 0; top: 0; height: 100%; will-change: transform; }
+.loader .sea svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.loader .layer { will-change: transform; }
+.loader .malang { position: absolute; left: 50%; top: 0; width: 76px; height: 76px; margin-left: -38px; will-change: transform; }
+.loader .malang svg { width: 100%; height: 100%; display: block; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.side { display: grid; gap: 16px; align-content: start; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px; }
+.readout { font-size: 15px; color: var(--sub); font-variant-numeric: tabular-nums; }
+.spec { border-top: 1px solid var(--line); padding-top: 16px; display: grid; gap: 10px; }
+.spec div { display: grid; grid-template-columns: 120px 1fr; gap: 12px; font-size: 15px; }
+.spec dt, .spec .k { color: var(--sub); }
+
+/* ---------- micro-motion strip ---------- */
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 24px; }
+.tile { border: 1px solid var(--line); border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 14px; min-height: 300px; }
+.tile .demo { flex: 1; display: grid; place-items: center; position: relative; min-height: 170px; }
+.tile .foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tile .foot .note { font-size: 15px; }
+
+/* stagger */
+.cards { width: 100%; display: grid; gap: 8px; }
+.card { height: 34px; border-radius: 10px; background: var(--sky); display: flex; align-items: center; padding: 0 12px; font-size: 15px; color: var(--navy); }
+.cards.play .card { animation: rise var(--dur-3) var(--ease-standard) both; }
+.cards.play .card:nth-child(2) { animation-delay: 40ms; }
+.cards.play .card:nth-child(3) { animation-delay: 80ms; }
+.cards.play .card:nth-child(4) { animation-delay: 120ms; }
+
+/* map */
+.map { width: 100%; max-width: 300px; height: auto; border-radius: 14px; background: #f6f8fb; }
+.map .street { stroke: #e3e8ef; stroke-width: 7; fill: none; stroke-linecap: round; }
+.map .route { stroke: var(--blue); stroke-width: 5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.map .pin { transform-box: fill-box; transform-origin: 50% 100%; }
+.map.drawing .pin { opacity: 0; transform: scale(.6); }
+.map .pin.in { animation: pop var(--dur-2) var(--ease-pop) both; }
+@keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
+
+/* hype */
+.hype { width: 100%; }
+.hype .num { font-size: 44px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.hype .num small { font-size: 17px; color: var(--sub); font-weight: 500; margin-left: 4px; }
+.hype .cap { font-size: 15px; color: var(--sub); }
+.spark { width: 100%; height: 64px; margin-top: 8px; }
+.spark path { fill: none; stroke: var(--blue); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.spark circle { fill: var(--blue); opacity: 0; transition: opacity var(--dur-2) var(--ease-standard); }
+.spark circle.in { opacity: 1; }
+
+/* ticket */
+.ticket-stage { width: 100%; height: 180px; position: relative; overflow: hidden; border-radius: 14px; background: var(--well); }
+.ticket { position: absolute; left: 14px; right: 14px; bottom: 16px; height: 120px; display: flex; transform: translateY(150px); opacity: 0; }
+.ticket.up { transition: transform var(--dur-3) var(--ease-emph), opacity var(--dur-2) var(--ease-standard); transform: none; opacity: 1; }
+.ticket .body, .ticket .stub { background: var(--white); border: 1.5px solid var(--navy); }
+.ticket .body { flex: 1; border-radius: 14px 0 0 14px; border-right: 0; padding: 12px 14px; }
+.ticket .body .k { font-size: 15px; color: var(--sub); }
+.ticket .body .v { font-size: 20px; font-weight: 700; }
+.ticket .stub { width: 74px; border-radius: 0 14px 14px 0; border-left: 2px dashed var(--navy); display: grid; place-items: center; font-weight: 700; color: var(--blue); font-size: 15px; transform-origin: 0 100%; }
+.ticket .stub.torn { transition: transform var(--dur-3) var(--ease-pop); transform: translate(6px, 10px) rotate(6deg); }
+
+/* sheet */
+.mini { width: 220px; height: 190px; border-radius: 18px; border: 1px solid var(--line); position: relative; overflow: hidden; background: var(--white); }
+.mini .bg { position: absolute; inset: 0; padding: 14px; font-size: 15px; color: var(--sub); }
+.mini .scrim { position: absolute; inset: 0; background: var(--navy); opacity: 0; transition: opacity var(--dur-3) var(--ease-standard); }
+.mini .scrim.on { opacity: .4; }
+.mini .sheet { position: absolute; left: 0; right: 0; bottom: 0; height: 128px; background: var(--white); border-radius: 18px 18px 0 0; padding: 10px 16px; transform: translateY(140px); will-change: transform; }
+.mini .sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: #d5dae0; margin: 0 auto 12px; }
+.mini .sheet .t { font-weight: 700; font-size: 16px; }
+.mini .sheet .s { font-size: 15px; color: var(--sub); }
+
+/* skeleton soft wave */
+.skel { width: 100%; display: grid; gap: 10px; }
+.skel i { display: block; height: 18px; border-radius: 8px; background: var(--sky); position: relative; overflow: hidden; }
+.skel i:nth-child(2) { width: 82%; } .skel i:nth-child(3) { width: 64%; }
+.skel i::after {
+  content: ""; position: absolute; inset: 0; width: 200%;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='18' viewBox='0 0 160 18'%3E%3Cpath d='M0 9 Q20 3 40 9 T80 9 T120 9 T160 9 V18 H0Z' fill='%23dfe7ff'/%3E%3C/svg%3E") repeat-x 0 0 / 160px 18px;
+  animation: drift 1600ms linear infinite;
+}
+@keyframes drift { to { transform: translateX(-160px); } }
+
+/* countdown + shake */
+.count { text-align: center; }
+.count .k { font-size: 15px; color: var(--sub); }
+.count .clock { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; display: inline-flex; overflow: hidden; height: 1.2em; line-height: 1.2; }
+.count .clock .d { display: inline-block; }
+.count .clock .d.tick { animation: tick var(--dur-2) var(--ease-standard); }
+@keyframes tick { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
+.hurry { display: inline-block; margin-top: 8px; padding: 6px 12px; border-radius: 999px; background: #fdecee; color: #c21f3a; font-weight: 700; font-size: 15px; }
+.hurry.shake { animation: shake var(--dur-3) var(--ease-standard); }
+@keyframes shake { 0%,100% { transform: none; } 20% { transform: translateX(-3px); } 45% { transform: translateX(3px); } 70% { transform: translateX(-3px); } 90% { transform: translateX(2px); } }
+
+/* toast */
+.toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 16px); opacity: 0; background: var(--navy); color: var(--white); padding: 12px 18px; border-radius: 14px; font-size: 15px; transition: transform var(--dur-2) var(--ease-standard), opacity var(--dur-2) var(--ease-standard); z-index: 20; }
+.toast.on { transform: translate(-50%, 0); opacity: 1; }
+
+@media (max-width: 900px) {
+  .loader-row { grid-template-columns: 1fr; }
+  .phone { width: 100%; max-width: 390px; }
+  .grid { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+  .skel i::after { display: none; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="malang-sym" viewBox="0 0 200 200">
+    <path d="M28 164C28 112 58 74 100 74C142 74 172 112 172 164C172 180 150 186 100 186C50 186 28 180 28 164Z" fill="white" stroke-width="6" stroke-linejoin="round" stroke="#1B2333"/>
+    <path d="M78 144C81.3137 144 84 140.418 84 136C84 131.582 81.3137 128 78 128C74.6863 128 72 131.582 72 136C72 140.418 74.6863 144 78 144Z" fill="#1B2333"/>
+    <path d="M79.8 135.24C81.0592 135.24 82.08 134.219 82.08 132.96C82.08 131.701 81.0592 130.68 79.8 130.68C78.5408 130.68 77.52 131.701 77.52 132.96C77.52 134.219 78.5408 135.24 79.8 135.24Z" fill="white"/>
+    <path d="M122 144C125.314 144 128 140.418 128 136C128 131.582 125.314 128 122 128C118.686 128 116 131.582 116 136C116 140.418 118.686 144 122 144Z" fill="#1B2333"/>
+    <path d="M123.8 135.24C125.059 135.24 126.08 134.219 126.08 132.96C126.08 131.701 125.059 130.68 123.8 130.68C122.541 130.68 121.52 131.701 121.52 132.96C121.52 134.219 122.541 135.24 123.8 135.24Z" fill="white"/>
+    <path d="M119.941 45.3817L72.9899 55.3614C69.7487 56.0504 67.6796 59.2365 68.3685 62.4778L72.9426 83.997C73.6315 87.2383 76.8177 89.3074 80.0589 88.6184L127.01 78.6387C130.251 77.9497 132.32 74.7636 131.631 71.5223L127.057 50.0031C126.368 46.7618 123.182 44.6927 119.941 45.3817Z" fill="#1F5BFF" stroke-width="5" stroke="#1B2333"/>
+    <path d="M109.451 53.7456L109.832 55.5389M114.025 75.2649L113.644 73.4716M110.594 59.1254L111.357 62.712M112.119 66.2985L112.881 69.885" stroke-width="3" stroke="white"/>
+    <path d="M91.2581 73.9699C93.9592 73.3958 95.6834 70.7407 95.1093 68.0396C94.5351 65.3386 91.88 63.6143 89.179 64.1885C86.4779 64.7626 84.7536 67.4177 85.3278 70.1188C85.9019 72.8198 88.557 74.5441 91.2581 73.9699Z" fill="white"/>
+  </symbol>
+</svg>
+
+<main class="wrap">
+  <h1>N차로 모션 시안</h1>
+  <p class="lead">물결이 화면 아래에서 차오르는 로딩과, 화면 곳곳의 작은 움직임. 모두 transform과 opacity로 움직이고, 움직임 줄이기 설정을 켜면 멈춘 화면으로 바뀝니다.</p>
+
+  <h2>파도 로딩</h2>
+  <p class="note">처음 앱을 열 때, AI 동선 만들기(3~10초), 예약 확정에 씁니다. 600ms 안에 끝나는 요청은 아무것도 띄우지 않습니다.</p>
+
+  <div class="loader-row">
+    <div class="phone" id="phone">
+      <div class="app" id="app">
+        <p class="eyebrow">12월 18일 금요일</p>
+        <div class="title">오늘 밤 동선</div>
+        <p class="meta">3곳 · 막차 23:48 · 1인 <b>12,400원</b> 아낌</p>
+        <div class="stop"><span class="n">1</span><div><div class="t">을지로 노가리 골목</div><div class="s">19:30 · 걸어서 6분</div></div></div>
+        <div class="stop"><span class="n">2</span><div><div class="t">세운상가 루프탑</div><div class="s">21:10 · 따릉이 9분</div></div></div>
+        <div class="stop"><span class="n">3</span><div><div class="t">종로3가역 막차</div><div class="s">23:48 · 같이 타는 택시 대기</div></div></div>
+      </div>
+
+      <div class="loader" id="loader" role="status" aria-live="polite">
+        <div class="msg" id="msg"><span id="msgText">오늘 밤 동선을 짜고 있어요</span></div>
+        <div class="sea" id="sea">
+          <svg id="seaSvg" aria-hidden="true">
+            <g class="layer" id="lBack"><path fill="var(--wave-back)"/></g>
+            <g class="layer" id="lMid"><path fill="var(--wave-mid)"/></g>
+            <g class="layer" id="lFront"><path fill="var(--blue)"/></g>
+          </svg>
+        </div>
+        <div class="malang" id="malang" aria-hidden="true"><svg><use href="#malang-sym"/></svg></div>
+        <span class="sr" id="srPct">불러오는 중</span>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="controls">
+        <button class="btn" id="runLoad">5초 불러오기</button>
+        <button class="btn ghost" id="runShort">짧은 요청 0.4초</button>
+      </div>
+      <div class="readout" id="readout">대기 중</div>
+      <dl class="spec">
+        <div><span class="k">물결</span><span>뒤 #c7d6ff 9초 · 가운데 #6f95ff 6초 · 앞 #1f5bff 4초 주기로 서로 다른 속도</span></div>
+        <div><span class="k">말랑이</span><span>앞 물결 마루를 따라 오르내리고, 물결 기울기만큼 ±4° 기울어짐</span></div>
+        <div><span class="k">문구</span><span>2.4초마다 바뀜, 200ms 위로 밀려남</span></div>
+        <div><span class="k">완료</span><span>물결이 600ms 동안 위로 빠지고, 내용이 8px 아래에서 40ms 간격으로 떠오름</span></div>
+        <div><span class="k">짧은 요청</span><span>600ms 전에 끝나면 로더를 띄우지 않음(깜빡임 없음)</span></div>
+      </dl>
+    </div>
+  </div>
+
+  <h2>작은 움직임</h2>
+  <p class="note">각 칸의 버튼을 눌러 다시 볼 수 있습니다.</p>
+
+  <section class="grid">
+    <div class="tile">
+      <h3>버튼 누름</h3>
+      <div class="demo"><button class="btn" id="pressDemo">이 동선으로 갈게요</button></div>
+      <div class="foot"><span class="note">아래 턱 4→1px, 80ms</span><button class="btn ghost small" id="pressReplay">보기</button></div>
+    </div>
+
+    <div class="tile">
+      <h3>카드 목록 등장</h3>
+      <div class="demo">
+        <div class="cards" id="cards">
+          <div class="card">을지로 노가리 골목</div>
+          <div class="card">세운상가 루프탑</div>
+          <div class="card">익선동 한옥 바</div>
+          <div class="card">종로3가역 막차</div>
+        </div>
+      </div>
+      <div class="foot"><span class="note">12px 위로, 40ms 간격</span><button class="btn ghost small" data-replay="cards">다시</button></div>
+    </div>
+
+    <div class="tile">
+      <h3>지도 경로 그리기</h3>
+      <div class="demo">
+        <svg class="map" id="map" viewBox="0 0 300 170">
+          <path class="street" d="M0 40 H300 M0 120 H300 M70 0 V170 M180 0 V170 M250 0 V170"/>
+          <path class="route" id="route" d="M40 140 L70 120 L70 40 L180 40 L180 120 L250 120"/>
+          <g class="pin" data-at="0"><path d="M40 140 c-9 0 -14 -7 -14 -13 c0 -8 6 -14 14 -14 c8 0 14 6 14 14 c0 6 -5 13 -14 13z" fill="var(--blue)"/><text x="40" y="132" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">1</text></g>
+          <g class="pin" data-at="0.5"><path d="M180 66 c-9 0 -14 -7 -14 -13 c0 -8 6 -14 14 -14 c8 0 14 6 14 14 c0 6 -5 13 -14 13z" fill="var(--blue)"/><text x="180" y="58" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">2</text></g>
+          <g class="pin" data-at="1"><path d="M250 146 c-9 0 -14 -7 -14 -13 c0 -8 6 -14 14 -14 c8 0 14 6 14 14 c0 6 -5 13 -14 13z" fill="var(--navy)"/><text x="250" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">3</text></g>
+        </svg>
+      </div>
+      <div class="foot"><span class="note">선 600ms, 닿으면 핀 팝</span><button class="btn ghost small" data-replay="map">다시</button></div>
+    </div>
+
+    <div class="tile">
+      <h3>HYPE 숫자와 스파크라인</h3>
+      <div class="demo">
+        <div class="hype">
+          <div class="cap">을지로 지금 붐빔 지수</div>
+          <div class="num"><span id="hypeNum">87</span><small>/ 100</small></div>
+          <svg class="spark" id="spark" viewBox="0 0 300 64" preserveAspectRatio="none">
+            <path id="sparkPath" d="M2 54 L30 50 L58 52 L86 44 L114 46 L142 36 L170 38 L198 28 L226 24 L254 18 L282 12 L298 10"/>
+            <circle id="sparkDot" class="in" cx="298" cy="10" r="4"/>
+          </svg>
+        </div>
+      </div>
+      <div class="foot"><span class="note">600ms 동안 올라감</span><button class="btn ghost small" data-replay="hype">다시</button></div>
+    </div>
+
+    <div class="tile">
+      <h3>탑승권과 꼬리 끊김</h3>
+      <div class="demo">
+        <div class="ticket-stage">
+          <div class="ticket up" id="ticket">
+            <div class="body"><div class="k">같이 타는 택시 · 23:52 출발</div><div class="v">종로3가 → 상계</div><div class="k">1인 6,200원</div></div>
+            <div class="stub torn" id="stub">탑승</div>
+          </div>
+        </div>
+      </div>
+      <div class="foot"><span class="note">올라옴 320ms, 꼬리 6° 끊김</span><button class="btn small" data-replay="ticket">예약 확정</button></div>
+    </div>
+
+    <div class="tile">
+      <h3>바텀시트</h3>
+      <div class="demo">
+        <div class="mini">
+          <div class="bg">지도 화면</div>
+          <div class="scrim" id="scrim"></div>
+          <div class="sheet" id="sheet"><div class="grab"></div><div class="t">세운상가 루프탑</div><div class="s">21:10 도착 · 자리 4석</div></div>
+        </div>
+      </div>
+      <div class="foot"><span class="note">감쇠가 큰 스프링, 튐 2px 이하</span><button class="btn ghost small" data-replay="sheet">열기</button></div>
+    </div>
+
+    <div class="tile">
+      <h3>막차 카운트다운과 서두르세요</h3>
+      <div class="demo">
+        <div class="count">
+          <div class="k">종로3가 막차까지</div>
+          <div class="clock" id="clock"></div>
+          <div><span class="hurry" id="hurry">서두르세요</span></div>
+        </div>
+      </div>
+      <div class="foot"><span class="note">바뀐 자리만 6px, 흔들림 1번</span><button class="btn ghost small" data-replay="hurry">흔들기</button></div>
+    </div>
+
+    <div class="tile">
+      <h3>불러오는 블록</h3>
+      <div class="demo"><div class="skel"><i></i><i></i><i></i></div></div>
+      <div class="foot"><span class="note">반짝임 대신 옅은 물결, 1.6초</span></div>
+    </div>
+
+    <div class="tile">
+      <h3>토스트</h3>
+      <div class="demo"><button class="btn ghost" id="toastBtn">동선 저장</button></div>
+      <div class="foot"><span class="note">아래 16px에서 200ms, 2.4초 머묾</span></div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast" role="status">동선을 저장했어요</div>
+
+<script>
+(() => {
+  const RM = matchMedia('(prefers-reduced-motion: reduce)');
+  let reduced = RM.matches;
+  RM.addEventListener?.('change', (e) => { reduced = e.matches; });
+  const $ = (id) => document.getElementById(id);
+
+  // ------------------------------------------------------------ wave loader
+  const phone = $('phone'), loader = $('loader'), sea = $('sea'), svg = $('seaSvg'), malang = $('malang');
+  const msg = $('msg'), msgText = $('msgText'), readout = $('readout'), app = $('app');
+  const MESSAGES = ['오늘 밤 동선을 짜고 있어요', '막차 시간을 확인하고 있어요', '골목 가게 자리를 보고 있어요', '할인을 계산하고 있어요'];
+  // [period seconds, amplitude px, wavelength px, y offset px] back/mid/front
+  const LAYERS = [
+    { el: $('lBack'), period: 9, amp: 8, len: 260, dy: -18, dir: -1 },
+    { el: $('lMid'), period: 6, amp: 9, len: 210, dy: -8, dir: 1 },
+    { el: $('lFront'), period: 4, amp: 10, len: 240, dy: 0, dir: -1 },
+  ];
+  let W = 390, H = 720;
+
+  function buildPaths() {
+    W = phone.clientWidth; H = phone.clientHeight;
+    svg.setAttribute('width', W); svg.setAttribute('height', H * 2);
+    for (const L of LAYERS) {
+      // path spans [-len, W + len] so translating by one wavelength loops seamlessly
+      let d = `M${-L.len * 2} ${H * 2} L${-L.len * 2} ${L.dy}`;
+      for (let x = -L.len * 2; x <= W + L.len * 2; x += 6) d += ` L${x} ${(L.dy + L.amp * Math.sin((x / L.len) * Math.PI * 2)).toFixed(2)}`;
+      d += ` L${W + L.len * 2} ${H * 2} Z`;
+      L.el.firstElementChild.setAttribute('d', d);
+    }
+  }
+
+  let level = 0;          // 0..1 shown water level (fraction of height)
+  let target = 0;         // eased toward
+  let running = false, rafId = 0, t0 = 0;
+  const MALANG = 76;
+
+  function waterY(lv) { return H * (1 - lv) + 10; } // +10 so 0% shows a sliver below the edge
+
+  function frame(now) {
+    const t = (now - t0) / 1000;
+    // level follows target with a critically-damped feel
+    level += (target - level) * 0.08;
+    const baseY = waterY(level);
+    sea.style.transform = `translate3d(0, ${baseY.toFixed(2)}px, 0)`;
+    let frontShift = 0;
+    for (const L of LAYERS) {
+      const shift = reduced ? 0 : ((t / L.period) % 1) * L.len * L.dir;
+      if (L === LAYERS[2]) frontShift = shift;
+      L.el.style.transform = `translate3d(${shift.toFixed(2)}px, 0, 0)`;
+    }
+    // front wave height + slope at the mascot's x (center)
+    const F = LAYERS[2];
+    const x = W / 2 - frontShift;
+    const ph = (x / F.len) * Math.PI * 2;
+    const crest = F.amp * Math.sin(ph);
+    const slope = F.amp * Math.cos(ph) * (Math.PI * 2 / F.len); // dy/dx
+    const bob = reduced ? 0 : Math.sin(t * 1.7) * 2; // tiny extra buoyancy
+    const my = baseY + crest - MALANG * 0.8 + bob;
+    const rot = reduced ? 0 : Math.max(-4, Math.min(4, Math.atan(slope) * 180 / Math.PI * 0.9));
+    malang.style.transform = `translate3d(0, ${my.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`;
+    const msgY = Math.max(96, my - 52);
+    msg.style.transform = `translate3d(0, ${msgY.toFixed(2)}px, 0)`;
+    if (running || Math.abs(target - level) > 0.002) rafId = requestAnimationFrame(frame);
+  }
+
+  let msgTimer = 0, msgIdx = 0;
+  function rotateMessages(on) {
+    clearInterval(msgTimer);
+    if (!on) return;
+    msgIdx = 0; msgText.textContent = MESSAGES[0];
+    msgTimer = setInterval(() => {
+      msgIdx = (msgIdx + 1) % MESSAGES.length;
+      if (reduced) { msgText.textContent = MESSAGES[msgIdx]; return; }
+      msgText.classList.add('swap');
+      setTimeout(() => { msgText.textContent = MESSAGES[msgIdx]; msgText.classList.remove('swap'); }, 200);
+    }, 2400);
+  }
+
+  function showLoader() {
+    buildPaths();
+    loader.classList.remove('out'); loader.style.transition = 'none'; loader.style.opacity = '';
+    sea.style.transition = 'none'; malang.style.opacity = ''; msg.style.opacity = '';
+    level = 0; target = 0.04; running = true;
+    loader.classList.add('on');
+    app.classList.remove('reveal'); app.style.visibility = 'hidden';
+    rotateMessages(true);
+    t0 = performance.now();
+    cancelAnimationFrame(rafId); rafId = requestAnimationFrame(frame);
+  }
+
+  function setProgress(p) {
+    // simulated progress never hits 100 until the request resolves
+    target = 0.04 + Math.min(p, 0.92) * 0.9;
+    loader.dataset.progress = p.toFixed(2);
+    $('srPct').textContent = `불러오는 중 ${Math.round(p * 100)}%`;
+  }
+
+  function finishLoader() {
+    return new Promise((resolve) => {
+      rotateMessages(false);
+      loader.dataset.progress = '1';
+      app.style.visibility = '';
+      if (reduced) {
+        running = false; loader.classList.remove('on'); app.classList.add('reveal'); resolve(); return;
+      }
+      // water rises past the top: drive the level to 1.25 over 600ms (emphasized), mascot + text fade early
+      const from = level, start = performance.now(), D = 600;
+      const ease = (x) => 1 - Math.pow(1 - x, 3.2); // close to cubic-bezier(.3,0,0,1)
+      malang.style.transition = 'opacity 200ms cubic-bezier(.2,0,0,1)'; malang.style.opacity = '0';
+      msg.style.transition = 'opacity 120ms cubic-bezier(.2,0,0,1)'; msg.style.opacity = '0';
+      running = false;
+      const step = (now) => {
+        const k = Math.min(1, (now - start) / D);
+        level = target = from + (1.25 - from) * ease(k);
+        frame(now);
+        cancelAnimationFrame(rafId);
+        if (k < 1) requestAnimationFrame(step);
+        else {
+          // then the whole sheet of water slides off upward, revealing the screen
+          loader.classList.add('out');
+          sea.style.transition = 'transform 600ms cubic-bezier(.3,0,0,1)';
+          sea.style.transform = `translate3d(0, ${-H * 2.2}px, 0)`;
+          app.classList.add('reveal');
+          setTimeout(() => { loader.classList.remove('on', 'out'); sea.style.transition = 'none'; malang.style.transition = msg.style.transition = ''; resolve(); }, 620);
+        }
+      };
+      requestAnimationFrame(step);
+    });
+  }
+
+  // The web-app wrapper: only show the loader if the work is still pending after 600ms.
+  async function withWaveLoader(work, { delay = 600 } = {}) {
+    let shown = false;
+    const timer = setTimeout(() => { shown = true; showLoader(); }, delay);
+    try { return await work((p) => { if (shown) setProgress(p); }); }
+    finally { clearTimeout(timer); if (shown) await finishLoader(); }
+  }
+  window.withWaveLoader = withWaveLoader;
+
+  function fakeRequest(ms) {
+    return (onProgress) => new Promise((resolve) => {
+      const s = performance.now();
+      const tick = () => {
+        const k = (performance.now() - s) / ms;
+        onProgress(Math.min(1, k));
+        if (k >= 1) resolve(); else setTimeout(tick, 50);
+      };
+      tick();
+    });
+  }
+
+  let busy = false;
+  $('runLoad').addEventListener('click', async () => {
+    if (busy) return; busy = true;
+    readout.textContent = '5초 요청 진행 중';
+    const s = performance.now();
+    await withWaveLoader(fakeRequest(5000));
+    readout.textContent = `끝남 · ${((performance.now() - s) / 1000).toFixed(1)}초`;
+    busy = false;
+  });
+  $('runShort').addEventListener('click', async () => {
+    if (busy) return; busy = true;
+    readout.textContent = '0.4초 요청 진행 중';
+    await withWaveLoader(fakeRequest(400));
+    readout.textContent = '0.4초 요청 끝남 · 로더를 띄우지 않음';
+    busy = false;
+  });
+
+  // ------------------------------------------------------------ micro-motions
+  const restart = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
+
+  $('pressReplay').addEventListener('click', () => {
+    const b = $('pressDemo'); b.classList.add('is-pressed');
+    setTimeout(() => b.classList.remove('is-pressed'), 260);
+  });
+
+  function playCards() { reduced ? null : restart($('cards'), 'play'); }
+
+  const route = $('route'), pins = [...document.querySelectorAll('#map .pin')];
+  const routeLen = route.getTotalLength();
+  function playMap() {
+    pins.forEach((p) => p.classList.remove('in')); $('map').classList.add('drawing');
+    route.style.transition = 'none';
+    route.style.strokeDasharray = routeLen;
+    if (reduced) { route.style.strokeDashoffset = 0; pins.forEach((p) => p.classList.add('in')); return; }
+    route.style.strokeDashoffset = routeLen;
+    void route.getBoundingClientRect();
+    route.style.transition = 'stroke-dashoffset 600ms cubic-bezier(.2,0,0,1)';
+    route.style.strokeDashoffset = 0;
+    // pins pop when the line reaches them (eased time approximation)
+    pins.forEach((p, i) => setTimeout(() => p.classList.add('in'), 80 + Number(p.dataset.at) * 440 + i * 80));
+  }
+
+  const sparkPath = $('sparkPath'), sparkDot = $('sparkDot');
+  const sparkLen = sparkPath.getTotalLength();
+  function playHype() {
+    const target = 87, el = $('hypeNum');
+    sparkDot.classList.remove('in');
+    sparkPath.style.transition = 'none';
+    sparkPath.style.strokeDasharray = sparkLen;
+    if (reduced) { el.textContent = target; sparkPath.style.strokeDashoffset = 0; sparkDot.classList.add('in'); return; }
+    sparkPath.style.strokeDashoffset = sparkLen;
+    void sparkPath.getBoundingClientRect();
+    sparkPath.style.transition = 'stroke-dashoffset 600ms cubic-bezier(.2,0,0,1)';
+    sparkPath.style.strokeDashoffset = 0;
+    const s = performance.now();
+    const ease = (x) => 1 - Math.pow(1 - x, 3);
+    const step = (now) => {
+      const k = Math.min(1, (now - s) / 600);
+      el.textContent = Math.round(target * ease(k));
+      if (k < 1) requestAnimationFrame(step); else sparkDot.classList.add('in');
+    };
+    requestAnimationFrame(step);
+  }
+
+  function playTicket() {
+    const tk = $('ticket'), stub = $('stub');
+    tk.classList.remove('up'); stub.classList.remove('torn');
+    void tk.offsetWidth;
+    tk.classList.add('up');
+    setTimeout(() => stub.classList.add('torn'), reduced ? 0 : 720);
+  }
+
+  // damped spring for the sheet (stiffness 380, damping 34, mass 1): ~2px overshoot, settles ~420ms
+  let sheetOpen = false, sheetRaf = 0;
+  function springTo(el, from, to, onDone) {
+    cancelAnimationFrame(sheetRaf);
+    if (reduced) { el.style.transform = `translateY(${to}px)`; onDone?.(); return; }
+    let x = from, v = 0, last = performance.now();
+    const k = 380, c = 34;
+    const step = (now) => {
+      const dt = Math.min(0.032, (now - last) / 1000); last = now;
+      const a = -k * (x - to) - c * v; v += a * dt; x += v * dt;
+      el.style.transform = `translate3d(0, ${x.toFixed(2)}px, 0)`;
+      if (Math.abs(x - to) > 0.2 || Math.abs(v) > 2) sheetRaf = requestAnimationFrame(step);
+      else { el.style.transform = `translate3d(0, ${to}px, 0)`; onDone?.(); }
+    };
+    sheetRaf = requestAnimationFrame(step);
+  }
+  function toggleSheet(btn) {
+    const sheet = $('sheet'), scrim = $('scrim');
+    sheetOpen = !sheetOpen;
+    scrim.classList.toggle('on', sheetOpen);
+    springTo(sheet, sheetOpen ? 140 : 0, sheetOpen ? 0 : 140);
+    if (btn) btn.textContent = sheetOpen ? '닫기' : '열기';
+  }
+
+  // countdown: per-digit tick, only changed digits move
+  const clock = $('clock');
+  let remain = 9 * 60 + 12, prev = '';
+  function renderClock() {
+    const s = `${String(Math.floor(remain / 60)).padStart(2, '0')}:${String(remain % 60).padStart(2, '0')}`;
+    clock.innerHTML = '';
+    [...s].forEach((ch, i) => {
+      const d = document.createElement('span'); d.className = 'd'; d.textContent = ch;
+      if (prev && prev[i] !== ch && !reduced) d.classList.add('tick');
+      clock.appendChild(d);
+    });
+    prev = s;
+  }
+  renderClock();
+  setInterval(() => { remain = remain > 0 ? remain - 1 : 9 * 60 + 12; renderClock(); }, 1000);
+  function shake() { if (!reduced) restart($('hurry'), 'shake'); }
+
+  let toastT = 0;
+  $('toastBtn').addEventListener('click', () => {
+    const t = $('toast'); t.classList.add('on'); clearTimeout(toastT);
+    toastT = setTimeout(() => t.classList.remove('on'), 2400);
+  });
+
+  const PLAY = { cards: playCards, map: playMap, hype: playHype, ticket: playTicket, sheet: null, hurry: shake };
+  document.querySelectorAll('[data-replay]').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.replay; if (k === 'sheet') toggleSheet(b); else PLAY[k]();
+  }));
+
+  // play each demo once when it scrolls into view
+  const io = new IntersectionObserver((ents) => ents.forEach((e) => {
+    if (!e.isIntersecting) return; io.unobserve(e.target);
+    const k = e.target.dataset.auto; if (k) PLAY[k]?.();
+  }), { threshold: 0.4 });
+  [['cards', 'cards'], ['map', 'map'], ['spark', 'hype'], ['ticket', 'ticket']].forEach(([id, k]) => { const el = $(id); el.dataset.auto = k; io.observe(el); });
+
+  addEventListener('resize', () => { if (loader.classList.contains('on')) buildPaths(); });
+})();
+</script>
+</body>
+</html>
