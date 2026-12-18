@@ -26,6 +26,7 @@ import { agesOf, bindParty, hasMinor, partyLabel, partyRowsHTML, totalOf } from 
 import { courseName } from '../course-name.js';
 import { emptyBlock, errorBlock, ICON, modeLabel, toast, pickLang, homePlan, soldOutHTML, kindLabel, openSheet, closeSheet, legLabel } from '../ui.js';
 import { ACT_KO, actWord } from '../activity-kinds.js';
+import { reviseSlotHTML, bindRevise, flashStops, disposeRevise } from '../revise.js';
 
 export function requestSummary(req, events = []) {
   if (!req) return '';
@@ -490,6 +491,7 @@ export async function render(root) {
         ${routeLineHTML(cur, choices[cur.id])}
         ${switcherHTML(shown, sel, choices)}
       </div>
+      ${reviseSlotHTML()}
       <div id="pk-panel" class="ps-panel cb" role="${shown.length > 1 ? 'tabpanel' : 'group'}" aria-labelledby="pk-tab-${sel}">
         ${soldOutHTML(cur, { short: true })}
         <div class="cb-half">
@@ -542,6 +544,7 @@ export async function render(root) {
     bindPlaceSheet(body, placeStop, { onClose: closePlaceSheet, onNext: nextPlace });
     body.querySelector('[data-role="more"]').addEventListener('click', () => setOpen(true));
     body.querySelector('[data-role="party"]').addEventListener('click', () => openParty(ages, replanWithParty));
+    bindRevise(body, { pkg: () => cur0, apply: (pkgs, info) => { draw(pkgs); drawMap(pkgs); flashStops(body, info.flash); if (labels && info.flash && info.flash[0]) { labels.setActive(info.flash[0]); setTimeout(() => { if (labels) labels.setActive(placeAt); }, 1800); } } }); // AI에게 바꿔 달라고 하기(#641)
     bindPref(body, packages, { onOrder: reorder, onRetaste: retaste });
     fillVenueNow(body.querySelector('[data-role="venue-now"]'), req);
     body.querySelectorAll('[data-gender]').forEach((b) => b.addEventListener('click', () => pickGender(b.dataset.gender, b)));
@@ -647,5 +650,5 @@ export async function render(root) {
   } else {
     draw([]);
   }
-  return () => { window.removeEventListener('nchalo:taste', onTaste); mapSeq += 1; closeSheet(); closeSheet('party'); if (homeArrows) { homeArrows.remove(); homeArrows = null; } if (ctl) { ctl.remove(); ctl = null; } if (map) { map.stop(); map.remove(); } };
+  return () => { disposeRevise(); window.removeEventListener('nchalo:taste', onTaste); mapSeq += 1; closeSheet(); closeSheet('party'); if (homeArrows) { homeArrows.remove(); homeArrows = null; } if (ctl) { ctl.remove(); ctl = null; } if (map) { map.stop(); map.remove(); } };
 }
