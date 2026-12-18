@@ -382,7 +382,7 @@ def _hsr_info(q: dict, t: dict, hs: dict | None) -> dict | None:
     if not spec or hs is None or not hs.get("arrive"):
         return None
     try:
-        arrive = geo.parse_iso(hs["arrive"])
+        arrive = geo.parse_iso(hs.get("terminal_arrive") or hs["arrive"])
         sm = hsr.summarize(None, spec["origin"], spec["dest"], arrive, q.get("t0"))
     except Exception:  # noqa: BLE001
         return None
@@ -398,6 +398,67 @@ def _hsr_info(q: dict, t: dict, hs: dict | None) -> dict | None:
         msg = (f"{first['origin_name']} {first['kind']} 막차는 {first['dep']}에 떠나요. 이 동선은 도착이 "
                f"{-first['slack_min']}분 늦어 막차를 놓쳐요. 코스를 줄이거나 다른 출발역을 골라 주세요.")
     return {"hsr": sm, "message": msg, "last_departure": first["dep"]}
+
+
+def _hsr_trip(pkg: dict, hp: dict, hs: dict, sm: dict) -> None:
+    """고속철도를 탈 수 있으면 귀가 전체(마지막 가게 → 출발역 → 대기 → 열차 → 도착역 → 집 문 앞)를 한 값으로 만든다(#665).
+
+    - sm["trip"]: total_min·parts·fare. 화면의 대중교통 카드가 이 값을 그대로 쓴다.
+    - hp.home_options: 같은 값을 가진 기본 대중교통 선택지 하나(시간 막대·귀가 요약·예약이 같은 도착 시각을 본다).
+    - 집 칸(terminal)의 arrive 는 집 도착 시각으로 옮기고, 출발역 도착 시각은 terminal_arrive 에 남긴다."""
+    first = sm["options"][0]
+    if not first.get("catchable"):
+        return
+    shops = [s for s in pkg.get("stops") or [] if s.get("kind") != "home"]
+    t_stn = geo.parse_iso(first["arrive_iso"])
+    start = geo.parse_iso(hp.get("depart") or (shops[-1].get("depart") if shops else None) or hs["arrive"]) if shops else None
+    if start is None:
+        return
+    dep, arr = geo.parse_iso(first["dep_iso"]), geo.parse_iso(first["arr_iso"])
+    lm = hp.get("last_mile") if isinstance(hp.get("last_mile"), dict) else None
+    lm_min = round(float(lm.get("minutes") or 0)) if lm else 0
+    home_at = arr + timedelta(minutes=lm_min)
+    to_stn = max(0, round((t_stn - start).total_seconds() / 60))
+    wait = max(0, round((dep - t_stn).total_seconds() / 60))
+    parts = {"to_station_min": to_stn, "wait_min": wait, "ride_min": int(first["minutes"]), "last_leg_min": lm_min}
+    opts = [o for o in hp.get("home_options") or [] if isinstance(o, dict)]
+    base = next((o for o in opts if o.get("default") and o.get("kind") not in ("taxi", "car")), None)         or next((o for o in opts if o.get("kind") not in ("taxi", "car")), None)
+    local_fare = int((base or {}).get("fare_won") or (hp.get("route") or {}).get("fare_won") or 0)
+    ktx = first.get("fare_won")
+    ride_secs = [dict(s) for s in (base or {}).get("sections") or [] if isinstance(s, dict)]
+    if not ride_secs:
+        ride_secs = [{"mode": "subway", "minutes": to_stn, "from_name": shops[-1].get("name") if shops else None,
+                      "to_name": first["origin_name"]}]
+    train = {"mode": "train", "line": first["kind"], "minutes": int(first["minutes"]), "wait_min": wait,
+             "from_name": first["origin_name"], "to_name": first["dest_name"] + ("" if first["dest_name"].endswith("역") else "역"),
+             "start": first["origin_name"], "end": first["dest_name"] + ("" if first["dest_name"].endswith("역") else "역"), "dep": first["dep"], "arr": first["arr"]}
+    if ktx:
+        train["fare_won"] = int(ktx)
+    secs = ride_secs + [train]
+    if lm and lm_min >= 0:
+        last = {"mode": "taxi" if lm.get("mode") == "taxi" else "walk", "minutes": lm_min, "from_name": train["to_name"], "to_name": "집"}
+        if isinstance(lm.get("distance_km"), (int, float)):
+            last["distance_m"] = round(float(lm["distance_km"]) * 1000)
+        if lm.get("mode") == "taxi" and lm.get("fare_won"):
+            last["fare_won"] = int(lm["fare_won"])
+        secs.append(last)
+    total = to_stn + wait + parts["ride_min"] + lm_min
+    trip = {"total_min": total, "parts": parts, "depart_iso": geo.iso(start), "arrive_iso": geo.iso(home_at),
+            "local_fare_won": local_fare or None, "ktx_fare_won": int(ktx) if ktx else None,
+            "fare_won": (local_fare + int(ktx)) if ktx else None}
+    sm["trip"] = trip
+    new = {"kind": (base or {}).get("kind") or "recommended", "label": (base or {}).get("label") or "추천 길", "default": True,
+           "depart_at": geo.iso(start), "arrive_at": geo.iso(home_at), "total_min": total,
+           "walk_min": (base or {}).get("walk_min") or 0.0, "transfers": ((base or {}).get("transfers") or 0) + 1,
+           "source": (base or {}).get("source") or "estimate", "sections": secs, "last_departure": first["dep"], "hsr": True}
+    if trip["fare_won"]:
+        new["fare_won"] = trip["fare_won"]
+    elif local_fare:
+        new["fare_won"] = local_fare
+    hp["home_options"] = [new] + [o for o in opts if o.get("kind") in ("taxi", "car")]
+    if "terminal_arrive" not in hs:
+        hs["terminal_arrive"] = hs.get("arrive")
+    hs["arrive"] = hs["depart"] = geo.iso(home_at)
 
 
 def finalize(pkg: dict, q: dict) -> dict:
@@ -452,6 +513,7 @@ def finalize(pkg: dict, q: dict) -> dict:
                            "message": msg}
         if hs_info is not None:
             hp["intercity"]["hsr"] = hs_info["hsr"]
+            _hsr_trip(pkg, hp, hs, hs_info["hsr"])
         ex = list(pkg.get("explain") or [])
         at = len(ex) - 1 if ex and str(ex[-1]).startswith(("단품 합계", "Separately")) else len(ex)
         pkg["explain"] = ex[:at] + [msg] + ex[at:]

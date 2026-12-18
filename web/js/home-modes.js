@@ -9,6 +9,7 @@ import { homeRoute, legsHTML } from './move-transit.js';
 import { partnerSlotHTML } from './partner-ads.js';
 import { getState, setState } from './state.js';
 import { homeOptions, pickedIndex, modeOfOption, withHomePick } from './course-b.js';
+import { walkSummary } from './trip.js';
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const m0 = (v) => Math.round(v);
@@ -38,9 +39,15 @@ export function homeModes(hp) {
   const secs = Array.isArray(r.sections) ? r.sections : [];
   const bus = secs.filter((s) => s && s.mode === 'bus');
   const ic = hp.intercity || null;
-  if (num(r.route_minutes)) {
+  const hs = ic && ic.hsr && Array.isArray(ic.hsr.options) && ic.hsr.options.length ? ic.hsr : null;
+  const trip = hs && hs.trip && num(hs.trip.total_min) ? hs.trip : null;
+  if (trip) { // 고속철도(#665): 카드 시간은 역까지만이 아니라 열차·대기·도착역에서 집 앞까지 전체
+    const fare = num(trip.fare_won) ? trip.fare_won : num(trip.local_fare_won) ? trip.local_fare_won : null;
+    out.push({ key: 'transit', label: tt('대중교통', 'Transit'), time: `${tt('약 ', '~')}${dur(trip.total_min)}`, cost: fare ? won(fare) : '',
+      note: num(trip.ktx_fare_won) ? tt('KTX 포함', 'KTX included') : tt('KTX 운임은 별도', 'KTX fare extra') });
+  } else if (num(r.route_minutes)) {
     const total = r.route_minutes + (lm && lm.mode === 'walk' ? lm.minutes : 0);
-    const via = ic ? tt(`${ic.terminal}까지${ic.kind ? `, ${ic.kind} 따로` : ''}`, `to ${ic.terminal}${ic.kind ? `, ${ic.kind} extra` : ''}`)
+    const via = hs ? tt(`${ic.terminal}까지, KTX 막차를 놓쳐요`, `to ${ic.terminal}, KTX last train missed`) : ic ? tt(`${ic.terminal}까지${ic.kind ? `, ${ic.kind} 따로` : ''}`, `to ${ic.terminal}${ic.kind ? `, ${ic.kind} extra` : ''}`)
       : bus.length ? tt(`버스 ${bus.map((b) => b.bus_no || b.line).filter(Boolean).slice(0, 2).join('·')} 포함`, `incl. bus ${bus.map((b) => b.bus_no || b.line).filter(Boolean).slice(0, 2).join('·')}`)
         : tripNote(lineParen(r.transfer_text));
     out.push({ key: 'transit', label: tt('대중교통', 'Transit'), time: dur(total), cost: num(r.fare_won) ? won(r.fare_won) : '', note: via });
@@ -113,8 +120,11 @@ export function homeModesHTML(pkg, { open = true } = {}) {
   const curMode = cur >= 0 && opts[cur] ? modeOfOption(opts[cur]) : 'transit';
   const view = withHomePick(pkg, cur >= 0 ? cur : null);
   const lm = hp.last_mile && num(hp.last_mile.minutes) ? hp.last_mile : null;
-  const lmText = lm ? tt(`${lm.from || '내린 곳'}에서 집 문 앞까지 ${lm.mode === 'taxi' ? '택시' : '걸어서'} ${dur(lm.minutes)}${num(lm.fare_won) ? ` · ${won(lm.fare_won)}` : ''}`,
-    `${lm.from || 'Stop'} to your door: ${lm.mode === 'taxi' ? 'taxi' : 'walk'} ${dur(lm.minutes)}`) : '';
+  // 걷기가 1분 미만이거나 100m 미만이면 "부산역 바로 앞"(trip.js homeSummaryOf 와 같은 규칙), 택시는 그대로
+  const nearWalk = lm && lm.mode === 'walk' ? walkSummary({ rawMin: lm.minutes, rawDistM: num(lm.distance_km) ? lm.distance_km * 1000 : null, alightName: lm.from || '' }) : null;
+  const lmText = !lm ? '' : nearWalk && nearWalk.walkMin === 0 ? (nearWalk.subText || tt('집 바로 앞', 'Right at your door'))
+    : tt(`${lm.from || '내린 곳'}에서 집 문 앞까지 ${lm.mode === 'taxi' ? '택시' : '걸어서'} ${dur(lm.minutes)}${num(lm.fare_won) ? ` · ${won(lm.fare_won)}` : ''}`,
+      `${lm.from || 'Stop'} to your door: ${lm.mode === 'taxi' ? 'taxi' : 'walk'} ${dur(lm.minutes)}`);
   const carSrc = hp.car && hp.car.source === 'kakao' ? tt('자차 시간과 통행료는 카카오모빌리티 길찾기 기준이고, 기름값은 거리로 어림했어요.', 'Driving time and tolls come from Kakao Mobility directions; fuel is estimated from distance.') : hp.car ? tt('자차 시간과 비용은 거리로 어림한 값이에요. 기름값은 휘발유 기준이에요.', 'Driving time and cost are estimated from distance, with fuel priced as gasoline.') : '';
   const steps = curMode === 'transit' ? stepsHTML(pkg, hp, open) : '';   // 길 순서는 대중교통을 골랐을 때만
   const row = (m0) => {

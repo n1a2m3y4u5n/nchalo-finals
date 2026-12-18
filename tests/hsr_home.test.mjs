@@ -40,3 +40,35 @@ test('고속철도 자료가 없으면 기존 터미널 안내', () => {
   assert.match(h.v, /동서울터미널까지/);
   assert.equal(h.rows, undefined);
 });
+
+// ---- #665: 대중교통 카드는 전체 시간, 걷기 1분 미만이면 "역 바로 앞"
+const { homeModes } = await import('../web/js/home-modes.js');
+const { walkSummary } = await import('../web/js/trip.js');
+
+const hpOf = (extra = {}) => ({ mode: 'intercity', route: { route_minutes: 31, fare_won: 1550 }, last_mile: { mode: 'walk', from: '부산역', distance_km: 0, minutes: 0 },
+  intercity: { terminal: '수서역', kind: 'KTX', hsr: { options: [opt()], catchable: true, trip: { total_min: 250, fare_won: 49350, local_fare_won: 1550, ktx_fare_won: 47800 } } }, ...extra });
+
+test('대중교통 카드: 역까지 31분이 아니라 전체 시간과 KTX 포함 운임', () => {
+  const m = homeModes(hpOf()).find((x) => x.key === 'transit');
+  assert.equal(m.time, '약 4시간 10분');
+  assert.equal(m.cost, '49,350원');
+  assert.equal(m.note, 'KTX 포함');
+});
+
+test('KTX 운임을 모르면 별도라고 적는다, 막차를 놓치면 그 사실', () => {
+  const h = hpOf();
+  h.intercity.hsr.trip = { total_min: 250, local_fare_won: 1550 };
+  assert.equal(homeModes(h).find((x) => x.key === 'transit').note, 'KTX 운임은 별도');
+  const miss = hpOf();
+  delete miss.intercity.hsr.trip;
+  miss.intercity.hsr.catchable = false;
+  const m = homeModes(miss).find((x) => x.key === 'transit');
+  assert.equal(m.time, '31분');
+  assert.match(m.note, /막차를 놓쳐요/);
+});
+
+test('걷기 1분 미만·100m 미만은 "바로 앞", 택시·긴 걷기는 그대로', () => {
+  assert.equal(walkSummary({ rawMin: 0, rawDistM: 0, alightName: '부산역' }).subText, '부산역 바로 앞');
+  assert.equal(walkSummary({ rawMin: 3, rawDistM: 60, alightName: '부산역' }).walkMin, 0);
+  assert.match(walkSummary({ rawMin: 6, rawDistM: 450, alightName: '부산역' }).subText, /걸어서 6분/);
+});

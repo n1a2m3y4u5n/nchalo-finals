@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from . import data, farhome, geo
+from . import data, farhome, geo, hsr
 
 WALK_MAX_KM = 1.2
 STATION_MAX_KM = 5.0
@@ -62,7 +62,9 @@ def _intercity(pkg: dict, q: dict, hp: dict) -> dict:
     hf = q["home_final"]
     h = (float(hf["lat"]), float(hf["lng"]))
     kind = "bus" if "버스" in str((q.get("intercity") or {}).get("kind") or "") else "rail"
-    st = _hub(h, kind)
+    spec = (q.get("intercity") or {}).get("hsr")           # 고속철도(#628)면 열차가 서는 그 도착역에서
+    c = hsr.coord(spec["dest"]) if spec else None
+    st = {"name": hsr.station_label(spec["dest"]), "lat": c[0], "lng": c[1]} if c else _hub(h, kind)
     if st is None:
         hp["last_mile"] = None
         return pkg

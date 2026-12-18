@@ -8,6 +8,7 @@ import { ICON } from './ui.js';
 import { extMapsHTML, estimateNote } from './ext-maps.js';
 import { WALK_BLUE, INK, GRAY, lineColor } from './line-color.js';
 import { sectionMarks, addMarks } from './mode-marks.js';
+import { walkSummary } from './trip.js';
 
 export { GRAY, lineColor };
 
@@ -37,7 +38,8 @@ export function homeRoute(b, hp) {
   const stops = (b.package.stops || []).filter((s) => typeof s.lat === 'number');
   const last = stops[stops.length - 1];
   const real = secs.some((s) => s.mode !== 'walk' && Array.isArray(s.path) && s.path.length);
-  return { real, sections: real ? secs : [], from: ll(last), to: ll(b.package.home), name: (b.package.home && b.package.home.name) || '', lastMile: hp.last_mile || null, source: (r && r.source) || '', ext: extEnds(b.package) };
+  const hs = hp.intercity && hp.intercity.hsr && hp.intercity.hsr.trip && (hp.intercity.hsr.options || [])[0] ? hp.intercity.hsr : null;   // 고속철도 귀가(#665)
+  return { real, hsr: hs ? { trip: hs.trip, opt: hs.options[0] } : null, sections: real ? secs : [], from: ll(last), to: ll(b.package.home), name: (b.package.home && b.package.home.name) || '', lastMile: hp.last_mile || null, source: (r && r.source) || '', ext: extEnds(b.package) };
 }
 
 /** 내린 역 → 집 문 앞 한 줄(#375). last_mile 이 없으면 ''. */
@@ -45,6 +47,8 @@ function lastMileRow(lm) {
   if (!lm || !lm.mode) return '';
   const from = lm.from ? tt(`${lm.from}에서 집 앞까지`, `from ${lm.from} to your door`) : tt('내린 곳에서 집 앞까지', 'to your door');
   if (lm.mode === 'walk') {
+    const ws = walkSummary({ rawMin: lm.minutes, rawDistM: typeof lm.distance_km === 'number' ? lm.distance_km * 1000 : null, alightName: lm.from || '' });
+    if (ws.walkMin === 0) return `<li class="tr-leg walk"><span class="tr-rail" aria-hidden="true"><i class="tr-walk"></i></span><div class="tr-body"><p class="tr-w"><b>${esc(ws.subText || tt('집 바로 앞', 'Right at your door'))}</b></p></div></li>`;
     return `<li class="tr-leg walk"><span class="tr-rail" aria-hidden="true"><i class="tr-walk"></i></span><div class="tr-body"><p class="tr-w"><b>${esc(tt(`도보 ${fmtDur(mins(lm.minutes))}`, `Walk ${fmtDur(mins(lm.minutes))}`))}</b><span>${esc(from)}</span></p></div></li>`;
   }
   const fare = typeof lm.fare_won === 'number' ? tt(` · 약 ${lm.fare_won.toLocaleString('ko-KR')}원`, ` · about ₩${lm.fare_won.toLocaleString('en-US')}`) : '';
@@ -75,6 +79,7 @@ export function legsHTML(hr, approx = {}) {
       const m = mins(s.minutes);
       if (prev && next) out.push(walk(tt(`환승 ${fmtDur(m)}`, `Transfer ${fmtDur(m)}`), tt(`${lineText(next)} 타는 곳으로`, `to ${lineText(next)}`)));
       else if (next) out.push(walk(tt(`도보 ${fmtDur(m)}`, `Walk ${fmtDur(m)}`), next.mode === 'subway' ? tt(`${stn(next.start)}까지`, `to ${next.start}`) : tt(`${next.start} 정류장까지`, `to ${next.start} stop`)));
+      else if (prev && hr.hsr) out.push(walk(tt(`도보 ${fmtDur(m)}`, `Walk ${fmtDur(m)}`), tt(`${hr.hsr.opt.origin_name} 타는 곳까지`, `to the ${hr.hsr.opt.origin_name} platform`)));
       else if (prev) out.push(walk(tt(`도보 ${fmtDur(m)}`, `Walk ${fmtDur(m)}`), prev.mode === 'subway' ? tt(`${stn(prev.end)}에서 집까지`, `from ${prev.end} to home`) : tt('내린 곳에서 집까지', 'from the stop to home')));
       return;
     }
@@ -85,6 +90,14 @@ export function legsHTML(hr, approx = {}) {
     out.push(row(`<i class="tr-bar" style="--c:${c}"></i><i class="tr-st" style="--c:${c}"></i><i class="tr-st end" style="--c:${c}"></i>`,
       `<p class="tr-t"><b>${esc(lineText(s) || tt('지하철', 'Subway'))}</b><span class="num">${esc(fmtDur(mins(s.minutes)))}</span></p>${sub ? `<p class="tr-s">${esc(sub)}</p>` : ''}${liveBus(s) ? `<p class="tr-bus" data-bus-i="${i}" aria-live="polite" hidden></p>` : ''}`, ' ride'));
   });
+  if (hr.hsr) { // 고속철도(#665): 대기 → 열차 → 도착역에서 집 앞까지
+    const { opt, trip } = hr.hsr;
+    const to = `${opt.dest_name}${/역$/.test(opt.dest_name) ? '' : '역'}`;
+    if (trip.parts.wait_min > 0) out.push(walk(tt(`대기 ${fmtDur(trip.parts.wait_min)}`, `Wait ${fmtDur(trip.parts.wait_min)}`), tt(`${opt.origin_name}에서 ${opt.kind} ${opt.dep} 출발까지`, `until the ${opt.dep} ${opt.kind}`), true));
+    out.push(row(`<i class="tr-bar" style="--c:#0B4EA2"></i><i class="tr-st" style="--c:#0B4EA2"></i><i class="tr-st end" style="--c:#0B4EA2"></i>`,
+      `<p class="tr-t"><b>${esc(opt.kind)}</b><span class="num">${esc(fmtDur(opt.minutes))}</span></p><p class="tr-s">${esc(`${opt.origin_name} ${opt.dep} → ${to} ${opt.arr}`)}</p>`, ' ride'));
+    out.push(lastMileRow(hr.lastMile) || walk(tt('도보', 'Walk'), tt(`${to}에서 집까지`, 'from the station to home'), true));
+  }
   return `<ol class="tr-legs">${out.join('')}</ol>${hr.source === 'local' ? extLinks(hr, 'local') : ''}`;
 }
 
