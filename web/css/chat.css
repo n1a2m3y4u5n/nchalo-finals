@@ -234,7 +234,7 @@ ol.ac-md-l { list-style: decimal outside; }
 .ci { display: flex; flex-direction: column; gap: 14px; color: var(--nc-text); }
 .ci .ico { width: 18px; height: 18px; flex: none; }
 .ci-card { background: #fff; border-radius: 20px; overflow: hidden; box-shadow: 0 1px 2px rgba(25, 31, 40, 0.06); }
-.ci-cmap { height: 220px; background: #eef1f3; }
+.ci-cmap { height: auto; aspect-ratio: 16 / 9; min-height: 260px; max-height: 460px; background: #eef1f3; } /* 카드 폭에 맞춰 위아래로 넉넉히(넓은 PC에서 납작해 보이지 않게) */
 .ci-cin { display: flex; flex-direction: column; gap: 14px; padding: 18px 16px 6px; }
 .ci-h { margin: 0; font-size: 22px; line-height: 30px; font-weight: 700; letter-spacing: -0.01em; word-break: keep-all; }
 .ci-stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: center; margin: 0; padding: 0 0 14px; border-bottom: 1px solid var(--nc-border); }
