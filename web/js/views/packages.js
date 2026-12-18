@@ -518,7 +518,7 @@ export async function render(root) {
       <div class="ps-foot"><div class="ps-act">
         <button type="button" class="btn btn-secondary btn-cta ps-open" data-role="more" aria-expanded="${open}" aria-controls="pk-detail">${esc(tt('자세히', 'Details'))}</button>
         <button type="button" class="btn btn-secondary btn-cta ps-next" data-role="place-next">${esc(tt('다음 가게', 'Next stop'))}</button>
-        <a class="btn btn-primary btn-cta" data-role="book" href="#/book/${encodeURIComponent(cur.id)}">${esc(tt(`${sel + 1}안으로 정하기`, `Pick route ${sel + 1}`))}</a>
+        ${cur.sold_out_reason ? `<button type="button" class="btn btn-primary btn-cta" data-role="book" disabled aria-disabled="true">${esc(tt('이 안은 예약할 수 없어요', 'This route is not bookable'))}</button>` : `<a class="btn btn-primary btn-cta" data-role="book" href="#/book/${encodeURIComponent(cur.id)}">${esc(tt(`${sel + 1}안으로 정하기`, `Pick route ${sel + 1}`))}</a>`}
       </div></div>`;
     body.querySelectorAll('[data-pick]').forEach((btn) => {
       btn.addEventListener('click', () => pickIndex(Number(btn.dataset.pick), { focus: true }));
