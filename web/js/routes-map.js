@@ -136,7 +136,7 @@ function along(path, f) {
  * routes 를 한 지도에 그린다. i번째 동선 색은 routeColor(i + 1), 먼저 온 동선이 위에 온다.
  * bubbles: 선 위에 "순위 + 1인 가격" 말풍선. 돌려주는 것: select(i)로 한 동선만 굵게·맨 위로, sync()로 다시 맞춤, points()로 틀 맞출 점들.
  */
-export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro = true, mute = null, labels = false } = {}) {
+export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro = true, mute = null, labels = false, onPin = null } = {}) {
   // mute {on, off}: 고른 동선만 on 색, 나머지는 off 색(회색)으로 그린다(확인 16 A 2차). 고르는 게 바뀌면 select()가 색을 다시 칠한다.
   const L = window.L;
   map.invalidateSize(); // 틀이 방금 자리 잡았으면 크기를 다시 재야 선이 잘리지 않는다
@@ -150,7 +150,11 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
     const halo = L.polyline(solidOf(r), { ...opt, color: '#fff', weight: 8, opacity: 0.95 }).addTo(layer);
     const line = L.polyline(solidOf(r), { ...opt, color, weight: 4.5 }).addTo(layer);
     const approx = L.polyline(roughOf(r), { ...opt, color, weight: APPROX_W, opacity: APPROX_O }).addTo(layer); // 끝내 길을 못 받은 직선 근사: 점선 대신 얇고 옅은 실선(#377)
-    const pins = r.pins.map((p) => L.marker([p.lat, p.lng], { icon: pinIcon(p.kind, color), interactive: false, keyboard: false, zIndexOffset: 100 + (routes.length - i) }).addTo(layer));
+    const pins = r.pins.map((p, k) => {
+      const m = L.marker([p.lat, p.lng], { icon: pinIcon(p.kind, color), interactive: !!onPin, keyboard: false, zIndexOffset: 100 + (routes.length - i) }).addTo(layer);
+      if (onPin) m.on('click', () => onPin(r, k)); // 핀을 누르면 가게 시트(place-sheet.js)
+      return m;
+    });
     let bubble = null;
     if (bubbles && r.price != null && path.length) {
       bubble = L.marker(path[0], {
@@ -191,7 +195,11 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
       if (!text || seen.has(key) || (el && el.classList.contains('is-dup'))) return;
       seen.add(key);
       const m = chip(map, [pin.lat, pin.lng], text, { side: 'r' });
-      if (m) { map.removeLayer(m); layer.addLayer(m); tags.push(m); }
+      if (m) {
+        map.removeLayer(m); layer.addLayer(m); tags.push(m);
+        const chipEl = onPin && m.getElement() && m.getElement().querySelector('.chip-in');
+        if (chipEl) { chipEl.classList.add('is-tap'); chipEl.addEventListener('click', (e) => { e.stopPropagation(); onPin(items[i].r, k); }); } // 이름표도 같은 가게 시트
+      }
     }));
     declutter(map);
   }

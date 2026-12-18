@@ -53,6 +53,7 @@ body.staged .canvas { padding-top: 0; }
   box-shadow: 0 3px 12px rgba(25, 31, 40, 0.16); pointer-events: none;
 }
 .chip-in b { font-weight: 700; }
+.chip-in.is-tap { pointer-events: auto; cursor: pointer; }
 .chip-in.t-ink { background: var(--nc-text); color: #fff; }
 .chip-in.t-blue { background: var(--nc-accent); color: #fff; }
 .chip-in.s-r { left: 24px; top: 0; transform: translateY(-50%); }

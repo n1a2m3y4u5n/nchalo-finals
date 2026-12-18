@@ -8,6 +8,7 @@ import { getState, setState, HOMES, nearestHome } from '../state.js';
 import { esc, hm, dayKey, dateLabel } from '../format.js';
 import { stageMap, frame, distM, KSPO, STATIONS } from '../stage.js';
 import { venuePin, drawRoutes, loadSampleRoutes, pointsOf } from '../routes-map.js';
+import { openPlaceSheet } from '../place-sheet.js';
 import { shortTitle } from './packages.js';
 import { ICON, openSheet, closeSheet } from '../ui.js';
 import { venueNowForEvent, fillWhenReady } from '../venue-now.js';
@@ -403,7 +404,21 @@ export async function render(root) {
     slot.dataset.ev = id;
     fillWhenReady(() => { const el = $('[data-role="venue-now"]'); return el && el.dataset.ev === id ? el : null; }, venueNowForEvent(ev));
   }
+  /** 지도 핀·이름표를 누르면 가게 시트(확인 16 A 3차의 place-sheet.js). 홈 예시 동선은 예약할 수 없으니 "정하기" 단추 없이 "다음 가게"만. */
+  let placeHost = null;
+  function closeHomePlace() { if (placeHost) placeHost.innerHTML = ''; }
+  function openHomePlace(r, k) {
+    const pin = r.pins[k];
+    const pkg = r.pkg;
+    const stop = pkg && pin && (pkg.stops || []).find((s) => s.order === pin.order);
+    if (!stop) return;
+    if (!placeHost) { placeHost = document.createElement('div'); placeHost.className = 'pk-place-host'; root.querySelector('.scr-home').appendChild(placeHost); }
+    openPlaceSheet(stop, { anchor: placeHost, pkg, idx: Math.max(0, routes.indexOf(r)), party: 2, pick: false, onNext: () => openHomePlace(r, (k + 1) % r.pins.length) });
+    placeHost.querySelector('.pp-x')?.focus({ preventScroll: true });
+  }
+  root.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeHomePlace(); });
   async function drawStage() {
+    closeHomePlace();
     const ev = currentEvent();
     if (gone) return;
     const sp = !ev && isNoShow(form) && form.startPlace && typeof form.startPlace.lat === 'number' ? form.startPlace : null; // #375
@@ -429,7 +444,7 @@ export async function render(root) {
       if (!map) return;
       map.invalidateSize();
       frame(map, [[v.lat, v.lng], ...pointsOf(rs)], opts); // 그리기 전에 틀을 맞춰 두면 그리는 중 확대가 없다
-      ctl = drawRoutes(map, rs, { labels: true });
+      ctl = drawRoutes(map, rs, { labels: true, onPin: openHomePlace });
       const refit = () => frame(map, [[v.lat, v.lng], ...(ctl ? ctl.points() : [])], opts);
       refit();
       rs.done?.then(() => { if (my === routeSeq) { ctl.sync(); refit(); } });
