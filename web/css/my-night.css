@@ -348,6 +348,10 @@ dialog.mn-qr::backdrop { background: rgba(17, 24, 39, 0.48); }
   .my.is-list .tk-col > .pz-find { max-width: none; }
   .my-tk-foot { justify-content: flex-end; }
   .my-tk-btn { flex: 0 0 auto; min-width: 136px; }
+  /* 상세 단추를 탑승권 안 오른쪽 아래(QR 칸)로: 이 예약의 단추로 읽히게(사장님 12-18) */
+  .my-tk-item.is-over { position: relative; }
+  .my-tk-item.is-over .my-tk-foot { position: absolute; right: 28px; bottom: 28px; z-index: 2; }
+  .my-tk-item.is-over .tk-stub { padding-bottom: 96px; }
   .my-empty { padding-top: 24px; max-width: 560px; }
   .my-empty-go { width: auto; justify-self: start; min-width: 200px; }
   .my-back {

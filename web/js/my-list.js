@@ -109,7 +109,9 @@ export function ticketItemHTML(b, { now = Date.now() } = {}) {
   const payBtn = b.status === 'pending_payment' && b.package && b.package.package_id
     ? `<a class="btn btn-primary my-tk-btn" href="#/book/${encodeURIComponent(b.package.package_id)}/pay/${encodeURIComponent(b.booking_id)}">${esc(tt('결제하기', 'Pay now'))}</a>`
     : '';
-  return `<div class="my-tk-item" data-item-id="${esc(b.booking_id)}">
+  // 결제 단추가 없으면 PC에서 상세 단추를 탑승권 오른쪽 아래(QR 칸 안)에 올린다(사장님 12-18)
+  const over = payBtn ? '' : ' is-over';
+  return `<div class="my-tk-item${over}" data-item-id="${esc(b.booking_id)}">
     ${ticketHTML(b, { liveText, href })}
     <div class="my-tk-foot">${payBtn}<a class="btn btn-secondary my-tk-btn" href="${href}">${esc(tt('상세 보기', 'View details'))}</a></div>
   </div>`;
