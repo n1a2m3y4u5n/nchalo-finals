@@ -234,6 +234,16 @@ export function homePlan(pkg) {
     p.schedule ? tt(`${p.schedule} 시간표`, `${SCHEDULE_EN[p.schedule] || p.schedule} timetable`) : null,
     typeof p.walk_min === 'number' ? tt(`역까지 걸어서 ${Math.round(p.walk_min)}분`, `${Math.round(p.walk_min)} min walk to the station`) : null].filter(Boolean).join(' · ');
   const alts = (hp.alternatives || []).map((a) => a.desc + (typeof a.fare_won === 'number' ? ` ${won(a.fare_won)}` : '')).filter(Boolean);
+  if (hp.mode === 'long_haul') { // 지방 출발·먼 집(#375): 귀가 구간 없이 안내만
+    return { mode: 'long_haul', icon: 'train', v: tt('장거리 귀가 · 막차는 앱에서 확인', 'Long trip home · check the last departure'),
+      sub: (hp.long_haul && hp.long_haul.message) || '', alts: [] };
+  }
+  if (hp.last_train_unknown && !pkg.after_last_train) { // 막차 시간표가 없는 지역(#375): 지어내지 않는다
+    const fare = typeof r.taxi_solo_won === 'number' || typeof r.fare_solo === 'number' ? r.taxi_solo_won ?? r.fare_solo : null;
+    const tx = hp.taxi && typeof hp.taxi.fare_won === 'number' ? hp.taxi.fare_won : fare;
+    return { mode: 'taxi_solo', icon: 'car', v: tt(`택시 귀가${tx != null ? ` · 약 ${won(tx)}` : ''}`, `Taxi home${tx != null ? ` · about ${won(tx)}` : ''}`),
+      sub: tt('이 지역 지하철·버스 막차 시간표는 앱에 없어요. 대중교통으로 가면 막차를 직접 확인해 주세요.', 'We have no last-train timetable for this area. Check it yourself if you take transit.'), alts: [] };
+  }
   if (pkg.after_last_train || hp.mode === 'taxi_solo' || hp.mode === 'night_bus') {
     const reason = hp.station && hp.last_train
       ? tt(`이 동선은 ${stn(hp.station)} 막차(${hp.last_train})가 끊긴 뒤에 끝나요.`, `This route ends after the last train from ${stn(hp.station)} (${hp.last_train}).`)

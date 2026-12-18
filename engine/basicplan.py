@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from . import congestion, data, enlocal, geo, homeplan, router
+from . import anywhere, congestion, data, enlocal, geo, homeplan, router
 
 CONG_RADIUS_KM = 1.5
 
@@ -61,7 +61,12 @@ def _home(pkg: dict, q: dict, last: dict, depart_t) -> None:
           "leave_by": lrj["leave_by"] if lrj else None, "schedule": lrj["schedule"] if lrj else None,
           "direction": lrj["direction"] if lrj else None, "walk_min": lrj["walk_min"] if lrj else None,
           "depart": last["depart"], "fallback": None, "detail": lrj}
-    if not subway_ok:
+    if lr is None and not anywhere.in_seoul(*data.area_center(area)):
+        # 서울 밖(#375): 이 지역 막차 시간표가 없다. 막차를 지어내지 않고 택시만 대안으로 둔다(N버스는 서울 노선).
+        hp["mode"] = "taxi_solo"
+        hp["last_train_unknown"] = True
+        hp["alternatives"] = [{"mode": "taxi_solo", "desc": "택시"}]
+    elif not subway_ok:
         hp["alternatives"] = [{"mode": "night_bus", "desc": "N버스(심야버스) 2,500원 — 노선은 정류장에서 확인"},
                               {"mode": "taxi_solo", "desc": "택시"}]
     pkg["home_plan"] = hp

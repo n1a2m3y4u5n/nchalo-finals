@@ -35,6 +35,10 @@
 - `preference`(#127, 추가 필드): 취향 모델(`ml.prefer`)이 순서를 바꿨는지. 모델이 없으면 `null`, 실패하면 `applied: false`이고 엔진 원래 순서 그대로다.
   `{"model_version": "pref-0.2", "applied": true, "explore_slot": 2 | null, "order_changed": true, "request_id": "p_…"}` 또는 `{"model_version", "applied": false, "explore_slot": null, "reason": "…"}`
 
+### `GET /api/geo/search?q=…` (#375)
+
+- 전국 장소·주소 검색(카카오 키워드, 없으면 주소). 응답 `{"q", "items": [{"name", "addr", "lat", "lng"}]}`(최대 8건). 키가 없거나 실패하면 `items: []`.
+
 ### `POST /api/concierge` (기존, 응답에 필드 추가)
 패키지를 돌려줄 때 `plan_id`가 함께 온다. 예약은 `/api/plan`과 같은 방식으로 한다.
 

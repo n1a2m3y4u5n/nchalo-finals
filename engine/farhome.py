@@ -51,6 +51,7 @@ CAPITAL_POLY = [(38.30, 126.65), (38.30, 127.20), (37.95, 127.45), (37.80, 127.6
                 (37.40, 127.75), (37.20, 127.75), (37.05, 127.65), (36.90, 127.40), (36.90, 126.75),
                 (37.10, 126.55), (37.40, 126.30), (37.80, 126.30), (38.00, 126.50)]
 SEOUL_CENTER = (37.5665, 126.9780)
+LONG_HAUL_KM = 60.0               # 지방 출발(#375): 출발지에서 이보다 먼 집은 장거리(기차·고속버스)로 보고 귀가 구간을 뺀다
 
 # 시간표에 없는 역의 노선별 막차 추정(평일, 서울 쪽에서 바깥으로 가는 방향 기준 — 보수적으로 이르게 잡은 가정치)
 LINE_LAST_EST = [
@@ -114,20 +115,35 @@ def pick_terminal(home, venue=None) -> dict:
     return t
 
 
-def swap_home(q: dict) -> dict:
-    """집이 수도권 밖이면 q 의 집을 방면 터미널로 바꾼다(제자리, q 반환). 그 밖이면 그대로."""
-    home = q.get("home")
-    if not home or region(home) != "intercity":
-        return q
-    venue = None
+def _start_point(q: dict):
     ev = q.get("event")
     if ev:
-        venue = data.place(ev.get("venue_code")) or ({"lat": ev["lat"], "lng": ev["lng"]} if ev.get("lat") else None)
-    if venue is None:
-        try:
-            venue = data.area_center(q["area"])
-        except Exception:  # noqa: BLE001 - 임시 지역 등
-            venue = None
+        p = data.place(ev.get("venue_code")) or ({"lat": ev["lat"], "lng": ev["lng"]} if ev.get("lat") else None)
+        if p is not None:
+            return p
+    try:
+        return data.area_center(q["area"])
+    except Exception:  # noqa: BLE001 - 지역을 모르면 None
+        return None
+
+
+def swap_home(q: dict) -> dict:
+    """집이 수도권 밖이면 q 의 집을 방면 터미널로 바꾼다(제자리, q 반환). 그 밖이면 그대로.
+
+    출발지가 수도권 밖(지방, #375)이면 서울 터미널로 바꾸지 않는다. 집이 출발지에서 LONG_HAUL_KM 넘게 떨어져 있으면
+    귀가 구간을 빼고(q["home"]=None, 원래 집은 q["home_far"]) finalize 가 '장거리라 직접 확인' 문구를 붙인다.
+    가까우면 집을 그대로 두고(택시·ODsay), 지방 막차 시간표는 없으므로 지어내지 않는다."""
+    home = q.get("home")
+    if not home:
+        return q
+    venue = _start_point(q)
+    if venue is not None and region(venue) == "intercity":
+        if geo.dist_km(_ll(venue), _ll(home)) > LONG_HAUL_KM:
+            q["home_far"] = dict(home)
+            q["home"] = None
+        return q
+    if region(home) != "intercity":
+        return q
     t = pick_terminal(home, venue)
     en = q.get("lang") == "en"
     name = f"{t['terminal']} ({t['kind']})" if not en else f"{t['terminal']} ({t['kind']}) station"
@@ -282,12 +298,12 @@ def chain_binding(sections: list[dict], t_dep) -> dict | None:
 
 
 # ------------------------------------------------------------------ 택시 대안
-def taxi_estimate(a, b, depart_iso: str) -> dict:
+def taxi_estimate(a, b, depart_iso: str, surcharge: bool = True) -> dict:
     la, lb = _ll(a), _ll(b)
     km = geo.dist_km(la, lb) * TAXI_ROAD_FACTOR
     mins = km / TAXI_NIGHT_KMH * 60.0
     fare = pricing.taxi_fare(km, mins, depart_iso)
-    out_city = region(lb) != "seoul"
+    out_city = surcharge and region(lb) != "seoul"
     if out_city:
         fare = int(round(fare * (1 + OUT_OF_CITY_SURCHARGE) / 100.0)) * 100
     return {"fare_won": fare, "minutes": round(mins), "distance_km": round(km, 1), "approx": True,
@@ -304,13 +320,41 @@ def _hp(pkg: dict) -> dict | None:
     return hp if isinstance(hp, dict) and hp else None
 
 
+def _long_haul(pkg: dict, q: dict) -> dict:
+    """지방 출발에 집이 먼 경우(#375): 귀가 구간 없이 문구만. 기차·고속버스 막차 자료가 없어 시각은 지어내지 않는다."""
+    far = q["home_far"]
+    start = _start_point(q)
+    km = round(geo.dist_km(_ll(start), _ll(far))) if start is not None else None
+    en = q.get("lang") == "en"
+    msg = (f"Home is far from here{f' (about {km} km)' if km else ''}, so the plan stops before the trip home. "
+           "Check the last train or bus in the KORAIL, SR or express-bus app." if en else
+           f"집이 여기서 멀어{f'(직선 약 {km}km)' if km else ''} 귀가 동선은 넣지 않았어요. "
+           "기차·고속버스 막차는 코레일·SR·고속버스 앱에서 꼭 확인하세요.")
+    hp = _hp(pkg)
+    if hp is not None:
+        hp["home_region"] = "long_haul"
+        hp["mode"] = "long_haul"
+        hp["alternatives"] = []
+        hp["long_haul"] = {"distance_km": km, "last_departure": None, "last_departure_known": False, "message": msg}
+    ex = list(pkg.get("explain") or [])
+    at = len(ex) - 1 if ex and str(ex[-1]).startswith(("단품 합계", "Separately")) else len(ex)
+    pkg["explain"] = ex[:at] + [msg] + ex[at:]
+    return pkg
+
+
 def finalize(pkg: dict, q: dict) -> dict:
-    """home_plan 에 home_region·taxi(수도권)·intercity(지방)를 붙인다. 집이 없으면 그대로."""
+    """home_plan 에 home_region·taxi(수도권)·intercity(지방)를 붙인다. 집이 없으면 그대로.
+
+    지방 출발(#375): 가까운 집은 home_region="local"(택시 근사, 시계외 할증 없음), 먼 집은 _long_haul."""
+    if q.get("home_far") and not q.get("home"):
+        return _long_haul(pkg, q)
     home = q.get("home_final") or q.get("home")
     hp = _hp(pkg)
     if not home or hp is None:
         return pkg
-    reg = "intercity" if q.get("home_final") else region(home)
+    start = _start_point(q)
+    local = not q.get("home_final") and start is not None and region(start) == "intercity"
+    reg = "intercity" if q.get("home_final") else ("local" if local else region(home))
     hp["home_region"] = reg
     stops = [s for s in pkg.get("stops") or [] if s.get("kind") != "home"]
     last = stops[-1] if stops else None
@@ -318,6 +362,8 @@ def finalize(pkg: dict, q: dict) -> dict:
     en = q.get("lang") == "en"
     if last and last.get("lat") is not None and dep:
         tx = taxi_estimate(last, q["home"], dep)
+        if reg == "local" and tx["out_of_city_surcharge"]:   # 서울 요금 기준 근사라 서울 시계외 할증은 뺀다
+            tx = taxi_estimate(last, q["home"], dep, surcharge=False)
         if reg == "intercity":
             tx["to"] = q["intercity"]["terminal"]
         hp["taxi"] = tx

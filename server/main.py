@@ -39,6 +39,7 @@ from .guards import (UPLOAD_BODY_LIMIT, UPLOAD_MAX_BYTES, UPLOAD_PATH, GuardMidd
                      HeadersMiddleware, RateLimitConfig, TokenBucketLimiter)
 from .ai import AI_UPLOAD_PATH, register_ai_routes  # noqa: E402  (O8, SPEC-v2)
 from . import anyvenue  # noqa: E402  (#309 서울 어디서나 공연 동선)
+from . import geo_search  # noqa: E402  (#375 전국 장소 검색)
 from .external import ServerDeps, register_external_routes  # noqa: E402  (O9, SPEC-v2)
 from .dissolve import register_dissolve_routes  # noqa: E402  (콘솔 해산 시뮬레이션 #283)
 from .history import register_history_routes  # noqa: E402  (수집 이력·예측 성적, collector/)
@@ -398,6 +399,10 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
     @app.get("/api/areas")
     def areas():
         return ok(st.store.get("areas"))
+
+    @app.get("/api/geo/search")
+    def geo_search_api(q: str = Query("", max_length=200)):  # 전국 장소·주소 검색(#375), 실패는 빈 목록
+        return ok({"q": geo_search.normalize(q), "items": geo_search.search(q)})
 
     @app.get("/api/places")
     def places(area: str | None = Query(None, max_length=32), when: str | None = Query(None, max_length=40)):
