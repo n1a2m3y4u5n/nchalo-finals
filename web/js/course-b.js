@@ -8,6 +8,7 @@ import { lineColor } from './line-color.js';
 import { stopKind } from './routes-map.js';
 import { stopName } from './place-sheet.js';
 import { GLYPH } from './mode-marks.js';
+import { homeSummaryOf, startRowOf } from './trip.js';
 
 const GREY = '#C2C7D1';
 const TAXI = '#DB990D';
@@ -110,10 +111,11 @@ export function pickedIndex(p, choice) {
   if (choice != null && choice >= 0 && choice < opts.length) return choice;
   return Math.max(0, opts.findIndex((o) => o.default));
 }
-/** 집에 닿는 시각(고른 귀가 기준). */
+/** 집에 닿는 시각(고른 귀가 기준 — trip.js homeSummaryOf 와 같은 값). */
 export function arriveAt(p, choice) {
   const o = homeOptions(p)[pickedIndex(p, choice)];
-  if (o && o.arrive_at) return o.arrive_at;
+  const a = homeSummaryOf(p, { choice, option: o }).arriveIso;
+  if (a) return a;
   const stops = p.stops || [];
   const last = stops[stops.length - 1];
   return last ? (last.kind === 'home' ? last.arrive : (last.depart || last.arrive)) : null;
@@ -145,11 +147,12 @@ function homeRows(o, lastShop) {
   const secs = (o.sections || []).filter((s) => !trivialWalk(s));
   const rows = [];
   if (!secs.length) return { rows, firstSeg: { c: GREY, w: 3 } };
-  // 시각: 집 도착에서 거꾸로
+  // 시각: 집 도착에서 거꾸로(화면에 적는 반올림 분과 일치시켜 시각 합이 어긋나지 않게 한다)
   const end = msOf(o.arrive_at);
   const at = new Array(secs.length + 1);
   at[secs.length] = end;
-  for (let i = secs.length - 1; i >= 0; i -= 1) at[i] = at[i + 1] - (Number(secs[i].minutes) || 0) * 60000;
+  const secMin = (s) => (s.mode === 'taxi' || s.mode === 'car' ? Math.round(Number(s.minutes) || 0) : Math.max(1, Math.round(Number(s.minutes) || 0)));
+  for (let i = secs.length - 1; i >= 0; i -= 1) at[i] = at[i + 1] - secMin(secs[i]) * 60000;
   const shopName = lastShop ? stopName(lastShop) : '';
   let firstRide = true;
   let firstSeg = segOf(secs[0]);
@@ -227,13 +230,17 @@ function rowsOf(p, choice) {
     const first = i === 0;
     const isLast = i === shops.length - 1;
     if (i > 0) rows.push(legRow(p, shops[i - 1], s));
-    const kind = first ? tt('출발', 'start') : stopKind(s);
+    const kind = first ? '' : stopKind(s);
+    const sr = first ? startRowOf(p) : null;
     const stay = Math.round(Number(s.dwell_min) || (msOf(s.depart) - msOf(s.arrive)) / 60000);
     const item = !first && s.item && isNum(s.item.package) ? s.item : null;
     const nextSeg = isLast ? hr.firstSeg : (legRow(p, s, shops[i + 1]).seg);
+    const titleHTML = first
+      ? `<b>${esc(sr.label)}</b>${(sr.place || stopName(s)) ? ` · ${esc(sr.place || stopName(s))}` : ''}`
+      : `<b>${esc(stopName(s))}</b>${kind ? ` · ${esc(kind)}` : ''}`;
     rows.push({
       type: 'stop', mk: first ? 'start' : 'shop', t: first ? (s.depart || s.arrive) : s.arrive, seg: nextSeg, place: first ? null : s.order,
-      body: `<p class="cb-nm"><b>${esc(stopName(s))}</b>${kind ? ` · ${esc(kind)}` : ''}</p>${item ? `<p class="cb-pr">${priceHTML({ list: item.list, pay: item.package, arrow: true })}</p>` : ''}`,
+      body: `<p class="cb-nm">${titleHTML}</p>${item ? `<p class="cb-pr">${priceHTML({ list: item.list, pay: item.package, arrow: true })}</p>` : ''}`,
       right: !first && stay > 0 ? fmtDur(stay) : '',
     });
   });

@@ -539,10 +539,24 @@ def shift_to_departure(pkg: dict, depart_at: str | None) -> dict:
     h = pkg.get("home")
     if isinstance(h, dict) and h.get("arrive_iso") and parse_t(h["arrive_iso"]):
         t = parse_t(h["arrive_iso"]) + delta
-        out["home"] = {**h, "arrive": t.strftime("%H:%M"), "arrive_iso": iso(t)}
+        out["home"] = {**h, "arrive": t.astimezone(KST).strftime("%H:%M"), "arrive_iso": iso(t)}
+    # home_plan.home_options 의 출발·도착 시각도 출발 배정만큼 옮겨 탑승권과 내 예약이 같은 시각을 쓰게 한다.
+    hp = pkg.get("home_plan")
+    if isinstance(hp, dict) and isinstance(hp.get("home_options"), list):
+        shifted_opts = []
+        for o in hp["home_options"]:
+            if not isinstance(o, dict):
+                shifted_opts.append(o)
+                continue
+            o2 = dict(o)
+            for k in ("depart_at", "arrive_at"):
+                if o2.get(k) and parse_t(o2[k]):
+                    o2[k] = iso(parse_t(o2[k]) + delta)
+            shifted_opts.append(o2)
+        hp = {**hp, "home_options": shifted_opts}
+        out["home_plan"] = hp
     # home_plan.leave_by 는 막차에서 거꾸로 잡은 마감이라 출발이 늦어져도 그대로 둔다(#68 검토).
     # 늦어진 마지막 정거장이 그 마감을 넘기면 화면이 경고하도록 표시만 한다.
-    hp = pkg.get("home_plan")
     lb = parse_t(hp.get("leave_by")) if isinstance(hp, dict) and hp.get("leave_by") else None
     last = parse_t(stops[-1].get("eta")) if stops and stops[-1].get("eta") else None
     if lb and last and last > lb:
@@ -651,12 +665,37 @@ def _geo_route_factor() -> float:
     return _geo.ROUTE_FACTOR
 
 
+def _picked_home_option(pkg: dict) -> dict | None:
+    """계획·예약의 고른(또는 기본) 귀가 선택지. 없으면 None."""
+    hp = pkg.get("home_plan") or (pkg.get("ride_home") or {}).get("home_plan")
+    if not isinstance(hp, dict):
+        return None
+    opts = [o for o in (hp.get("home_options") or []) if isinstance(o, dict) and isinstance(o.get("sections"), list)]
+    if not opts:
+        return None
+    ch = pkg.get("home_choice") if isinstance(pkg.get("home_choice"), dict) else None
+    if ch and ch.get("mode"):
+        for o in opts:
+            if o.get("default") and _mode_of(o) == ch["mode"]:
+                return o
+        for o in opts:
+            if _mode_of(o) == ch["mode"]:
+                return o
+    return next((o for o in opts if o.get("default")), opts[0])
+
+
+def _trivial_walk(sec: dict) -> bool:
+    return (sec.get("mode") == "walk"
+            and not (float(sec.get("minutes") or 0) >= 1)
+            and not (float(sec.get("distance_m") or 0) >= 80))
+
+
 def home_of(pkg: dict, req: dict | None = None, given: dict | None = None, given_name: str | None = None) -> dict | None:
-    """탑승권 도착지(집) {name, label:'집', lat, lng, arrive(HH:MM), arrive_iso, station?, walk_min?} (확인 10).
+    """탑승권 도착지(집) {name, label:'집', lat, lng, arrive(HH:MM), arrive_iso, station?, walk_min?, walk_m?} (확인 10).
 
     어디서: 예약 요청의 home/home_name → plan 요청(req)의 home/home_name → 계획의 'home' 정거장. 좌표도 이름도 없으면 None
-    (막차 역을 도착지로 지어내지 않는다). 도착 시각 = 계획의 집 정거장 도착 시각(plan 한 곳).
-    계획의 집 정거장 도착 시각이 있으면 그대로 쓴다(화면마다 같은 값). 없을 때만 막차 기준 추정."""
+    (막차 역을 도착지로 지어내지 않는다). 도착 시각·마지막 도보 구간은 고른 귀가 선택지(home_options)의 실제 구간을 먼저 쓴다.
+    선택지가 없을 때만 계획의 집 정거장 도착 시각·가까운 역 어림, 집이 다를 때만 막차 기준 추정."""
     req = req or {}
     en = (pkg.get("meta") or {}).get("lang") == "en"
     stop = next((s for s in reversed(pkg.get("stops") or []) if isinstance(s, dict) and s.get("kind") == "home"), None)
@@ -669,25 +708,60 @@ def home_of(pkg: dict, req: dict | None = None, given: dict | None = None, given
     if not ll and not name:
         return None
     out: dict = {"name": name, "label": "Home" if en else "집"}
-    if ll:
-        out.update(lat=ll[0], lng=ll[1])
-        st, walk = _home_station(ll)
-        if st:
-            stn = str(st.get("name") or "").removesuffix("역") or None
-            if en and stn:
-                from engine import textutil
-                stn = textutil.to_english(stn)
-            out.update(station=stn, walk_min=walk)
-            if not name:  # 이름을 모르면 가까운 역 동네 이름으로 부른다(마곡나루 → 마곡나루)
-                out["name"] = out["station"]
-    out["name"] = out.get("name") or ("Home" if en else "집")
-    # 집 도착 시각의 값은 하나다: 계획(plan)이 집 정거장에 적은 도착 시각. 비교표·탑승권·결제 완료·내 예약이 모두 이 값을 쓴다.
-    # (예전에는 "막차를 탄다"고 가정해 막차 시각 + 이동으로 다시 셈해서 22:32가 01:10으로 바뀌었다.)
-    # 계획의 집과 예약한 집이 다른 곳일 때만(집 정거장이 없거나 1.5km 넘게 떨어짐) 막차 기준으로 추정한다.
-    t = None
     stop_ll = _ll_of(stop)
     same_home = stop is not None and (not ll or not stop_ll or _geo_dist(ll, stop_ll) <= 1.5)
-    if same_home:
+    opt = _picked_home_option(pkg) if same_home else None
+    opt_mode = _mode_of(opt) if opt else None
+    if ll:
+        out.update(lat=ll[0], lng=ll[1])
+        # 실제 귀가 구간(home_options)이 있으면 마지막 도보 구간(역·분·거리)을 쓰고, 택시·자차면 역 도보를 붙이지 않는다.
+        used_opt = False
+        if opt is not None:
+            used_opt = True
+            if opt_mode == "transit":
+                secs = [s for s in (opt.get("sections") or []) if isinstance(s, dict) and not _trivial_walk(s)]
+                last = secs[-1] if secs else None
+                if last and last.get("mode") == "walk":
+                    prev_ride = next((s for s in reversed(secs[:-1]) if s.get("mode") in ("subway", "bus", "train")), None)
+                    raw_from = last.get("from_name") or (prev_ride.get("to_name") if prev_ride else None)
+                    stn = str(raw_from or "").removesuffix("역").strip() or None
+                    if en and stn:
+                        from engine import textutil
+                        stn = textutil.to_english(stn)
+                    if stn:
+                        out["station"] = stn
+                    out["walk_min"] = max(1, round(float(last.get("minutes") or 0)))
+                    if _num(last.get("distance_m")) and float(last["distance_m"]) > 0:
+                        out["walk_m"] = round(float(last["distance_m"]))
+        if not used_opt:
+            st, walk = _home_station(ll)
+            if st:
+                stn = str(st.get("name") or "").removesuffix("역") or None
+                if en and stn:
+                    from engine import textutil
+                    stn = textutil.to_english(stn)
+                out.update(station=stn, walk_min=walk)
+        if not name and out.get("station"):  # 이름을 모르면 가까운 역 동네 이름으로 부른다(마곡나루 → 마곡나루)
+            out["name"] = out["station"]
+        elif not name:
+            st, _ = _home_station(ll)
+            if st:
+                stn = str(st.get("name") or "").removesuffix("역") or None
+                if en and stn:
+                    from engine import textutil
+                    stn = textutil.to_english(stn)
+                if stn:
+                    out["name"] = stn
+    out["name"] = out.get("name") or ("Home" if en else "집")
+    # 집 도착 시각의 값은 하나다: 고른 귀가 선택지(home_options)의 arrive_at → 계획의 집 정거장 도착 시각.
+    # 계획의 집과 예약한 집이 다른 곳일 때만(집 정거장이 없거나 1.5km 넘게 떨어짐) 막차 기준으로 추정한다.
+    t = None
+    if opt is not None and opt.get("arrive_at"):
+        try:
+            t = parse_t(opt["arrive_at"])
+        except (TypeError, ValueError):
+            t = None
+    if t is None and same_home:
         try:
             t = parse_t(stop.get("arrive"))
         except (TypeError, ValueError):
@@ -849,6 +923,7 @@ def snapshot_package(store: Store, event_id: str, pkg: dict, party: int, req: di
              "saving": int(p.get("saving", 0)) * mul,
              "per_person": int(p.get("package_total", 0)) if per else round(int(p.get("package_total", 0)) / party)}
     snap = {"package_id": pkg.get("id"), "title": (pkg.get("title") if en else pkg.get("title_ko") or pkg.get("title")), "area": pkg.get("area"),
+            **({"mode": pkg["mode"]} if pkg.get("mode") else {}),
             "stops": stops, "ride_home": pkg.get("ride_home"), "home_plan": pkg.get("home_plan"),
             "after_last_train": pkg.get("after_last_train"), **origin_of(pkg),
             **{k: pkg[k] for k in ("package_name", "package_name_ko", "package_name_en") if pkg.get(k)}}   # 내 예약에 보일 패키지 이름
