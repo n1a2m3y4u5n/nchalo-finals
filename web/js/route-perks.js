@@ -11,7 +11,7 @@ import { api } from './api.js';
 import { distM } from './stage.js';
 import { toast } from './ui.js';
 import { nightOf, walkMin } from './my-night.js';
-import { rideMin, rideFare, isRide, toggleRide } from './ride-choice.js';
+import { rideMin, rideFare, isRide, toggleRide, moveRides } from './ride-choice.js';
 import { loadMove } from './my-move.js';
 import { PARTNERS } from './partner-ads.js';
 
@@ -67,6 +67,13 @@ export function nearestStore(rows, shop) {
 // ---------------------------------------------------------------- 픽업 예약(이 기기)
 function loadAll() { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) { return {}; } }
 export function loadPickup(id) { return loadAll()[id] || null; }
+/** 예약 전(예약과 결제 화면)에 고른 픽업·킥보드를 만든 예약으로 옮긴다(#715). from = 'pkg:<package_id>'. */
+export function adoptPerks(from, bookingId) {
+  if (!from || !bookingId || from === bookingId) return;
+  const pk = loadPickup(from);
+  if (pk) { savePickup(bookingId, pk); savePickup(from, null); }
+  moveRides(from, bookingId);
+}
 export function savePickup(id, v) {
   const all = loadAll();
   if (v) all[id] = v; else delete all[id];
@@ -246,10 +253,16 @@ export function walkSheetPerksHTML(b, { walking = false, walkCur = null, next = 
   if (adsOff() || !b) return '';
   ensureStyle();
   const rows = [];
+  const stops = (b.package && b.package.stops) || [];
   if (walking && next && next.shop_id && walkCur >= LONG_WALK_MIN) {
     rows.push(scooterRowHTML({ to: next.name || '', from: tt('지금 위치', 'where you are'), walk: Math.round(walkCur), ride: rideMin(Math.round(walkCur)) }, b.party_size, { live: true }));
+  } else if (!walking && next && next.shop_id) { // 가게에 있거나 출발 전: 다음 구간이 오래 걸으면 미리
+    const k = stops.indexOf(next);
+    const w = k >= 0 ? walkMin(b, k) : 0;
+    if (w >= LONG_WALK_MIN) rows.push(scooterRowHTML({ k, to: next.name || '', from: tt('여기', 'here'), walk: w, ride: rideMin(w), on: isRide(b.booking_id, k) }, b.party_size, { live: true }));
   }
-  const pk = atLast ? noteLeft(b, loadPickup(b.booking_id), now) : null;
+  const pk0 = loadPickup(b.booking_id);
+  const pk = pk0 ? (atLast ? noteLeft(b, pk0, now) : pk0) : null;
   if (pk) rows.push(pickupRowHTML(b, null, pk, now, { compact: true }));
   return rows.length ? `<ul class="rp-list">${rows.join('')}</ul>` : '';
 }
@@ -270,15 +283,15 @@ export function mountRoutePerks(box, b0, { onChange = () => {} } = {}) {
     if (rd) {
       const on = toggleRide(b.booking_id, Number(rd.dataset.rpRide));
       toast(on ? tt('킥보드로 바꿨어요. 코스 시간이 줄었어요.', 'Switched to scooter. Your course got shorter.') : tt('다시 걸어가는 것으로 바꿨어요', 'Back to walking'));
-      onChange();
+      onChange(); paint();
     } else if (e.target.closest('[data-rp-order]') && store) {
       savePickup(b.booking_id, { store: { name: store.name, addr: store.addr, lat: store.lat, lng: store.lng, walk: store.walk }, at: Date.now() });
       toast(tt('픽업을 요청했어요. 코스와 지도에 넣었어요.', 'Pickup requested and added to your course and map.'));
-      onChange();
+      onChange(); paint();
     } else if (e.target.closest('[data-rp-cancel]')) {
       savePickup(b.booking_id, null);
       toast(tt('픽업을 뺐어요', 'Pickup removed'));
-      onChange();
+      onChange(); paint();
     }
   };
   box.addEventListener('click', onClick);
