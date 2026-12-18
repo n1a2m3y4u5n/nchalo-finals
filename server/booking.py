@@ -28,6 +28,15 @@ from .jsonutil import ok
 from .schemas import PartyAges
 from . import exit_wave_book as _ewb   # 퇴장 파동 예약 관리(#688)
 
+
+def _review_url(stop: dict) -> str | None:
+    """가게 카카오맵·공식 안내 링크(cards.review_url_of 와 같은 규칙). 실패하면 None."""
+    try:
+        from .cards import review_url_of
+        return review_url_of(stop)
+    except Exception:  # noqa: BLE001
+        return None
+
 log = logging.getLogger("nchalo.booking")
 KST = dt.timezone(dt.timedelta(hours=9))
 
@@ -954,6 +963,11 @@ def snapshot_package(store: Store, event_id: str, pkg: dict, party: int, req: di
                       **({"voucher_face": int(item["voucher"].get("face") or item.get("list") or 0),
                           "paid_won": int(item.get("package") or 0)} if item.get("voucher") else {}),
                       "eta": s.get("arrive"), "lat": s.get("lat"), "lng": s.get("lng"),
+                      # 내 예약 가게 시트(12-19): 1인 정가·결제가, 카카오맵 리뷰 링크, 머무는 분(계획 때 값 그대로)
+                      **({"price_list": int(item["list"]), "price_pay": int(item["package"])}
+                         if isinstance(item.get("list"), (int, float)) and isinstance(item.get("package"), (int, float)) else {}),
+                      **({"review_url": _review_url(s)} if _review_url(s) else {}),
+                      **({"dwell_min": s["dwell_min"]} if isinstance(s.get("dwell_min"), (int, float)) else {}),
                       "discount_won": max(0, int(item.get("list", 0)) - int(item.get("package", 0))) * party})
     p = pkg.get("price") or {}
     per = bool(p.get("per_person", True))
