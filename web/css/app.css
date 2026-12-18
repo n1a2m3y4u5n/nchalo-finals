@@ -1138,13 +1138,28 @@ main:has(.bk-depart:not(.wait)) .bk-alert { position: absolute; width: 1px; heig
 .sr-who { margin-top: 10px; font-size: var(--nc-fs-l); font-weight: 700; }
 .scan-result .sub { color: var(--nc-text); }
 
-/* 인원을 성인·청소년·어린이로 세는 줄(#379): 극장 예매처럼 줄마다 스테퍼 하나 */
-.party-rows { display: grid; gap: 8px; }
-.party-row { display: grid; grid-template-columns: minmax(0, 1fr) 168px; align-items: center; gap: 12px; }
-.party-name { font-size: var(--nc-fs-s); font-weight: 600; color: var(--nc-text); }
-.party-age { margin-left: 8px; font-size: var(--nc-fs-s); font-weight: 400; color: var(--nc-text-sub); white-space: nowrap; }
-.party-row .stepper { grid-template-columns: 44px 1fr 44px; }
-.party-row .stepper button:disabled { color: var(--nc-text-muted); opacity: 0.45; cursor: default; }
-.party-row .stepper button:disabled:hover { background: transparent; }
-@media (max-width: 400px) { .party-row { grid-template-columns: minmax(0, 1fr) 150px; } .party-age { display: block; margin: 0; } }
+/* 인원을 성인·청소년·어린이로 세는 표(확인 20 · A안): 한 장에 세 줄, 줄 사이는 가는 선, 스테퍼는 40px 동그라미 */
+.party-rows { display: grid; }
+.party-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 12px 0; }
+.party-row + .party-row { border-top: 1px solid var(--nc-border); }
+.party-name { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; min-width: 0; color: var(--nc-text); }
+.party-name b { font-size: var(--nc-fs-m); font-weight: 700; line-height: 1.5; }
+.party-age { font-size: var(--nc-fs-cap); font-weight: 400; color: var(--nc-text-muted); white-space: nowrap; }
+.party-row .stepper { display: flex; align-items: center; gap: 6px; flex: none; min-height: 0; border: 0; border-radius: 0; background: none; }
+.party-row .stepper button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--nc-border-strong); border-radius: 50%; background: var(--nc-surface); color: var(--nc-text); }
+.party-row .stepper button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.party-row .stepper button:hover { background: var(--nc-pressed); }
+.party-row .stepper button:disabled { border-color: var(--nc-border); color: var(--nc-text-muted); opacity: 0.55; cursor: default; }
+.party-row .stepper button:disabled:hover { background: var(--nc-surface); }
+.party-row .stepper output { width: 32px; font-size: 18px; font-weight: 700; line-height: 26px; text-align: center; }
+.party-rule { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 0; padding: 12px 0 16px; border-top: 1px solid var(--nc-border); font-size: var(--nc-fs-cap); line-height: 1.5; color: var(--nc-text-sub); }
+.party-rule .ico { width: 20px; height: 20px; margin-top: 1px; color: var(--nc-text-muted); }
+.party-impact { padding-top: 4px; }
+.party-imp-h { font-size: var(--nc-fs-m); font-weight: 700; line-height: 1.5; margin: 0 0 4px; }
+.party-imp { display: grid; margin: 0; padding: 0; list-style: none; }
+.party-imp-row { display: flex; align-items: center; gap: 12px; min-height: 39px; font-size: var(--nc-fs-s); line-height: 1.45; }
+.party-imp-row .ico { width: 22px; height: 22px; color: var(--nc-accent-ink); }
+.party-imp-row > span { flex: 1; min-width: 0; }
+.party-imp-row > b { flex: none; font-weight: 700; }
+.party-imp-sub { margin: 0 0 0 34px; font-size: var(--nc-fs-cap); line-height: 1.5; color: var(--nc-text-muted); }
 .ps-agenote { margin: 12px 0 0; font-size: var(--nc-fs-s); line-height: 1.55; color: var(--nc-text-sub); }
