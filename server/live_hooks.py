@@ -3,7 +3,7 @@
 엔진은 네트워크를 모르고 주입된 함수만 쓴다. 키가 없으면 각 함수가 None·빈 목록을 돌려주고 엔진이 근사로 계산한다.
 - engine.carplan: 카카오모빌리티 길찾기, 서울시 공영주차장 (server/mobility.py) — 자차·택시 요청에서만 호출
 - engine.transit_route: ODsay 대중교통 길찾기(server/transit_route.py) — ODSAY_API_KEY 가 있을 때만, 요청당 1회까지.
-  없거나 막히면 자체 지하철 라우터(engine/subway_router, source=local)
+  없거나 막히면 서울시 환승경로(server/seoul_path.py, DATA_GO_KR_KEY, #450) → 자체 지하철 라우터(engine/subway_router, source=local)
 - engine.live_transit: 서울 지하철 실시간 도착(ExternalService.subway, 30초 캐시) — 탑승이 20분 안인 지하철 귀가만
 """
 from __future__ import annotations
@@ -13,11 +13,44 @@ from typing import Any
 from . import mobility, transit_route
 
 
+def _seoul_fetcher(app: Any):
+    """서울시 환승경로(#450): DATA_GO_KR_KEY 가 있을 때만. ODsay 가 None(막힘·경로 없음)일 때 부른다."""
+    import json
+    import os
+    from . import seoul_path
+    ext = getattr(app.state, "external", None)
+    if ext is None or not ext.key("DATA_GO_KR_KEY") or os.environ.get("SEOUL_PATH", "1") in ("0", "off"):
+        return None
+
+    def get_json(params: dict) -> dict:
+        svc = app.state.external
+        r = svc._request("seoul_path", "GET", svc._data_go_kr_url(seoul_path.URL, svc.key("DATA_GO_KR_KEY"), params),
+                         check_status=False)
+        if r.status_code in (401, 403) or "등록되지 않은" in r.text[:300] or "NOT_REGISTERED" in r.text[:300].upper():
+            raise PermissionError("not_approved")
+        return json.loads(r.text)
+    return seoul_path.make_search(get_json, int(os.environ.get("SEOUL_PATH_DAILY_LIMIT", "900")))
+
+
+def _chain(*fns):
+    fns = [f for f in fns if f]
+    if len(fns) <= 1:
+        return fns[0] if fns else None     # 하나뿐이면 그대로(ODsay 만 있을 때 예전과 같은 함수)
+
+    def search(origin, dest, depart=None):
+        for f in fns:
+            res = f(origin, dest, depart)
+            if res:
+                return res
+        return None
+    return search
+
+
 def install(app: Any, st: Any = None) -> None:
     from engine import carplan, live_transit
     from engine import transit_route as engine_route
     carplan.set_fetchers(directions=mobility.directions, parking=mobility.parking)
-    engine_route.set_fetcher(transit_route.search if transit_route._key() else None)
+    engine_route.set_fetcher(_chain(transit_route.search if transit_route._key() else None, _seoul_fetcher(app)))
     engine_route.set_local(True)          # ODsay 가 없거나 막혀도 귀가 지하철 경로는 자체 라우터로(#324)
     ext = getattr(app.state, "external", None)
     if ext is None or not ext.key("SEOUL_SUBWAY_API_KEY"):
