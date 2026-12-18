@@ -8,6 +8,7 @@ import { esc, hm } from './format.js';
 import { ICON, toast } from './ui.js';
 import { api, hasEndpoint } from './api.js';
 import { barHTML, endsText, updateMove } from './my-move.js';
+import { packageArea } from './conditions.js';
 
 const MIN = 60000;
 const TIMEOUT_MS = 25000;
@@ -228,7 +229,8 @@ export function mountAi(el, b, getModel) {
       if (!(await hasEndpoint('/api/concierge'))) throw new Error('no_ai');
       const messages = chat.filter((c) => !c.pending && (c.role === 'user' || c.content)).map((c) => ({ role: c.role, content: c.sent || c.content })).slice(-12);
       const pos = await position();
-      res = await Promise.race([api.post('/api/concierge', { messages, area: b.package.area || 'jamsil', lang: getLang(), booking_id: b.booking_id, ...(pos ? { position: pos } : {}) }),
+      const at = packageArea(b.package);
+      res = await Promise.race([api.post('/api/concierge', { messages, area: (at && at.area) || 'jamsil', ...(at && at.center ? { center: at.center } : {}), lang: getLang(), booking_id: b.booking_id, ...(pos ? { position: pos } : {}) }),
         new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), TIMEOUT_MS))]);
     } catch (e) { err = e; }
     busy = false;
