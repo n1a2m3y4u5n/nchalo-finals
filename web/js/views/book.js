@@ -301,8 +301,7 @@ function renderDone(root, b, src) {
   document.body.classList.remove('has-buybar');
   const total = b.price && b.price.package_total != null ? b.price.package_total : 0;
   root.innerHTML = `<div class="bx bx-done">
-    <header class="bx-head"><h1>${esc(tt('탑승권이 나왔어요', 'Your boarding pass is ready'))}</h1></header>
-    <p class="bx-done-p">${esc(tt(`맨 위에서 보던 탑승권에 QR이 붙었어요. ${won(total)} 결제를 마쳤어요.`, `The pass you were looking at now has its QR. ${won(total)} paid.`))}</p>
+    <p class="bx-done-p">${esc(tt(`${won(total)} 결제를 마쳤어요.`, `${won(total)} paid.`))}</p>
     <div class="bx-done-tk">${ticketHTML(b)}</div>
     <div class="bx-done-act">
       <a class="btn btn-primary btn-cta btn-block" href="#/my" data-role="to-my">${esc(tt('내 예약에서 보기', 'See it in My bookings'))}</a>
