@@ -10,7 +10,7 @@ globalThis.sessionStorage = globalThis.localStorage;
 globalThis.location = { search: '', hash: '', href: 'http://x/' };
 globalThis.document = { documentElement: { lang: 'ko', dataset: {} }, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
 
-const { priceHTML } = await import('../web/js/format.js');
+const { priceHTML, discountPct } = await import('../web/js/format.js');
 const { listPerPerson, perPerson } = await import('../web/js/routes-map.js');
 
 test('할인: 퍼센트·결제가·취소선 정가·할인액을 모두 그린다', () => {
@@ -55,4 +55,21 @@ test('1인 정가: 서버가 합계(per_person false)로 주면 나눈다', () =
   assert.equal(perPerson(pkg, 2), 27150);
   assert.equal(listPerPerson({ price: { package_total: 1 } }), null);
   assert.equal(listPerPerson({ price: { list_total: 39550, package_total: 32450 } }, 2), 39550);
+});
+
+test('save: 코스 합계는 "N원 아껴요"(순절약액), 가게 하나는 "N원 할인"', () => {
+  const pkg = priceHTML({ list: 45050, pay: 40150, save: true });
+  assert.match(pkg, /4,900원 아껴요/);
+  assert.doesNotMatch(pkg, /4,900원 할인/);
+  assert.match(pkg, /정가 45,050원, 4,900원 아껴요/);
+  assert.match(priceHTML({ list: 7000, pay: 6000 }), /1,000원 할인/);
+});
+
+test('discountPct: 실제 금액에서 소수 버림, 같은 값을 모든 화면이 쓴다', () => {
+  assert.equal(discountPct(7000, 6000), 14);          // 14.28
+  assert.equal(discountPct(10000, 7100), 29);         // 부동소수 28.999… 로 틀리지 않는다
+  assert.equal(discountPct(39550, 32450), 17);        // 17.95 → 18 로 부풀리지 않는다
+  assert.equal(discountPct(1000, 1000), 0);
+  assert.equal(discountPct(null, 500), 0);
+  assert.match(priceHTML({ list: 7000, pay: 6000 }), /pv-rate"[^>]*>14%</);
 });

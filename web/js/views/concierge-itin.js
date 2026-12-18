@@ -5,7 +5,7 @@
 // 서버가 준 패키지 값만 쓴다. 사진·별점·리뷰 수·영업시간은 서버에 없으니 그리지 않는다(없는 칸은 줄째 뺀다).
 import { homeModesHTML } from '../home-modes.js';
 import { tt } from '../i18n.js';
-import { esc, hm, won, fmtDur, priceHTML } from '../format.js';
+import { esc, hm, won, fmtDur, priceHTML, discountPct } from '../format.js';
 import { ICON, homePlan, openSheet, closeSheet, toast } from '../ui.js';
 import { createMap, fit } from '../map.js';
 import { routeOf, drawRoutes, pointsOf, perPerson, listPerPerson } from '../routes-map.js';
@@ -123,7 +123,7 @@ function statsRow(cells) {
 function dealLine(pkg, party) {
   const pp = perPerson(pkg, party);
   const list = listPerPerson(pkg, party);
-  return pp != null && list != null && list > pp ? `<p class="ci-price">${priceHTML({ list, pay: pp, per: tt('1인', 'each') })}</p>` : '';
+  return pp != null && list != null && list > pp ? `<p class="ci-price">${priceHTML({ list, pay: pp, per: tt('1인', 'each'), save: true })}</p>` : '';
 }
 
 function mainStats(pkg, r, party) {
@@ -249,7 +249,7 @@ function reasonOf(s) {
   const bits = [];
   const it = s.item;
   if (it && isNum(it.list) && isNum(it.package) && it.list > it.package) {
-    const rate = isNum(it.discount_rate) ? Math.round(it.discount_rate * 100) : Math.round((1 - it.package / it.list) * 100);
+    const rate = discountPct(it.list, it.package);
     bits.push(tt(`정가보다 ${rate}% 싸요`, `${rate}% below list price`));
   }
   const lv = s.congestion && s.congestion.level;

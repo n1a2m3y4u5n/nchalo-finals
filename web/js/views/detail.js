@@ -247,7 +247,7 @@ export async function render(root, { params }) {
         ${first ? `<p class="dt-when">${head.where ? `${esc(head.where)} · ` : ''}<span class="num">${esc(`${dateLabel(first.depart || first.arrive)} ${spanText(pkg)}`)}</span></p>` : ''}
         <p class="sr-only" id="map-alt">${esc(tt('지도에 그린 동선은 아래 동선 목록에 같은 순서와 번호로 적혀 있어요.', 'The route on the map is listed below with the same numbers.'))}</p>
         <div class="dt-price">
-          ${priceHTML({ list: price.list_total, pay: price.package_total, per: tt('1인', 'each'), big: true, cls: 'dt-pv' })}
+          ${priceHTML({ list: price.list_total, pay: price.package_total, per: tt('1인', 'each'), big: true, save: true, cls: 'dt-pv' })}
         </div>
         ${soldOutHTML(pkg)}
         ${timeBarHTML(pkg)}
@@ -262,7 +262,7 @@ export async function render(root, { params }) {
           <div data-role="ride">${rideHTML(pkg)}${homeModesHTML(pkg)}</div>
         </section>
         <div class="dt-folds">
-          ${foldHTML('price', t('detail.price'), esc(tt(`따로 사면 ${won(price.list_total)} · 할인 ${won(disc)}`, `Separately ${won(price.list_total)} · ${won(disc)} off`)),
+          ${foldHTML('price', t('detail.price'), esc(tt(`따로 사면 ${won(price.list_total)} · ${won(disc)} 아껴요`, `Separately ${won(price.list_total)} · save ${won(disc)}`)),
             `${receiptHTML(price)}${fundBarHTML(price)}${offPeakHTML(pkg)}`)}
           ${pkg.dispersion && pkg.mode !== 'daily' ? foldHTML('lanes', t('detail.dispersion'), esc(tt('구매자끼리 시간 나누기', 'Buyers split the times')),
             `<p class="finding">${esc(tt('중간은 흩어지고, 끝은 모여요.', 'The middle spreads out, the end comes together.'))}</p><div data-role="lanes"></div>${why ? `<p class="why">${esc(why)}</p>` : ''}`) : ''}
