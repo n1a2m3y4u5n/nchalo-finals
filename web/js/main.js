@@ -132,6 +132,7 @@ async function route({ keepFocus = false } = {}) {
 
 function shell() {
   applyI18n(document);
+  renderSide();
   document.querySelectorAll('[data-role="mock-flag"]').forEach((el) => {
     el.hidden = !MOCK;
     el.href = mockHref(false);
@@ -156,6 +157,26 @@ function menuBody() {
       <li><a class="row" href="#/sources" data-go><span class="row-ico">${ICON.db}</span><span class="row-text"><span class="row-title">${esc(t('nav.sources'))}</span><span class="row-sub">${esc(t('menu.sourcesSub'))}</span></span>${ICON.chevR}</a></li>
     </ul>
     ${getAuth() ? `<ul class="rows rows-flush"><li><button type="button" class="row" data-logout><span class="row-ico">${ICON.group}</span><span class="row-text"><span class="row-title">${esc(tt('로그아웃', 'Log out'))}</span></span>${ICON.chevR}</button></li></ul>` : ''}`;
+}
+// PC 왼쪽 메뉴 아래 묶음: 시트와 같은 항목(≡ 버튼은 PC에서 없앴다)
+function sideRow(href, ico, label, attr = '') {
+  return href ? `<a class="side-row" href="${href}">${ico}<span>${esc(label)}</span></a>` : `<button type="button" class="side-row" ${attr}>${ico}<span>${esc(label)}</span></button>`;
+}
+function renderSide() {
+  const host = document.querySelector('[data-role="side-more"]');
+  if (!host) return;
+  const en = getLang() === 'en';
+  host.innerHTML = sideRow('', ICON.chat, en ? 'Change my taste' : '내 취향 바꾸기', 'data-side="taste"')
+    + sideRow('#/shop', ICON.store, en ? 'Shop check-in' : '거점 체크인')
+    + sideRow('#/sources', ICON.db, t('nav.sources'))
+    + sideRow('#/dashboard', ICON.db, t('nav.console'))
+    + (getAuth() ? sideRow('', ICON.group, tt('로그아웃', 'Log out'), 'data-side="logout"') : '');
+  host.querySelectorAll('.side-row').forEach((a) => {
+    const href = a.getAttribute('href');
+    if (href) a.toggleAttribute('aria-current', location.hash.startsWith(href)) ;
+  });
+  host.querySelector('[data-side="taste"]')?.addEventListener('click', openTaste);
+  host.querySelector('[data-side="logout"]')?.addEventListener('click', () => { clearAuth(); location.hash = '#/login'; renderSide(); });
 }
 async function openTaste() {
   const { runOnboarding } = await import('./views/onboard.js');

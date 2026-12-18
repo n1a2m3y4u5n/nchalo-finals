@@ -1,6 +1,7 @@
 /* PC 왼쪽 메뉴 (Figma 확인 3 134:397, 메뉴 134:431 · 홈 PC 191:711). 1024px 이상 관객 화면만: 위쪽 바를 왼쪽 240px 기둥으로 세운다.
  * 콘솔(body.wide)은 지금 모양 그대로 둔다. 휴대폰·태블릿은 위 바 + 아래 탭 바 그대로. */
 .topnav .tn-ico, .console-link .tn-ico { display: none; }
+.side-more { display: none; }
 
 @media (min-width: 1024px) {
   body:not(.wide) { --app-top: 0px; --nc-side-w: 240px; }
@@ -28,8 +29,16 @@
   body:not(.wide) .mock-flag { align-self: flex-start; margin: 0 0 8px 12px; }
   body:not(.wide) .console-link .cl-short { display: none; }
   body:not(.wide) .console-link .cl-long { display: inline; }
-  /* 메뉴(언어·운영 화면)는 로고 오른쪽 작은 아이콘 */
-  body:not(.wide) .topbar .menu-btn { position: absolute; top: 20px; right: 12px; }
+  /* ≡ 버튼은 PC 왼쪽 메뉴에서 없애고, 아래 묶음으로 옮겼다 */
+  body:not(.wide) .topbar .menu-btn, body:not(.wide) .console-link { display: none; }
+  body:not(.wide) .topbar .side-more { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid var(--nc-border); flex: none; }
+  body:not(.wide) .side-row {
+    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 0 12px; border: 0; border-radius: 12px; background: none;
+    color: var(--nc-text-sub); font: inherit; font-size: 14px; font-weight: 400; text-align: left; text-decoration: none; cursor: pointer;
+  }
+  body:not(.wide) .side-row:hover { background: var(--nc-pressed); color: var(--nc-text); }
+  body:not(.wide) .side-row[aria-current] { color: var(--nc-accent-ink); font-weight: 600; }
+  body:not(.wide) .side-row svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
   /* 화면 아래 붙는 것들은 메뉴 오른쪽에서 시작 */
   body:not(.wide) .buybar { left: var(--nc-side-w); }
   body:not(.wide) .toast { margin-left: calc(var(--nc-side-w) / 2); }
