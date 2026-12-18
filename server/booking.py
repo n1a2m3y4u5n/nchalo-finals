@@ -1102,6 +1102,8 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         pkg = next((x for x in json.loads(p["packages_json"]) if x.get("id") == body.package_id), None)
         if not pkg:
             raise err(404, "not_found", "그 패키지를 찾을 수 없습니다.")
+        if pkg.get("sold_out_reason"):   # 매진 패키지는 예약을 받지 않는다(#759, 사용성 시험 N04)
+            raise err(409, "sold_out", str(pkg["sold_out_reason"]) + " 다른 패키지를 골라 주세요.")
         from .home_upgrade import upgrade_package   # 귀가 구간이 아직 자체 라우터면 예약 전에 실제 경로로(저장본이 예약 스냅샷이 된다)
         pkg = upgrade_package(store, body.plan_id, body.package_id) or pkg
         pkg = apply_home_option(pkg, body.home_option, body.home_kind)

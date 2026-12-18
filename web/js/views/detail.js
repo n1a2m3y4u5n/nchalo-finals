@@ -295,6 +295,7 @@ export async function render(root, { params }) {
   const disc = typeof price.list_total === 'number' && typeof price.package_total === 'number' ? Math.max(0, price.list_total - price.package_total) : ((price.breakdown || []).reduce((s, x) => s + Math.max(0, (Number(x.list) || 0) - (Number(x.package) || 0)), 0));
   const party = Math.max(1, Math.min(8, Number((getState().request || {}).party_size) || 1));
   const total = (Number(price.package_total) || 0) * (price.per_person === false ? 1 : party);
+  const soldOut = !!pkg.sold_out_reason; // 매진이면 예약 단추를 막는다(#759, N04)
   const buyLabel = tt(`${people(party)} ${won(total)} 예약하기`, `Book for ${party} · ${won(total)}`);
 
   // A안: the route on a real map up top, the sheet below; one primary action ("N명 X원 예약하기").
@@ -313,7 +314,7 @@ export async function render(root, { params }) {
         </div>
         ${soldOutHTML(pkg)}
         ${timeBarHTML(pkg)}
-        <button type="button" class="btn btn-primary btn-cta btn-block dt-buy" data-role="buy">${esc(buyLabel)}</button>
+        <button type="button" class="btn btn-primary btn-cta btn-block dt-buy" data-role="buy"${soldOut ? ' disabled aria-disabled="true"' : ''}>${esc(soldOut ? tt('이 시간대는 예약할 수 없어요', 'Not bookable at this time') : buyLabel)}</button>
         ${reviseSlotHTML()}
         <section class="dt-sec" aria-labelledby="tl-h">
           <div class="dt-sec-h"><h2 id="tl-h">${esc(tt('동선', 'Route'))}</h2></div>
@@ -337,7 +338,7 @@ export async function render(root, { params }) {
       </div>
     </div>
     <div class="buybar" data-role="buybar">
-      <button type="button" class="btn btn-primary btn-cta" data-role="buy">${esc(buyLabel)}</button>
+      <button type="button" class="btn btn-primary btn-cta" data-role="buy"${soldOut ? ' disabled aria-disabled="true"' : ''}>${esc(soldOut ? tt('이 시간대는 예약할 수 없어요', 'Not bookable at this time') : buyLabel)}</button>
     </div>`;
   document.body.classList.add('has-buybar');
 
@@ -359,7 +360,7 @@ export async function render(root, { params }) {
   }
 
   // booking: people and nickname, then the payment (views/book.js)
-  root.querySelectorAll('[data-role="buy"]').forEach((b) => b.addEventListener('click', () => { location.hash = `#/book/${encodeURIComponent(pkg.id)}`; }));
+  root.querySelectorAll('[data-role="buy"]').forEach((b) => b.addEventListener('click', () => { if (!soldOut) location.hash = `#/book/${encodeURIComponent(pkg.id)}`; }));
   // AI에게 바꿔 달라고 하기(#641): 고친 코스의 주소로 바꿔 화면을 다시 그린다(스크롤 자리·바뀐 줄 표시는 revise.js 가 이어 준다)
   bindRevise(root, { pkg: () => base, apply: (pkgs, info) => { queueFlash(info.flash, window.scrollY); location.replace(`#/package/${encodeURIComponent(info.pkg.id)}`); } });
   // 집까지 가는 방법을 고르면 그 자리에서 가격·귀가·광고만 바꾼다(지도와 스크롤은 그대로)
@@ -376,7 +377,7 @@ export async function render(root, { params }) {
     const dp = root.querySelector('.dt-price');
     if (dp) dp.innerHTML = priceHTML({ list: vp.list_total, pay: vp.package_total, per: tt('1인 기준', 'per person'), big: true, save: true, cls: 'dt-pv' });
     const tot = (Number(vp.package_total) || 0) * (vp.per_person === false ? 1 : party);
-    root.querySelectorAll('[data-role="buy"]').forEach((x) => { x.textContent = tt(`${people(party)} ${won(tot)} 예약하기`, `Book for ${party} · ${won(tot)}`); });
+    if (!soldOut) root.querySelectorAll('[data-role="buy"]').forEach((x) => { x.textContent = tt(`${people(party)} ${won(tot)} 예약하기`, `Book for ${party} · ${won(tot)}`); });
     const fold = root.querySelector('[data-fold="price"] .fold-body');
     if (fold) fold.innerHTML = `${receiptHTML(vp)}${voucherNoteHTML(v)}${tierLineHTML(vp)}${fundBarHTML(vp)}${offPeakHTML(v)}`;
     const sub = root.querySelector('[data-fold="price"] .row-sub');
