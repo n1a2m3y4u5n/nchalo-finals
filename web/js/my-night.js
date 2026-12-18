@@ -222,7 +222,7 @@ function planOf(b, m) {
   const h = p.home;
   const arr = homeArriveOf(b);
   if (h && ok(ms(arr))) stops.push({ kind: 'home', order: stops.length, name: h.name, arrive: arr, lat: h.lat, lng: h.lng });
-  return { id: b.booking_id, event_id: b.event_id, mode: p.mode, area: p.area, origin: p.origin, stops, legs, home_plan: p.home_plan, home_choice: p.home_choice, ride_home: p.ride_home, price: null };
+  return { id: b.booking_id, event_id: b.event_id, mode: p.mode, area: p.area, origin: p.origin, stops, legs, home_plan: p.home_plan, home_choice: p.home_choice, ride_home: p.ride_home, exit_wave: p.exit_wave || null, price: null };
 }
 
 /** 지금 줄 아래: "지금" 한 줄(또는 근처 안내) + 넘기는 단추 + 되돌리기. */

@@ -274,9 +274,28 @@ export function bookingFromPackage(pkg, { party = 0, homeName = '', eventId = nu
     booking_id: 'pre', status: 'pending_payment', party_size: party, code: '', event_id: eventId, checkins: [], departure: null, qr: null,
     package: {
       package_id: pkg.id, area: pkg.area, mode: mode || pkg.mode || (pkg.meta && pkg.meta.mode) || '', stops: shops, legs: pkg.legs || [], home, home_plan: pkg.home_plan || (pkg.ride_home && pkg.ride_home.home_plan) || null, home_choice: pkg.home_choice || null,
-      ride_home: pkg.ride_home || null, after_last_train: pkg.after_last_train,
+      ride_home: pkg.ride_home || null, after_last_train: pkg.after_last_train, exit_wave: pkg.exit_wave || null,
       leave_at: anchor ? (anchor.depart || anchor.arrive) : null,
       origin: anchor ? { name: anchor.name, lat: anchor.lat, lng: anchor.lng } : null,
     },
   };
+}
+
+/**
+ * 퇴장 순서 줄(#688): 계획·예약에 퇴장 파동(exit_wave)이 있으면 첫 줄을 "퇴장 · 2번째 순서 · 종합운동장역 덜 붐벼요"로 쓴다.
+ * 시각은 시각 칸에 따로 나온다(t). more 는 같은 크기로 이어 쓰는 말(다 찬 순서에서 옮겨졌다는 말, 분산 보상). 없으면 null.
+ */
+export function exitWaveRowOf(x) {
+  const p = (x && x.package) || x || {};
+  const w = p.exit_wave;
+  if (!w || !isNum(w.wave) || !okT(w.leave_at)) return null;
+  const order = w.wave === 1 ? tt('첫 번째 순서', '1st wave') : tt(`${w.wave}번째 순서`, `wave ${w.wave}`);
+  const calm = w.less_crowded && w.station ? tt(`${stnLabel(w.station)} 덜 붐벼요`, `${stnLabel(w.station)} less crowded`) : '';
+  const text = [tt('퇴장', 'Leave'), order, calm].filter(Boolean).join(' · ');
+  const more = [];
+  if (w.moved_from && w.note) more.push(w.note);
+  if (isNum(w.reward_won) && w.reward_won > 0) {
+    more.push(tt(`늦게 나가는 대신 분산 보상 ${w.reward_won.toLocaleString('ko-KR')}원`, `Reward for leaving later: ${w.reward_won.toLocaleString('en-US')} KRW`));
+  }
+  return { t: w.leave_at, text, more };
 }
