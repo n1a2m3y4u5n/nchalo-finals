@@ -804,7 +804,7 @@ body.has-buybar .canvas { padding-bottom: calc(110px + env(safe-area-inset-botto
 /* ------------------------------------------------------------------ Leaflet */
 .leaflet-container { font-family: var(--nc-font-sans); background: var(--nc-surface-2); }
 .leaflet-tile-pane { filter: saturate(0.45) contrast(0.92) brightness(1.06); }
-/* ?basemap=liberty|positron|bright 벡터 바탕(basemap.js): 래스터용 채도 필터를 걷는다 */
+/* ?basemap=liberty|positron|bright|nc 벡터 바탕(basemap.js): 래스터용 채도 필터를 걷는다 */
 .leaflet-container.bm-vector .leaflet-tile-pane { filter: none; opacity: 1; }
 .leaflet-container a { color: var(--nc-text); }
 .leaflet-control-attribution { font-size: var(--nc-fs-cap); background: color-mix(in srgb, var(--nc-surface) 88%, transparent) !important; color: var(--nc-text-sub); }
