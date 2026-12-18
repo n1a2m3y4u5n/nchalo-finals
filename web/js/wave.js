@@ -1,6 +1,7 @@
 // 파도 로딩(확인 12, web/proto/motion.html 승인본). 화면 아래에서 물결 3겹이 차오르고 말랑이가 앞 물결 마루에 떠 있다.
 // 물이 60%에 닿으면 화면 한가운데에 흰 로고와 N차로가 뜨고, 요청이 끝나면 물이 위로 넘쳐 화면 밖으로 빠진다.
 //
+// 핵심 순간은 wave(work, kind, HOLD): 바로 띄우고 최소 1.2초(움직임 줄이기는 제외) 뒤에 결과를 보여 준다. 요청 자체는 늦추지 않는다.
 // 쓰는 법: const res = await wave(() => api.post('/api/plan', req), 'plan');
 //  - 350ms 안에 끝나는 요청은 아무것도 띄우지 않는다(깜빡임 없음).
 //  - 끝나면 물이 덮는 600ms 뒤에 결과를 돌려주고, 물이 빠지는 600ms는 결과를 그린 화면 위에서 돈다.
@@ -13,6 +14,9 @@ const DELAY = 350;
 const COVER_MS = 600;
 const SLIDE_MS = 600;
 const LOGO_AT = 0.6;
+const HOLD_MS = 1200;
+/** 핵심 순간(조건 확정, 인원·성별·취향 다시 계산, 결제)용 옵션: 요청이 350ms 안에 끝나도 띄우고, 물이 다 차오르는 때까지 최소 1.2초 보여 준다. */
+export const HOLD = { minShow: HOLD_MS };
 
 // 상태 문구: 그 종류의 요청이면 늘 참인 말만. 마지막 문구에서 멈춘다(되돌아가며 같은 말을 다시 하지 않는다).
 const LINES = {
@@ -283,16 +287,22 @@ let inflight = 0;
  * work(함수 또는 Promise)를 기다리는 동안 파도 로딩을 띄운다. 결과·오류는 그대로 돌려준다.
  * 이미 다른 기다림이 로더를 띄우고 있으면 겹쳐 띄우지 않고 기다리기만 한다.
  */
-export async function wave(work, kind = 'plan', { delay = DELAY } = {}) {
+export async function wave(work, kind = 'plan', { delay = DELAY, minShow = 0 } = {}) {
   const p = typeof work === 'function' ? Promise.resolve().then(work) : Promise.resolve(work);
   if (inflight > 0 || typeof document === 'undefined') return p;
   inflight += 1;
   let shown = false;
-  const timer = setTimeout(() => { if (!state.on) { shown = true; show(kind); } }, delay);
+  const hold = minShow > 0 && !reduced();
+  let timer = 0;
+  if (hold) { if (!state.on) { shown = true; show(kind); } } else timer = setTimeout(() => { if (!state.on) { shown = true; show(kind); } }, delay);
   try {
     const res = await p;
     clearTimeout(timer);
-    if (shown && state.on) { await cover(); setTimeout(slide, 0); }
+    if (shown && state.on) {
+      const left = minShow - COVER_MS - (performance.now() - state.t0); // 물이 다 차오르는 때가 최소 시간에 닿도록 덮기를 늦춘다
+      if (hold && left > 0) await new Promise((r) => setTimeout(r, left));
+      if (state.on) { await cover(); setTimeout(slide, 0); }
+    }
     return res;
   } catch (err) {
     clearTimeout(timer);

@@ -10,7 +10,7 @@ import { stageMap, chip, frame } from '../stage.js';
 import { perPerson, routeOf, refineLegs, drawRoutes, venuePin, pointsOf } from '../routes-map.js';
 import { routeTags, placeLabels } from '../route-tags.js';
 import { placeSheetHTML, bindPlaceSheet, stopName } from '../place-sheet.js';
-import { wave } from '../wave.js';
+import { wave, HOLD } from '../wave.js';
 import { prefLineHTML, origToggleHTML, noneHTML, bindPref, reorderTo, rectsOf, flipFrom } from '../pref.js';
 import { venueNowForRequest, fillWhenReady } from '../venue-now.js';
 import { runOnboarding } from './onboard.js';
@@ -133,7 +133,7 @@ export async function replanWithGender(gender) {
   const st = getState();
   const req = { ...(st.request || {}), gender };
   delete req.parsed;
-  const res = await wave(() => api.post('/api/plan', req), 'plan');
+  const res = await wave(() => api.post('/api/plan', req), 'plan', HOLD);
   const packages = (res && res.packages) || [];
   setState({ request: res.request || req, packages, gender, form: { ...(st.form || {}), gender } });
   return packages;
@@ -646,7 +646,7 @@ export async function render(root) {
     delete req.parsed;
     if (!req.area) return;
     try {
-      const res = await wave(() => api.post('/api/plan', req), 'plan');
+      const res = await wave(() => api.post('/api/plan', req), 'plan', HOLD);
       const pkgs = (res && res.packages) || [];
       sel = 0;
       setState({ request: res.request || req, packages: pkgs, pick: 0 });
@@ -662,7 +662,7 @@ export async function render(root) {
     const n = totalOf(a);
     const req = { ...(cur.request || {}), party_size: n, party_ages: { ...a } };
     delete req.parsed;
-    const res = await wave(() => api.post('/api/plan', req), 'plan');
+    const res = await wave(() => api.post('/api/plan', req), 'plan', HOLD);
     const pkgs = (res && res.packages) || [];
     setState({ request: res.request || req, packages: pkgs, form: { ...(cur.form || {}), party_size: n, party_ages: { ...a } } });
     draw(pkgs);

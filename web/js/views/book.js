@@ -8,7 +8,7 @@ import { findPackage, getState, HOMES } from '../state.js';
 import { esc, won, people, hm, diffMin, fmtDur, priceHTML } from '../format.js';
 import { emptyBlock, errorBlock, ICON, toast } from '../ui.js';
 import { createBooking, newIdempotencyKey, payBooking, myBookings, isLocal, localNoteHTML } from '../booking.js';
-import { wave } from '../wave.js';
+import { wave, HOLD } from '../wave.js';
 import { api } from '../api.js';
 import { tasteToast } from '../taste.js';
 import { qrSvg } from '../qr.js';
@@ -307,7 +307,7 @@ async function renderBook(root, pkgId, bookingId) {
         if (r && r.booking_id && r.status === 'confirmed') return r;
         const mine = await myBookings();
         return (mine.bookings || []).find((x) => x.booking_id === bk.booking_id) || r;
-      }, 'pay');
+      }, 'pay', HOLD);
       try { localStorage.setItem(NICK_KEY, nick); } catch (_) { /* 무시 */ }
       store.del(KEY_SLOT);
       store.del(PARTY_SLOT);
