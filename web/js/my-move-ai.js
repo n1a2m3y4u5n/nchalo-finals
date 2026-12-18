@@ -352,9 +352,12 @@ export function mountAi(el, b, getModel) {
   }
 
   pill.addEventListener('click', openChat);
+  // 이동 중 시트의 "줄인 일정 보기": 막차를 탈 수 있게 남은 일정을 줄인 안을 AI에게 받아 알림 시트로 보인다.
+  const onShorten = (e) => { if (e.target.closest && e.target.closest('[data-ai-shorten]') && !busy) { openChat(); send(ASKS[0][2], { show: tt('남은 일정을 줄여 줘', 'Shorten the rest'), kind: 'jam', hurry: true }); } };
+  el.addEventListener('click', onShorten);
   const autoIv = setInterval(watch, AUTO_EVERY);
   const autoFirst = setTimeout(watch, 1500); // 걸음 분(/api/route)이 들어올 틈을 두고 처음 한 번
   // 시연: ?demo=jam 이면 화면이 뜬 뒤 "길이 막혀요"를 대신 눌러 막힘 알림까지 보인다(교통 피드를 흉내 내지 않는다).
   if (new URLSearchParams(location.search).get('demo') === 'jam') setTimeout(() => { if (alive && !layer) { openChat(); send(ASKS[0][2], { show: ASKS[0][1], kind: 'jam' }); } }, 1200);
-  return { dispose() { alive = false; clearInterval(autoIv); clearTimeout(autoFirst); clearTimeout(autoT); document.removeEventListener('keydown', onKey); if (layer) layer.remove(); } };
+  return { dispose() { alive = false; clearInterval(autoIv); clearTimeout(autoFirst); clearTimeout(autoT); document.removeEventListener('keydown', onKey); el.removeEventListener('click', onShorten); if (layer) layer.remove(); } };
 }

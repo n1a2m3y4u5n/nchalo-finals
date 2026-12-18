@@ -4,7 +4,7 @@
 // 예약에는 회전 안내(turn-by-turn)가 없어 띠에는 "<가게>까지 걷는 중"을 쓴다.
 // b는 moveView()로 이 기기의 진행 상태(도착했어요·출발해요)와 고른 AI 안을 합친 예약이다.
 import { tt } from './i18n.js';
-import { esc, hm, fixJosa } from './format.js';
+import { esc, hm, fixJosa, won } from './format.js';
 import { ICON, toast } from './ui.js';
 import { api } from './api.js';
 import { stageMap, frame } from './stage.js';
@@ -13,6 +13,7 @@ import { phaseOf, afterStop, nightModel, barHTML, needlePct, endsText, spanText,
 import { homePlanOf } from './my-ticket.js';
 import { homeRoute, legsHTML, drawHome, busLive } from './move-transit.js';
 import { loadExits, drawExits } from './venue-exits.js';
+import { openQrSheet } from './my-pass.js';
 
 const MIN = 60000;
 const ms = (iso) => (iso ? new Date(iso).getTime() : NaN);
@@ -50,6 +51,15 @@ function startPoint(b, phase) {
   return o && typeof o.lat === 'number' ? { lat: o.lat, lng: o.lng } : null;
 }
 
+const eul = (w) => { const c = String(w || '').slice(-1).charCodeAt(0); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 !== 0 ? '을' : '를'; };
+const QR = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2.5v2.5H14zM18 18h2M18 14v2M14 19v1"/></svg>';
+/** 막차 여유가 모자랄 때 줄일 수 있는 곳: 남은 머무는 시간이 가장 긴 가게를 최대 20분(10분은 남기고) 줄인다. 5분도 못 줄이면 null. */
+function shortenBy(m) {
+  const stays = m.segs.filter((x) => x.kind === 'stay').map((x) => ({ name: x.s.name, len: Math.round((x.b - x.a) / MIN) })).sort((x, y) => y.len - x.len);
+  const c = stays[0];
+  const cut = c ? Math.min(20, c.len - 10) : 0;
+  return cut >= 5 ? { name: c.name, min: cut } : null;
+}
 const g = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${d}</svg>`;
 const GLYPH = {
   fork: g('<path d="M7 3v7a2 2 0 0 0 4 0V3M9 3v18M16 21V3c-2.2 1.5-3 4-3 7 0 2 1 3 3 3"/>'),
@@ -97,7 +107,6 @@ export function walkHTML(b, extra = '', aiPill = '') {
       <div data-role="wk-body"></div>
       ${extra}
     </div>
-    <div class="mv-fade"><button type="button" class="mv-more" data-sheet-toggle><svg viewBox="0 0 14 8" aria-hidden="true"><path d="M1.5 6.5 7 1.5l5.5 5"/></svg>${esc(tt('올려서 남은 일정 보기', 'Swipe up for the rest'))}</button></div>
   </section>`;
 }
 
@@ -272,10 +281,33 @@ export function mountWalk(el, b) {
     const [endL0, endR] = endsText(b, m);
     const endL = preview ? tt(`${t2(now)} 출발`, `Leave ${t2(now)}`) : endL0;
     const np = needlePct(m);
-    body.innerHTML = `<div class="mv-hero">
+    // 막차 여유(확인 18 · 278:967): 큰 숫자 하나. 15분 아래일 때만 빨갛다. 여유를 모르면(택시·막차 없음) 예전 "남은 분" 머리를 그대로 쓴다.
+    const tr = m.train;
+    const hasM = !!tr && !tr.taxi && Number.isFinite(tr.margin);
+    const tight = hasM && tr.margin < 15;
+    const lastStop = m.stops[m.stops.length - 1];
+    const leaveBy = hasM && tr.margin >= 0 && Number.isFinite(m.leaveLast) && lastStop ? m.leaveLast + tr.margin * MIN : NaN;
+    const cut = tight ? shortenBy(m) : null;
+    let lead;
+    if (hasM) {
+      lead = `<div class="mz-lead"><p class="mz-m num${tight ? ' urgent' : ''}" data-tick="mg">${tr.margin >= 0 ? minHTML(tr.margin) : esc(tt('놓칠 수 있어요', 'At risk'))}</p><p class="mz-k">${esc(tt(`${tr.station} 막차까지 여유`, `Until the last train at ${tr.station}`))}</p></div>
+        ${Number.isFinite(leaveBy) ? `<p class="mz-leave num">${esc(tt(`${t2(leaveBy)}에 ${lastStop.name}에서 나오면 돼요`, `Leave ${lastStop.name} by ${t2(leaveBy)}`))}</p>` : ''}`;
+    } else {
+      lead = `<div class="mv-hero">
         ${big ? `<p class="mv-min num" data-tick="min">${big}</p>` : ''}
         <div class="mv-where"><p>${esc(l1)}</p><p class="num" data-tick="arr">${esc(l2)}</p></div>
-      </div>
+      </div>`;
+    }
+    const advLabel = ph.kind === 'walk' ? tt('도착했어요', "I'm here") : nx ? tt('다음 곳으로 출발', 'Head to the next place') : tt('집으로 출발', 'Head home');
+    const shorten = tight && !preview;
+    const qrBtn = b.qr ? `<button type="button" class="mz-b" data-qr-open>${QR}<b>${esc(tt('체크인 QR', 'Check-in QR'))}</b></button>` : '';
+    const advBtn = !preview ? `<button type="button" class="mz-b pri" data-move-advance aria-label="${esc(btn)}"><b>${esc(advLabel)}</b></button>` : '';
+    const btns = `${qrBtn}${shorten ? `<button type="button" class="mz-b pri" data-ai-shorten><b>${esc(tt('줄인 일정 보기', 'See a shorter plan'))}</b></button>` : (hasM ? advBtn : '')}`;
+    if (hasM && ph.kind === 'walk' && walkCur != null && !transit && !preview) { const bt = el.querySelector('[data-role="wk-banner-text"]'); if (bt) bt.textContent = tt(`${next.name}까지 걸어서 ${Math.max(1, Math.round(walkCur))}분`, `${Math.max(1, Math.round(walkCur))} min walk to ${next.name}`); }
+    body.innerHTML = `${lead}
+      ${hasM && cut ? `<hr class="mz-hr"><p class="mz-ai">${ICON.chat}<span>${esc(tt(`AI가 ${cut.name}${eul(cut.name)} ${cut.min}분 줄이면 여유가 ${tr.margin + cut.min}분으로 늘어요`, `If AI trims ${cut.name} by ${cut.min} min, you gain ${tr.margin + cut.min} min`))}</span></p>` : ''}
+      ${hasM ? `<div class="mz-btns">${btns}</div>${shorten ? `<button type="button" class="mz-adv" data-move-advance aria-label="${esc(btn)}">${esc(advLabel)}</button>` : ''}` : (qrBtn ? `<div class="mz-btns one">${qrBtn}</div>` : '')}
+      <button type="button" class="mz-fold" data-sheet-toggle aria-label="${esc(tt('남은 일정·결제·예약 번호 펼치기', 'Show the rest, payment and booking number'))}"><span>${esc(tt('남은 일정·결제·예약 번호', 'Rest of tonight, payment, booking no.'))}</span>${ICON.chevD}</button>
       ${trHTML}
       <div class="mv-night">
         <p class="mv-nowlab num" style="--x:${np.toFixed(2)}">${esc(preview ? tt(`출발 ${t2(now)}`, `Leave ${t2(now)}`) : tt(`지금 ${t2(now)}`, `Now ${t2(now)}`))}</p>
@@ -283,14 +315,17 @@ export function mountWalk(el, b) {
         <p class="mv-ends num"><span>${esc(endL)}</span><span>${esc(endR)}</span></p>
       </div>
       <ol class="sr-only">${m.segs.filter((s) => s.kind === 'stay').map((s) => `<li>${esc(t2(s.a))} ${esc(s.s.name)}</li>`).join('')}</ol>
-      ${preview ? `<p class="mv-hold" data-role="wk-hold">${esc(Number.isFinite(depMs) ? tt(`${t2(depMs)} 출발 시각이 되면 여기서 누를 수 있어요`, `You can tap here once it is ${t2(depMs)}`) : tt('출발 시각이 정해지면 여기서 누를 수 있어요', 'You can tap here once your time is set'))}</p>` : `<button type="button" class="mv-primary" data-move-advance>${esc(btn)}</button>`}
+      ${preview ? `<p class="mv-hold" data-role="wk-hold">${esc(Number.isFinite(depMs) ? tt(`${t2(depMs)} 출발 시각이 되면 여기서 누를 수 있어요`, `You can tap here once it is ${t2(depMs)}`) : tt('출발 시각이 정해지면 여기서 누를 수 있어요', 'You can tap here once your time is set'))}</p>` : (hasM ? '' : `<button type="button" class="mv-primary" data-move-advance>${esc(btn)}</button>`)}
       <hr class="mv-hr">
       ${listHTML(b, m, { dist }, hr)}
       ${b.move && b.move.plan ? `<p class="mv-planned">${esc(tt('AI가 바꾼 일정으로 보고 있어요. 새 가게는 예약 할인·체크인에 들어 있지 않아요.', 'Showing the plan changed with AI. New places are not covered by the booking discount or check-in.'))} <button type="button" class="mv-undo" data-move-undo>${esc(tt('원래 일정 보기', 'Show the original plan'))}</button></p>` : ''}
+      ${b.price && b.price.package_total != null ? `<p class="mz-kv"><span>${esc(tt('결제 금액', 'Paid'))}</span><b class="num">${esc(won(b.price.package_total))}</b></p>` : ''}${b.code ? `<p class="mz-kv"><span>${esc(tt('예약 번호', 'Booking no.'))}</span><b class="num">${esc(b.code)}</b></p>` : ''}
       ${preview ? '' : `<button type="button" class="mv-late" data-move-late>${ICON.chat}<span>${esc(tt('가게에 조금 늦는다고 알리기', 'Tell the shop I will be a bit late'))}</span></button>`}`;
     bus.apply();
     tickScan(body, seen);
     countMin(body.querySelector('.mv-min'));
+    const fb = body.querySelector('.mz-fold'); // 휴대폰 반 시트는 접힌 칸까지만 보이게 높이를 맞춘다
+    if (fb && window.matchMedia('(max-width: 699.98px)').matches) el.style.setProperty('--mv-half', `calc(${fb.offsetTop + fb.offsetHeight + 6}px + env(safe-area-inset-bottom))`);
     const barEl = body.querySelector('[data-role="wk-bar"]');
     if (barEl && barEl.clientWidth && Math.abs(barEl.clientWidth - bar.W) > 2) { bar.W = barEl.clientWidth; barEl.innerHTML = barHTML(m, bar.W); }
   };
@@ -352,7 +387,9 @@ export function mountWalk(el, b) {
   body.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t) return;
-    if (t.hasAttribute('data-move-advance')) {
+    if (t.hasAttribute('data-sheet-toggle')) setFull(!el.classList.contains('is-full'));
+    else if (t.hasAttribute('data-qr-open')) openQrSheet(b);
+    else if (t.hasAttribute('data-move-advance')) {
       updateMove(b.booking_id, (v) => {
         if (ph.kind === 'walk') v.arrived.push({ i: next.index, at: new Date().toISOString() });
         else v.left.push(next.index);

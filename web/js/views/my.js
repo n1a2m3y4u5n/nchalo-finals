@@ -5,13 +5,13 @@ import { esc, wonHTML, hm, dateLabel, people } from '../format.js';
 import { errorBlock, ICON, toast, openSheet, closeSheet, homePlan, homePlanHTML } from '../ui.js';
 import { fixJosa } from '../format.js';
 import { myBookings, lookupBooking, cancelBooking, statusOf, localNoteHTML } from '../booking.js';
-import { qrSvg } from '../qr.js';
 import { api } from '../api.js';
 import { isWalking, canGuide, walkHTML, mountWalk } from '../my-walk.js';
 import { moveView } from '../my-move.js';
 import { aiPillHTML, mountAi } from '../my-move-ai.js';
-import { reviewsHTML, bindReviews, reviewsAvailable } from '../pref.js';
+import { reviewsHTML, reviewOneHTML, bindReviews, reviewsAvailable } from '../pref.js';
 import { ordinal, leftText, ticketHTML, leadHTML, metaCardsHTML, legCardHTML } from '../my-ticket.js';
+import { passHTML, doneHTML, headText, paintQr, mountPassMap } from '../my-pass.js';
 import { tickScan, tick as tickText, stagger } from '../motion.js';
 import { runOnboarding } from './onboard.js';
 
@@ -93,6 +93,11 @@ function heroHTML(b) {
   const hp = homePlan({ ...b.package });
   const extraHome = live && hp && (hp.warn || hp.mode !== 'subway');
   if (b.status === 'cancelled') return pastHTML(b, true);
+  if (b.status === 'completed') return doneHTML(b, { review: reviewsOn ? reviewOneHTML(b) : '' }); // 끝난 뒤: 회색 한 줄 + 후기 한 곳씩(확인 18)
+  if (live) { // 출발 전: 파란 탑승권과 QR(확인 18), 길 안내 입구(#408)는 탑승권 바로 아래
+    const g = guideBtn(b);
+    return passHTML(b, { guide: g ? `<div class="pz-guide">${g}</div>` : '', warn: b.package.late_for_last_train ? `<p class="ht-warn">${ICON.alert}<span>${esc(lastTrainWarn(b))}</span></p>` : '' });
+  }
   return `<div class="tk-wrap" data-id="${esc(b.booking_id)}">
     <h1 class="sr-only">${esc(tt('내 예약', 'My booking'))}</h1>
     <div class="tk-lead">${leadHTML(b, st)}${guideBtn(b)}</div>
@@ -138,17 +143,23 @@ export async function render(root, { params }) {
         <div data-role="alert" aria-live="assertive"></div>
         <div data-role="hero"><span class="sk sk-line" style="width:70%" aria-hidden="true"></span></div>
         <div class="stack" data-role="list"></div>
+        <details class="pz-find" data-role="find-fold"><summary><span>${esc(tt('예약 번호로 찾기', 'Find by booking number'))}</span><i aria-hidden="true">${ICON.chevR}</i></summary>
         <form class="stack bk-find" data-role="find" novalidate>
-          <div class="field"><label for="bk-code-in">${esc(tt('예약 번호로 찾기', 'Find by booking number'))}</label>
+          <div class="field"><label for="bk-code-in" class="sr-only">${esc(tt('예약 번호로 찾기', 'Find by booking number'))}</label>
             <input id="bk-code-in" class="input num" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="K7P3XM" aria-describedby="bk-code-h">
             <p class="hint" id="bk-code-h" style="margin-top:8px">${esc(tt('다른 브라우저에서 예약했다면 6자리 번호로 불러올 수 있어요.', 'Booked in another browser? Bring it here with the 6-character number.'))}</p></div>
           <div data-role="find-err"></div>
           <button type="submit" class="btn btn-secondary btn-block">${esc(tt('예약 찾기', 'Find booking'))}</button>
-        </form>
+        </form></details>
       </div>
     </div>`;
   document.body.classList.add('my-ticket');
   bindReviews(root);
+  root.addEventListener('nchalo:review', (e) => { // 한 곳에 답하면 잠깐 답을 보여 주고 다음 곳을 묻는다
+    const b = known && known.get(e.detail.booking);
+    const box = root.querySelector('[data-role="review"]');
+    if (b && box) setTimeout(() => { if (box.isConnected) box.innerHTML = reviewOneHTML(b); }, 1100);
+  });
   const $ = (s) => root.querySelector(s);
   const list = $('[data-role="list"]');
   let known = null; // booking_id -> 마지막으로 본 예약
@@ -161,7 +172,9 @@ export async function render(root, { params }) {
 
   const hero = $('[data-role="hero"]');
 
+  let passMap = () => {};
   function draw(bookings) {
+    passMap(); passMap = () => {};
     if (walk) { walk.dispose(); walk = null; }
     root.querySelector('.my').classList.remove('is-walk');
     document.body.classList.remove('my-walk');
@@ -186,7 +199,7 @@ export async function render(root, { params }) {
     }
     hero.innerHTML = heroHTML(main);
     // 티켓은 처음 나타날 때 한 번만 올라온다(위쪽 12px, QR 부분이 80ms 뒤). 15초 갱신으로 다시 그릴 때는 바뀐 값만 슬라이드한다.
-    if (seenId !== main.booking_id) { seen.clear(); hero.querySelector('.tk')?.classList.add('tk-in'); seenId = main.booking_id; }
+    if (seenId !== main.booking_id) { seen.clear(); hero.querySelector('.tk, .pz-tk')?.classList.add('tk-in'); seenId = main.booking_id; }
     tickScan(hero, seen);
     hero.querySelector('[data-walk-open]')?.addEventListener('click', () => { mode = 'auto'; draw([...known.values()]); window.scrollTo(0, 0); });
     hero.querySelector('[data-walk-preview]')?.addEventListener('click', () => { mode = 'preview'; draw([...known.values()]); window.scrollTo(0, 0); });
@@ -195,13 +208,11 @@ export async function render(root, { params }) {
     const other = rest.filter((b) => b.status !== 'cancelled');
     list.innerHTML = (other.length ? `<h2 class="sec-h">${esc(tt('다른 예약', 'Other bookings'))}</h2>${other.map(cardHTML).join('')}` : '') + past.map((b) => pastHTML(b, false)).join('');
     if (!listShown && list.children.length) { listShown = true; stagger(list.querySelectorAll('.card, .tk-wrap')); } // 처음 한 번만 차례로
-    root.querySelectorAll('[data-qr]').forEach((el) => {
-      qrSvg(el.dataset.qr, tt('체크인 QR', 'Check-in QR')).then((svg) => { if (el.isConnected) el.innerHTML = svg; })
-        .catch(() => { el.innerHTML = `<p class="caption">${esc(tt('QR을 그리지 못했어요. 예약 번호로 체크인해 주세요.', 'Could not draw the QR. Use the booking number to check in.'))}</p>`; });
-    });
+    paintQr(root);
+    passMap = mountPassMap(hero, main);
     root.querySelectorAll('[data-cancel]').forEach((btn) => btn.addEventListener('click', () => askCancel(btn.dataset.cancel)));
     // 집 정하기(확인 10): 첫 진입의 집 고르기 한 단계를 띄우고, 정하면 홈에서 그 집으로 다시 찾는다. 링크(#/start)는 대체 경로
-    root.querySelectorAll('.tk-sethome').forEach((el) => el.addEventListener('click', async (e) => {
+    root.querySelectorAll('.tk-sethome, [data-sethome]').forEach((el) => el.addEventListener('click', async (e) => {
       e.preventDefault();
       const r = await runOnboarding({ event: false, home: true }, { single: true });
       if (r && r.done) location.hash = '#/start';
@@ -209,7 +220,7 @@ export async function render(root, { params }) {
     fillWalk(root, main);
   }
   // 이동 중 화면은 [data-left] 가 없어도 20초마다 다시 센다(지금 바늘·막차 여유가 AI 알림과 같은 값이게, 확인 15)
-  const tick = setInterval(() => { root.querySelectorAll('[data-left]').forEach((el) => tickText(el, leftText(el.dataset.left))); if (walk) { if (walk.preview && known && walk.watch()) draw([...known.values()]); else walk.refresh(); } }, 20000); // 미리보기 중 출발 시각이 되면 이동 중 화면으로 바꾼다
+  const tick = setInterval(() => { root.querySelectorAll('[data-left]').forEach((el) => tickText(el, el.dataset.leftHead ? headText(el.dataset.left) : leftText(el.dataset.left))); if (walk) { if (walk.preview && known && walk.watch()) draw([...known.values()]); else walk.refresh(); } }, 20000); // 미리보기 중 출발 시각이 되면 이동 중 화면으로 바꾼다
 
   async function refresh({ first = false } = {}) {
     let res;
@@ -226,7 +237,7 @@ export async function render(root, { params }) {
     if (messages.length) {
       // 출발 시각은 시트 맨 위에 크게 바뀌어 보이므로, 같은 문장은 화면 읽기 프로그램에만 읽어 주고, 화면 밖이면 토스트로 알린다.
       $('[data-role="alert"]').innerHTML = messages.map((m) => `<p class="sr-only" role="status">${esc(m)}</p>`).join('');
-      const dep = root.querySelector('.tk');
+      const dep = root.querySelector('.tk, .pz-tk');
       const box = dep ? dep.getBoundingClientRect() : null;
       if (!(box && box.top < innerHeight && box.bottom > 0)) toast(messages[0]);
       if (navigator.vibrate) navigator.vibrate(200);
@@ -272,7 +283,7 @@ export async function render(root, { params }) {
   const onMove = () => { if (alive && known) draw([...known.values()]); };
   window.addEventListener('nchalo:move', onMove);
   await refresh({ first: true });
-  if (params[0] === 'find') $('#bk-code-in').focus();
+  if (params[0] === 'find') { $('[data-role="find-fold"]').open = true; $('#bk-code-in').focus(); }
   const timer = setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
   const onVisible = () => { if (!document.hidden) refresh(); };
   document.addEventListener('visibilitychange', onVisible);
