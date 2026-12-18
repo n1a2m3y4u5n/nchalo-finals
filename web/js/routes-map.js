@@ -401,9 +401,9 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
     });
   }
   let epTimer = 0;
-  const epSoon = () => { clearTimeout(epTimer); epTimer = setTimeout(endpoints, 80); };
+  const epSoon = () => { clearTimeout(epTimer); epTimer = setTimeout(() => { if (map._loaded && map._mapPane) endpoints(); }, 80); };
   let capTimer = 0;
-  const capSoon = () => { clearTimeout(capTimer); capTimer = setTimeout(capLayout, 60); };
+  const capSoon = () => { clearTimeout(capTimer); capTimer = setTimeout(() => { if (map._loaded && map._mapPane) capLayout(); }, 60); };
   function select(sel) {
     current = sel;
     items.forEach((it, i) => {
@@ -481,7 +481,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
   if (labels) map.on('moveend', capSoon);
   if (bubbles) { map.on('moveend', layout); layout(); }
   select(selected);
-  setTimeout(endpoints, 600); // 이동수단 표지가 이 뒤에 놓여도 같은 역 이름표를 합친다
+  { const t = setTimeout(() => { if (map._loaded && map._mapPane) endpoints(); }, 600); map.once('unload', () => { clearTimeout(t); clearTimeout(epTimer); clearTimeout(capTimer); }); } // 이동수단 표지가 이 뒤에 놓여도 같은 역 이름표를 합친다
   /** 등장: 동선을 순위 순으로 120ms 간격으로 그어 나가고, 핀은 선이 닿을 즈음 나타난다. 확대가 시작되면 바로 끝 모습. */
   const skipIntro = () => items.forEach((it) => it && (it.anims || []).forEach((a) => a.skip()));
   if (intro && !reduced()) {

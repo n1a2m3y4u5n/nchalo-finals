@@ -43,6 +43,39 @@ function ensureStyle() {
   document.head.appendChild(s);
 }
 
+// 귀가 방법에서 택시를 막 고른 순간(#649): 택시 광고 카드가 화면 아래에 있어 안 보이면 살짝 끌어올려 보여 준다.
+// 고르기 클릭·방향키 직후 1.5초 안에 새로 그려진 택시 카드만 대상이라, 화면을 처음 열 때는 움직이지 않는다.
+let picked = 0;
+let watching = false;
+function watchPick() {
+  if (watching || typeof document === 'undefined' || !document.body || typeof MutationObserver === 'undefined') return;
+  watching = true;
+  const mark = (e) => { if (e.target && e.target.closest && e.target.closest('[data-hm-pick], [data-home]')) picked = performance.now(); };
+  document.addEventListener('click', mark, true);
+  document.addEventListener('keydown', (e) => { if (/^Arrow/.test(e.key)) mark(e); }, true);
+  new MutationObserver((muts) => {
+    if (performance.now() - picked > 1500) return;
+    for (const m of muts) {
+      for (const n of m.addedNodes) {
+        if (n.nodeType !== 1) continue;
+        const el = n.matches && n.matches('.pa[data-pa="taxi"]') ? n : n.querySelector && n.querySelector('.pa[data-pa="taxi"]');
+        if (el) { picked = 0; reveal(el); return; }
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+}
+function reveal(el) {
+  requestAnimationFrame(() => {
+    if (!el.isConnected) return;
+    const r = el.getBoundingClientRect();
+    const tab = document.querySelector('.tabbar');
+    const bottom = window.innerHeight - (tab ? tab.offsetHeight : 0) - 8;
+    if (r.top >= 0 && r.bottom <= bottom) return; // 이미 보인다
+    const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' }); // html 의 scroll-padding 이 탭 바·위 바를 비켜 준다
+  });
+}
+
 /** 카카오 T 택시 호출 화면 열기. 공식 외부 호출 API 가 없어 앱을 여는 링크만 둔다(목적지 자동 입력은 보장 못 함). */
 export const KAKAO_T_URL = 'https://t.kakao.com/launch?type=taxi';
 
@@ -79,12 +112,13 @@ function imgUrl(name) {
 
 function card(p, ctx) {
   ensureStyle();
+  if (p === PARTNERS.taxi) watchPick();
   const still = !!(ctx && ctx.still);
   const cta = p.cta ? p.cta(ctx) : null;
   const sub = p.sub ? p.sub(ctx) : '';
   const th = p.theme || {};
   const vars = `--pa-bg:${th.bg || '#f2f4f6'};--pa-ink:${th.ink || '#191f28'};--pa-accent:${th.accent || '#3182f6'};--pa-btn:${th.btn || '#191f28'};--pa-btn-ink:${th.btnInk || '#fff'}`;
-  return `<aside class="pa${still ? ' pa-still' : ''}" style="${esc(vars)}" aria-label="${esc(tt(`광고: ${p.brand}`, `Ad: ${p.brand}`))}">
+  return `<aside class="pa${still ? ' pa-still' : ''}"${p === PARTNERS.taxi ? ' data-pa="taxi"' : ''} style="${esc(vars)}" aria-label="${esc(tt(`광고: ${p.brand}`, `Ad: ${p.brand}`))}">
     <div class="pa-top"><span class="pa-brand">${esc(p.brand)}</span><span class="pa-ad">${esc(tt('광고', 'Ad'))}</span></div>
     ${p.img ? `<img class="pa-img" src="${esc(imgUrl(p.img))}" alt="" width="104" height="78" loading="lazy" decoding="async">` : ''}
     <p class="pa-offer">${p.offer(ctx)}</p>
@@ -212,3 +246,5 @@ export function partnerPinHTML(pkg) {
     return `<div class="pap-w" data-pin="${k}" style="${esc(`--pa-bg:${th.bg};--pa-accent:${th.accent}`)}" aria-label="${esc(tt(`광고: ${p.brand}`, `Ad: ${p.brand}`))}">${link}<button type="button" class="pap-x" data-pin-x aria-label="${esc(tt('광고 닫기', 'Close ad'))}">×</button></div>`;
   } catch (_) { return ''; }
 }
+
+watchPick(); // 화면 코드가 이 모듈을 불러오는 즉시 지켜보기 시작(첫 택시 고르기 클릭도 놓치지 않게)

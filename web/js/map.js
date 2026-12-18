@@ -23,6 +23,24 @@ export function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
+/**
+ * 지도가 아직 쓸 수 있는 상태인가. Leaflet 의 map.remove() 는 _loaded 를 그대로 두고 _mapPane 만 지워서,
+ * 뒤늦게 도는 타이머·ResizeObserver·비동기 경로가 invalidateSize/latLngToContainerPoint 를 부르면 `_leaflet_pos` 로 터진다(#649).
+ * 컨테이너가 화면에서 떨어져 나간 뒤(다시 그리기)도 쓰지 않는다.
+ */
+export function mapAlive(map) {
+  return !!(map && map._loaded && map._mapPane && (!map._container || map._container.isConnected));
+}
+
+/** remove() 뒤에는 _loaded 도 꺼서, _loaded 만 보는 코드(routes-map endpoints 등)가 죽은 지도를 건드리지 않게 한다. */
+export function sealMap(map) {
+  if (!map || map.__sealed) return map;
+  map.__sealed = true;
+  const rm = map.remove.bind(map);
+  map.remove = function remove() { const r = rm(); map._loaded = false; return r; };
+  return map;
+}
+
 /** Create a map in `el`, or show a fallback sentence and return null when Leaflet failed to load. */
 export function createMap(el, { center = [37.511, 127.098], zoom = 14, label, interactive = true } = {}) {
   el.setAttribute('role', 'region');
@@ -33,21 +51,22 @@ export function createMap(el, { center = [37.511, 127.098], zoom = 14, label, in
     return null;
   }
   const L = window.L;
-  const map = L.map(el, {
+  const map = sealMap(L.map(el, {
     scrollWheelZoom: false, zoomControl: interactive, attributionControl: true,
     dragging: interactive, tap: interactive, doubleClickZoom: interactive, keyboard: interactive,
     // 두 손가락 확대는 작은 지도(AI 상담)에서도 켠다: 끌기는 꺼 두어 한 손가락은 화면 스크롤, 두 손가락은 지도 확대
     touchZoom: true,
-  });
+  }));
   el.__ncmap = map; // 시험·점검용
   el.classList.toggle('map-dark', isDark());
   addBasemap(map);
   map.attributionControl.setPrefix(false);
   map.setView(center, zoom);
   // Leaflet measures its box once; measure again after layout settles and on resize.
-  setTimeout(() => map.invalidateSize(), 80);
+  const t80 = setTimeout(() => { if (mapAlive(map)) map.invalidateSize(); }, 80);
+  map.on('unload', () => clearTimeout(t80));
   if ('ResizeObserver' in window) {
-    const ro = new ResizeObserver(() => map.invalidateSize());
+    const ro = new ResizeObserver(() => { if (mapAlive(map)) map.invalidateSize(); });
     ro.observe(el);
     map.on('unload', () => ro.disconnect());
   }
@@ -58,8 +77,10 @@ export function createMap(el, { center = [37.511, 127.098], zoom = 14, label, in
 export function fit(map, bounds, opts = {}) {
   if (!map || !bounds || !bounds.isValid()) return;
   const o = { padding: [28, 28], maxZoom: 16, ...opts };
+  if (!mapAlive(map)) return;
   map.fitBounds(bounds, o);
-  setTimeout(() => { try { map.invalidateSize(); map.fitBounds(bounds, o); } catch (_) { /* map removed */ } }, 160);
+  const t = setTimeout(() => { if (!mapAlive(map)) return; try { map.invalidateSize(); map.fitBounds(bounds, o); } catch (_) { /* map removed */ } }, 160);
+  map.on('unload', () => clearTimeout(t));
 }
 
 export function stopIcon(n, kind, dx = 0) {
