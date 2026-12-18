@@ -78,7 +78,8 @@ export function legsHTML(hr, approx = {}) {
     }
     const c = lineColor(s);
     const unit = s.mode === 'bus' ? tt('정류장', ' stops') : tt('정거장', ' stops');
-    const sub = [s.start && s.end ? `${s.start} → ${s.end}` : '', s.stations ? `${s.stations}${unit}` : ''].filter(Boolean).join(' · ');
+    const dir = s.mode === 'subway' && s.direction ? tt(`${s.direction} 방면`, `towards ${s.direction}`) : ''; // 방면(#495), 없으면 뺀다
+    const sub = [s.start && s.end ? `${s.start} → ${s.end}` : '', dir, s.stations ? `${s.stations}${unit}` : ''].filter(Boolean).join(' · ');
     out.push(row(`<i class="tr-bar" style="--c:${c}"></i><i class="tr-st" style="--c:${c}"></i><i class="tr-st end" style="--c:${c}"></i>`,
       `<p class="tr-t"><b>${esc(lineText(s) || tt('지하철', 'Subway'))}</b><span class="num">${esc(fmtDur(mins(s.minutes)))}</span></p>${sub ? `<p class="tr-s">${esc(sub)}</p>` : ''}${liveBus(s) ? `<p class="tr-bus" data-bus-i="${i}" aria-live="polite" hidden></p>` : ''}`, ' ride'));
   });
