@@ -168,6 +168,7 @@ async function addVector(map, osm, name) {
  */
 export function addBasemap(map, { maxZoom = 19, attribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' } = {}) {
   const L = window.L;
+  if (map && map.__kakao) return L.tileLayer(); // 카카오 지도(kakao-leaflet.js): 바탕·출처는 카카오가 그린다
   const osm = L.tileLayer(OSM_URL, { maxZoom, attribution }).addTo(map);
   const name = basemapName();
   if (name !== 'osm') {

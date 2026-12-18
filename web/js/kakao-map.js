@@ -48,6 +48,17 @@ async function mapKey() {
   } catch (_) { return null; }
 }
 
+let ready = null;
+/** 키를 받고 SDK 를 4초 안에 띄우면 true. 한 번 정해지면 이 탭에서는 다시 묻지 않는다(실패 뒤 매번 4초를 기다리지 않게). */
+export function kakaoReady() {
+  if (ready) return ready;
+  let timer = 0;
+  const late = new Promise((ok) => { timer = setTimeout(() => ok(false), WAIT); });
+  ready = Promise.race([(async () => { const key = await mapKey(); if (!key) return false; await loadSdk(key); return true; })().catch(() => false), late])
+    .then((v) => { clearTimeout(timer); return v; });
+  return ready;
+}
+
 const mobile = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 const reduced = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 const node = (cls, html, css = '') => { const d = document.createElement('div'); d.className = cls; if (css) d.style.cssText = css; d.innerHTML = html; return d; };
