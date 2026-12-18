@@ -478,7 +478,7 @@ export async function render(root) {
       const fr = (pts) => (kmap ? kmap.frame(pts, opts) : frame(map, pts, opts));
       if (map) map.invalidateSize();
       fr([[v.lat, v.lng], ...pointsOf(rs)]); // 그리기 전에 틀을 맞춰 두면 그리는 중 확대가 없다
-      ctl = kmap ? kmap.drawRoutes(rs, { onPin: openHomePlace, start: startAt }) : drawRoutes(map, rs, { labels: true, onPin: openHomePlace, start: startAt });
+      ctl = kmap ? kmap.drawRoutes(rs, { onPin: openHomePlace, start: startAt }) : drawRoutes(map, rs, { labels: true, onPin: openHomePlace, start: startAt, bottom: () => { const m = map.getContainer().getBoundingClientRect(); const t = tk.getBoundingClientRect(); return t.left < m.right && t.right > m.left && t.top < m.bottom && t.bottom > m.top ? Math.max(10, Math.round(m.bottom - t.top) + 10) : 10; } });
       const refit = () => fr([[v.lat, v.lng], ...(ctl ? ctl.points() : [])]);
       refit();
       rs.done?.then(() => { if (my === routeSeq) { ctl.sync(); refit(); } });

@@ -524,3 +524,5 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 .rlbl .rlbl-bar { flex: none; width: 5px; height: 18px; margin-left: -4px; border-radius: 2px; }
 
 @media (min-width: 768px) { .rcap-t { max-width: 260px; } .plab { max-width: 260px; } }
+.rcap.is-ep-hide { padding: 0; border-color: transparent; background: none; box-shadow: none; }
+.rcap.is-ep-hide .rcap-t { display: none; }
