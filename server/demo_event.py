@@ -12,6 +12,7 @@ from typing import Any
 from .booking import DEMO_EVENT_BASE, demo_events, parse_t, shift_demo_times
 from .clock import app_now
 from .errors import ApiError
+from . import plan_guard
 
 _SKIP_WORDS = ("공연", "콘서트", "행사", "특별", "1일차", "2일차")
 
@@ -91,7 +92,9 @@ def plan_with_demo(st: Any, store: Any, req: dict, k: int = 3) -> tuple[Any, dic
             raise ApiError(404, "시연 행사를 찾을 수 없습니다.", {"code": "not_found"})
         req["start"] = req.get("start") or demo["end_time"]
         engine_req = {**req, "event_id": DEMO_EVENT_BASE}
-    packages = st.engine.call("router", "plan_packages", engine_req, k=k)
-    if demo is not None:
-        packages = shift_demo_times(packages, _events(st), demo["end_time"])
+    def run(r: dict) -> Any:
+        out = st.engine.call("router", "plan_packages", r, k=k)
+        return shift_demo_times(out, _events(st), demo["end_time"]) if demo is not None else out
+    # 0분·가게 없는 안과 귀가 마감을 넘기는 안을 뺀다(#755). 모두 넘기면 코스를 줄여 한 번 더 계산한다
+    packages = plan_guard.guard(run(engine_req), req, recompute=run)
     return packages, demo

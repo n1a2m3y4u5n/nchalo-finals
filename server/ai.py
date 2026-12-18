@@ -1242,6 +1242,9 @@ def rule_concierge(ctx: ToolCtx, body: ConciergeRequest, reason: str, tool_calls
     except ApiError as e:
         why = e.extra.get("function") if isinstance(e.extra, dict) and e.extra.get("function") else e.status_code
         t = REPLY_T.get(body.lang, REPLY_T["en"])
+        code = e.extra.get("code") if isinstance(e.extra, dict) else None
+        if code in ("home_by_unreachable", "no_open_shops") and body.lang == "ko":   # 바꿀 조건을 그대로 알린다(#755)
+            return {**out, "reply": e.error, "packages": None, "request": req, "tool_calls": calls, "error": e.error}
         return {**out, "reply": t["fail"].format(why=why), "packages": None, "request": req, "tool_calls": calls,
                 "error": e.error}
     packages = packages if isinstance(packages, list) else []
