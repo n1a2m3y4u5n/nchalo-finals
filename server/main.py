@@ -674,6 +674,8 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
     register_history_routes(app)  # /api/history·forecast-score·collection → nchalo-collector.internal
     booking_store = register_booking_routes(app, deps)  # 본선: 예약·QR·체크인·주최사·시연 (contracts/api.md)
     deps.booking_store = booking_store  # 컨시어지가 /api/parse 와 같은 시연 행사 규칙을 쓴다(#83)
+    from .change_req import register_change_routes
+    register_change_routes(app, booking_store)  # 예약 뒤 시간 변경 요청: 손님 → 가게 사장님 수락·거절 (#670)
     preference = register_preference_routes(app, deps, booking_store)  # 취향 모델 연결·가상 일행 시연 (#127)
     deps.preference = preference  # 컨시어지 동선도 같은 취향 순서·노출 기록
     from .console_ai import register_console_ai_routes

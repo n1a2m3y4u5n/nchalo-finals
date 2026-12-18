@@ -7,7 +7,8 @@ import { tt } from '../i18n.js';
 import { ordinal } from '../trip.js';
 import { esc, hm, people, wonHTML } from '../format.js';
 import { errorBlock, ICON, toast, openSheet, closeSheet, loadScript } from '../ui.js';
-import { listShops, shopLogin, shopToday, shopClose, checkin, myBookings, isLocal, demoShops, demoShopLogin, demoExit, demoWhoami } from '../booking.js';
+import { listShops, shopLogin, shopToday, shopClose, checkin, myBookings, isLocal, demoShops, demoShopLogin, demoExit, demoWhoami, shopChangeRequests } from '../booking.js';
+import { shopPendingHTML, shopRowMark, bindShopAnswers } from '../change-req.js';
 
 const JSQR = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'; // 아이폰 사파리에는 내장 QR 인식이 없다
 const JSQR_INTEGRITY = 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=';
@@ -96,7 +97,7 @@ async function renderLogin(root) {
 async function renderToday(root) {
   let alive = true;
   let timer = null;
-  const draw = (d) => {
+  const draw = (d, reqs = []) => {
     const { shop, items, counts } = d;
     const rows = [...items].sort((a, b) => (!!a.checked_in_at - !!b.checked_in_at) || String(a.eta).localeCompare(String(b.eta)));
     root.innerHTML = `${shop.demo ? demoLineHTML() : ''}
@@ -106,6 +107,7 @@ async function renderToday(root) {
         <p class="sc-v num"><b>${esc(String(counts.checked_in))}</b><span> / ${esc(String(counts.expected))}${esc(tt('건', ''))}</span></p>
         <span class="sc-bar" aria-hidden="true"><span style="width:${counts.expected ? Math.round((counts.checked_in / counts.expected) * 100) : 0}%"></span></span>
       </section>
+      ${shopPendingHTML(reqs)}
       ${shop.closed_at ? `<div class="notice"><p>${esc(tt(`${hm(shop.closed_at)}에 마감했어요. 새 체크인을 받지 않아요.`, `Closed at ${hm(shop.closed_at)}. No more check-ins.`))}</p></div>`
         : `<a class="btn btn-primary btn-cta btn-block sh-scan" href="#/shop/scan">${ICON.photo}<span>${esc(tt('QR 스캔 · 번호 입력', 'Scan QR or enter number'))}</span></a>`}
       <section class="shop-card" aria-labelledby="sh-list-h">
@@ -113,7 +115,7 @@ async function renderToday(root) {
         ${rows.length ? `<ul class="shop-list">${rows.map((i) => `<li class="${i.checked_in_at ? 'done' : ''}">
             <b class="num sh-eta"><span class="sr-only">${esc(tt('예정', 'Due'))} </span>${esc(hm(i.eta))}</b>
             <span class="row-text"><span class="row-title">${esc(i.nickname)} · ${esc(people(i.party_size))}</span><span class="row-sub num"><span class="shop-code">${esc(i.code)}</span> · ${esc(ordinal(i.stop_index))}</span></span>
-            <span class="shop-state num">${i.checked_in_at ? `${ICON.check}${esc(hm(i.checked_in_at))}` : esc(tt('오기 전', 'Not yet'))}</span></li>`).join('')}</ul>`
+            <span class="shop-state num">${i.checked_in_at ? `${ICON.check}${esc(hm(i.checked_in_at))}` : esc(tt('오기 전', 'Not yet'))}${shopRowMark(reqs, i)}</span></li>`).join('')}</ul>`
           : `<p class="sh-empty">${esc(tt('아직 이 가게로 오는 예약이 없어요.', 'No bookings for this shop yet.'))}</p>`}
       </section>
       ${shop.closed_at ? '' : `<button type="button" class="btn-text" data-role="close">${esc(tt('오늘 마감', 'Close for today'))}</button><p class="demo-why" data-role="close-why" role="status" hidden></p>`}`;
@@ -124,11 +126,12 @@ async function renderToday(root) {
       why.hidden = false;
     } : askClose);
     bindDemoExit(root, () => { alive = false; clearInterval(timer); renderLogin(root); });
+    bindShopAnswers(root, () => { load(false); });
   };
   async function load(first) {
     try {
-      const d = await shopToday();
-      if (alive) draw(d);
+      const [d, cr] = await Promise.all([shopToday(), shopChangeRequests().catch(() => ({ requests: [] }))]); // 시간 변경 요청(#670)은 못 받아도 목록은 그린다
+      if (alive) draw(d, cr.requests || []);
       return true;
     } catch (err) {
       if (!alive) return false;

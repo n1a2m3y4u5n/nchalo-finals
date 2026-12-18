@@ -42,6 +42,11 @@ export const myBookings = () => call('GET', '/api/bookings/me');
 export const planSeats = (planId, party) => call('GET', `/api/plans/${encodeURIComponent(planId)}/seats?party_size=${encodeURIComponent(party)}`);
 export const lookupBooking = (code) => call('GET', `/api/bookings/lookup?code=${encodeURIComponent(code)}`);
 export const cancelBooking = (id) => call('POST', `/api/bookings/${encodeURIComponent(id)}/cancel`);
+// 예약 뒤 시간 변경 요청 (#670): 손님 → 가게 사장님. 예약 자체는 바뀌지 않는다.
+export const askChange = (id, body) => call('POST', `/api/bookings/${encodeURIComponent(id)}/change-requests`, body);
+export const myChangeRequests = (id) => call('GET', `/api/bookings/${encodeURIComponent(id)}/change-requests`);
+export const shopChangeRequests = () => call('GET', '/api/shop/change-requests');
+export const answerChange = (rid, accept) => call('POST', `/api/shop/change-requests/${encodeURIComponent(rid)}`, { accept: !!accept });
 
 // 취향 모델 (contracts/api.md 1절, #127). 모두 일행(세션) 단위다.
 export const noneOfThese = (planId) => call('POST', `/api/plans/${encodeURIComponent(planId)}/none`, {});
