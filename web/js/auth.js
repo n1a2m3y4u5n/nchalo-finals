@@ -64,6 +64,16 @@ export async function startFreshDemo() {
   reloadTo('#/start');
 }
 
+/** 로그인 화면에서 들어가기(#739): 이 기기가 전에 쓰던 계정이 있으면(다시 접속) 같은 세션으로 이어서 들어가고,
+ *  없으면(처음·로그아웃 뒤) 새 데모 계정으로 시작한다. */
+export function enterAccount() {
+  let prev = null;
+  try { prev = localStorage.getItem('nchalo.auth.prev'); localStorage.removeItem('nchalo.auth.prev'); } catch (_) { /* storage blocked */ }
+  if (!prev) { startFreshDemo(); return; }
+  setAuth();
+  reloadTo('#/start');
+}
+
 /** 로그아웃: 앱 기록을 지우고 로그인 화면으로 돌아간다. */
 export function logout() {
   clearAuth();
