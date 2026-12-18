@@ -1137,3 +1137,14 @@ main:has(.bk-depart:not(.wait)) .bk-alert { position: absolute; width: 1px; heig
 @keyframes check-draw { from { stroke-dashoffset: 20; } to { stroke-dashoffset: 0; } }
 .sr-who { margin-top: 10px; font-size: var(--nc-fs-l); font-weight: 700; }
 .scan-result .sub { color: var(--nc-text); }
+
+/* 인원을 성인·청소년·어린이로 세는 줄(#379): 극장 예매처럼 줄마다 스테퍼 하나 */
+.party-rows { display: grid; gap: 8px; }
+.party-row { display: grid; grid-template-columns: minmax(0, 1fr) 168px; align-items: center; gap: 12px; }
+.party-name { font-size: var(--nc-fs-s); font-weight: 600; color: var(--nc-text); }
+.party-age { margin-left: 8px; font-size: var(--nc-fs-cap); font-weight: 400; color: var(--nc-text-sub); white-space: nowrap; }
+.party-row .stepper { grid-template-columns: 44px 1fr 44px; }
+.party-row .stepper button:disabled { color: var(--nc-text-muted); opacity: 0.45; cursor: default; }
+.party-row .stepper button:disabled:hover { background: transparent; }
+@media (max-width: 360px) { .party-row { grid-template-columns: minmax(0, 1fr) 150px; } .party-age { display: block; margin: 0; } }
+.ps-agenote { margin: 12px 0 0; font-size: var(--nc-fs-s); line-height: 1.55; color: var(--nc-text-sub); }

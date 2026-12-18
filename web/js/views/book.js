@@ -13,6 +13,7 @@ import { api } from '../api.js';
 import { tasteToast } from '../taste.js';
 import { leafletReady } from '../map.js';
 import { routeOf } from '../routes-map.js';
+import { agesOf, hasMinor, totalOf } from '../party.js';
 
 const NICK_KEY = 'nchalo.nickname';
 const HOLD_MIN = 30; // server/booking.py PENDING_HOLD_MIN: 결제 대기 예약이 자리를 잡아 두는 시간
@@ -43,6 +44,12 @@ const store = {
   set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (_) { /* 무시 */ } return v; },
   del: (k) => { try { sessionStorage.removeItem(k); } catch (_) { /* 무시 */ } },
 };
+
+/** 연령 구성이 청소년·어린이를 포함하고 인원을 바꾸지 않았을 때만 예약에 싣는다(#379). 합계는 늘 party_size. */
+function agesForBooking(party) {
+  const a = agesOf(getState().request || {});
+  return hasMinor(a) && totalOf(a) === party ? { party_ages: a } : {};
+}
 
 export async function render(root, { params }) {
   const pkgId = decodeURIComponent(params[0] || '');
@@ -239,7 +246,7 @@ async function renderForm(root, pkgId) {
     btn.disabled = true;
     btn.classList.add('is-busy');
     try {
-      const body = { plan_id: pkg.plan_id || null, package_id: pkg.id, party_size: party, nickname: nick, ...homeForBooking() };
+      const body = { plan_id: pkg.plan_id || null, package_id: pkg.id, party_size: party, nickname: nick, ...agesForBooking(party), ...homeForBooking() };
       const b = await wave(async () => {
         try { return await createBooking(body, idemKey); } catch (err) {
           if (err.code !== 'idempotency_conflict') throw err;

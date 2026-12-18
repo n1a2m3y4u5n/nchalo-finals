@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 
 from .errors import ApiError
 from .jsonutil import ok
+from .schemas import PartyAges
 
 log = logging.getLogger("nchalo.booking")
 KST = dt.timezone(dt.timedelta(hours=9))
@@ -173,6 +174,7 @@ class BookingBody(BaseModel):
     plan_id: str
     package_id: str
     party_size: int = Field(ge=1, le=8)
+    party_ages: PartyAges | None = None   # 연령 구성(#379). 있으면 합계가 party_size 와 같아야 한다(예약 인원은 늘 합계)
     nickname: str = Field(min_length=1, max_length=20)
     # 탑승권 도착지(집, 확인 10). 없으면 plan 요청의 home/home_name, 그것도 없으면 집 없이 예약한다.
     home: dict | None = None          # {lat, lng, name?}
@@ -740,6 +742,8 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
     @app.post("/api/bookings", status_code=201)
     def create_booking(body: BookingBody, request: Request):
         sid = require_session(store, request)
+        if body.party_ages is not None and body.party_ages.total != body.party_size:
+            raise err(422, "validation", "party_ages 의 합계가 party_size 와 같아야 합니다.")
         p = store.one("SELECT * FROM plans WHERE id=?", (body.plan_id,))
         if not p:
             raise err(404, "not_found", "패키지 목록을 찾을 수 없습니다. 다시 검색해 주세요.")
@@ -770,6 +774,8 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         if found:
             return ok(booking_doc(store, found, public_base(request)), status_code=200)
         snap, price = snapshot_package(store, event_id, pkg, body.party_size, req, body.home, body.home_name)
+        if body.party_ages is not None:
+            snap["party_ages"] = body.party_ages.model_dump()
         bid, code = "b_" + secrets.token_hex(8), new_code(store)
 
         def write(db):

@@ -4,6 +4,7 @@ import { t, tt, getLang } from './i18n.js';
 import { HOMES, nearestHome } from './state.js';
 import { esc, won, dateLabel, hm, people } from './format.js';
 import { modeLabel, openSheet } from './ui.js';
+import { agesOf, agesPayload, bindParty, partyLabel, partyRowsHTML, setAges } from './party.js';
 
 export const MODES = ['event', 'running', 'daily', 'foreign'];
 // 값은 엔진 어휘(engine/router.py PREF_KINDS)만: 예전 '음식'·'조용한 곳'·'플로깅'은 엔진이 모르는 말이라 아무 효과가 없었다(#368).
@@ -13,7 +14,7 @@ const PREF_OLD = { 음식: '맛집', '조용한 곳': '조용' }; // 저장된 �
 export const prefLabel = (v) => { const r = PREFS.find(([k]) => k === v); return r ? r[getLang() === 'en' ? 2 : 1] : v; };
 // event_id is picked once the event list arrives: the demo event (시연 행사, /api/events top) when there is one,
 // otherwise FALLBACK_EVENT, otherwise the first event (#54).
-export const DEFAULT_FORM = { mode: 'event', event_id: null, party_size: 2, budget_per_person: 50000, home: 'magok', prefs: [], gender: null };
+export const DEFAULT_FORM = { mode: 'event', event_id: null, party_size: 2, party_ages: { adult: 2, teen: 0, child: 0 }, budget_per_person: 50000, home: 'magok', prefs: [], gender: null };
 export const FALLBACK_EVENT = 'ev-002';
 
 // 공연 없이 이용(daily): 서버 /api/plan(server/main.py)은 시작 시각이 없으면 지금 시각(10분 올림)으로 채우고, 엔진은 출발점을
@@ -55,7 +56,8 @@ export function formFromRequest(req, base) {
   const form = { ...DEFAULT_FORM, ...(base || {}) };
   if (!req) return form;
   if (MODES.includes(req.mode)) form.mode = req.mode;
-  if (req.party_size) form.party_size = Math.max(1, Math.min(8, req.party_size));
+  if (req.party_ages) setAges(form, agesOf(req));   // 성인·청소년·어린이(#379). party_size 는 합계
+  else if (req.party_size) setAges(form, { adult: Math.max(1, Math.min(8, req.party_size)), teen: 0, child: 0 });
   if (req.budget_per_person) form.budget_per_person = req.budget_per_person;
   const h = nearestHome(req.home);
   form.customHome = null;
@@ -93,7 +95,7 @@ export function conditionRows(form, req, { events = [], packages = null } = {}) 
       : [];
   return [
     ...head,
-    [tt('인원', 'Group'), people(form.party_size)],
+    [tt('인원', 'Group'), partyLabel(agesOf(form))],
     [tt('1인 예산', 'Budget per person'), won(form.budget_per_person)],
     [tt('시간', 'Time'), min ? tt(`${Math.round(min / 6) / 10}시간`, `${Math.round(min / 6) / 10} h`) : tt('3시간 안팎', 'About 3 h')],
     [tt('귀가지', 'Heading home to'), homeName(form) || tt('정하지 않음', 'Not set')],
@@ -146,7 +148,7 @@ export function requestFromForm(form, events, base = {}) {
     // 공연 없이(daily)는 시작 시각을 비워 엔진 규칙(21시 전 21:00, 뒤면 지금)을 그대로 쓴다
     start: form.mode === 'event' && ev ? ev.end : form.mode === 'daily' ? undefined : (base.start && base.mode === form.mode ? base.start : tonightIso(20)),
     duration_min: form.duration_min || base.duration_min || (form.mode === 'running' ? 150 : 180),
-    party_size: form.party_size,
+    ...agesPayload(form),   // party_size(합계) + party_ages(#379)
     budget_per_person: form.budget_per_person,
     prefs: [...new Set([...(form.prefs || []).map((p) => PREF_OLD[p] || p).filter((p) => PREFS.some(([k]) => k === p)), ...((base.prefs || []).filter((p) => /km$/i.test(p)))])],
     ...(form.indoor ? { indoor: true } : {}), // 취향 설문 "걷기 조금만"(#368): 바깥 장소 빼고 가게 사이 도보 600m 이하
@@ -173,19 +175,13 @@ export function openConditions({ form, events = [], onClose }) {
         <label for="c-ev">${esc(t('start.event'))}</label>
         <select id="c-ev" class="input">${evOpts}</select>
       </div>
-      <div class="field-grid two">
-        <div class="field">
-          <span class="label" id="c-party-l">${esc(t('start.party'))}</span>
-          <div class="stepper" role="group" aria-labelledby="c-party-l">
-            <button type="button" data-step="-1" aria-label="${esc(tt('한 명 줄이기', 'One fewer'))}">−</button>
-            <output id="c-party" aria-live="polite" class="num">${esc(people(form.party_size))}</output>
-            <button type="button" data-step="1" aria-label="${esc(tt('한 명 늘리기', 'One more'))}">+</button>
-          </div>
-        </div>
-        <div class="field">
-          <label for="c-budget">${esc(t('start.budget'))}</label>
-          <div class="input-suffix"><input id="c-budget" class="input num" type="number" inputmode="numeric" min="5000" max="500000" step="5000" value="${form.budget_per_person}"><span>${en ? 'KRW' : '원'}</span></div>
-        </div>
+      <div class="field">
+        <span class="label" id="c-party-l">${esc(t('start.party'))}</span>
+        ${partyRowsHTML(agesOf(form), 'c-party-l')}
+      </div>
+      <div class="field">
+        <label for="c-budget">${esc(t('start.budget'))}</label>
+        <div class="input-suffix"><input id="c-budget" class="input num" type="number" inputmode="numeric" min="5000" max="500000" step="5000" value="${form.budget_per_person}"><span>${en ? 'KRW' : '원'}</span></div>
       </div>
       <div class="field">
         <label for="c-home">${esc(t('start.home'))}</label>
@@ -203,10 +199,10 @@ export function openConditions({ form, events = [], onClose }) {
     foot: `<button type="button" class="btn btn-primary" data-close>${esc(t('start.done'))}</button>`,
     onClose: () => { if (onClose) onClose(form); },
   });
-  const setParty = (n) => { form.party_size = Math.max(1, Math.min(8, n)); dlg.querySelector('#c-party').textContent = people(form.party_size); };
+  const ages = agesOf(form);
+  bindParty(dlg, ages, () => setAges(form, ages));
   dlg.querySelectorAll('input[name="c-mode"]').forEach((r) => r.addEventListener('change', () => { form.mode = r.value; dlg.querySelector('[data-role="c-event"]').hidden = r.value !== 'event'; }));
   dlg.querySelector('#c-ev').addEventListener('change', (e) => { form.event_id = e.target.value || null; });
-  dlg.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => setParty(form.party_size + Number(b.dataset.step))));
   dlg.querySelector('#c-budget').addEventListener('change', (e) => { form.budget_per_person = Math.max(5000, Number(e.target.value) || 50000); });
   dlg.querySelector('#c-home').addEventListener('change', (e) => { form.home = e.target.value; });
   dlg.querySelectorAll('input[name="c-gender"]').forEach((r) => r.addEventListener('change', () => { form.gender = r.value || null; }));

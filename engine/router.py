@@ -20,7 +20,7 @@ import threading
 from datetime import timedelta
 
 from . import alley_score, anywhere, capacity, congestion, data, dispersion, enlocal, evidence, farhome, geo, grouping, homeplan, pricing, textutil
-from . import plan_extras, weather_pref  # 실내 선호·자차·실시간 지하철(#230)
+from . import party, plan_extras, weather_pref  # 실내 선호·자차·실시간 지하철(#230)
 
 MODES = ("event", "daily", "running", "foreign")
 DWELL = {"restaurant": 60, "bar": 70, "cafe": 35, "dessert": 35, "spot": 25}
@@ -199,9 +199,11 @@ def _norm_req(req: dict) -> dict:
     if scope is not None and scope not in DISTRICT_SCOPES:
         raise ValueError(f"district_scope 는 {DISTRICT_SCOPES} 중 하나여야 합니다: {scope}")
     scope = scope or ("same_gu" if mode == "event" else "any")
-    return {"area": area, "mode": mode, "event": ev, "event_id": ev["id"] if ev else None, "t0": t0,
-            "t_limit": t0 + timedelta(minutes=dur), "duration_min": dur,
-            "party_size": int(max(1, min(12, int(r.get("party_size") or 2)))),
+    ages = party.normalize(r.get("party_ages"), r.get("party_size"))   # 연령 구성(#379). party_size 는 늘 합계
+    t_end, child_cap = party.limit_for(t0, t0 + timedelta(minutes=dur), ages)
+    return {"area": area, "party_ages": ages, "child_cap": child_cap, "mode": mode, "event": ev, "event_id": ev["id"] if ev else None, "t0": t0,
+            "t_limit": t_end, "duration_min": int((t_end - t0).total_seconds() // 60) if child_cap else dur,
+            "party_size": sum(ages.values()),
             "budget": int(r.get("budget_per_person") or 50000), "prefs": prefs, "home": home,
             "home_name": (home or {}).get("name") or r.get("home_name"),
             "gender": grouping.norm_gender(r.get("gender")), "lang": lang,
@@ -357,7 +359,7 @@ def _candidates(ctx: _Ctx, start: dict, theme: dict, used: dict, radius_km: floa
     out = []
     want = set().union(*(PREF_KINDS.get(p, set()) for p in q["prefs"])) if q["prefs"] else set()
     for a in alleys[:8]:
-        ps = [p for p in pois_idx[str(a["code"])] if p.get("id") not in used.get("_pois", set())]
+        ps = party.drop_bars(q, [p for p in pois_idx[str(a["code"])] if p.get("id") not in used.get("_pois", set())])
         by_kind: dict[str, list] = {}
         for p in ps:
             by_kind.setdefault(p.get("kind") or "restaurant", []).append(p)
@@ -572,7 +574,7 @@ def _daily_anchors(ctx: _Ctx) -> list[dict]:
     for a in ctx.alleys.values():
         if a.get("role") != "anchor" or a.get("type") not in ("골목상권", "발달상권"):
             continue
-        ps = [p for p in pois_idx.get(str(a["code"]), []) if p.get("kind") in (want or {"bar", "restaurant"})]
+        ps = party.drop_bars(q, [p for p in pois_idx.get(str(a["code"]), []) if p.get("kind") in (want or {"bar", "restaurant"})])
         if not ps:
             continue
         p = sorted(ps, key=lambda p: geo.stable_seed(p["id"]))[0]
@@ -647,7 +649,7 @@ def _materialize(ctx: _Ctx, route, times, legs, theme, idx: int, extra: dict | N
         "price": None, "ride_home": None, "dispersion": None, "explain": [], "data_sources": [],
         "meta": {"area": q["area"], "mode": q["mode"], "lang": lang, "event_id": q["event_id"],
                  "t0": geo.iso(q["t0"]), "t_limit": geo.iso(q["t_limit"]), "natural_end": geo.iso(times[-1][1]),
-                 "party_size": q["party_size"], "budget": q["budget"], "prefs": q["prefs"],
+                 "party_size": q["party_size"], "party_ages": q["party_ages"], "budget": q["budget"], "prefs": q["prefs"],
                  "plogging": q["plogging"], "theme_id": theme["id"]},
         "simulated": True,
         "assumptions": [
@@ -841,8 +843,12 @@ def _finalize(pkg: dict, ctx: _Ctx | None = None) -> dict:
     ride_for_price = None
     hp = pkg.get("home_plan") or ride.get("home_plan") or {}
     if hp.get("mode") == "subway":
-        items.append({"name": "귀가 지하철 (막차 가드레일)" if lang != "en" else "Subway home (base fare)",
-                      "list": SUBWAY_FARE, "package": SUBWAY_FARE, "funded_by": ""})
+        fare_each, fare_detail = party.transit_each(meta, SUBWAY_FARE)   # 청소년·어린이 요금(#379)
+        if fare_detail:
+            meta["transit_fare"] = fare_detail
+        items.append({"name": party.transit_name("귀가 지하철 (막차 가드레일)" if lang != "en" else "Subway home (base fare)",
+                                                 fare_detail, lang),
+                      "list": fare_each, "package": fare_each, "funded_by": ""})
     elif ride.get("fare_solo"):
         ride_for_price = {"fare_solo": ride["fare_solo"], "fare_each": ride["fare_each"],
                           "group_size": ride.get("group_size"), "vehicle": ride.get("vehicle"),
