@@ -4,7 +4,7 @@
 // 그 아래 역 앞 대기 예측 그래프, 거점 목록(PIN), 시연 도구. 운영자 코드로 로그인해야 보인다.
 import { esc, num, L, hm, skelKpis, skel, emptyHTML, errorHTML, ensureLib } from './shared.js';
 import { lineChart, destroyAll } from '../../charts.js';
-import { isLocal, orgLogin, orgLive, orgDepartures, demoReset, demoAdvance, listShops, prefSeed, prefParty } from '../../booking.js';
+import { isLocal, orgLogin, orgLive, orgDepartures, demoReset, demoAdvance, listShops, prefSeed, prefParty, demoOrgLogin } from '../../booking.js';
 import { openSheet, closeSheet, toast } from '../../ui.js';
 import { stageMap, mark, chip, declutter, frame as fitMap, distM, KSPO, STATIONS } from '../../stage.js';
 import { loadOrgEvents, pickEvent, saveEvent, pickerHTML, stripHTML } from './eventsel.js';
@@ -95,11 +95,17 @@ export async function mount(el, ctx = {}) {
     body.innerHTML = `<section class="ops-gate" aria-labelledby="op-gate-h"><h3 id="op-gate-h">${esc(L('주최사 운영자 전용 화면이에요', 'Organizer-only screen'))}</h3>
       <p class="ops-gate-p">${esc(L('운영자 코드를 넣으면 오늘 행사의 퇴장·대기 현황과 거점 체크인을 볼 수 있어요.', 'Enter the operator code to see tonight’s exit progress, queues and shop check-ins.'))}</p>
       <form class="cx-bar" data-role="login"><label class="cx-field">${esc(L('운영자 코드', 'Operator code'))}<input class="cx-input" name="code" type="password" autocomplete="off" required style="width:14em"></label><button type="submit" class="cx-btn">${esc(L('들어가기', 'Sign in'))}</button></form>
+      <div class="cx-demo"><button type="button" class="cx-btn ghost" data-act="demo-org">${esc(L('데모로 둘러보기', 'Explore the demo'))}</button>
+      <p class="demo-note">${esc(L('보기와 시뮬레이션만 돼요. 실제 안내는 보내지 않아요', 'View and simulate only. Nothing is sent to visitors'))}</p></div>
       <div class="ops-gate-extra" data-role="gate-extra"></div>
       <p class="ops-gate-p ops-gate-sub">${esc(L('코드 없이도 ', 'Without a code you can still open '))}<a href="#/dashboard/overview">${esc(L('분석 화면(개요)', 'the analysis views (Overview)'))}</a>${esc(L('은 볼 수 있어요.', '.'))}</p></section>`;
     body.querySelector('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       try { await orgLogin(e.target.code.value.trim()); say(''); boot(); } catch (err) { say(errorHTML(err, { retry: false })); e.target.code.select(); }
+    });
+    body.querySelector('[data-act="demo-org"]').addEventListener('click', async (e) => {
+      e.currentTarget.disabled = true;
+      try { await demoOrgLogin(); say(''); window.dispatchEvent(new CustomEvent('nchalo:demo')); boot(); } catch (err) { e.currentTarget.disabled = false; say(errorHTML(err, { retry: false })); }
     });
   }
   function drawSetup() {
@@ -113,8 +119,17 @@ export async function mount(el, ctx = {}) {
   async function act(btn, fn) {
     btn.disabled = true;
     say('');
-    try { const note = await fn(); if (note) toast(note); await load(); } catch (err) { if (err.code === 'forbidden') drawLogin(); else say(errorHTML(err, { retry: false })); }
+    try { const note = await fn(); if (note) toast(note); await load(); } catch (err) {
+      if (err.code === 'demo_readonly') { whyAt(btn, err.message); } else if (err.code === 'forbidden') drawLogin(); else say(errorHTML(err, { retry: false }));
+    }
     if (btn.isConnected) btn.disabled = false;
+  }
+  /** 데모 콘솔에서 막힌 실제 동작: 누른 버튼 바로 아래에 이유를 한 줄로. */
+  function whyAt(btn, msg) {
+    if (!btn.isConnected) { say(`<p class="demo-why" role="status">${esc(msg)}</p>`); return; }
+    let p = btn.nextElementSibling;
+    if (!p || !p.classList.contains('demo-why')) { p = document.createElement('p'); p.className = 'demo-why'; p.setAttribute('role', 'status'); btn.after(p); }
+    p.textContent = msg;
   }
   async function doReset() {
     const r = await demoReset(20);
@@ -418,7 +433,7 @@ export async function mount(el, ctx = {}) {
     $('[data-role="shops"]').innerHTML = shops.length
       ? `<ul class="ops-shops">${shops.map((s) => `<li class="${s.closed_at ? 'closed' : ''}">
           <b class="num os-n${s.checked_in ? '' : ' zero'}">${esc(num(s.checked_in))}<small>/${esc(num(s.expected))}</small></b>
-          <span class="row-text"><span class="row-title">${esc(String(s.name || '').replace(VIRTUAL, ''))}</span><span class="row-sub num">PIN ${esc(s.pin)}</span></span>
+          <span class="row-text"><span class="row-title">${esc(String(s.name || '').replace(VIRTUAL, ''))}</span>${s.pin ? `<span class="row-sub num">PIN ${esc(s.pin)}</span>` : ''}</span>
           ${s.closed_at ? `<span class="os-st">${esc(L(`${hm(s.closed_at)} 마감`, `closed ${hm(s.closed_at)}`))}</span>` : ''}</li>`).join('')}</ul>
         <p class="ops-cap">${esc(L('왼쪽 숫자는 체크인한 예약 / 올 예약이에요.', 'Left: checked-in / expected bookings.'))}</p>`
       : `<p class="ops-empty">${esc(L('이 행사에 가게가 없어요.', 'This event has no shops.'))}</p>`;

@@ -747,3 +747,8 @@ details.cx-twin[open] > summary { margin-bottom: var(--nc-space-2); }
 .ops-gate-p { margin: 0 0 16px; color: var(--cx-ink-2, #4e5968); font-size: 15px; line-height: 1.55; }
 .ops-gate-sub { margin: 16px 0 0; }
 .ops-gate-sub a { color: var(--cx-c1, #2563eb); text-decoration: underline; text-underline-offset: 3px; }
+
+/* 데모로 둘러보기: 게이트 아래 보조 입구, 데모 중 맨 위 한 줄 */
+.cx-demo { display: grid; justify-items: start; gap: 8px; margin-top: var(--nc-space-4); }
+.cx-demo .demo-note { text-align: left; }
+.cx-demo-line { margin: 0 0 var(--nc-space-3); }

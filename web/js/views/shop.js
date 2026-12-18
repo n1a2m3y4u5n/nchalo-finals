@@ -7,13 +7,19 @@ import { tt } from '../i18n.js';
 import { ordinal } from '../trip.js';
 import { esc, hm, people, wonHTML } from '../format.js';
 import { errorBlock, ICON, toast, openSheet, closeSheet, loadScript } from '../ui.js';
-import { listShops, shopLogin, shopToday, shopClose, checkin, myBookings } from '../booking.js';
+import { listShops, shopLogin, shopToday, shopClose, checkin, myBookings, isLocal, demoShops, demoShopLogin, demoExit, demoWhoami } from '../booking.js';
 
 const JSQR = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'; // 아이폰 사파리에는 내장 QR 인식이 없다
 const JSQR_INTEGRITY = 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=';
 const NEXT_KEY = 'nchalo.shop.next'; // 로그인 뒤 돌아갈 주소(#/checkin/...)
 const POLL_MS = 15000;
 const backHTML = `<a class="back" href="#/shop">${ICON.chevL}<span>${esc(tt('오늘 예약', 'Today'))}</span></a>`;
+/** 데모 중 맨 위 한 줄. 나가기는 데모 세션만 끝낸다. */
+const demoLineHTML = () => `<p class="demo-line" data-role="demo-line">${esc(tt('데모로 보는 중', 'Viewing the demo'))} · <button type="button" data-role="demo-exit">${esc(tt('나가기', 'Leave'))}</button></p>`;
+function bindDemoExit(root, after) {
+  const b = root.querySelector('[data-role="demo-exit"]');
+  if (b) b.addEventListener('click', async () => { b.disabled = true; try { await demoExit('shop'); } catch (_) { /* 쿠키가 이미 없으면 그대로 나간다 */ } after(); });
+}
 const inlineError = (msg) => `<div class="state-error" role="alert">${ICON.alert}<div class="msg"><p>${esc(msg)}</p></div></div>`;
 
 export async function render(root, { params }) {
@@ -26,8 +32,39 @@ async function renderLogin(root) {
   const body = root.querySelector('[data-role="body"]');
   let shops;
   try { shops = (await listShops()).shops || []; } catch (err) { errorBlock(body, err, () => renderLogin(root)); return undefined; }
+  const demoHTML = (await isLocal().catch(() => true)) ? '' : `<div class="sh-demo">
+      <button type="button" class="btn btn-secondary btn-block" data-role="demo">${esc(tt('데모 거점으로 둘러보기', 'Explore a demo shop'))}</button>
+      <p class="demo-note">${esc(tt('시연용 가게로 들어가요. 실제 예약에는 영향이 없어요', 'Opens a demo shop. Real bookings are not affected'))}</p>
+      <div data-role="demo-err"></div></div>`;
+  const afterLogin = () => {
+    let next = null;
+    try { next = sessionStorage.getItem(NEXT_KEY); sessionStorage.removeItem(NEXT_KEY); } catch (_) { /* 무시 */ }
+    if (next) location.hash = next; else renderToday(root);
+  };
+  const bindDemo = () => {
+    const btn = body.querySelector('[data-role="demo"]');
+    if (!btn) return;
+    const errBox = body.querySelector('[data-role="demo-err"]');
+    const go = async (id) => {
+      btn.disabled = true;
+      try { await demoShopLogin(id); closeSheet(); afterLogin(); } catch (err) { btn.disabled = false; closeSheet(); errBox.innerHTML = inlineError(err.message); }
+    };
+    btn.addEventListener('click', async () => {
+      errBox.innerHTML = '';
+      let list = [];
+      try { list = (await demoShops()).shops || []; } catch (err) { errBox.innerHTML = inlineError(err.message); return; }
+      if (!list.length) { errBox.innerHTML = inlineError(tt('시연 거점이 아직 없어요.', 'No demo shops yet.')); return; }
+      if (list.length === 1) { go(list[0].shop_id); return; }
+      const dlg = openSheet({
+        title: tt('둘러볼 시연 가게를 골라 주세요', 'Pick a demo shop'),
+        body: `<div class="demo-pick">${list.map((x) => `<button type="button" class="btn btn-secondary btn-block" data-shop="${esc(x.shop_id)}">${esc([String(x.name || '').replace(/\s*\(가상\)\s*$/, ''), x.alley_name].filter(Boolean).join(' · '))}</button>`).join('')}</div>`,
+      });
+      dlg.querySelectorAll('[data-shop]').forEach((b) => b.addEventListener('click', () => go(b.dataset.shop)));
+    });
+  };
   if (!shops.length) {
-    body.innerHTML = `<div class="state-empty"><p>${esc(tt('아직 등록된 가게가 없어요. 주최 측이 행사를 준비하면 여기에 나와요.', 'No shops yet. They appear once the organiser sets up the event.'))}</p></div>`;
+    body.innerHTML = `<div class="state-empty"><p>${esc(tt('아직 등록된 가게가 없어요. 주최 측이 행사를 준비하면 여기에 나와요.', 'No shops yet. They appear once the organiser sets up the event.'))}</p></div>${demoHTML}`;
+    bindDemo();
     return undefined;
   }
   body.innerHTML = `<form class="stack sh-form" novalidate>
@@ -37,16 +74,15 @@ async function renderLogin(root) {
         <input id="sh-pin" class="input num sh-pin" inputmode="numeric" maxlength="6" autocomplete="off" required></div>
       <div data-role="err"></div>
       <button type="submit" class="btn btn-primary btn-cta btn-block">${esc(tt('로그인', 'Sign in'))}</button>
-    </form>`;
+    </form>${demoHTML}`;
+  bindDemo();
   body.querySelector('form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = body.querySelector('button[type="submit"]');
     btn.disabled = true;
     try {
       await shopLogin(body.querySelector('#sh-id').value, body.querySelector('#sh-pin').value.trim());
-      let next = null;
-      try { next = sessionStorage.getItem(NEXT_KEY); sessionStorage.removeItem(NEXT_KEY); } catch (_) { /* 무시 */ }
-      if (next) location.hash = next; else renderToday(root);
+      afterLogin();
     } catch (err) {
       btn.disabled = false;
       body.querySelector('[data-role="err"]').innerHTML = inlineError(err.message);
@@ -63,7 +99,7 @@ async function renderToday(root) {
   const draw = (d) => {
     const { shop, items, counts } = d;
     const rows = [...items].sort((a, b) => (!!a.checked_in_at - !!b.checked_in_at) || String(a.eta).localeCompare(String(b.eta)));
-    root.innerHTML = `
+    root.innerHTML = `${shop.demo ? demoLineHTML() : ''}
       <h1 class="scr-h">${esc(String(shop.name || '').replace(/\s*\(가상\)\s*$/, ''))}</h1>
       <section class="shop-counts" aria-label="${esc(tt('오늘 체크인', 'Check-ins today'))}">
         <p class="sc-k">${esc(tt('오늘 체크인', 'Checked in today'))}</p>
@@ -80,9 +116,14 @@ async function renderToday(root) {
             <span class="shop-state num">${i.checked_in_at ? `${ICON.check}${esc(hm(i.checked_in_at))}` : esc(tt('오기 전', 'Not yet'))}</span></li>`).join('')}</ul>`
           : `<p class="sh-empty">${esc(tt('아직 이 가게로 오는 예약이 없어요.', 'No bookings for this shop yet.'))}</p>`}
       </section>
-      ${shop.closed_at ? '' : `<button type="button" class="btn-text" data-role="close">${esc(tt('오늘 마감', 'Close for today'))}</button>`}`;
+      ${shop.closed_at ? '' : `<button type="button" class="btn-text" data-role="close">${esc(tt('오늘 마감', 'Close for today'))}</button><p class="demo-why" data-role="close-why" role="status" hidden></p>`}`;
     const closeBtn = root.querySelector('[data-role="close"]');
-    if (closeBtn) closeBtn.addEventListener('click', askClose);
+    if (closeBtn) closeBtn.addEventListener('click', shop.demo ? () => {
+      const why = root.querySelector('[data-role="close-why"]');
+      why.textContent = tt('데모에서는 실제로 마감하지 않아요', 'The demo does not really close the shop');
+      why.hidden = false;
+    } : askClose);
+    bindDemoExit(root, () => { alive = false; clearInterval(timer); renderLogin(root); });
   };
   async function load(first) {
     try {
@@ -201,6 +242,11 @@ async function renderScan(root) {
       </form>
     </section>`;
   const $ = (s) => root.querySelector(s);
+  demoWhoami().then((w) => {
+    if (!w || !w.shop_demo || !root.isConnected || root.querySelector('[data-role="demo-line"]')) return;
+    root.insertAdjacentHTML('afterbegin', demoLineHTML());
+    bindDemoExit(root, () => { location.hash = '#/shop'; });
+  }).catch(() => {});
   const out = $('[data-role="result"]');
   const nextBtn = $('[data-role="next"]');
   let alive = true;
