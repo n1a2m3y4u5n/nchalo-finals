@@ -4,11 +4,12 @@
 //     매장까지 걷는 시간에 "포장돼 있어요" 시각을 잡는다. 늦게 나서면(예정 시각이 지났는데 아직 '집으로 출발'을 안 눌렀으면) 준비 시각도 같이 미룬다.
 // 제휴 전이라 실제 주문은 매장으로 가지 않는다. 모든 줄에 '광고 · 시연 예시'를 붙이고 결제는 매장에서라고 적는다.
 // 픽업 예약은 이 기기에만 남긴다(localStorage nchalo.pickup.v1). ?ads=0 이면 칸을 숨긴다.
+// 픽업을 요청하면 withPickup() 이 마지막 가게와 집 사이에 '픽업' 정거장을 넣어, 타임라인·지도·이동 중 일정에 함께 보인다(#697). 맛·크기는 고르지 않는다.
 import { tt } from './i18n.js';
 import { esc, hm } from './format.js';
 import { api } from './api.js';
 import { distM } from './stage.js';
-import { toast, openSheet, closeSheet } from './ui.js';
+import { toast } from './ui.js';
 import { nightOf, legMin } from './my-night.js';
 import { loadMove } from './my-move.js';
 import { PARTNERS } from './partner-ads.js';
@@ -16,14 +17,10 @@ import { PARTNERS } from './partner-ads.js';
 const MIN = 60000;
 export const LONG_WALK_MIN = 15;       // 이만큼 걸으면 킥보드를 권한다
 const SCOOTER_M_PER_MIN = 250;         // 킥보드 어림 속도(시속 15km)
+const PICKUP_STAY_MIN = 5; // 매장에서 받아 나오는 분
 const PICKUP_MAX_M = 900;              // 마지막 가게에서 이보다 먼 매장은 '가는 길'이 아니다
 const WALK_M_PER_MIN = 70;             // 걷기(legMin 과 같은 어림: 직선 × 1.3 ÷ 분당 70m)
 const KEY = 'nchalo.pickup.v1';
-export const MENU = [
-  { id: 'pint', ko: '파인트 (3가지 맛)', en: 'Pint (3 flavors)' },
-  { id: 'quarter', ko: '쿼터 (4가지 맛)', en: 'Quarter (4 flavors)' },
-  { id: 'family', ko: '패밀리 (5가지 맛)', en: 'Family (5 flavors)' },
-];
 
 const adsOff = () => typeof location !== 'undefined' && /[?&]ads=0\b/.test(location.search || '');
 const walkMinOf = (a, z) => Math.max(1, Math.round((distM(a, z) * 1.3) / WALK_M_PER_MIN));
@@ -79,15 +76,50 @@ export function savePickup(id, v) {
  * 포장 준비 시각(ms). 마지막 가게에서 나서는 시각 + 매장까지 걷는 분.
  * 나서는 시각: '집으로 출발'을 눌렀으면 그때(처음 본 시각을 leftAt 으로 고정), 아니면 예정 시각, 예정이 지났으면 지금(자동으로 미룸).
  */
-export function readyAt(b, pk, now = Date.now(), night = nightOf) {
+export function readyAt(b0, pk, now = Date.now(), night = nightOf) {
+  const b = bare(b0);
   const m = night(b, now);
   const shop = lastShopOf(b);
   const x = shop ? m.stops.find((y) => y.s === shop || (y.s && y.s.index === shop.index)) : null;
-  const planned = x && Number.isFinite(x.out) ? x.out : NaN;
+  // 막차 시각을 지키려고 마지막 가게를 '걷는 분 + 픽업 5분'만큼 일찍 나서는 것으로 잡는다(픽업을 마치면 원래 집으로 나설 시각).
+  const walk = pk && pk.store ? pk.store.walk : 0;
+  const planned = x && Number.isFinite(x.out) ? x.out - (walk + PICKUP_STAY_MIN) * MIN : NaN;
   let leave = planned;
   if (pk && Number.isFinite(pk.leftAt)) leave = pk.leftAt;
   else if (!Number.isFinite(planned) || now > planned) leave = now;
-  return { at: leave + (pk && pk.store ? pk.store.walk : 0) * MIN, planned, shifted: !(pk && Number.isFinite(pk.leftAt)) && Number.isFinite(planned) && now > planned };
+  return { at: leave + walk * MIN, planned, shifted: !(pk && Number.isFinite(pk.leftAt)) && Number.isFinite(planned) && now > planned };
+}
+
+/** 픽업 정거장을 뺀 원래 예약(준비 시각을 셀 때 자기 자신을 다시 세지 않게). */
+export function bare(b) {
+  const st = (b && b.package && b.package.stops) || [];
+  return st.some((x) => x && x.pickup) ? { ...b, package: { ...b.package, stops: st.filter((x) => !(x && x.pickup)) } } : b;
+}
+
+/**
+ * 픽업을 요청했으면 마지막 가게 바로 뒤에 '픽업' 정거장을 넣은 예약을 돌려준다(이 기기에서 보이는 일정만, 서버 예약은 그대로).
+ * 정거장: {pickup:true, name, category:'포장 픽업', lat, lng, eta=준비 시각, depart=+5분, index 900}. 픽업이 없으면 b 그대로.
+ */
+export function withPickup(b, now = Date.now()) {
+  if (!b || !b.package || adsOff() || !['confirmed', 'in_progress'].includes(b.status)) return b;
+  const pk = loadPickup(b.booking_id);
+  const shop = lastShopOf(b);
+  if (!pk || !pk.store || !shop) return b;
+  const base = bare(b);
+  const st = base.package.stops || [];
+  const at = readyAt(base, pk, now).at;
+  const iso = (t) => new Date(t).toISOString();
+  const stop = { index: 900, pickup: true, name: pk.store.name, category: tt('포장 픽업', 'Pickup'), poi_kind: 'pickup', lat: pk.store.lat, lng: pk.store.lng, eta: iso(at), arrive: iso(at), depart: iso(at + PICKUP_STAY_MIN * MIN), local: true };
+  const k = st.indexOf(shop);
+  return { ...base, package: { ...base.package, stops: [...st.slice(0, k + 1), stop, ...st.slice(k + 1)] } };
+}
+
+/** 픽업을 넣으면 집으로 나서야 할 시각(막차 기준)을 넘기는지. 넘기면 그 시각(ms), 아니면 null. */
+export function pickupLate(b, pk, now = Date.now()) {
+  const hp = (b && b.package && (b.package.home_plan || (b.package.ride_home && b.package.ride_home.home_plan))) || {};
+  const by = Date.parse((hp.binding && hp.binding.leave_by) || hp.leave_by || '');
+  if (!pk || !Number.isFinite(by)) return null;
+  return readyAt(b, pk, now).at + PICKUP_STAY_MIN * MIN > by ? by : null;
 }
 
 /** '집으로 출발'을 눌렀으면(이동 기록 left 에 마지막 가게) 그 순간을 leftAt 으로 한 번만 남긴다. */
@@ -115,6 +147,7 @@ const CSS = `
 .rp-row .btn{grid-column:1/-1;min-height:44px}
 .rp-ready{font-size:19px;font-weight:800;color:#8a1c4f}
 .rp-note{margin:10px 0 0;font-size:14px;color:#6b7684}
+.rp-warn{color:#c0392b!important;font-weight:700}
 .rp-form{display:grid;gap:14px}
 .rp-form fieldset{border:0;margin:0;padding:0}
 .rp-form legend{font-size:15px;font-weight:700;margin-bottom:8px}
@@ -141,16 +174,17 @@ export function pickupRowHTML(b, store, pk, now = Date.now(), { compact = false 
   const head = `<li class="rp-row" style="--rp-bg:${esc(th.bg)}"><img src="${esc(imgUrl(PARTNERS.franchise.img))}" alt="" width="52" height="39">`;
   if (pk) {
     const r = readyAt(b, pk, now);
-    const item = MENU.find((x) => x.id === pk.item) || MENU[0];
-    return `${head}<span class="rp-t"><span>${esc(tt(`${pk.store.name} 픽업 · ${item.ko}`, `Pickup at ${pk.store.name} · ${item.en}`))}</span>
+    const late = pickupLate(b, pk, now);
+    return `${head}<span class="rp-t"><span>${esc(tt(`${pk.store.name} 픽업 · 코스에 넣었어요`, `Pickup at ${pk.store.name} · added to your course`))}</span>
       <b class="rp-ready num">${esc(tt(`${hm(new Date(r.at).toISOString())}에 포장돼 있어요`, `Ready at ${hm(new Date(r.at).toISOString())}`))}</b>
       <span>${esc(r.shifted ? tt('아직 마지막 가게에 계셔서 준비 시각을 같이 미뤘어요', 'You are still at the last stop, so pickup moved later too') : tt(`마지막 가게에서 나와 걸어서 ${pk.store.walk}분 · 결제는 매장에서`, `${pk.store.walk}-min walk from the last stop · pay in store`))}</span>
+      ${late ? `<span class="rp-warn">${esc(tt(`막차 타려면 ${hm(new Date(late).toISOString())}에는 나서야 해서 빠듯해요`, `Tight: you need to leave by ${hm(new Date(late).toISOString())} for the last train`))}</span>` : ''}
       ${lateHour(r.at) ? `<span>${esc(tt('늦은 시각이라 매장 영업 여부를 꼭 확인하세요', 'It is late: check the store is still open'))}</span>` : ''}</span>
       ${compact ? '' : `<button type="button" class="btn btn-secondary" data-rp-cancel>${esc(tt('픽업 취소', 'Cancel pickup'))}</button>`}</li>`;
   }
   return `${head}<span class="rp-t"><b>${esc(tt('집 가는 길에 아이스크림 픽업', 'Pick up ice cream on the way home'))}</b>
     <span>${esc(tt(`${store.name} · 마지막 가게에서 걸어서 ${store.walk}분 · 나서는 시각에 맞춰 포장`, `${store.name} · ${store.walk}-min walk · packed when you leave`))}</span></span>
-    <button type="button" class="btn btn-primary" data-rp-order>${esc(tt('픽업 예약하기', 'Book a pickup'))}</button></li>`;
+    <button type="button" class="btn btn-primary" data-rp-order>${esc(tt('픽업 요청', 'Request pickup'))}</button></li>`;
 }
 
 export function perksHTML(b, { walks = [], store = null, pk = null, now = Date.now() } = {}) {
@@ -197,9 +231,10 @@ export function walkSheetPerksHTML(b, { walking = false, walkCur = null, next = 
   return rows.length ? `<ul class="rp-list">${rows.join('')}</ul>` : '';
 }
 
-/** 내 예약 상세에 칸을 붙인다. 반환: 떼는 함수. */
-export function mountRoutePerks(box, b) {
-  if (!box || !b || adsOff() || !['confirmed', 'in_progress'].includes(b.status)) return () => {};
+/** 내 예약 상세에 칸을 붙인다. onChange() = 픽업을 넣거나 빼서 일정(타임라인·지도)을 다시 그려야 할 때. 반환: 떼는 함수. */
+export function mountRoutePerks(box, b0, { onChange = () => {} } = {}) {
+  if (!box || !b0 || adsOff() || !['confirmed', 'in_progress'].includes(b0.status)) return () => {};
+  const b = bare(b0);
   let alive = true;
   let store = null;
   const paint = () => {
@@ -207,32 +242,22 @@ export function mountRoutePerks(box, b) {
     const pk = noteLeft(b, loadPickup(b.booking_id));
     box.innerHTML = perksHTML(b, { walks: longWalks(b), store, pk });
   };
-  const openForm = () => {
-    const dlg = openSheet({
-      key: 'rp', title: tt('아이스크림 픽업', 'Ice cream pickup'),
-      sub: tt(`${store.name} · 마지막 가게에서 나서는 시각에 맞춰 포장해 둬요`, `${store.name} · packed for when you leave the last stop`),
-      body: `<form class="rp-form"><fieldset><legend>${esc(tt('무엇을 포장할까요?', 'What should we pack?'))}</legend><div class="chip-wrap">
-        ${MENU.map((x, i) => `<label class="chip chip-check"><input type="radio" name="rp-item" value="${x.id}"${i === 0 ? ' checked' : ''}>${esc(tt(x.ko, x.en))}</label>`).join('')}</div></fieldset>
-        <p class="rp-note">${esc(tt('맛은 매장에서 고르고 결제도 매장에서 해요. 시연 예시라 실제 주문은 가지 않아요.', 'Pick flavors and pay in store. Demo only: no real order is sent.'))}</p></form>`,
-      foot: `<button type="button" class="btn btn-secondary" data-close>${esc(tt('닫기', 'Close'))}</button><button type="button" class="btn btn-primary" data-rp-save>${esc(tt('픽업 예약', 'Book pickup'))}</button>`,
-    });
-    dlg.querySelector('[data-rp-save]').addEventListener('click', () => {
-      const it = dlg.querySelector('input[name="rp-item"]:checked');
-      savePickup(b.booking_id, { store: { name: store.name, addr: store.addr, lat: store.lat, lng: store.lng, walk: store.walk }, item: it ? it.value : 'pint', at: Date.now() });
-      closeSheet('rp');
-      toast(tt('픽업을 잡았어요. 나서는 시각에 맞춰 준비 시각이 바뀌어요.', 'Pickup booked. The ready time follows when you leave.'));
-      paint();
-    });
-  };
   const onClick = (e) => {
-    if (e.target.closest('[data-rp-order]') && store) openForm();
-    else if (e.target.closest('[data-rp-cancel]')) { savePickup(b.booking_id, null); toast(tt('픽업을 취소했어요', 'Pickup cancelled')); paint(); }
+    if (e.target.closest('[data-rp-order]') && store) {
+      savePickup(b.booking_id, { store: { name: store.name, addr: store.addr, lat: store.lat, lng: store.lng, walk: store.walk }, at: Date.now() });
+      toast(tt('픽업을 요청했어요. 코스와 지도에 넣었어요.', 'Pickup requested and added to your course and map.'));
+      onChange();
+    } else if (e.target.closest('[data-rp-cancel]')) {
+      savePickup(b.booking_id, null);
+      toast(tt('픽업을 뺐어요', 'Pickup removed'));
+      onChange();
+    }
   };
   box.addEventListener('click', onClick);
   const onMove = () => paint();
   window.addEventListener('nchalo:move', onMove);
   const tick = setInterval(paint, 60000); // 예정 시각이 지나면 준비 시각을 1분마다 다시 센다
   paint();
-  findStore(b).then((s) => { store = s; paint(); });
+  if (!loadPickup(b.booking_id)) findStore(b).then((s) => { store = s; paint(); });
   return () => { alive = false; clearInterval(tick); window.removeEventListener('nchalo:move', onMove); box.removeEventListener('click', onClick); };
 }

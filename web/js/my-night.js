@@ -143,7 +143,7 @@ export function nearOf(m) {
   return x && isNear(x.s) ? { k, x } : null;
 }
 
-const shopName = (x) => `${ordinal(x.i)} ${x.s.name}`;
+const shopName = (x) => (x.s.pickup ? `${tt('픽업', 'Pickup')} ${x.s.name}` : `${ordinal(x.i)} ${x.s.name}`); // 픽업 정거장(#697)은 'N차'로 세지 않는다
 const leftMin = (t, now) => Math.max(0, Math.round((t - now) / MIN));
 const bar = (a, z, now) => (ok(a) && ok(z) && z > a ? Math.min(100, Math.max(0, ((now - a) / (z - a)) * 100)) : 0);
 const isToday = (t, now) => ok(t) && dayKey(isoOf(t)) === dayKey(isoOf(now));
@@ -490,7 +490,7 @@ export function nightMapModel(b, now = Date.now()) {
   const stops = (p.stops || []).filter(llOk).map((s, i) => {
     const isNow = (m.phase === 'stay' || m.phase === 'go') && m.k === i;
     const isDone = m.phase === 'past' || m.phase === 'home' || ((m.phase === 'stay' || m.phase === 'go') && i < m.k);
-    return { k: i, lat: s.lat, lng: s.lng, name: s.name, label: `${ordinal(i)} ${s.name}`, isNow, isDone };
+    return { k: i, lat: s.lat, lng: s.lng, name: s.name, label: s.pickup ? `${tt('픽업', 'Pickup')} ${s.name}` : `${ordinal(i)} ${s.name}`, pickup: !!s.pickup, isNow, isDone };
   });
   const legs = [];
   if (o && stops[0]) legs.push({ key: 'leg:0', from: o, to: stops[0], pts: [[o.lat, o.lng], [stops[0].lat, stops[0].lng]] });
@@ -687,7 +687,7 @@ export function mountNightMap(root, b, { now = Date.now() } = {}) {
     const prefix = s.isNow ? (model.m.phase === 'go' ? tt('가는 중 · ', 'Next · ') : tt('지금 · ', 'Now · ')) : '';
     addPin(`stop:${s.k}`, [s.lat, s.lng], {
       cls: `is-stop${s.isNow ? ' is-now' : s.isDone ? ' is-done' : ''}`,
-      badge: String(s.k + 1),
+      badge: s.pickup ? 'P' : String(s.k + 1), // 픽업 정거장(#697)
       label: `${prefix}${s.label}`,
       z: s.isNow ? 1500 : 1000 + s.k,
     });
