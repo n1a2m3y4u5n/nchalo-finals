@@ -23,6 +23,7 @@ import { myBookings } from '../booking.js';
 import { stagger } from '../motion.js';
 import { trendDetailHTML } from '../home-detail.js';
 import { ACT_KO, ACT_WORD } from '../activity-kinds.js';
+import { partnerHomeBannerHTML } from '../partner-ads.js';
 const ACT_EN = Object.fromEntries(Object.entries(ACT_WORD).map(([k, v]) => [k, v[1]]));
 
 const evName = (e) => evTitle(e);
@@ -215,6 +216,7 @@ export async function render(root) {
           <button type="button" class="trend-what" data-role="hype-what" aria-haspopup="dialog">${esc(tt('인기 점수란?', 'What is the buzz score?'))}</button></div>
         <ul class="trend-list" data-role="trend-list">${'<li><span class="trd trd-sk"><span class="sk"></span></span></li>'.repeat(3)}</ul>
       </section>
+      ${partnerHomeBannerHTML()}
       <ul class="home-card more-list">
         <li><a class="line-row" href="#/how">${ICON.coin}<span class="lr-t">${esc(tt('어떻게 더 싸지나요', 'Why it costs less'))}</span>${ICON.chevR}</a></li>
         <li><a class="line-row" href="#/shop">${ICON.store}<span class="lr-t">${esc(tt('거점 체크인 (가게 직원용)', 'Shop check-in (staff)'))}</span>${ICON.chevR}</a></li>

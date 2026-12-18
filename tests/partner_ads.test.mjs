@@ -41,3 +41,13 @@ test('?ads=0 이면 끈다', () => {
   assert.equal(A.partnerSlotHTML('home', pkg(13)), '');
   globalThis.location.search = '';
 });
+
+test('#619 홈 띠: 광고 표기 + #/partners, 이동 중 still 은 애니메이션 끔', async () => {
+  const m = await import('../web/js/partner-ads.js');
+  const h = m.partnerHomeBannerHTML();
+  assert.match(h, /href="#\/partners"/);
+  assert.match(h, /광고/);
+  const pkg = { home_choice: { mode: 'taxi' }, home_plan: { taxi: { fare_won: 20000 } } };
+  assert.match(m.partnerSlotHTML('home', pkg, { still: true }), /class="pa pa-still"/);
+  assert.doesNotMatch(m.partnerSlotHTML('home', pkg), /pa-still/);
+});
