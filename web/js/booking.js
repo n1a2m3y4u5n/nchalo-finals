@@ -24,13 +24,17 @@ export function ensureSession() {
 
 async function call(method, path, body, headers) {
   await ensureSession();
-  try {
-    return await raw(method, path, body, headers);
-  } catch (err) {
-    if (err.code !== 'no_session') throw err;
-    sessionPromise = null; // 쿠키가 지워졌거나 만료됨: 다시 받아 한 번만 더 해 본다
-    await ensureSession();
-    return raw(method, path, body, headers);
+  for (let i = 0; ; i += 1) {
+    try {
+      return await raw(method, path, body, headers);
+    } catch (err) {
+      if (err.code !== 'no_session') throw err;
+      // 쿠키가 지워졌거나, 배포 중이라 세션 받기가 잠깐 실패함: 조금 기다렸다 다시 받아 3번까지 해 본다
+      if (i >= 3) { err.message = tt('잠깐 연결이 끊겼어요. 다시 시도를 눌러 주세요.', 'Connection dropped for a moment. Please try again.'); throw err; }
+      sessionPromise = null;
+      await new Promise((r) => setTimeout(r, 1000 * (i + 1)));
+      await ensureSession();
+    }
   }
 }
 
