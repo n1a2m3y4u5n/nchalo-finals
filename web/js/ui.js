@@ -241,6 +241,11 @@ export function homePlan(pkg) {
       : tt(`단독 택시 귀가${typeof r.taxi_solo_won === 'number' || typeof r.fare_solo === 'number' ? ` · 약 ${won(r.taxi_solo_won ?? r.fare_solo)}` : ''}`, `Taxi home alone${typeof r.taxi_solo_won === 'number' || typeof r.fare_solo === 'number' ? ` · about ${won(r.taxi_solo_won ?? r.fare_solo)}` : ''}`);
     return { mode: hp.mode, warn: true, icon: 'alert', v: tt('막차 이후 귀가', 'Home after the last train'), sub: how, reason, alts };
   }
+  if (hp.mode === 'intercity' && hp.intercity) { // 수도권 밖 집: 방면 터미널까지(#318)
+    const ic = hp.intercity;
+    return { mode: 'intercity', icon: 'train', v: tt(`${ic.terminal}까지 · ${ic.kind} 막차는 앱에서 확인`, `To ${ic.terminal} · check the last ${ic.kind}`),
+      sub: [train(hp), ic.message].filter(Boolean).join(' · '), alts: [] };
+  }
   if (hp.mode === 'subway') {
     return { mode: 'subway', icon: 'train', v: train(hp), sub: trainSub(hp), alts: [] };
   }
