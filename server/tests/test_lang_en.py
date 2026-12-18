@@ -57,7 +57,7 @@ def test_plan_en_has_no_hangul(app):
     shops = [s["name"] for s in pk["stops"] if s.get("kind") == "alley"]
     assert shops and all(n and "virtual" not in n.lower() for n in shops)
     assert pk["stops"][-1]["name"] == "Magok Station"
-    assert pk["ride_home"]["direction"] in ("West", "East", "North", "South", "Northwest", "Northeast", "Southwest", "Southeast")
+    assert pk["ride_home"].get("direction") is None or pk["ride_home"]["direction"] in ("West", "East", "North", "South", "Northwest", "Northeast", "Southwest", "Southeast")
     assert not any(s.get("virtual") for s in pk["stops"] if s.get("kind") == "alley")
 
 
@@ -67,7 +67,7 @@ def test_plan_ko_unchanged(app):
     pk = ko["packages"][0]
     shops = [s["name"] for s in pk["stops"] if s.get("kind") == "alley"]
     assert shops and all(n and "가상" not in n for n in shops)
-    assert HANGUL.search(pk["title"]) and pk["ride_home"]["direction"].endswith("쪽")
+    assert HANGUL.search(pk["title"]) and (pk["ride_home"].get("direction") is None or pk["ride_home"]["direction"].endswith("쪽"))
     assert not any("가정치" in a for a in pk["assumptions"])
 
 

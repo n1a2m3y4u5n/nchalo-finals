@@ -197,7 +197,7 @@ export function rideHTML(pkg) {
   if (!r) {
     const last = (pkg.legs || [])[pkg.legs.length - 1];
     if (plan) return plan;
-    return `<p>${esc(tt('이 패키지는 동승 택시 없이 귀가해요.', 'This package goes home without a shared taxi.'))}${last ? ` ${esc(legLabel(last.mode))} ${esc(mins(last.minutes))}` : ''}</p>`;
+    return last ? `<p>${esc(tt('귀가', 'Home'))} ${esc(legLabel(last.mode))} ${esc(mins(last.minutes))}</p>` : '';
   }
   const lt = r.last_train;
   const lastTrain = lt && lt.time ? `<p class="ride-alt">${ICON.train}<span>${esc(tt(`놓쳐도 대안이 있어요. ${lt.station}역 막차 ${lt.time}${lt.walk_min != null ? `, 모이는 곳에서 걸어서 ${fmtDur(Math.round(lt.walk_min))}` : ''}`, `Fallback: last train from ${lt.station} at ${lt.time}${lt.walk_min != null ? ` (${fmtDur(Math.round(lt.walk_min))} walk)` : ''}`))}</span></p>` : '';
@@ -222,6 +222,7 @@ export function rideHTML(pkg) {
       </dl>${genderAskHTML('ride-g')}${lastTrain}`;
   }
   const shared = r.matched && r.group_size > 1;
+  if (!shared) return `${plan}${lastTrain}`; // 동승을 뺐다(12-19): 묶인 조가 없으면 귀가 계획과 막차 대안만
   const saved = typeof r.fare_solo === 'number' && typeof r.fare_each === 'number' ? r.fare_solo - r.fare_each : 0;
   const party = (getState().request && getState().request.party_size) || 1;
   const others = Math.max(0, (r.group_size || 1) - party);

@@ -78,6 +78,9 @@ _PIG_TLS = threading.local()   # 역혼잡통행료 계산 중 재진입 방지(
 PIGOUVIAN_LINE = {"ko": "분산 보상 (역혼잡통행료)", "en": "Dispersal reward (reverse congestion charge)"}
 PIGOUVIAN_FUNDER = {"ko": "행사 주최·서울시 (분산 보상)", "en": "Event organizer · Seoul City (dispersal reward)"}
 
+# 동승 택시(같은 방향 손님끼리 묶기)를 쓸지(12-19 끔: 시연에서 뺌)
+SHARE_RIDES = False
+
 
 # =========================================================================== 공통 도우미
 def _cached(key, fn):
@@ -1172,7 +1175,7 @@ def _home_plan_lines(pkg: dict, hp: dict, ride: dict, lang: str) -> list[str]:
     dir_ = f"({d.get('direction')} 방면)" if d.get("direction") else ""
     margin = f", 환승 여유 {fmt_dur(d.get('transfer_margin_min'))}" if d.get("transfer_margin_min") else ""
     if hp["mode"] == "subway":
-        out.append(f"막차 가드레일: {sched} 막차는 {st}역 {hp['last_train']}{dir_}. 동승이 확정되지 않아 {lbt}까지 "
+        out.append(f"막차 가드레일: {sched} 막차는 {st}역 {hp['last_train']}{dir_}. {lbt}까지 "
                    f"마지막 가게를 나서도록 동선을 끝냈어요(역에 막차 30분 전 도착{margin}, 도보 {fmt_dur(hp['walk_min'])})"
                    if lang != "en" else
                    f"Last-train guard: last train from {textutil.romanize_word(st)} Stn. at {hp['last_train']} "
@@ -1191,9 +1194,9 @@ def _home_plan_lines(pkg: dict, hp: dict, ride: dict, lang: str) -> list[str]:
     else:
         why = pkg.get("meta", {}).get("late_reason") or "막차 이후 종료"
         fare = ride.get("fare_solo")
-        out.append(f"막차 이후 귀가({why}): 동승 대기열 등록, N버스(2,500원), 단독 택시"
+        out.append(f"막차 이후 귀가({why}): N버스(2,500원), 단독 택시"
                    + (f"(약 {fare:,}원)" if fare else "") + " 중에서 고르세요"
-                   if lang != "en" else "After the last train: join the ride-share queue, night bus (2,500 KRW) "
+                   if lang != "en" else "After the last train: night bus (2,500 KRW) "
                                         "or solo taxi.")
     out.append(homeplan.bandi_note(pkg["meta"]["area"], lang))
     return out
@@ -1744,6 +1747,8 @@ def assign_dispersion(packages: list[dict], n_buyers: int, user: dict | None = N
         my_group = next((g for g in groups if g["group_id"] == mine["group_id"]), None)
         confirmed_g = bool(my_group and my_group.get("matched")
                            and (my_group.get("min_party_saving") or 0) >= grouping.MIN_SAVING - 0.005)
+        if not SHARE_RIDES:
+            confirmed_g = False   # 동승을 끈 동안은 그룹 출발 회차에 묶지 않고 막차 가드레일로 맞춘다
         if guard and not confirmed_g:
             # 동승이 확정되지 않은 일행은 그룹 출발 회차에 묶이지 않는다 → 막차 가드레일 안에서 끝나게 다시 맞춘다
             mine = _fit_last_train(mine, D, area, home, t0, res["letters"], t_lim)
@@ -1794,7 +1799,8 @@ def assign_dispersion(packages: list[dict], n_buyers: int, user: dict | None = N
         ev_ = data.event(pkg["meta"]["event_id"]) if pkg["mode"] == "event" and pkg["meta"].get("event_id") else None
         qwin = homeplan.forecast_queue_window(area, ev_) if ev_ else None
         lr = homeplan.last_ride(area, last, home, depart_t, depart=depart_t, avoid=qwin)
-        needs_gender = (user or {}).get("gender") in (None, "", "U")
+        needs_gender = False   # 동승을 뺐다(12-19): 성별을 묻지 않는다
+        my_group = None if not SHARE_RIDES else my_group   # 동승 택시 묶기 끔: 귀가는 지하철·단독 택시·N버스만
         if home and my_group:
             dist = geo.taxi_km(last, (home["lat"], home["lng"]))
             mins = geo.taxi_minutes(dist) * max(1.0, my_group.get("detour_ratio") or 1.0)
@@ -1817,7 +1823,7 @@ def assign_dispersion(packages: list[dict], n_buyers: int, user: dict | None = N
             ride = {"group_size": 0, "vehicle": None, "depart": last["depart"], "fare_solo": None, "fare_each": None,
                     "needs_gender": needs_gender, "end_alley": last.get("alley_name") or last.get("name"),
                     "matched": False, "available": False,
-                    "note": "귀가 동네를 입력하면 같은 방향 동승 그룹을 찾아 드려요",
+                    "note": None,
                     "last_train": ({"station": lr["station"], "time": geo.hhmm(lr["last_train"]),
                                     "walk_min": lr["walk_min"], "lines": lr["lines"]} if lr else None)}
         confirmed = bool(ride.get("matched") and (ride.get("saving_rate") or 0) >= grouping.MIN_SAVING - 0.005)
@@ -1850,7 +1856,6 @@ def assign_dispersion(packages: list[dict], n_buyers: int, user: dict | None = N
             home_plan["alternatives"] = ([{"mode": "subway_now", "desc": f"바로 귀가: {now_lr['station']}역 막차 "
                                            f"{geo.hhmm(now_lr['last_train'])}", "leave_by": geo.iso(now_lr["leave_by"])}]
                                          if now_lr and now_lr["leave_by"] >= t0 else []) + [
-                {"mode": "taxi_share", "desc": "동승 대기열 등록(같은 방향 구매자가 생기면 알림)"},
                 {"mode": "night_bus", "desc": "N버스(심야버스) 2,500원, 노선별 10~40분 간격 — 노선은 정류장에서 확인"},
                 {"mode": "taxi_solo", "desc": "단독 택시", "fare_won": ride.get("fare_solo")},
                 {"mode": "large_taxi", "desc": "아는 일행 4명 이상이면 대형택시"}]
