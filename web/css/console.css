@@ -900,3 +900,12 @@ details.cx-twin[open] > summary { margin-bottom: var(--nc-space-2); }
 .c29-hours .h-l { margin-top: 6px; font-size: 15px; text-align: center; color: var(--cx-sub); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .c29-hours .h-c.on .h-l { color: var(--cx-accent-ink); font-weight: 700; }
 .c29-live-r { max-width: 560px; }
+
+/* AI 상담 오른쪽 칸: 1280px 이상은 열로, 그보다 좁으면 서랍(AI 상담 단추로 열고 닫기). 차트 칸이 좁아지지 않게 한다. */
+.cxai-x { display: none; }
+@media (max-width: 1279px) {
+  .cx-ai-slot { position: fixed; top: var(--app-top); right: 0; bottom: 0; height: auto; width: min(380px, 100vw); z-index: 40; overflow-y: auto; background: var(--cx-surface); border-left: 1px solid var(--cx-border); box-shadow: -8px 0 24px rgba(25, 31, 40, 0.12); transform: translateX(100%); visibility: hidden; transition: transform .2s var(--nc-ease), visibility .2s; }
+  .cx.cx-ai-open .cx-ai-slot { transform: none; visibility: visible; }
+  .cxai-x { display: inline-flex; position: absolute; top: 12px; right: 16px; z-index: 1; min-height: 44px; padding: 0 12px; align-items: center; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 600; color: var(--cx-sub); cursor: pointer; }
+}
+@media (min-width: 1024px) and (max-width: 1279px) { .cx.cx-app { grid-template-columns: 240px minmax(0, 1fr); } }

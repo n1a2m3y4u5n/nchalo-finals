@@ -155,6 +155,25 @@ export async function render(root) {
   const topEl = cx.querySelector('[data-role="top"]');
   offs.push(bindTips(cx));
   offs.push(attachConsoleAi(cx, cx.querySelector('[data-role="ai-open"]'))); // AI 상담(확인 29): 오른쪽 칸 슬롯이 있으면 그 안, 없으면 서랍
+  // 1280px보다 좁으면 오른쪽 칸은 서랍으로 열고 닫는다(차트가 읽을 수 없게 좁아지지 않게). 넓으면 CSS가 늘 열어 둔다.
+  {
+    const aiBtn = cx.querySelector('[data-role="ai-open"]');
+    const aiSlot = cx.querySelector('[data-role="cx-ai-slot"]');
+    const setAi = (open) => { cx.classList.toggle('cx-ai-open', open); if (aiBtn) aiBtn.setAttribute('aria-expanded', String(open)); };
+    if (aiBtn) { aiBtn.setAttribute('aria-expanded', 'false'); aiBtn.addEventListener('click', () => setAi(!cx.classList.contains('cx-ai-open'))); }
+    let x = null;
+    if (aiSlot) {
+      x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'cxai-x';
+      x.textContent = '닫기';
+      x.addEventListener('click', () => { setAi(false); if (aiBtn) aiBtn.focus(); });
+      aiSlot.appendChild(x);
+    }
+    const onEsc = (e) => { if (e.key === 'Escape' && cx.classList.contains('cx-ai-open')) { setAi(false); if (aiBtn) aiBtn.focus(); } };
+    document.addEventListener('keydown', onEsc);
+    offs.push(() => { document.removeEventListener('keydown', onEsc); if (x) x.remove(); });
+  }
   // 데모 콘솔(코드 없이 들어온 2시간 세션)이면 맨 위에 한 줄. 게이트에서 데모로 들어오면 nchalo:demo 로 다시 본다.
   const demoLine = cx.querySelector('[data-role="demo-line"]');
   const checkDemo = () => { if (!MOCK) demoWhoami().then((w) => { if (alive) demoLine.hidden = !(w && w.org_demo); }).catch(() => {}); };
