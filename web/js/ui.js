@@ -255,6 +255,12 @@ export function homePlan(pkg) {
       : tt(`단독 택시 귀가${typeof r.taxi_solo_won === 'number' || typeof r.fare_solo === 'number' ? ` · 약 ${won(r.taxi_solo_won ?? r.fare_solo)}` : ''}`, `Taxi home alone${typeof r.taxi_solo_won === 'number' || typeof r.fare_solo === 'number' ? ` · about ${won(r.taxi_solo_won ?? r.fare_solo)}` : ''}`);
     return { mode: hp.mode, warn: true, icon: 'alert', v: tt('막차 이후 귀가', 'Home after the last train'), sub: how, reason, alts };
   }
+  if (hp.mode === 'intercity' && hp.intercity && hp.intercity.hsr && Array.isArray(hp.intercity.hsr.options) && hp.intercity.hsr.options.length) {
+    const hs = hp.intercity.hsr; // 고속철도 막차(#628): 출발역·열차·소요·운임 한 줄씩
+    const o0 = hs.options[0];
+    return { mode: 'intercity', icon: 'train', warn: false, miss: !hs.catchable, v: `${o0.origin_name}에서 ${o0.kind}로 ${hs.dest_name}까지`,
+      sub: hp.intercity.message || '', rows: hs.options.map((o) => o.text).filter(Boolean), alts: [] };
+  }
   if (hp.mode === 'intercity' && hp.intercity) { // 수도권 밖 집: 방면 터미널까지(#318)
     const ic = hp.intercity;
     return { mode: 'intercity', icon: 'train', v: tt(`${ic.terminal}까지 · ${ic.kind} 막차는 앱에서 확인`, `To ${ic.terminal} · check the last ${ic.kind}`),
@@ -282,6 +288,13 @@ export function homePlan(pkg) {
 export function homePlanHTML(pkg) {
   const h = homePlan(pkg);
   if (!h) return '';
+  if (h.rows) {
+    return `<div class="home-plan hsr${h.miss ? ' warn' : ''}">
+      <p class="hp-h">${ICON[h.miss ? 'alert' : h.icon] || ''}<span>${esc(h.v)}</span></p>
+      <ul class="hp-hsr">${h.rows.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
+      ${h.sub ? `<p class="hp-sub">${esc(h.sub)}</p>` : ''}
+    </div>`;
+  }
   if (h.warn) {
     return `<div class="home-plan warn">
       <p class="hp-h">${ICON.alert}<span>${esc(h.v)}</span></p>

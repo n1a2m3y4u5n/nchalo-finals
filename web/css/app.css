@@ -816,6 +816,8 @@ svg.lanes { display: block; overflow: visible; font-family: var(--nc-font-sans);
 .home-plan.warn .hp-h .ico { color: var(--nc-bad); }
 .hp-reason { font-size: var(--nc-fs-s); line-height: 1.6; padding-left: 32px; }
 .hp-alt-h { font-size: var(--nc-fs-cap); font-weight: 700; color: var(--nc-text-sub); padding-left: 32px; margin-top: 8px; }
+.hp-hsr { display: grid; gap: 6px; padding-left: 32px; font-size: var(--nc-fs-s); line-height: 1.5; }
+.home-plan.hsr .hp-sub { margin-top: 2px; }
 .hp-alts { display: grid; gap: 2px; padding-left: 32px; font-size: var(--nc-fs-s); }
 .hp-alts li { position: relative; padding-left: 12px; }
 .hp-alts li::before { content: ""; position: absolute; left: 0; top: 0.7em; width: 4px; height: 4px; border-radius: 50%; background: var(--nc-text-muted); }

@@ -33,7 +33,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta
 
-from . import data, geo, homeplan, pricing
+from . import data, geo, homeplan, hsr, pricing
 
 BUFFER_MIN = homeplan.BUFFER_MIN
 TRANSFER_WAIT_MIN = 5.0
@@ -73,6 +73,7 @@ TERMINALS = {
     "seoul_stn": {"terminal": "서울역", "kind": "KTX", "lines": "경부·강릉선", "lat": 37.5547, "lng": 126.9707},
     "yongsan": {"terminal": "용산역", "kind": "KTX", "lines": "호남·전라선", "lat": 37.5299, "lng": 126.9648},
     "suseo": {"terminal": "수서역", "kind": "SRT", "lines": "경부·호남선", "lat": 37.4873, "lng": 127.1018},
+    "cheongnyangni": {"terminal": "청량리역", "kind": "KTX", "lines": "강릉선·중앙선", "lat": 37.57997, "lng": 127.04774},
     "central": {"terminal": "센트럴시티(고속터미널)", "kind": "고속버스", "lines": "경부·호남·영동", "lat": 37.5050,
                 "lng": 127.0050},
     "dongseoul": {"terminal": "동서울터미널", "kind": "시외·고속버스", "lines": "강원·충북·경북", "lat": 37.5349,
@@ -127,6 +128,38 @@ def _start_point(q: dict):
         return None
 
 
+HSR_CAP_SLACK_MIN = 40
+HSR_MIN_COURSE_MIN = 45     # 막차에 맞춘 코스 상한이 이보다 짧으면 코스를 줄이지 않고 놓친다고 알린다
+
+
+def _hsr_terminal(q: dict, home, venue) -> dict | None:
+    """고속철도 시간표(hsr)로 출발역·도착역을 고른다. 안내할 열차가 없으면 None(기존 방면 터미널).
+
+    막차를 탈 수 있게 코스가 끝나야 하는 시각이 코스 시작 + HSR_MIN_COURSE_MIN 이후면 t_limit 를 그만큼 앞당긴다."""
+    if q.get("lang") == "en" or q.get("t0") is None:
+        return None
+    try:
+        pk = hsr.pick(home, _ll(venue) if venue is not None else None, q["t0"])
+    except Exception:  # noqa: BLE001 - 자료 문제로 계획이 죽지 않게
+        return None
+    if pk is None:
+        return None
+    o, d = pk["origin"], pk["dest"]
+    c = hsr.coord(o)
+    top = pk["ranked"][0]["last"]
+    alts = [{"id": f"hsr:{r['origin']}", "terminal": hsr.station_label(r["origin"]), "kind": "KTX", "lines": r["last"]["line"]}
+            for r in pk["ranked"][1:]]
+    lv = hsr.latest_leave(o, d, q["t0"], _ll(venue) if venue is not None else None)
+    cap = None
+    lv = lv - timedelta(minutes=HSR_CAP_SLACK_MIN) if lv is not None else None   # 어림 오차 여유
+    if lv is not None and lv >= q["t0"] + timedelta(minutes=HSR_MIN_COURSE_MIN):
+        if lv < q["t_limit"]:
+            q["t_limit"] = lv
+            cap = geo.iso(lv)
+    return {"id": f"hsr:{o}", "terminal": hsr.station_label(o), "kind": "KTX", "lines": top["line"], "lat": c[0], "lng": c[1],
+            "alternatives": alts, "hsr": {"origin": o, "dest": d, "dest_km": pk["dest_km"], "course_cap": cap}}
+
+
 def swap_home(q: dict) -> dict:
     """집이 수도권 밖이면 q 의 집을 방면 터미널로 바꾼다(제자리, q 반환). 그 밖이면 그대로.
 
@@ -144,7 +177,7 @@ def swap_home(q: dict) -> dict:
         return q
     if region(home) != "intercity":
         return q
-    t = pick_terminal(home, venue)
+    t = _hsr_terminal(q, home, venue) or pick_terminal(home, venue)
     en = q.get("lang") == "en"
     name = f"{t['terminal']} ({t['kind']})" if not en else f"{t['terminal']} ({t['kind']}) station"
     q["home_final"] = dict(home)
@@ -342,6 +375,31 @@ def _long_haul(pkg: dict, q: dict) -> dict:
     return pkg
 
 
+
+def _hsr_info(q: dict, t: dict, hs: dict | None) -> dict | None:
+    """고속철도 막차 안내. 출발역 도착 예정(집 칸 arrive)으로 탈 수 있는지·여유를 본다. {hsr, message, last_departure} 또는 None."""
+    spec = t.get("hsr")
+    if not spec or hs is None or not hs.get("arrive"):
+        return None
+    try:
+        arrive = geo.parse_iso(hs["arrive"])
+        sm = hsr.summarize(None, spec["origin"], spec["dest"], arrive, q.get("t0"))
+    except Exception:  # noqa: BLE001
+        return None
+    if not sm:
+        return None
+    first = sm["options"][0]
+    sm["course_cap"] = spec.get("course_cap")
+    sm["dest_km"] = spec.get("dest_km")
+    if first.get("catchable"):
+        msg = (f"{first['origin_name']}에 {geo.hhmm(geo.parse_iso(first['reach_by']))}까지 도착하면 {first['kind']} 막차"
+               f"({first['dep']})를 탈 수 있어요. 도착 예정은 {geo.hhmm(arrive)}이에요.")
+    else:
+        msg = (f"{first['origin_name']} {first['kind']} 막차는 {first['dep']}에 떠나요. 이 동선은 도착이 "
+               f"{-first['slack_min']}분 늦어 막차를 놓쳐요. 코스를 줄이거나 다른 출발역을 골라 주세요.")
+    return {"hsr": sm, "message": msg, "last_departure": first["dep"]}
+
+
 def finalize(pkg: dict, q: dict) -> dict:
     """home_plan 에 home_region·taxi(수도권)·intercity(지방)를 붙인다. 집이 없으면 그대로.
 
@@ -376,20 +434,27 @@ def finalize(pkg: dict, q: dict) -> dict:
         t = q["intercity"]
         hp["local_mode"] = hp.get("mode")
         hp["mode"] = "intercity"
-        msg = (f"Home is outside the capital area: this plan takes you to {t['terminal']} ({t['kind']}). "
-               f"We have no {t['kind']} timetable — check the last departure in the operator's app."
-               if en else
-               f"집이 수도권 밖이라 {t['terminal']}({t['kind']} {t['lines']})까지 안내해요. "
-               f"{t['kind']}·고속버스 막차 시간표는 앱에 없으니 코레일·SR·고속버스 앱에서 막차를 꼭 확인하세요.")
+        hs = _home_stop(pkg)
+        hs_info = _hsr_info(q, t, hs)
+        if hs_info is not None:
+            msg = hs_info["message"]
+        else:
+            msg = (f"Home is outside the capital area: this plan takes you to {t['terminal']} ({t['kind']}). "
+                   f"We have no {t['kind']} timetable — check the last departure in the operator's app."
+                   if en else
+                   f"집이 수도권 밖이라 {t['terminal']}({t['kind']} {t['lines']})까지 안내해요. "
+                   f"{t['kind']}·고속버스 막차 시간표는 앱에 없으니 코레일·SR·고속버스 앱에서 막차를 꼭 확인하세요.")
         hp["intercity"] = {"terminal": t["terminal"], "kind": t["kind"], "lines": t["lines"], "lat": t["lat"],
-                           "lng": t["lng"], "alternatives": t["alternatives"], "last_departure": None,
-                           "last_departure_known": False, "home": {"lat": q["home_final"]["lat"],
-                                                                   "lng": q["home_final"]["lng"]},
+                           "lng": t["lng"], "alternatives": t["alternatives"],
+                           "last_departure": hs_info["last_departure"] if hs_info else None,
+                           "last_departure_known": bool(hs_info),
+                           "home": {"lat": q["home_final"]["lat"], "lng": q["home_final"]["lng"]},
                            "message": msg}
+        if hs_info is not None:
+            hp["intercity"]["hsr"] = hs_info["hsr"]
         ex = list(pkg.get("explain") or [])
         at = len(ex) - 1 if ex and str(ex[-1]).startswith(("단품 합계", "Separately")) else len(ex)
         pkg["explain"] = ex[:at] + [msg] + ex[at:]
-        hs = _home_stop(pkg)
         if hs is not None:
             hs["terminal"] = True
     return pkg
