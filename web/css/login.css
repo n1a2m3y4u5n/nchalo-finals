@@ -1,0 +1,54 @@
+/* 로그인 첫 화면 (Figma 확인 19 · 로그인 276:302). 휴대폰 390 먼저, 1024px부터 왼쪽 지도 그림 + 오른쪽 로그인 열.
+ * 이 화면에서는 위쪽 바와 아래 탭 바를 숨긴다(아직 들어오기 전이라 갈 곳이 없다). */
+body[data-route="login"] .topbar, body[data-route="login"] .tabbar { display: none; }
+body[data-route="login"] .canvas { max-width: none; padding: 0; }
+
+.lg { min-height: 100dvh; display: flex; background: var(--nc-bg); }
+.lg-art { display: none; }
+.lg-main { flex: 1 1 auto; display: flex; justify-content: center; }
+.lg-col {
+  box-sizing: border-box; width: 100%; max-width: 440px; min-height: 100dvh; display: flex; flex-direction: column; align-items: center;
+  padding: calc(72px + env(safe-area-inset-top)) 24px calc(32px + env(safe-area-inset-bottom));
+}
+.lg-brand { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 32px; line-height: 40px; font-weight: 700; letter-spacing: var(--nc-track-tight); color: var(--nc-text); }
+.lg-brand img { display: block; width: 54px; height: 36px; }
+.lg-malang { display: block; width: 128px; height: 128px; margin-top: 40px; }
+.lg-h { margin: 24px 0 0; text-align: center; font-size: var(--nc-fs-title); line-height: 38px; }
+.lg-btns { margin-top: auto; padding-top: 24px; width: 100%; display: grid; gap: 12px; }
+.lg-demo { margin-top: 8px; min-height: var(--nc-btn-h); font-size: 17px; font-weight: 700; }
+.lg-note { margin: 16px 0 0; text-align: center; font-size: var(--nc-fs-cap); line-height: 22px; color: var(--nc-text-muted); }
+
+/* 소셜 버튼: 각 사 지침의 색·기호. 라벨 16px, 높이 56px, 모서리 12px */
+.lg-sns {
+  display: flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; width: 100%; height: 56px; padding: 0 16px;
+  border: 0; border-radius: 12px; font: inherit; font-size: var(--nc-fs-s); font-weight: 500; line-height: 1.2; cursor: pointer;
+  transition: filter var(--nc-dur-1), transform var(--nc-dur-1) var(--nc-ease-out);
+}
+.lg-sns:active { transform: scale(0.98); filter: brightness(0.96); }
+.lg-ico { flex: none; display: block; }
+.lg-kakao { background: #fee500; color: rgba(0, 0, 0, 0.85); }
+.lg-naver { background: #03c75a; color: #fff; }
+.lg-google { background: #fff; color: #1f1f1f; box-shadow: inset 0 0 0 1px #747775; }
+.lg-sns:focus-visible, .lg-demo:focus-visible { outline: 3px solid var(--nc-focus); outline-offset: 2px; }
+
+dialog.sheet[data-key="login"] h2 { text-wrap: balance; }
+.lg-sheet-p { margin: 0; font-size: var(--nc-fs-s); line-height: 1.5; color: var(--nc-text-sub); }
+
+/* 낮은 화면(360×740 등): 그림과 위 여백을 줄여 버튼이 한 화면에 들어오게 */
+@media (max-height: 800px) {
+  .lg-col { padding-top: calc(48px + env(safe-area-inset-top)); padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  .lg-malang { width: 96px; height: 96px; margin-top: 24px; }
+  .lg-h { margin-top: 16px; font-size: 26px; line-height: 34px; }
+}
+@media (max-height: 680px) { .lg-malang { display: none; } }
+
+@media (min-width: 1024px) {
+  .lg-art { display: block; flex: 1.12 1 0; position: relative; overflow: hidden; background: var(--nc-night); }
+  .lg-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .lg-main { flex: 1 1 0; align-items: center; }
+  .lg-col { max-width: 448px; min-height: 0; justify-content: center; padding-top: 48px; padding-bottom: 48px; }
+  .lg-malang { display: none; }
+  .lg-h { margin-top: 32px; font-size: var(--nc-fs-title); line-height: 44px; }
+  .lg-btns { margin-top: 40px; padding-top: 0; }
+  .lg-note { margin-top: 20px; }
+}

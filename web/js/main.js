@@ -7,8 +7,10 @@ import { MOCK, mockHref, api } from './api.js';
 import { errorBlock, ensureLibs, loadStyle, openSheet, ICON } from './ui.js';
 import { esc } from './format.js';
 import { tasteSummary } from './taste.js';
+import { getAuth, needsLogin, clearAuth } from './auth.js';
 
 const ROUTES = [
+  { re: /^\/login$/, load: () => import('./views/login.js'), nav: 'login', css: ['css/login.css'], wide: true }, // 맨 앞 로그인(시연용, 확인 19)
   { re: /^\/?(?:start)?$/, load: () => import('./views/start.js'), nav: 'start', libs: ['leaflet'], stage: true },
   { re: /^\/how$/, load: () => import('./views/how.js'), nav: 'start', back: () => ({ href: '#/start', label: tt('홈으로', 'Back to home') }) },
   { re: /^\/packages$/, load: () => import('./views/packages.js'), nav: 'packages', libs: ['leaflet'], stage: true, back: () => ({ href: '#/start', label: tt('뒤로', 'Back'), history: true, phoneOnly: true }) },
@@ -87,6 +89,8 @@ function markNav(nav) {
 }
 
 async function route({ keepFocus = false } = {}) {
+  // 청중 첫 화면(#/start, 맨 처음 /)만 로그인을 거친다. 딥링크·콘솔·체크인은 막지 않는다.
+  if (/^#?\/?(?:start)?$/.test(location.hash) && needsLogin()) { location.replace('#/login'); return; }
   const my = ++token;
   if (typeof cleanup === 'function') { try { cleanup(); } catch (e) { console.warn(e); } }
   cleanup = null;
@@ -154,10 +158,12 @@ function menuBody() {
       <li><a class="row" href="#/sources" data-go><span class="row-ico">${ICON.db}</span><span class="row-text"><span class="row-title">${esc(t('nav.sources'))}</span><span class="row-sub">${esc(t('menu.sourcesSub'))}</span></span>${ICON.chevR}</a></li>
       <li><a class="row" href="${esc(mockHref(!MOCK))}"><span class="row-ico">${ICON.refresh}</span><span class="row-text"><span class="row-title">${esc(MOCK ? t('common.useReal') : t('common.useMock'))}</span><span class="row-sub">${esc(MOCK ? t('menu.realSub') : t('menu.mockSub'))}</span></span>${ICON.chevR}</a></li>
     </ul>
+    ${getAuth() ? `<ul class="rows rows-flush"><li><button type="button" class="row" data-logout><span class="row-ico">${ICON.group}</span><span class="row-text"><span class="row-title">${esc(tt('로그아웃', 'Log out'))}</span></span>${ICON.chevR}</button></li></ul>` : ''}
     <p class="caption">${esc(t('common.mapCredit'))}</p>`;
 }
 function wireMenu(dlg) {
   dlg.querySelectorAll('input[name="m-lang"]').forEach((r) => r.addEventListener('change', () => setLang(r.value)));
+  dlg.querySelector('[data-logout]')?.addEventListener('click', () => { clearAuth(); dlg._noReturn = true; dlg.close(); location.hash = '#/login'; });
   dlg.querySelectorAll('[data-go]').forEach((a) => a.addEventListener('click', () => { dlg._noReturn = true; dlg.close(); }));
   // 내 취향 바꾸기(249:71): 설문만 1/1로 연다. 바꾸면 지금 목록 화면이 같은 요청으로 다시 찾는다(packages.js 가 nchalo:taste 를 듣는다)
   dlg.querySelector('[data-role="taste"]')?.addEventListener('click', async () => {
