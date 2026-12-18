@@ -172,4 +172,4 @@
 /* 도보 = 파란 점선, 환승 = 회색 점선(12-19): 이동 화면 일정·귀갓길 목록 */
 .mv-leg:not(.ride) .mv-line { width: 6px; border-left: 0; background: radial-gradient(circle at 50% 50%, #1f5bff 2.6px, transparent 3px) center 2px / 6px 9px repeat-y; }
 .tr-walk { width: 6px; margin-left: -3px; border-left: 0; background: radial-gradient(circle at 50% 50%, #1f5bff 2.6px, transparent 3px) center 2px / 6px 9px repeat-y; }
-.tr-walk.xfer { opacity: 1; background: radial-gradient(circle at 50% 50%, #9aa1ab 2.6px, transparent 3px) center 2px / 6px 9px repeat-y; }
+.tr-walk.xfer { opacity: 1; width: 5px; margin-left: -2.5px; background: #9aa1ab; } /* 환승 = 회색 실선 */

@@ -257,4 +257,4 @@
 .timeline { --dot-walk: radial-gradient(circle at 50% 50%, #1f5bff 2.6px, transparent 3px) center 2px / 6px 9px repeat-y;
   --dot-xfer: radial-gradient(circle at 50% 50%, #9aa1ab 2.6px, transparent 3px) center 2px / 6px 9px repeat-y; }
 .timeline .tl-stop.nx-walk::after, .timeline .tl-leg.m-walk .tl-bar { width: 6px; background: var(--dot-walk) !important; }
-.timeline .tl-leg.tl-step.m-xfer .tl-bar { width: 6px; background: var(--dot-xfer) !important; opacity: 1; }
+.timeline .tl-leg.tl-step.m-xfer .tl-bar { width: 4px; background: #9aa1ab !important; opacity: 1; } /* 환승 = 회색 실선 */
