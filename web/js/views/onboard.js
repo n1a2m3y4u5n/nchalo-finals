@@ -300,6 +300,7 @@ export function runOnboarding(need, { single = false } = {}) {
     }
     const focusTitle = () => { const h = dlg.querySelector('#onb-h'); if (h) h.focus({ preventScroll: true }); };
     dlg.showModal();
+    document.documentElement.classList.remove('onb-boot'); // 설문 창이 떴으니 가림을 푼다
 
     const loaded = Promise.all([
       api.events().then((x) => { events = Array.isArray(x) ? x : []; }).catch(() => { events = []; }),

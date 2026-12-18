@@ -99,6 +99,7 @@ function trackNav(first = false) {
   try { history.replaceState({ ...(st || {}), ncIdx: navIdx }, ''); } catch (_) { /* sandboxed */ }
 }
 trackNav(true);
+setTimeout(() => document.documentElement.classList.remove('onb-boot'), 8000); // 무슨 일이 있어도 8초 뒤엔 가림을 푼다
 window.addEventListener('hashchange', trackNav);
 backBtn?.addEventListener('click', (e) => {
   if (backBtn.dataset.history === '1' && navIdx > 0) { e.preventDefault(); history.back(); }
@@ -170,6 +171,7 @@ async function route({ keepFocus = false } = {}) {
   if (/^#?\/?(?:start)?$/.test(location.hash) && needsLogin()) { location.replace('#/login'); return; }
   const my = ++token;
   const path = location.hash.replace(/^#/, '') || '/';
+  if (!/^\/?(?:start)?$/.test(path)) document.documentElement.classList.remove('onb-boot'); // 홈이 아니면 가림을 풀어 둔다(로그인으로 보낼 때 등)
   if (path !== curPath) { rememberFrom(curPath, path); curPath = path; }
   const r = match(location.hash);
   markNav(r.nav, r.tab);
@@ -206,6 +208,7 @@ async function route({ keepFocus = false } = {}) {
     }
   } catch (err) {
     console.error(err);
+    document.documentElement.classList.remove('onb-boot'); // 오류 안내는 가리지 않는다
     if (my === token && STALE_BUILD.test(String(err && err.message))) { leave(); reloadWhenUp(); return; }
     if (my === token) { leave(); errorBlock(view, err, route); }
   }

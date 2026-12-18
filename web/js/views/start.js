@@ -183,6 +183,9 @@ export async function render(root) {
     const r = await runOnboarding(need);
     if (r.left) return undefined;
   }
+  // 설문이 필요 없거나 끝났다: 이번 탭에서는 홈을 가리지 않는다(index.html onb-boot)
+  try { sessionStorage.setItem('nchalo.onb.ok', '1'); } catch (_) { /* 막힌 저장소 */ }
+  document.documentElement.classList.remove('onb-boot');
   const st = getState();
   const form = { ...DEFAULT_FORM, ...(st.form || {}), gender: st.gender ?? (st.form && st.form.gender) ?? null };
   let events = [];

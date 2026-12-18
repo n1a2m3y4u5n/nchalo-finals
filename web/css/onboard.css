@@ -346,3 +346,6 @@ dialog.onb-sheet::backdrop { background: rgba(0, 0, 0, 0.45); }
   .pp-row-a { min-height: 56px; gap: 12px; }
   .pp-row.pp-free .pp-ico { width: 32px; height: 32px; }
 }
+
+/* 첫 진입 설문 전: 홈·상단바·대시보드를 그리지 않고 비워 둔다(설문 창이 열리면 풀림) */
+html.onb-boot body > *:not(dialog) { visibility: hidden !important; }

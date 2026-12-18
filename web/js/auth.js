@@ -30,7 +30,8 @@ export function needsLogin() {
 // ---------------------------------------------------------------- 데모를 처음부터(#demo-fresh)
 // 데모로 들어올 때와 로그아웃할 때 이 기기의 앱 기록(취향 설문, 집, 고르던 코스, 대화, 별명 등)을 지운다.
 // 남기는 것: 기기 설정(언어 nchalo.lang, 지도 nc.map·nc.basemap)과 거점·정책 콘솔이 쓰는 값(nchalo.console.*, nchalo.shop.next).
-const KEEP = /^(?:nchalo\.lang|nchalo\.console\.|nchalo\.shop\.next|nc\.)/;
+// nchalo.visit(이번 탭 방문 표시, fresh-visit.js)도 남긴다: 지우면 데모로 들어가며 다시 읽을 때 '새 방문'으로 보고 로그인을 다시 물었다
+const KEEP = /^(?:nchalo\.lang|nchalo\.console\.|nchalo\.shop\.next|nchalo\.visit$|nc\.)/;
 const APP = /^(?:nchalo[.-]|nc_idem_)/;
 
 function wipe(store) {
