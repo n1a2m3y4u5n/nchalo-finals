@@ -48,7 +48,7 @@ export async function mount(el, ctx) {
   let selected = places[0].code;
   const at = places.map((p) => p.congestion.t || p.congestion.time).find(Boolean);
   const anyForecast = places.some((p) => p.congestion.simulated);
-  $('[data-role="foot"]').textContent = `${anyForecast ? '목록은 예측 모델 값(평일 시간대 프로필)' : '목록은 실측 값'}${at ? ` · ${hm(at)} 기준` : ''} · 오른쪽 상세는 실시간 인구 값이 있으면 그 값을 써요.`;
+  $('[data-role="foot"]').textContent = `${anyForecast ? '목록과 오른쪽 상세는 예측 모델 값(평일 시간대 프로필)' : '목록은 실측 값'}${at ? ` · ${hm(at)} 기준` : ''} · 실시간 인구가 있으면 상세 머리 아래에 따로 적어요.`;
 
   function drawList() {
     $('[data-role="list"]').innerHTML = hbarsHTML(places.map((p) => ({ id: p.code, label: p.name, value: Math.max(0, ppl(p)), text: isNum(p.congestion.people_est) ? `${num(p.congestion.people_est)}명` : '—', note: levelName(p.congestion.level || ''), on: p.code === selected })),
@@ -86,25 +86,29 @@ export async function mount(el, ctx) {
       <p class="c29-nowline" data-role="nowline">지금 <b>${esc(lvl)}</b>${isNum(p.congestion.people_est) ? ` · 약 <b class="num">${esc(num(p.congestion.people_est))}명</b>` : ''}</p>
       <div class="c29-blk" data-role="fc"><h4>시간대별 예상 인원</h4>${skel(110)}</div>
       ${side}`;
-    let env = null;
-    try { env = await getRealtime(selected, 'area_night'); } catch (_) { /* 시간대별 예측만 비워 둔다 */ }
+    // 머리 숫자·막대는 거점 목록과 같은 예측 모델 값(source=model), 실시간 인구는 따로 한 줄로만 보여 준다
+    let model = null;
+    let live = null;
+    [model, live] = await Promise.all([getRealtime(selected, 'area_night', 'model').catch(() => null), getRealtime(selected, 'area_night').catch(() => null)]);
     if (my !== seq || !alive || !el.isConnected) return;
-    if (env) ctx.note(env);
-    const d = (env && env.data) || {};
+    if (live) ctx.note(live);
     const mid = (lo, hi) => (isNum(lo) && isNum(hi) ? (lo + hi) / 2 : null);
-    const pop = d.population || {};
-    const liveNow = d.simulated === false ? (mid(pop.min, pop.max) ?? (isNum(pop.estimate) ? pop.estimate : null)) : null; // 실시간 인구 값은 구간이라 가운데값
-    const now = liveNow ?? p.congestion.people_est;
-    const fc = (Array.isArray(d.forecast) ? d.forecast : []).map((f) => ({ time: f.time, v: isNum(f.people_est) ? f.people_est : mid(f.people_min, f.people_max) })).filter((f) => isNum(f.v)).slice(0, 6);
     const fcBox = box.querySelector('[data-role="fc"]');
     if (!fcBox) return;
+    const ld = (live && live.data) || {};
+    const pop = ld.population || {};
+    const liveNow = ld.simulated === false ? (mid(pop.min, pop.max) ?? (isNum(pop.estimate) ? pop.estimate : null)) : null; // 실시간 인구는 구간이라 가운데값
     if (liveNow !== null) {
-      const lv = box.querySelector('[data-role="nowline"]');
-      if (lv) lv.innerHTML = `지금 <b>${esc(levelName((d.congestion && d.congestion.level) || p.congestion.level || ''))}</b> · 약 <b class="num">${esc(num(Math.round(liveNow / 100) * 100))}명</b>`;
+      const at = (ld.congestion && (ld.congestion.time || ld.congestion.t)) || '';
+      box.querySelector('[data-role="nowline"]').insertAdjacentHTML('afterend',
+        `<p class="c29-livepop">서울시 실시간 인구 약 <b class="num">${esc(num(Math.round(liveNow / 100) * 100))}명</b> · ${esc(p.category ? `${p.category} 전체` : '구역 전체')} 기준${at ? ` · ${esc(hm(at))}` : ''}</p>`);
     }
+    const md = (model && model.data) || {};
+    const now = p.congestion.people_est;
+    const fc = (Array.isArray(md.forecast) ? md.forecast : []).map((f) => ({ time: f.time, v: isNum(f.people_est) ? f.people_est : mid(f.people_min, f.people_max) })).filter((f) => isNum(f.v)).slice(0, 6);
     if (!fc.length || !isNum(now)) { fcBox.innerHTML = '<h4>시간대별 예상 인원</h4><p class="c29-p">시간대별 예측을 불러오지 못했어요.</p>'; return; }
     const rows = [{ label: '지금', value: now, on: true }, ...fc.map((f) => ({ label: `${Number(hm(f.time).slice(0, 2))}시`, value: f.v }))];
-    fcBox.innerHTML = `<h4>시간대별 예상 인원</h4><p class="c29-blue">지금 ${esc(num(Math.round(now / 100) * 100))}명</p>${hourBarsHTML(rows, { label: `${p.name} 시간대별 예상 인원` })}`;
+    fcBox.innerHTML = `<h4>시간대별 예상 인원</h4><p class="c29-blue">지금 ${esc(num(now))}명</p>${hourBarsHTML(rows, { label: `${p.name} 시간대별 예상 인원` })}`;
   }
   drawDetail();
   return () => { alive = false; };
