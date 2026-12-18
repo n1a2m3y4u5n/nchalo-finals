@@ -116,3 +116,25 @@ button.tr-line { cursor: pointer; }
 .tr-list li.is-off { color: #5f6b7a; }
 .ai-alert-h .ai-warn { flex: none; width: 22px; height: 22px; margin-top: 4px; }
 .ai-alert-wait { font-size: 16px; font-weight: 500; line-height: 1.4; color: #5a616d; }
+
+/* AI 실시간 진행(#378): 답을 기다리는 동안 대화 안에 도구 호출·생각을 한 줄씩. 컨시어지·이동 중 AI 공용 */
+.lv { display: grid; gap: 6px; padding: 2px 0; font-size: 15px; font-weight: 500; line-height: 1.45; letter-spacing: -0.03px; color: #5f6b7a; text-align: left; }
+.lv-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.lv-row { display: flex; align-items: flex-start; gap: 10px; min-height: 26px; }
+.lv-row.is-run { color: #1f2733; }
+.lv-row.is-off { color: #9aa3ae; }
+.lv-ic { flex: 0 0 18px; display: grid; place-items: center; width: 18px; height: 22px; }
+.lv-ic svg { width: 16px; height: 16px; fill: none; stroke: #1f5bff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lv-row.is-off .lv-ic svg { stroke: #b4bbc5; }
+.lv-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #d9dde4; border-top-color: #1f5bff; animation: lv-spin .8s linear infinite; }
+.lv-t { min-width: 0; }
+.lv-sum { margin-left: 6px; color: #8a929d; font-variant-numeric: tabular-nums; }
+.lv-sum::before { content: "· "; }
+.lv-think { margin: 2px 0 0 28px; font-size: 15px; font-weight: 400; color: #6b7380; }
+.lv .is-new { animation: lv-in .24s ease-out both; }
+@keyframes lv-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes lv-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .lv .is-new { animation: none; }
+  .lv-spin { animation: none; border-color: #1f5bff; border-top-color: #1f5bff; transform: scale(.55); }
+}

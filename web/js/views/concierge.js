@@ -16,6 +16,7 @@ import { createMap, fit } from '../map.js';
 import { stages, enter } from '../motion.js';
 import { wave } from '../wave.js';
 import { traceHTML, onTraceClick } from '../ai-trace.js';
+import { streamConcierge, createLive, liveHTML } from '../ai-live.js';
 import { DEFAULT_FORM, conditionRows, eventArea, evTitle, formFromRequest, homeName, isConfirmPhrase, isNoShow, openConditions, requestFromForm, showIntent } from '../conditions.js';
 import { savedHome } from './onboard.js';
 
@@ -421,7 +422,8 @@ export async function render(root) {
     return form;
   }
 
-  async function askAI() {
+  /** onEvent 가 있으면 스트림(#378)으로 진행을 받는다. 스트림을 못 쓰면 같은 요청을 /api/concierge 로(남은 시간 안에서). */
+  async function askAI(onEvent) {
     if (!(await hasEndpoint('/api/concierge'))) return null;
     const messages = chat.map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content })).slice(-12);
     while (messages.length && messages[0].role !== 'user') messages.shift();
@@ -431,7 +433,11 @@ export async function render(root) {
     const daily = (said || f.mode) === 'daily';
     const at = daily ? null : eventArea(events.find((e) => e.id === f.event_id));
     const body = { messages, area: (at && at.area) || 'jamsil', ...(at && at.center ? { center: at.center } : {}), lang: getLang(), event_id: !daily && f.event_id ? f.event_id : null, ...ticketContext(f) };
-    return withTimeout(api.post('/api/concierge', body), AI_TIMEOUT_MS);
+    const t0 = Date.now();
+    if (onEvent) {
+      try { return await streamConcierge(body, onEvent, { timeout: AI_TIMEOUT_MS }); } catch (e) { if (!e || !e.stream) throw e; }
+    }
+    return withTimeout(api.post('/api/concierge', body), Math.max(3000, AI_TIMEOUT_MS - (Date.now() - t0)));
   }
 
   function localAsk(parsed) {
@@ -471,17 +477,20 @@ export async function render(root) {
     draw();
     const pending = document.createElement('li');
     pending.className = 'ac-turn ac-ai ac-pending';
-    pending.innerHTML = `${MALANG_AVA.replace('malang-base', 'malang-thinking')}<div class="ac-body"><p class="ac-say ac-wait"><span class="sr-only">${esc(t('chat.sending'))}</span><span aria-hidden="true">${esc(hidden ? tt('오늘 밤을 살펴보는 중이에요', 'Looking at tonight') : tt('답을 만드는 중이에요', 'Writing your answer'))}</span><span class="ac-wait-s" data-role="stage" aria-hidden="true"></span></p></div>`;
+    pending.innerHTML = `${MALANG_AVA.replace('malang-base', 'malang-thinking')}<div class="ac-body" data-role="live-box"></div>`;
     log.appendChild(pending);
-    const stopStages = stages(pending.querySelector('[data-role="stage"]'), [tt('말씀하신 조건을 읽고 있어요', 'Reading what you asked'), tt('오늘 밤 동선을 맞춰 보고 있어요', 'Fitting tonight together')], { every: 2400 }); // 요청마다 늘 하는 일만 말한다(날씨·막차처럼 안 볼 수도 있는 것은 말하지 않음)
+    // 답을 기다리는 동안 전체 화면 로딩 대신 이 자리에 AI가 하는 일을 한 줄씩(#378). 답이 오면 'AI가 한 일' 줄로 접힌다
+    const box = pending.querySelector('[data-role="live-box"]');
+    const liveSteps = createLive((st) => { box.innerHTML = liveHTML(st); if (st.fresh) scrollEnd(); }, { first: hidden ? '오늘 밤을 살펴보는 중' : '질문을 읽고 생각하는 중' });
+    box.innerHTML = liveHTML(liveSteps.state);
     scrollEnd();
     const sendBtn = $('[data-role="send"]');
     sendBtn.disabled = true;
     live(t('chat.sending'));
     try {
-      const msg = await wave(async () => {
+      const msg = await (async () => {
       let res = null;
-      try { res = await askAI(); } catch (_) { res = null; }
+      try { res = await askAI((ev) => liveSteps.push(ev)); } catch (_) { res = null; }
       let msg;
       if (res && res.reply) {
         const planned = !res.ask && !!(res.request || (res.packages && res.packages.length));
@@ -500,7 +509,8 @@ export async function render(root) {
             meta: { packages: null, tool_calls: [], model: null, fallback: true, request: parsed || {}, form: resolveForm(parsed || {}), cards: [] } };
       }
       return msg;
-      }, 'concierge');
+      })();
+      await liveSteps.finish(); // 쌓인 단계를 다 보여 준 뒤 답으로 바꾼다
       pending.remove();
       chat.push(msg);
       persist();
@@ -519,7 +529,6 @@ export async function render(root) {
       draw();
       errorBlock(errEl, err, () => { input.value = ''; send(content, { hidden }); });
     } finally {
-      stopStages();
       busy = false;
       sendBtn.disabled = false;
     }

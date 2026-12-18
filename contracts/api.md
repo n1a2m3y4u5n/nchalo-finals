@@ -48,6 +48,15 @@
 - `{"type":"replan","advisory":true,"options":[{"label","changes":[{"from","to"}],"stops":[{name,kind,lat,lng,time}],"arrive_home","last_train_margin_min","approx","last_train"?,"station"?,"leave_by"?,"buffer_ok"?,"home_mode"?,"home_fare_won"?}],"current":{arrive_home,last_train_margin_min,last_train,station},"notes":[…]}` 안은 최대 2개이고 모두 막차를 탈 수 있는 안이다. `changes[].from`이 `null`이면 추가. `last_train_margin_min`은 역 도착 뒤 막차까지 남는 분(택시 귀가면 `null`).
 - `{"type":"modes","to","items":[{"mode":"walk|bike|subway|bus|taxi","minutes","approx","fare_won"?,"arrive"?,"last_train_margin_min"?,"last_train"?,"last_train_ok"?,"note"?}]}` 빠른 순. ODsay·카카오 길찾기가 되면 `approx:false`, 아니면 거리 근사. 따릉이는 대여소 위치만 알아 항상 근사.
 
+### `POST /api/concierge/stream` (새, #378)
+`/api/concierge`와 같은 요청을 받아 같은 답을 `text/event-stream`으로 준다. 답보다 먼저 AI가 하는 일을 한 줄씩 보낸다. 헤더 `Cache-Control: no-cache, no-transform`, `X-Accel-Buffering: no`. 각 사건은 `data: {json}` 한 줄이고, 10초마다 `: ping` 주석이 온다.
+- `{"type":"tool_start","id":"s1","name","label"}` 도구(또는 모델 차례 `model`·`model_more`)를 시작. `label`은 한국어 문장("막차 시간을 확인하는 중").
+- `{"type":"tool_done","id","name","label","ok","summary"}` 끝남. `summary`는 짧은 결과("후보 3개", "막차 23:48") 또는 `""`. 실패면 `ok:false`.
+- `{"type":"thinking","text"}` 모델 생각 요약의 짧은 한국어 발췌(120자 이하). 한국어 요약이 없으면 오지 않는다.
+- `{"type":"answer","data":{…}}` 마지막. `data`는 `/api/concierge` 응답 본문과 같다.
+- `{"type":"error","status","error","detail","retry_after"}` 429 등. `booking_id` 권한 오류(401·404)는 스트림 전에 일반 HTTP 오류로 온다.
+규칙 경로(키 없음·`rule_only`)도 `parse_request`·`plan_packages` 단계를 보낸다. 화면은 스트림을 못 쓰면(404·연결 끊김) 같은 요청을 `/api/concierge`로 다시 보낸다.
+
 ### `GET /api/plans/{plan_id}`
 보관한 plan 다시 받기(패키지 상세 주소 공유, 새로고침 대비).
 - 응답: `{"plan_id", "request", "packages", "expires_at"}`

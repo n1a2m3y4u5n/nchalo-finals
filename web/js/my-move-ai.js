@@ -9,7 +9,7 @@ import { tt, getLang } from './i18n.js';
 import { esc, hm } from './format.js';
 import { ICON, toast } from './ui.js';
 import { api, hasEndpoint } from './api.js';
-import { wave } from './wave.js';
+import { streamConcierge, createLive, liveHTML } from './ai-live.js';
 import { barHTML, endsText, updateMove } from './my-move.js';
 import { packageArea } from './conditions.js';
 import { traceHTML, onTraceClick } from './ai-trace.js';
@@ -205,7 +205,7 @@ export function mountAi(el, b, getModel) {
     if (!chat.length) return `<ul class="ai-asks">${ASKS.map(([k, label]) => `<li><button type="button" data-ai-ask="${k}">${esc(tt(label, label))}${ICON.chevR}</button></li>`).join('')}</ul>`;
     return chat.map((c, k) => {
       if (c.role === 'user') return `<p class="ai-me">${esc(c.content)}</p>`;
-      if (c.pending) return `<p class="ai-say ai-wait" role="status">${esc(tt('일정을 살펴보는 중이에요', 'Checking your plan'))}</p>`;
+      if (c.pending) return `<div class="ai-say" data-ai-live>${liveHTML(c.live && c.live.state)}</div>`; // 답을 기다리는 동안 AI가 하는 일(#378)
       return `<div class="ai-say">${c.trace ? traceHTML(c.trace, { key: String(k), open: !!c.traceOpen, count: true }) : ''}${c.content ? `<p>${esc(c.content)}</p>` : ''}${c.html || ''}</div>`;
     }).join('');
   }
@@ -261,12 +261,16 @@ export function mountAi(el, b, getModel) {
   }
 
   /** POST /api/concierge. ruleOnly: AI를 부르지 않고 서버 규칙으로만(25초 초과·실패 뒤). 25초가 넘으면 timeout. */
-  async function request(messages, ruleOnly = false) {
+  async function request(messages, ruleOnly = false, onEvent = null) {
     if (!(await hasEndpoint('/api/concierge'))) throw new Error('no_ai');
     const pos = await position();
     const at = packageArea(b.package);
     const body = { messages, area: (at && at.area) || 'jamsil', ...(at && at.center ? { center: at.center } : {}), lang: getLang(), booking_id: b.booking_id, ...(pos ? { position: pos } : {}), ...(ruleOnly ? { rule_only: true } : {}) };
-    return Promise.race([api.post('/api/concierge', body), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), TIMEOUT_MS))]);
+    const t0 = Date.now();
+    if (onEvent) { // 스트림(#378)으로 진행을 받는다. 못 쓰면 아래 일반 요청으로(남은 시간 안에서)
+      try { return await streamConcierge(body, onEvent, { timeout: TIMEOUT_MS }); } catch (e) { if (!e || !e.stream) throw e; }
+    }
+    return Promise.race([api.post('/api/concierge', body), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), Math.max(3000, TIMEOUT_MS - (Date.now() - t0))))]);
   }
 
   /** AI가 먼저 거는 말: 시트를 찾는 중으로 바로 열고, AI 답(실패하면 규칙 계산)이 오면 안을 채운다. 손님이 닫았으면 다시 열지 않는다. */
@@ -304,17 +308,25 @@ export function mountAi(el, b, getModel) {
     busy = true;
     chat.push({ role: 'user', content: show || text, sent: text });
     const wait = { role: 'assistant', pending: true };
+    wait.live = createLive(() => { // 진행 목록만 바꿔 그린다(입력 중인 글·스크롤 유지)
+      const box = layer && layer.querySelector('[data-ai-live]');
+      if (!box) return;
+      box.innerHTML = liveHTML(wait.live.state);
+      const log = layer.querySelector('[data-ai-log]');
+      if (log) log.scrollTop = log.scrollHeight;
+    }, { first: '일정을 살펴보는 중' });
     chat.push(wait);
     paintChat();
     let res = null;
     let err = null;
     const messages = chat.filter((c) => !c.pending && (c.role === 'user' || c.content)).map((c) => ({ role: c.role, content: c.sent || c.content })).slice(-12);
     try {
-      res = await wave(request(messages), 'replan');
+      res = await request(messages, false, (ev) => wait.live.push(ev));
     } catch (e) { err = e; }
     if ((err || !res) && alive) { // AI가 늦거나 실패하면 같은 말을 규칙으로 계산한다(AI를 다시 부르지 않는다)
       try { res = await request(messages, true); err = null; } catch (e) { err = e; }
     }
+    await wait.live.finish();
     busy = false;
     if (!alive) return;
     chat.splice(chat.indexOf(wait), 1);
