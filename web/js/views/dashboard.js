@@ -12,6 +12,7 @@ import { MOCK, mockHref } from '../api-console.js';
 import { esc, bindTips, legendLine, AREA_NAMES, areaName, hideTip, L, seg, onSeg } from './console/shared.js';
 
 const VIEWS = {
+  tonight: { label: () => L('오늘 밤 할 일', 'Tonight at a glance'), load: () => import('./console/tonight.js') },
   ops: { label: () => L('오늘 운영', 'Tonight'), load: () => import('./console/ops.js') },
   overview: { label: () => L('개요', 'Overview'), load: () => import('./console/overview.js') },
   dispersion: { label: () => L('분산', 'Dispersion'), load: () => import('./console/dispersion.js') },
@@ -24,7 +25,7 @@ const VIEWS = {
   models: { label: () => L('모델·출처', 'Models & sources'), load: () => import('./console/models.js') },
 };
 const SECTIONS = [
-  { id: 'ops', label: () => L('오늘 운영', 'Tonight'), views: ['ops'] },
+  { id: 'ops', label: () => L('오늘 운영', 'Tonight'), views: ['tonight', 'ops'] },
   { id: 'analysis', label: () => L('분석', 'Analysis'), views: ['overview', 'dispersion', 'discount', 'exit', 'dissolve', 'frontier', 'linger', 'live', 'models'] },
 ];
 // v3 had four analysis sections; their ids still open the first view they used to hold
@@ -88,7 +89,7 @@ function tabKeys(list, open) {
 
 export async function render(root) {
   ensureCss();
-  let view = pendingView || viewFrom(location.hash) || 'ops';
+  let view = pendingView || viewFrom(location.hash) || 'tonight';
   pendingView = null;
   let area = readArea();
   let viewCleanup = null;

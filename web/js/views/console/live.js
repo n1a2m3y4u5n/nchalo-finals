@@ -21,7 +21,7 @@ export async function mount(el, ctx) {
     <div data-role="kpis">${skelKpis(4)}</div>
     <section class="cx-card" aria-labelledby="lv-pl-h">
       <div class="cx-card-head"><div><h3 id="lv-pl-h">${esc(L('거점 혼잡', 'Crowding by place'))}</h3>
-        <p class="cx-take">${esc(L('혼잡 지수가 높은 순이에요. 거점을 고르면 시간대별 예측이 나와요.', 'Sorted by crowding index. Pick a place to see its hourly forecast.'))}</p></div><span data-role="pl-src"></span></div>
+        <p class="cx-take">${esc(L('예상 인원이 많은 순이에요. 거점을 고르면 시간대별 예측이 나와요.', 'Sorted by estimated people. Pick a place to see its hourly forecast.'))}</p></div><span data-role="pl-src"></span></div>
       <div class="cx-split list-first">
         <ul class="cx-rank" data-role="places" aria-label="${esc(L('거점 목록', 'Places'))}">${skel(300)}</ul>
         <div aria-live="polite">
@@ -92,7 +92,9 @@ export async function mount(el, ctx) {
   if (!el.isConnected) return () => {};
   Object.values(R).forEach((env) => ctx.note(env));
 
-  const places = (Array.isArray(R.pl.data) ? R.pl.data : []).filter((p) => p.congestion).sort((a, b) => (b.congestion.index || 0) - (a.congestion.index || 0));
+  // 지수는 장소마다 '평소 하루 최고=1' 기준이라(퇴근 시간엔 모두 0.99) 장소끼리 견주려면 예상 인원으로 줄 세운다(#538)
+  const ppl = (p) => (isNum(p.congestion.people_est) ? p.congestion.people_est : -1);
+  const places = (Array.isArray(R.pl.data) ? R.pl.data : []).filter((p) => p.congestion).sort((a, b) => ppl(b) - ppl(a) || (b.congestion.index || 0) - (a.congestion.index || 0));
   const busy = places.filter((p) => ['붐빔', '약간 붐빔'].includes(p.congestion.level));
   const anyLive = places.some((p) => p.congestion.simulated === false);
   const plEv = (anyLive ? src('real', ['OA-21285']) : '') + src('model', ['congestion-profile-v1'], L('키가 없을 때 쓰는 혼잡 예측', 'Crowding forecast used without a live key')) + viaChip(R.pl);
@@ -103,13 +105,13 @@ export async function mount(el, ctx) {
     $('[data-role="answer"]').textContent = L('거점 혼잡을 불러오지 못했어요.', 'Could not load crowding.');
   } else {
     $('[data-role="places"]').innerHTML = places.map((p) => `<li><button type="button" data-place="${esc(p.code)}" aria-pressed="false">
-      <span class="nm">${esc(L(p.name, p.name_en || p.name))}<small>${esc(p.category || '')}</small></span><span>${congPill(p.congestion.level)}</span>
+      <span class="nm">${esc(L(p.name, p.name_en || p.name))} <small>${esc(p.category && !String(p.name).endsWith(p.category) ? p.category : '')}</small></span><span>${congPill(p.congestion.level)}</span>
       <span class="ln num">${isNum(p.congestion.people_est) ? L(`약 ${num(p.congestion.people_est)}명`, `about ${num(p.congestion.people_est)}`) : ''}${isNum(p.congestion.index) ? ` · ${L('지수', 'index')} ${num(p.congestion.index * 100)}` : ''}${p.congestion.simulated ? ` · ${L('예측', 'forecast')}` : ''}</span>
 </button></li>`).join('');
     $('[data-role="places"]').addEventListener('click', (e) => { const b = e.target.closest('[data-place]'); if (b) pick(b.dataset.place); });
     $('[data-role="answer"]').innerHTML = L(
-      `${esc(ctx.areaName)} 거점 ${num(places.length)}곳 중 <strong>${num(busy.length)}곳</strong>이 붐비거나 약간 붐벼요${busy[0] ? `(가장 붐비는 곳: ${esc(busy[0].name)})` : ''}.${places.some((p) => p.congestion.simulated) ? ' 실시간 키가 없는 거점은 혼잡 예측 모델 값이에요.' : ''}`,
-      `<strong>${num(busy.length)} of ${num(places.length)}</strong> places in ${esc(ctx.areaName)} are busy or crowded${busy[0] ? ` (busiest: ${esc(busy[0].name_en || busy[0].name)})` : ''}.${places.some((p) => p.congestion.simulated) ? ' Places without a live key show forecast-model values.' : ''}`);
+      `${esc(ctx.areaName)} 거점 ${num(places.length)}곳 중 <strong>${num(busy.length)}곳</strong>이 붐비거나 약간 붐벼요${busy[0] ? `(사람이 가장 많은 곳: ${esc(busy[0].name)})` : ''}. 붐빔 단계는 장소마다 평소 하루 중 가장 붐비는 때와 견준 값이라, 장소끼리는 예상 인원으로 줄 세웠어요.${places.some((p) => p.congestion.simulated) ? ' 실시간 키가 없는 거점은 혼잡 예측 모델 값이에요.' : ''}`,
+      `<strong>${num(busy.length)} of ${num(places.length)}</strong> places in ${esc(ctx.areaName)} are busy or crowded${busy[0] ? ` (most people: ${esc(busy[0].name_en || busy[0].name)})` : ''}. Levels compare each place with its own usual daily peak, so places are ranked by estimated people.${places.some((p) => p.congestion.simulated) ? ' Places without a live key show forecast-model values.' : ''}`);
     pick(places[0].code);
   }
 
