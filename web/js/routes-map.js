@@ -9,7 +9,6 @@ import { getLang } from './i18n.js';
 import { HOMES } from './state.js';
 import { drawPath, fadeIn, popIn, reduced, dur } from './motion.js';
 import { eventArea } from './conditions.js';
-import { chip, declutter } from './stage.js';
 
 const FALLBACK = ['#1f5bff', '#e5484d', '#f76b15', '#d6409f', '#12a594', '#30a46c', '#1b2a4a', '#e09b00'];
 /** 동선 색 n번(1부터). 토큰 --nc-route-n, 없으면 기본값. */
@@ -107,6 +106,36 @@ function pinIcon(kind, color) {
     html: `<span class="rpin" style="background:${color}">${name ? `<img src="assets/icons/pin-${name}.svg" alt="" width="18" height="18">` : '<i></i>'}</span>`,
   });
 }
+const KIND_SHORT = { restaurant: '식당', food: '식당', bar: '술집', pub: '술집', izakaya: '이자카야', cafe: '카페', dessert: '디저트', bakery: '빵집' };
+/** 가게 종류 한 단어: 카카오 분류의 마지막 마디(길면 쉼표·슬래시 앞), 없으면 poi_kind 로. */
+function kindOf(stop, pin) {
+  const rp = (stop && stop.real_place) || {};
+  let w = String(rp.category || (stop && stop.biz) || '').split('>').pop().trim();
+  if (w.length > 6) w = w.split(/[,/·]/)[0].trim();
+  if (!w || w.length > 6) w = KIND_SHORT[pin.kind] || '';
+  return w;
+}
+/** 주소·지번을 이름으로 쓴 가게("산1-1", "송파동 12-3")는 이름 대신 종류만 보인다. */
+function looksAddress(name, addr) {
+  const t = String(name || '').trim();
+  if (!t) return true;
+  if (/^(산\s*)?\d+(-\d+)*(번지)?$/.test(t)) return true;
+  if (/[동가로길리]\s*(산\s*)?\d+(-\d+)*(번지)?$/.test(t)) return true;
+  return !!addr && t === String(addr).trim();
+}
+const shortName = (n) => { const t = String(n || '').replace(/\([^)]*\)|주식회사/g, '').replace(/\s+/g, ' ').trim(); return t.length > 10 ? `${t.slice(0, 9)}…` : t; };
+/** 홈 지도 가게 표시: 둥근 아이콘 + 이름 · 종류가 한 알약 안에. 알약 모양·점·아이콘만은 layout(capLayout)이 고른다. */
+function capIcon(pin, stop, color) {
+  const name = PIN_ICON[pin.kind];
+  const addr = stop && stop.real_place && stop.real_place.address;
+  const nm = looksAddress(pin.name, addr) ? '' : shortName(pin.name);
+  const kind = kindOf(stop, pin);
+  const text = nm ? `<b>${esc(nm)}</b>${kind && kind !== nm ? `<span class="rcap-k"> · ${esc(kind)}</span>` : ''}` : (kind ? `<b>${esc(kind)}</b>` : '');
+  return window.L.divIcon({
+    className: 'rpin-wrap', iconSize: [36, 36], iconAnchor: [18, 18],
+    html: `<span class="rcap is-bare" data-cap="${text ? 1 : 0}"><span class="rpin" style="background:${color}">${name ? `<img src="assets/icons/pin-${name}.svg" alt="" width="18" height="18">` : '<i></i>'}</span>${text ? `<span class="rcap-t">${text}</span>` : ''}</span>`,
+  });
+}
 /** 공연장 핀(밤 남색 + 음악 아이콘). */
 export function venuePin(map, ll) {
   const m = window.L.marker(ll, { icon: pinIcon('venue', routeColor(7)), interactive: false, keyboard: false, zIndexOffset: 600 }).addTo(map);
@@ -151,7 +180,8 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
     const line = L.polyline(solidOf(r), { ...opt, color, weight: 4.5 }).addTo(layer);
     const approx = L.polyline(roughOf(r), { ...opt, color, weight: APPROX_W, opacity: APPROX_O }).addTo(layer); // 끝내 길을 못 받은 직선 근사: 점선 대신 얇고 옅은 실선(#377)
     const pins = r.pins.map((p, k) => {
-      const m = L.marker([p.lat, p.lng], { icon: pinIcon(p.kind, color), interactive: !!onPin, keyboard: false, zIndexOffset: 100 + (routes.length - i) }).addTo(layer);
+      const stop = labels && r.pkg ? (r.pkg.stops || []).find((x) => x.order === p.order) : null;
+      const m = L.marker([p.lat, p.lng], { icon: labels ? capIcon(p, stop, color) : pinIcon(p.kind, color), interactive: !!onPin, keyboard: false, zIndexOffset: 100 + (routes.length - i) }).addTo(layer);
       if (onPin) m.on('click', () => onPin(r, k)); // 핀을 누르면 가게 시트(place-sheet.js)
       return m;
     });
@@ -167,7 +197,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
   let current = selected;
   /** 같은 자리(화면에서 25px 안)에 겹친 핀은 하나만 보인다. 고른 동선, 그다음 순위 순으로 남긴다. */
   function dedupePins() {
-    if (!map._loaded) return;
+    if (!map._loaded || labels) return; // 홈(labels)은 capLayout 이 가까운 핀을 점으로 바꾼다
     const seen = [];
     const order = items.map((_, i) => i).filter((i) => items[i]).sort((a, b) => (a === current ? -1 : b === current ? 1 : a - b));
     order.forEach((i) => items[i].pins.forEach((p) => {
@@ -178,31 +208,51 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
       if (!dup) seen.push(c);
     }));
   }
-  /** 가게 이름표(홈): 핀 옆 흰 이름표. 고른 동선, 그다음 순위 순으로 자리를 잡고, 핀·다른 이름표를 덮게 되면 그 이름표는 숨긴다(stage.js declutter, #428). */
-  let tags = [];
-  const tagText = (n) => { const t = String(n || '').replace(/\([^)]*\)|주식회사/g, '').replace(/\s+/g, ' ').trim(); return t.length > 10 ? `${t.slice(0, 9)}…` : t; };
-  function drawTags() {
+  /**
+   * 홈 지도 가게 표시를 확대 단계와 화면 거리로 고른다(알약 = 아이콘 + 이름 · 종류가 한 덩어리, 핀에서 떨어지지 않는다).
+   *  확대 16 이상: 알약. 14~15: 아이콘만(고른·첫 동선만 알약). 13 이하: 작은 색 점.
+   *  우선순위 = 고른 동선, 그다음 순위 순. 화면에서 28px 안에 더 높은 우선순위가 있으면 점, 알약끼리·다른 아이콘과 겹치면 반대쪽으로 한 번 뒤집고 그래도 겹치면 아이콘만.
+   */
+  function capLayout() {
     if (!labels || !map._loaded) return;
-    tags.forEach((m) => layer.removeLayer(m));
-    tags = [];
-    const order = items.map((_, i) => i).filter((i) => items[i]).sort((a, b) => (a === current ? -1 : b === current ? 1 : a - b));
-    const seen = new Set();
-    order.forEach((i) => items[i].pins.forEach((p, k) => {
-      const pin = items[i].r.pins[k];
-      const el = p.getElement();
-      const text = tagText(pin.name);
-      const key = `${pin.lat.toFixed(5)},${pin.lng.toFixed(5)}`;
-      if (!text || seen.has(key) || (el && el.classList.contains('is-dup'))) return;
-      seen.add(key);
-      const m = chip(map, [pin.lat, pin.lng], text, { side: 'r' });
-      if (m) {
-        map.removeLayer(m); layer.addLayer(m); tags.push(m);
-        const chipEl = onPin && m.getElement() && m.getElement().querySelector('.chip-in');
-        if (chipEl) { chipEl.classList.add('is-tap'); chipEl.addEventListener('click', (e) => { e.stopPropagation(); onPin(items[i].r, k); }); } // 이름표도 같은 가게 시트
-      }
+    const z = Math.round(map.getZoom()); // 타일 단계와 같게(틀 맞춤이 소수 확대를 쓴다)
+    const size = map.getSize();
+    const cur = current >= 0 ? current : items.findIndex((it) => it); // 고른 동선이 없으면 첫 동선
+    const order = items.map((_, i) => i).filter((i) => items[i]).sort((a, b) => (a === cur ? -1 : b === cur ? 1 : a - b));
+    const list = [];
+    order.forEach((i) => items[i].pins.forEach((m) => {
+      const el = m.getElement();
+      const cap = el && el.querySelector('.rcap');
+      if (cap) list.push({ i, m, cap, c: map.latLngToContainerPoint(m.getLatLng()), dot: false });
     }));
-    declutter(map);
+    const icons = [];
+    list.forEach((x) => {
+      x.dot = z <= 13 || icons.some((q) => Math.hypot(q.c.x - x.c.x, q.c.y - x.c.y) < 28);
+      if (!x.dot) icons.push(x);
+    });
+    const pills = [];
+    const hit = (a, b) => a.x < b.x + b.w + 4 && a.x + a.w + 4 > b.x && a.y < b.y + b.h + 4 && a.y + a.h + 4 > b.y;
+    list.forEach((x) => {
+      let state = x.dot ? 'is-dot' : 'is-bare';
+      const allow = !x.dot && x.cap.dataset.cap === '1' && (z >= 16 || (z >= 14 && x.i === cur));
+      if (allow) {
+        x.cap.className = 'rcap'; // 펼쳐서 폭을 잰다
+        const w = x.cap.offsetWidth;
+        const others = icons.filter((q) => q !== x).map((q) => ({ x: q.c.x - 20, y: q.c.y - 20, w: 40, h: 40 }));
+        for (const flip of [false, true]) {
+          const rect = { x: flip ? x.c.x + 18 - w : x.c.x - 18, y: x.c.y - 18, w, h: 36 };
+          const out = rect.x < 4 || rect.x + w > size.x - 56 || rect.y < 4 || rect.y + 36 > size.y - 10;
+          if (!out && ![...pills, ...others].some((q) => hit(rect, q))) { state = flip ? 'is-flip' : ''; pills.push(rect); break; }
+        }
+      }
+      const cls = `rcap ${state}`.trim();
+      if (x.cap.className !== cls) x.cap.className = cls;
+      const on = x.i === cur ? 400 : 0;
+      x.m.setZIndexOffset(on + (state === 'is-dot' ? 50 : state === 'is-bare' ? 150 : 300) + (items.length - x.i));
+    });
   }
+  let capTimer = 0;
+  const capSoon = () => { clearTimeout(capTimer); capTimer = setTimeout(capLayout, 60); };
   function select(sel) {
     current = sel;
     items.forEach((it, i) => {
@@ -223,7 +273,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
     });
     if (sel >= 0 && items[sel]) { items[sel].halo.bringToFront(); items[sel].line.bringToFront(); items[sel].approx.bringToFront(); }
     dedupePins();
-    drawTags();
+    capLayout();
   }
   /** 말풍선이 선·핀·다른 말풍선을 덮지 않게, 순위 순서대로 선 위 자리를 골라 위나 아래에 놓는다. */
   function layout() {
@@ -267,11 +317,10 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
     });
     dedupePins();
     layout();
-    drawTags();
+    capLayout();
   }
   map.on('moveend', dedupePins);
-  const tidy = () => declutter(map);
-  if (labels) map.on('moveend', tidy);
+  if (labels) map.on('moveend', capSoon);
   if (bubbles) { map.on('moveend', layout); layout(); }
   select(selected);
   /** 등장: 동선을 순위 순으로 120ms 간격으로 그어 나가고, 핀은 선이 닿을 즈음 나타난다. 확대가 시작되면 바로 끝 모습. */
@@ -291,13 +340,13 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
     });
     map.once('zoomstart', skipIntro);
   }
-  if (labels) { const t = setTimeout(tidy, items.length * 120 + 1600); map.once('unload', () => clearTimeout(t)); } // 핀이 다 자란 뒤 이름표 자리를 한 번 더 맞춘다
+  if (labels) { const t = setTimeout(capLayout, items.length * 120 + 1600); map.once('unload', () => clearTimeout(t)); } // 핀이 다 자란 뒤 이름표 자리를 한 번 더 맞춘다
   return {
     layer, select, sync,
     points: () => [...items.flatMap((it) => it.path), ...items.flatMap((it) => it.r.pins.map((p) => [p.lat, p.lng]))],
     layout,
     skip: skipIntro,
-    remove: () => { tags = []; map.off('moveend', tidy); map.off('moveend', dedupePins); map.off('moveend', layout); map.off('zoomstart', skipIntro); layer.remove(); },
+    remove: () => { clearTimeout(capTimer); map.off('moveend', capSoon); map.off('moveend', dedupePins); map.off('moveend', layout); map.off('zoomstart', skipIntro); layer.remove(); },
   };
 }
 
