@@ -65,7 +65,10 @@ def test_full_flow(app):
     assert r.status_code == 200, r.text
     assert r.json()["assigned"] >= 1
     me = c.get("/api/bookings/me").json()["bookings"][0]
-    assert me["departure"] and "구역 출구" in me["departure"]["message"]
+    dep = me["departure"]
+    assert dep and dep["gate"].endswith("구역 출구")
+    # 시연 행사는 KSPO DOME 기준이라 실제 출구 자료(data/venue_exits.json)가 있다(#348)
+    assert dep["exit"] and {"id", "name", "lat", "lng"} <= set(dep["exit"]) and dep["exit"]["name"] in dep["message"]
     assert me["updated_at"] >= before
     # 거점 로그인 → 오늘 목록 → QR 체크인 → 중복 차단
     stops = me["package"]["stops"]

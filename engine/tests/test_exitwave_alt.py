@@ -12,7 +12,9 @@ class TestAltStation(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.base40 = exitwave.plan_exit_waves("POI109", event_id="ev-002", attendance=40000)
-        cls.alt40 = exitwave.plan_exit_waves("POI109", event_id="ev-002", attendance=40000, alt_share_max=0.4)
+        # 실제 출구(#348) 기준으로는 봉은사가 1.2km 밖이라 자동 후보에 잠실새내(같은 2호선)만 남는다 → 9호선 봉은사를 직접 준다
+        cls.alt40 = exitwave.plan_exit_waves("POI109", event_id="ev-002", attendance=40000, alt_share_max=0.4,
+                                             alt_station="봉은사")
 
     def test_default_unchanged(self):
         r = exitwave.plan_exit_waves("POI109", event_id="ev-002")

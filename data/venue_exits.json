@@ -1,0 +1,699 @@
+{
+ "_meta": {
+  "built_by": "pipeline/build_venue_exits.py",
+  "issue": 348,
+  "attribution": "© OpenStreetMap contributors (ODbL)",
+  "rule": "이름은 OSM name 또는 공식 안내에 있는 것만 쓴다. 모르면 방향 이름(북쪽 출입구 등), approx=true 는 위치가 건물 윤곽의 그 방향 끝이라는 뜻이다. 목록에 없는 공연장은 엔진이 가상 구역 출구를 쓴다."
+ },
+ "venues": [
+  {
+   "id": "kspo_dome",
+   "name": "KSPO DOME (올림픽공원 체조경기장)",
+   "aliases": [
+    "KSPO DOME",
+    "KSPO돔",
+    "체조경기장"
+   ],
+   "lat": 37.51926,
+   "lng": 127.127515,
+   "match_m": 250,
+   "osm": "way/75956855",
+   "source": "OSM way 75956855 윤곽",
+   "exits": [
+    {
+     "id": "kspo_dome-1",
+     "name": "북쪽 출입구",
+     "short": "북",
+     "lat": 37.519833,
+     "lng": 127.127338,
+     "source": "OSM way 75956855 윤곽의 북쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "kspo_dome-2",
+     "name": "동쪽 출입구",
+     "short": "동",
+     "lat": 37.519023,
+     "lng": 127.128194,
+     "source": "OSM way 75956855 윤곽의 동쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "kspo_dome-3",
+     "name": "남쪽 출입구",
+     "short": "남",
+     "lat": 37.518663,
+     "lng": 127.127185,
+     "source": "OSM way 75956855 윤곽의 남쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "kspo_dome-4",
+     "name": "서쪽 출입구",
+     "short": "서",
+     "lat": 37.518996,
+     "lng": 127.126758,
+     "source": "OSM way 75956855 윤곽의 서쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    }
+   ]
+  },
+  {
+   "id": "olympic_hall",
+   "name": "올림픽홀",
+   "aliases": [
+    "올림픽홀",
+    "뮤즈라이브"
+   ],
+   "lat": 37.514748,
+   "lng": 127.127578,
+   "match_m": 150,
+   "osm": "way/75956846",
+   "source": "OSM way 75956846 윤곽",
+   "exits": [
+    {
+     "id": "olympic_hall-1",
+     "name": "북쪽 출입구",
+     "short": "북",
+     "lat": 37.515063,
+     "lng": 127.127737,
+     "source": "OSM way 75956846 윤곽의 북쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "olympic_hall-2",
+     "name": "동쪽 출입구",
+     "short": "동",
+     "lat": 37.514684,
+     "lng": 127.128027,
+     "source": "OSM way 75956846 윤곽의 동쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "olympic_hall-3",
+     "name": "남쪽 출입구",
+     "short": "남",
+     "lat": 37.514394,
+     "lng": 127.127705,
+     "source": "OSM way 75956846 윤곽의 남쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "olympic_hall-4",
+     "name": "서쪽 출입구",
+     "short": "서",
+     "lat": 37.514612,
+     "lng": 127.127173,
+     "source": "OSM way 75956846 윤곽의 서쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    }
+   ]
+  },
+  {
+   "id": "handball",
+   "name": "SK올림픽핸드볼경기장",
+   "aliases": [
+    "핸드볼경기장",
+    "SK핸드볼"
+   ],
+   "lat": 37.517365,
+   "lng": 127.12639,
+   "match_m": 150,
+   "osm": "way/75956853",
+   "source": "OSM way 75956853 윤곽",
+   "exits": [
+    {
+     "id": "handball-1",
+     "name": "북쪽 출입구",
+     "short": "북",
+     "lat": 37.517814,
+     "lng": 127.1265,
+     "source": "OSM way 75956853 윤곽의 북쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "handball-2",
+     "name": "동쪽 출입구",
+     "short": "동",
+     "lat": 37.517172,
+     "lng": 127.12696,
+     "source": "OSM way 75956853 윤곽의 동쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "handball-3",
+     "name": "남쪽 출입구",
+     "short": "남",
+     "lat": 37.516908,
+     "lng": 127.126638,
+     "source": "OSM way 75956853 윤곽의 남쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "handball-4",
+     "name": "서쪽 출입구",
+     "short": "서",
+     "lat": 37.517179,
+     "lng": 127.125839,
+     "source": "OSM way 75956853 윤곽의 서쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    }
+   ]
+  },
+  {
+   "id": "jamsil_main",
+   "name": "잠실 올림픽주경기장",
+   "aliases": [
+    "주경기장",
+    "잠실종합운동장 주경기장"
+   ],
+   "lat": 37.515727,
+   "lng": 127.072821,
+   "match_m": 250,
+   "osm": "relation/6114540",
+   "source": "OSM relation 6114540 윤곽 · OSM 출입문(barrier=gate) 이름",
+   "exits": [
+    {
+     "id": "jamsil_main-1",
+     "name": "북직문",
+     "short": "북직문",
+     "lat": 37.516967,
+     "lng": 127.071808,
+     "source": "OSM node 3975338447 (name=북직문)",
+     "approx": false,
+     "osm": "node/3975338447"
+    },
+    {
+     "id": "jamsil_main-2",
+     "name": "남직문",
+     "short": "남직문",
+     "lat": 37.514661,
+     "lng": 127.071969,
+     "source": "OSM node 3975338448 (name=남직문)",
+     "approx": false,
+     "osm": "node/3975338448"
+    },
+    {
+     "id": "jamsil_main-3",
+     "name": "동쪽 출입구",
+     "short": "동",
+     "lat": 37.516198,
+     "lng": 127.074219,
+     "source": "OSM relation 6114540 윤곽의 동쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "jamsil_main-4",
+     "name": "서쪽 출입구",
+     "short": "서",
+     "lat": 37.516257,
+     "lng": 127.071381,
+     "source": "OSM relation 6114540 윤곽의 서쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    }
+   ]
+  },
+  {
+   "id": "jamsil_baseball",
+   "name": "잠실야구장",
+   "aliases": [
+    "잠실야구장",
+    "잠실 야구장"
+   ],
+   "lat": 37.512244,
+   "lng": 127.071884,
+   "match_m": 200,
+   "osm": "relation/6114542",
+   "source": "OSM relation 6114542 윤곽 · OSM 출입문(barrier=gate) 이름",
+   "exits": [
+    {
+     "id": "jamsil_baseball-1",
+     "name": "1-1 게이트 (중앙문)",
+     "short": "1-1",
+     "lat": 37.513241,
+     "lng": 127.072137,
+     "source": "OSM node 3975214611 (name=1-1gate중앙문)",
+     "approx": false,
+     "osm": "node/3975214611"
+    },
+    {
+     "id": "jamsil_baseball-2",
+     "name": "1-2 게이트",
+     "short": "1-2",
+     "lat": 37.511695,
+     "lng": 127.073012,
+     "source": "OSM node 3975214597 (name=1-2 gate)",
+     "approx": false,
+     "osm": "node/3975214597"
+    },
+    {
+     "id": "jamsil_baseball-3",
+     "name": "1-3 게이트 (외야 3루)",
+     "short": "1-3",
+     "lat": 37.511286,
+     "lng": 127.072458,
+     "source": "OSM node 3975214598 (name=1-3gate 외야3루출입구)",
+     "approx": false,
+     "osm": "node/3975214598"
+    },
+    {
+     "id": "jamsil_baseball-4",
+     "name": "1-4 게이트 (외야 1루)",
+     "short": "1-4",
+     "lat": 37.511765,
+     "lng": 127.070708,
+     "source": "OSM node 3975214602 (name=1-4gate 외야1루출입구)",
+     "approx": false,
+     "osm": "node/3975214602"
+    },
+    {
+     "id": "jamsil_baseball-5",
+     "name": "1-5 게이트",
+     "short": "1-5",
+     "lat": 37.512381,
+     "lng": 127.070585,
+     "source": "OSM node 3975214604 (name=1-5gate)",
+     "approx": false,
+     "osm": "node/3975214604"
+    },
+    {
+     "id": "jamsil_baseball-6",
+     "name": "2-1 게이트 (3루)",
+     "short": "2-1",
+     "lat": 37.512784,
+     "lng": 127.072691,
+     "source": "OSM node 2635350073 (name=2-1gate3루출입구)",
+     "approx": false,
+     "osm": "node/2635350073"
+    },
+    {
+     "id": "jamsil_baseball-7",
+     "name": "2-3 게이트 (1루)",
+     "short": "2-3",
+     "lat": 37.513134,
+     "lng": 127.07125,
+     "source": "OSM node 3975214608 (name=2-3gate1루출입구)",
+     "approx": false,
+     "osm": "node/3975214608"
+    }
+   ]
+  },
+  {
+   "id": "jamsil_indoor",
+   "name": "잠실실내체육관",
+   "aliases": [
+    "잠실실내체육관",
+    "실내체육관",
+    "잠실체육관"
+   ],
+   "lat": 37.516126,
+   "lng": 127.075883,
+   "match_m": 150,
+   "osm": "way/76296795",
+   "source": "OSM way 76296795 윤곽",
+   "exits": [
+    {
+     "id": "jamsil_indoor-1",
+     "name": "북쪽 출입구",
+     "short": "북",
+     "lat": 37.516715,
+     "lng": 127.076109,
+     "source": "OSM way 76296795 윤곽의 북쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "jamsil_indoor-2",
+     "name": "동쪽 출입구",
+     "short": "동",
+     "lat": 37.516266,
+     "lng": 127.076629,
+     "source": "OSM way 76296795 윤곽의 동쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "jamsil_indoor-3",
+     "name": "남쪽 출입구",
+     "short": "남",
+     "lat": 37.515649,
+     "lng": 127.076117,
+     "source": "OSM way 76296795 윤곽의 남쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "jamsil_indoor-4",
+     "name": "서쪽 출입구",
+     "short": "서",
+     "lat": 37.516243,
+     "lng": 127.07527,
+     "source": "OSM way 76296795 윤곽의 서쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    }
+   ]
+  },
+  {
+   "id": "jamsil_student",
+   "name": "잠실학생체육관",
+   "aliases": [
+    "학생체육관"
+   ],
+   "lat": 37.512179,
+   "lng": 127.075335,
+   "match_m": 120,
+   "osm": "way/76296786",
+   "source": "OSM way 76296786 윤곽",
+   "exits": [
+    {
+     "id": "jamsil_student-1",
+     "name": "북쪽 출입구",
+     "short": "북",
+     "lat": 37.512577,
+     "lng": 127.075181,
+     "source": "OSM way 76296786 윤곽의 북쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "jamsil_student-2",
+     "name": "동쪽 출입구",
+     "short": "동",
+     "lat": 37.512327,
+     "lng": 127.075788,
+     "source": "OSM way 76296786 윤곽의 동쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "jamsil_student-3",
+     "name": "남쪽 출입구",
+     "short": "남",
+     "lat": 37.511816,
+     "lng": 127.075193,
+     "source": "OSM way 76296786 윤곽의 남쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "jamsil_student-4",
+     "name": "서쪽 출입구",
+     "short": "서",
+     "lat": 37.512317,
+     "lng": 127.074844,
+     "source": "OSM way 76296786 윤곽의 서쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    }
+   ]
+  },
+  {
+   "id": "gocheok",
+   "name": "고척스카이돔",
+   "aliases": [
+    "고척스카이돔",
+    "고척돔"
+   ],
+   "lat": 37.498138,
+   "lng": 126.86706,
+   "match_m": 300,
+   "osm": "way/258637347",
+   "source": "OSM way 258637347 윤곽 · 공식 안내(이름) + OSM 윤곽(위치 근사)",
+   "exits": [
+    {
+     "id": "gocheok-1",
+     "name": "2층 외야 출입구 (구일역 방면)",
+     "short": "외야",
+     "lat": 37.497667,
+     "lng": 126.867667,
+     "source": "서울시 내 손안에 서울 '구일역서 고척돔까지 3분…새 출구 개통'(mediahub.seoul.go.kr/archives/968503)",
+     "approx": true
+    },
+    {
+     "id": "gocheok-2",
+     "name": "북쪽 출입구",
+     "short": "북",
+     "lat": 37.499132,
+     "lng": 126.867063,
+     "source": "OSM way 258637347 윤곽의 북쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "gocheok-3",
+     "name": "서쪽 출입구",
+     "short": "서",
+     "lat": 37.498289,
+     "lng": 126.866226,
+     "source": "OSM way 258637347 윤곽의 서쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "gocheok-4",
+     "name": "남쪽 출입구",
+     "short": "남",
+     "lat": 37.497199,
+     "lng": 126.86694,
+     "source": "OSM way 258637347 윤곽의 남쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    }
+   ]
+  },
+  {
+   "id": "worldcup",
+   "name": "서울월드컵경기장",
+   "aliases": [
+    "월드컵경기장"
+   ],
+   "lat": 37.56817,
+   "lng": 126.897236,
+   "match_m": 350,
+   "osm": "way/168102974",
+   "source": "OSM way 168102974 윤곽 · 공식 안내(이름) + OSM 윤곽(위치 근사)",
+   "exits": [
+    {
+     "id": "worldcup-1",
+     "name": "서문",
+     "short": "서문",
+     "lat": 37.568626,
+     "lng": 126.895716,
+     "source": "서울시설공단 서울월드컵경기장 찾아오시는 길(sisul.or.kr/open_content/worldcup/introduce/location.jsp)",
+     "approx": true
+    },
+    {
+     "id": "worldcup-2",
+     "name": "남문",
+     "short": "남문",
+     "lat": 37.566902,
+     "lng": 126.896929,
+     "source": "서울시설공단 서울월드컵경기장 찾아오시는 길(sisul.or.kr/open_content/worldcup/introduce/location.jsp)",
+     "approx": true
+    },
+    {
+     "id": "worldcup-3",
+     "name": "북쪽 출입구",
+     "short": "북",
+     "lat": 37.569651,
+     "lng": 126.897115,
+     "source": "OSM way 168102974 윤곽의 북쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "worldcup-4",
+     "name": "동쪽 출입구",
+     "short": "동",
+     "lat": 37.568701,
+     "lng": 126.898775,
+     "source": "OSM way 168102974 윤곽의 동쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    }
+   ]
+  },
+  {
+   "id": "sejong",
+   "name": "세종문화회관 대극장",
+   "aliases": [
+    "세종대극장",
+    "세종문화회관"
+   ],
+   "lat": 37.57249,
+   "lng": 126.975427,
+   "match_m": 200,
+   "osm": "way/223158436",
+   "source": "OSM entrance 점(이름 없음 → 방향 이름) · OSM way 223158436 윤곽",
+   "exits": [
+    {
+     "id": "sejong-1",
+     "name": "동쪽 출입구",
+     "short": "동",
+     "lat": 37.572927,
+     "lng": 126.97688,
+     "source": "OSM node 3389084156 (entrance=yes)",
+     "approx": false,
+     "osm": "node/3389084156"
+    },
+    {
+     "id": "sejong-2",
+     "name": "북쪽 출입구",
+     "short": "북",
+     "lat": 37.572897,
+     "lng": 126.97545,
+     "source": "OSM way 223158436 윤곽의 북쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "sejong-3",
+     "name": "남쪽 출입구",
+     "short": "남",
+     "lat": 37.572182,
+     "lng": 126.975247,
+     "source": "OSM way 223158436 윤곽의 남쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    }
+   ]
+  },
+  {
+   "id": "sac",
+   "name": "예술의전당 음악당 (콘서트홀)",
+   "aliases": [
+    "예술의전당"
+   ],
+   "lat": 37.478966,
+   "lng": 127.011783,
+   "match_m": 350,
+   "osm": "way/303947127",
+   "source": "OSM way 303947127 윤곽",
+   "exits": [
+    {
+     "id": "sac-1",
+     "name": "북쪽 출입구",
+     "short": "북",
+     "lat": 37.479609,
+     "lng": 127.012267,
+     "source": "OSM way 303947127 윤곽의 북쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "sac-2",
+     "name": "동쪽 출입구",
+     "short": "동",
+     "lat": 37.47913,
+     "lng": 127.01246,
+     "source": "OSM way 303947127 윤곽의 동쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "sac-3",
+     "name": "남쪽 출입구",
+     "short": "남",
+     "lat": 37.478736,
+     "lng": 127.011765,
+     "source": "OSM way 303947127 윤곽의 남쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "sac-4",
+     "name": "서쪽 출입구",
+     "short": "서",
+     "lat": 37.478761,
+     "lng": 127.011223,
+     "source": "OSM way 303947127 윤곽의 서쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    }
+   ]
+  },
+  {
+   "id": "bluesquare",
+   "name": "블루스퀘어",
+   "aliases": [
+    "블루스퀘어",
+    "BLUESQUARE"
+   ],
+   "lat": 37.540628,
+   "lng": 127.002901,
+   "match_m": 150,
+   "osm": "way/474385279",
+   "source": "OSM way 474385279 윤곽",
+   "exits": [
+    {
+     "id": "bluesquare-1",
+     "name": "북쪽 출입구",
+     "short": "북",
+     "lat": 37.54114,
+     "lng": 127.00292,
+     "source": "OSM way 474385279 윤곽의 북쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "bluesquare-2",
+     "name": "동쪽 출입구",
+     "short": "동",
+     "lat": 37.540583,
+     "lng": 127.003285,
+     "source": "OSM way 474385279 윤곽의 동쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "bluesquare-3",
+     "name": "남쪽 출입구",
+     "short": "남",
+     "lat": 37.540285,
+     "lng": 127.003102,
+     "source": "OSM way 474385279 윤곽의 남쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "bluesquare-4",
+     "name": "서쪽 출입구",
+     "short": "서",
+     "lat": 37.540629,
+     "lng": 127.002888,
+     "source": "OSM way 474385279 윤곽의 서쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    }
+   ]
+  },
+  {
+   "id": "jangchung",
+   "name": "장충체육관",
+   "aliases": [
+    "장충체육관"
+   ],
+   "lat": 37.558189,
+   "lng": 127.006753,
+   "match_m": 150,
+   "osm": "way/261343879",
+   "source": "OSM way 261343879 윤곽",
+   "exits": [
+    {
+     "id": "jangchung-1",
+     "name": "북쪽 출입구",
+     "short": "북",
+     "lat": 37.55849,
+     "lng": 127.006843,
+     "source": "OSM way 261343879 윤곽의 북쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "jangchung-2",
+     "name": "동쪽 출입구",
+     "short": "동",
+     "lat": 37.558038,
+     "lng": 127.007161,
+     "source": "OSM way 261343879 윤곽의 동쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "jangchung-3",
+     "name": "남쪽 출입구",
+     "short": "남",
+     "lat": 37.557859,
+     "lng": 127.006873,
+     "source": "OSM way 261343879 윤곽의 남쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    },
+    {
+     "id": "jangchung-4",
+     "name": "서쪽 출입구",
+     "short": "서",
+     "lat": 37.558102,
+     "lng": 127.006402,
+     "source": "OSM way 261343879 윤곽의 서쪽 끝(위치 근사, 실제 출구 번호 모름)",
+     "approx": true
+    }
+   ]
+  }
+ ]
+}

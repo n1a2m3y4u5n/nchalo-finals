@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS bookings(id TEXT PRIMARY KEY, code TEXT UNIQUE, sessi
 CREATE TABLE IF NOT EXISTS booking_sessions(booking_id TEXT, session_id TEXT, PRIMARY KEY(booking_id, session_id));
 CREATE TABLE IF NOT EXISTS tickets(id TEXT PRIMARY KEY, booking_id TEXT UNIQUE, sig TEXT, created_at TEXT);
 CREATE TABLE IF NOT EXISTS departures(booking_id TEXT PRIMARY KEY, section_id TEXT, depart_at TEXT, gate TEXT,
-  message TEXT, assigned_at TEXT);
+  message TEXT, assigned_at TEXT, exit_json TEXT);
 CREATE TABLE IF NOT EXISTS checkins(id INTEGER PRIMARY KEY AUTOINCREMENT, booking_id TEXT, shop_id TEXT,
   stop_index INTEGER, at TEXT, discount_won INTEGER, UNIQUE(booking_id, stop_index));
 CREATE TABLE IF NOT EXISTS exit_plans(event_id TEXT PRIMARY KEY, json TEXT, created_at TEXT);
@@ -108,7 +108,8 @@ class Store:
         """기존 DB 파일에 새 칸을 덧붙인다(#98). 새 DB 는 SCHEMA 에 이미 있다."""
         for tbl, col, typ in (("shops", "capacity", "INTEGER"), ("shops", "capacity_basis", "TEXT"),
                               ("bookings", "idem_key", "TEXT"),
-                              ("bookings", "idem_fp", "TEXT"), ("bookings", "cancelled_at", "TEXT")):
+                              ("bookings", "idem_fp", "TEXT"), ("bookings", "cancelled_at", "TEXT"),
+                              ("departures", "exit_json", "TEXT")):
             if col not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({tbl})")}:
                 self.db.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {typ}")
         # 같은 세션이 같은 키로 예약을 두 번 만들 수 없다(재전송 중복 방지의 마지막 방어선)
@@ -514,6 +515,7 @@ def booking_doc(store: Store, b: sqlite3.Row, base: str) -> dict:
         "package": pkg, "price": json.loads(b["price_json"]), "paid_at": b["paid_at"],
         "qr": ({"url": f"{base}/#/checkin/{t['id']}.{t['sig']}", "ticket_id": t["id"]} if t else None),
         "departure": ({"section_id": d["section_id"], "depart_at": d["depart_at"], "gate": d["gate"],
+                       "exit": _exit_of(d),
                        "first_stop": (pkg["stops"][0]["name"] if pkg.get("stops") else None), "message": d["message"]}
                       if d else None),
         "checkins": [{"stop_index": c["stop_index"], "shop_id": c["shop_id"], "at": c["at"],
@@ -521,6 +523,15 @@ def booking_doc(store: Store, b: sqlite3.Row, base: str) -> dict:
         "created_at": b["created_at"], "updated_at": b["updated_at"],
         "cancelled_at": b["cancelled_at"] if "cancelled_at" in b.keys() else None,
     }
+
+
+def _exit_of(d: sqlite3.Row) -> dict | None:
+    """배정된 실제 출구 {id, name, short, lat, lng, approx, source}(#348). 출구 자료가 없는 공연장·예전 배정은 None."""
+    raw = d["exit_json"] if "exit_json" in d.keys() else None
+    try:
+        return json.loads(raw) if raw else None
+    except ValueError:
+        return None
 
 
 def _repair_stops(store: Store, pkg: dict) -> dict:
@@ -1039,6 +1050,15 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
             acc += max(1, int(s.get("size", 1))) / total * len(books)
             quota.append(round(acc))
         t, stmts, by = iso(now()), [], {}
+        # 실제 출구가 있는 공연장이면 일행마다 첫 가게(없으면 역) 쪽으로 가까운 출구를 인원 균형을 보며 고른다(#348).
+        from engine import venue_exits
+        exits = ((plan.get("venue_exits") or {}).get("exits") or [])
+        st_ll = plan.get("station") or {}
+        st_dest = (st_ll["lat"], st_ll["lng"]) if st_ll.get("lat") is not None and st_ll.get("lng") is not None else None
+        def dest_of(b):
+            s0 = (json.loads(b["package_json"]).get("stops") or [{}])[0]
+            return (s0["lat"], s0["lng"]) if isinstance(s0.get("lat"), (int, float)) and isinstance(s0.get("lng"), (int, float)) else st_dest
+        picks = venue_exits.assign(exits, [{"size": b["party_size"] or 1, "dest": dest_of(b)} for b in books]) if exits and books else []
         for i, b in enumerate(books):
             k = next(j for j, q in enumerate(quota) if i < q) if quota and i < quota[-1] else len(order) - 1
             s = order[k]
@@ -1046,9 +1066,12 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
             dep = parse_t(s.get("release_time"))
             first = (json.loads(b["package_json"]).get("stops") or [{}])[0]
             alley = (first.get("alley_name") or "골목").split("(")[0].strip()
-            msg = f"{dep.strftime('%H:%M')}에 {label}구역 출구로 나와 {alley}{euro(alley)} 가세요"
-            stmts.append(("INSERT OR REPLACE INTO departures(booking_id, section_id, depart_at, gate, message, assigned_at) "
-                          "VALUES(?,?,?,?,?,?)", (b["id"], label, iso(dep), f"{label}구역 출구", msg, t)))
+            ex = venue_exits.public_exit(picks[i]) if picks else None
+            door = ex["name"] if ex else f"{label}구역 출구"
+            msg = f"{dep.strftime('%H:%M')}에 {door}{euro(door.rstrip(')'))} 나와 {alley}{euro(alley)} 가세요"
+            stmts.append(("INSERT OR REPLACE INTO departures(booking_id, section_id, depart_at, gate, message, assigned_at, exit_json) "
+                          "VALUES(?,?,?,?,?,?,?)", (b["id"], label, iso(dep), f"{label}구역 출구", msg, t,
+                                                    json.dumps(ex, ensure_ascii=False) if ex else None)))
             stmts.append(("UPDATE bookings SET updated_at=? WHERE id=?", (t, b["id"])))
             by.setdefault(label, {"section_id": label, "depart_at": iso(dep), "count": 0})["count"] += 1
         stmts.append(("INSERT OR REPLACE INTO exit_plans(event_id, json, created_at) VALUES(?,?,?)",
@@ -1062,14 +1085,14 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
     def plan_sections(plan: dict | None) -> list[dict]:
         """퇴장 계획의 구역을 지도용으로(#88). section_id 는 배정과 같은 라벨(A~H, 계획 속 순서)."""
         secs = [x for x in ((plan or {}).get("sections") or []) if isinstance(x, dict)]
-        return [{"section_id": SECTION_LABELS[i % len(SECTION_LABELS)], "gate": x.get("gate"),
+        return [{"section_id": SECTION_LABELS[i % len(SECTION_LABELS)], "gate": x.get("gate"), "exit": x.get("exit"),
                  "release_time": x.get("release_time"), "size": x.get("size"), "walk_min": x.get("walk_min")}
                 for i, x in enumerate(secs)]
 
     def summarize_plan(plan: dict | None) -> dict | None:
         if not plan:
             return None
-        out = {k: plan.get(k) for k in ("station", "n_sections", "reduction", "all_at_once", "waves", "timeline")
+        out = {k: plan.get(k) for k in ("station", "n_sections", "reduction", "all_at_once", "waves", "timeline", "venue_exits")
                if k in plan}
         out["sections"] = plan_sections(plan)
         return out

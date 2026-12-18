@@ -343,6 +343,13 @@ def register_v2_routes(app: FastAPI, deps) -> None:
         return ok(cached(st, ("v2", "externality", area, event_id), EXTERNALITY_TTL,
                          lambda: call_v2(st, "externality", "api_payload", area, event_id)))
 
+    # ---------------------------------------------------------------- 공연장 실제 출구(#348)
+    @app.get("/api/venue-exits")
+    def venue_exits(lat: float = Query(..., ge=33.0, le=39.0), lng: float = Query(..., ge=124.0, le=132.0),
+                    name: str | None = Query(None, max_length=100)):
+        """{venue_id, venue_name, source, exits:[{id, name, short, lat, lng, approx, source}]} 또는 null(자료 없는 공연장)."""
+        return ok(call_v2(st, "venue_exits", "exits_near", lat, lng, name))
+
     # ---------------------------------------------------------------- O6 퇴장 파동
     @app.post("/api/exit-waves")
     def exit_waves(body: ExitWavesRequest, request: Request):
