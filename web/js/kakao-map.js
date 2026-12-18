@@ -6,7 +6,7 @@
 import { esc } from './format.js';
 import { ICON } from './ui.js';
 import { pillText } from './display-name.js';
-import { routeColor, PIN_ICON, APPROX_W, APPROX_O, flat, solidOf, roughOf, kindOf, looksAddress, shortName, endOf, startText } from './routes-map.js';
+import { routeColor, layoutCaps, PIN_ICON, APPROX_W, APPROX_O, flat, solidOf, roughOf, kindOf, looksAddress, shortName, endOf, startText } from './routes-map.js';
 
 const PREF = 'nc.map';
 const WAIT = 4000;
@@ -210,7 +210,7 @@ export async function kakaoHomeMap(el, { center = [37.5199, 127.1272], zoom = 15
         halo: { strokeWeight: onSel ? 12 : 10, strokeOpacity: dim ? 0.35 : 0.95 },
         approx: { strokeWeight: onSel ? 3.5 : APPROX_W, strokeOpacity: dim ? 0.25 : APPROX_O },
         z: onSel ? 50 : 10 + (routes.length - i),
-        pinOpacity: dim ? '0.45' : '',
+        pinOpacity: dim ? '0.75' : '',
       };
     };
     function drawLines(it) {
@@ -236,34 +236,13 @@ export async function kakaoHomeMap(el, { center = [37.5199, 127.1272], zoom = 15
       items[i] = it;
     });
 
-    /** 가게 표시: 16 이상 알약, 14~15 아이콘(고른·첫 동선만 알약), 13 이하 점. 겹치면 뒤집고, 그래도 겹치면 아이콘만(routes-map capLayout 과 같은 규칙). */
+    /** 가게 표시: routes-map.js layoutCaps 와 같은 규칙(모든 동선의 가게 아이콘·이름, 겹치면 덜 중요한 쪽을 줄인다). */
     function capLayout() {
-      const z = zoomOf();
-      const sz = size();
       const cur = current >= 0 ? current : items.findIndex((it) => it);
       const order = items.map((_, i) => i).filter((i) => items[i]).sort((a, b) => (a === cur ? -1 : b === cur ? 1 : a - b));
       const list = [];
-      order.forEach((i) => items[i].pins.forEach((m) => { const cap = m.el.querySelector('.rcap'); if (cap) list.push({ i, m, cap, c: pt(m.ll), dot: false }); }));
-      const icons = [];
-      list.forEach((x) => { x.dot = z <= 13 || icons.some((q) => Math.hypot(q.c.x - x.c.x, q.c.y - x.c.y) < 36); if (!x.dot) icons.push(x); }); // 핀 지름(36px)보다 가까우면 겹친다
-      const pills = [];
-      list.forEach((x) => {
-        let state = x.dot ? 'is-dot' : 'is-bare';
-        const allow = !x.dot && x.cap.dataset.cap === '1' && (z >= 16 || (z >= 14 && x.i === cur));
-        if (allow) {
-          x.cap.className = 'rcap';
-          const w = x.cap.offsetWidth || measure(x.cap).w;
-          const others = icons.filter((q) => q !== x).map((q) => ({ x: q.c.x - 20, y: q.c.y - 20, w: 40, h: 40 }));
-          for (const flip of [false, true]) {
-            const rect = { x: flip ? x.c.x + 18 - w : x.c.x - 18, y: x.c.y - 18, w, h: 36 };
-            const out = rect.x < 4 || rect.x + w > sz.x - 56 || rect.y < 4 || rect.y + 36 > sz.y - 10;
-            if (!out && ![...pills, ...others].some((q) => hit(rect, q))) { state = flip ? 'is-flip' : ''; pills.push(rect); break; }
-          }
-        }
-        const cls = `rcap ${state}`.trim();
-        if (x.cap.className !== cls) x.cap.className = cls;
-        x.m.o.setZIndex((x.i === cur ? 400 : 0) + (state === 'is-dot' ? 50 : state === 'is-bare' ? 150 : 300) + (items.length - x.i));
-      });
+      order.forEach((i) => items[i].pins.forEach((m) => { const cap = m.el.querySelector('.rcap'); if (cap) list.push({ i, cap, c: pt(m.ll), setZ: (n) => m.o.setZIndex(n) }); }));
+      layoutCaps(list, { z: zoomOf(), size: size(), cur, count: items.length, width: (cap) => cap.offsetWidth || measure(cap).w });
     }
 
     // ---- 진행 방향 화살표: 고른 동선(없으면 전부)의 선 위에 화면 간격마다 흰 쉐브론

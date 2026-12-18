@@ -521,6 +521,18 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 .rpin { position: relative; }
 .rcap { overflow: visible; }
 .rcap.is-dot .rpin-n { display: none; }
+/* 고르지 않은 동선의 가게: 이름만 작은 알약(is-sub), 줄이면 작은 아이콘(is-mini). 글자는 15px 이상 */
+.rcap.is-sub { left: 4px; top: 4px; height: 28px; gap: 5px; padding: 1px 10px 1px 1px; border-radius: 14px; box-shadow: 0 1px 4px rgba(25, 31, 40, 0.14); }
+.rcap.is-sub.is-flip { left: auto; right: 4px; padding: 1px 1px 1px 10px; }
+.rcap.is-sub .rpin { width: 26px; height: 26px; }
+.rcap.is-sub .rpin img { width: 15px; height: 15px; }
+.rcap.is-sub .rcap-t { max-width: 160px; font-size: 15px; line-height: 20px; }
+.rcap.is-sub .rcap-k { display: none; }
+.rcap.is-sub .rpin-n, .rcap.is-mini .rpin-n { top: -7px; right: -7px; min-width: 16px; height: 16px; border-width: 1.5px; font-size: 11px; }
+.rcap.is-mini { left: 6px; top: 6px; height: 24px; padding: 0; border: 0; background: none; box-shadow: none; }
+.rcap.is-mini .rcap-t { display: none; }
+.rcap.is-mini .rpin { width: 24px; height: 24px; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(25, 31, 40, 0.14), 0 0 0 0.5px rgba(25, 31, 40, 0.2); }
+.rcap.is-mini .rpin img { width: 14px; height: 14px; }
 .rend-wrap { background: none; border: 0; pointer-events: none; }
 .rend-dot { display: block; width: 12px; height: 12px; margin: -6px 0 0 -6px; box-sizing: border-box; border: 2.5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 0.5px rgba(25, 31, 40, 0.3); }
 .rlbl { position: absolute; left: 0; top: 0; z-index: 3; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 15px; background: #111827; color: #fff; font-size: 15px; font-weight: 700; line-height: 30px; white-space: nowrap; box-shadow: 0 2px 8px rgba(25, 31, 40, 0.25); }
