@@ -1,6 +1,7 @@
 """기본 남용 방지와 응답 헤더.
 
-- POST /api/* 요청 제한(메모리 토큰 버킷 두 겹)
+- 모든 /api/* 요청 제한. 등급(ai·heavy·search·lookup·auth·read)별 세션+IP 버킷은 security.py(#667),
+  POST 는 아래 기존 버킷(메모리 토큰 버킷 두 겹)도 지난다.
   · 클라이언트별: 익명 세션 id(서명한 httpOnly 쿠키 `nchalo_cid` 또는 `X-Client-Id` 헤더)마다 버킷 하나.
     본선장처럼 관객 전체가 공용 Wi-Fi 의 IP 하나를 써도 사람마다 따로 센다.
   · IP별 상한: 같은 IP 전체에 느슨한 상한(기본 클라이언트 한도 × 10). id 를 계속 바꾸는 남용을 막는 바닥.
@@ -31,6 +32,7 @@ from starlette.requests import cookie_parser
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .errors import STATUS_MESSAGES, ApiError, error_response
+from . import security as sec
 
 log = logging.getLogger("nchalo.server")
 
@@ -66,6 +68,8 @@ class RateLimitConfig:
     ip_capacity: float | None = None        # 같은 IP 전체 상한. None 이면 capacity × IP_FACTOR
     ip_refill_per_sec: float | None = None  # None 이면 refill_per_sec × IP_FACTOR
     event_mode: bool = False
+    # 엔드포인트 등급별 한도(security.DEFAULT_CLASS_LIMITS 형식). None 이면 등급 제한을 끈다(직접 만든 설정·시험).
+    class_limits: dict[str, tuple[float, float, float, float]] | None = None
 
     def ip_config(self) -> "RateLimitConfig":
         cap = self.ip_capacity if self.ip_capacity is not None else self.capacity * IP_FACTOR
@@ -87,13 +91,15 @@ class RateLimitConfig:
             per_min, burst = max(per_min, EVENT_CLIENT_PER_MIN), max(burst, EVENT_CLIENT_BURST)
             ip_per_min, ip_burst = max(ip_per_min, EVENT_IP_PER_MIN), max(ip_burst, EVENT_IP_BURST)
         return cls(capacity=burst, refill_per_sec=per_min / 60.0, ip_capacity=ip_burst,
-                   ip_refill_per_sec=ip_per_min / 60.0, event_mode=ev)
+                   ip_refill_per_sec=ip_per_min / 60.0, event_mode=ev, class_limits=sec.class_limits_from_env(e))
 
     def describe(self) -> dict:
         ip = self.ip_config()
         return {"per_client_per_min": round(self.refill_per_sec * 60, 2), "per_client_burst": self.capacity,
                 "per_ip_per_min": round(ip.refill_per_sec * 60, 2), "per_ip_burst": ip.capacity,
-                "event_mode": self.event_mode}
+                "event_mode": self.event_mode,
+                "classes": {k: {"per_session_per_min": v[0], "per_ip_per_min": v[2]}
+                            for k, v in (self.class_limits or {}).items()}}
 
 
 class TokenBucketLimiter:
@@ -103,6 +109,20 @@ class TokenBucketLimiter:
         self._buckets: dict[str, tuple[float, float]] = {}  # key -> (tokens, last_ts)
         self._lock = threading.Lock()
         self._ip: TokenBucketLimiter | None = None
+        self._classes: dict[str, TokenBucketLimiter] = {}
+
+    def class_limiter(self, name: str) -> "TokenBucketLimiter | None":
+        """등급(ai·heavy·lookup·auth·search·read)의 세션+IP 버킷. 설정에 없는 등급이면 None."""
+        limits = (self.config.class_limits or {}).get(name)
+        if not limits:
+            return None
+        hit = self._classes.get(name)
+        if hit is None:
+            pm, b, ipm, ipb = limits
+            hit = self._classes[name] = TokenBucketLimiter(
+                RateLimitConfig(capacity=b, refill_per_sec=pm / 60.0, costs={}, max_clients=self.config.max_clients,
+                                ip_capacity=ipb, ip_refill_per_sec=ipm / 60.0), clock=self.clock)
+        return hit
 
     @property
     def ip_limiter(self) -> "TokenBucketLimiter":
@@ -161,17 +181,22 @@ class TokenBucketLimiter:
             self._buckets.clear()
         if self._ip is not None:
             self._ip.reset()
+        for lim in self._classes.values():
+            lim.reset()
 
 
 def client_ip(scope: Scope) -> str:
-    """요청자 IP. CLIENT_IP_HEADER(예: Fly-Client-IP)를 믿도록 설정하면 그 헤더를 쓴다."""
-    header = os.environ.get("CLIENT_IP_HEADER", "").strip().lower()
-    if header:
+    """요청자 IP. TCP 상대가 믿는 프록시(TRUSTED_PROXY_IPS, 기본 127.0.0.1·::1 = cloudflared 터널)일 때만
+    CLIENT_IP_HEADER(기본 CF-Connecting-IP) 헤더를 믿는다. 그 밖에는 상대 주소를 쓴다 → 헤더를 꾸며도 소용없다.
+    uvicorn --proxy-headers 가 X-Forwarded-For 로 상대 주소를 이미 실제 IP 로 바꿨으면 그 값을 그대로 쓴다."""
+    client = scope.get("client")
+    peer = client[0] if client else "unknown"
+    if peer in sec.trusted_proxies():
+        header = (os.environ.get("CLIENT_IP_HEADER", "").strip() or "cf-connecting-ip").lower()
         value = Headers(scope=scope).get(header)
         if value:
-            return value.split(",")[0].strip()
-    client = scope.get("client")
-    return client[0] if client else "unknown"
+            return value.split(",")[0].strip()[:64]
+    return peer
 
 
 # --------------------------------------------------------------------------- 익명 클라이언트 id
@@ -265,11 +290,13 @@ class _BodyTooLarge(ApiError):
 
 class GuardMiddleware:
     def __init__(self, app: ASGIApp, limiter: TokenBucketLimiter | None = None,
-                 body_limits: dict[str, int] | None = None, default_body_limit: int = DEFAULT_BODY_LIMIT):
+                 body_limits: dict[str, int] | None = None, default_body_limit: int | None = None,
+                 security: "sec.SecurityState | None" = None):
         self.app = app
         self.limiter = limiter if limiter is not None else TokenBucketLimiter(RateLimitConfig.from_env())
         self.body_limits = body_limits or {}
-        self.default_body_limit = default_body_limit
+        self.default_body_limit = default_body_limit  # None 이면 경로별 기본(security.body_limit: JSON 64KB)
+        self.security = security if security is not None else sec.SecurityState.from_env()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -277,14 +304,18 @@ class GuardMiddleware:
             return
         path: str = scope.get("path", "")
         method: str = scope.get("method", "GET")
-        write = method in ("POST", "PUT", "PATCH") and path.startswith("/api/")
+        api = path.startswith("/api/") and method != "OPTIONS"
+        write = api and method in ("POST", "PUT", "PATCH", "DELETE")
         page = method in ("GET", "HEAD") and _is_page(path)
-        if not (write or page):
+        if not (api or page):
             await self.app(scope, receive, send)
             return
 
         # 0) 익명 클라이언트 id. 없으면 서명 쿠키를 새로 발급(index.html 을 받을 때 미리 심어 둔다)
         ident = identify_client(scope)
+        if ident.new_cookie and not (write or page):
+            # 쿠키 없는 API GET: 쿠키를 발급하지 않고(공용 캐시 가능) IP 를 세션 키로 센다
+            ident = ClientIdentity(f"ip:{ident.ip}", ident.ip, "ip", None)
         scope[_SCOPE_KEY] = ident
         if ident.new_cookie:
             cookie = _cookie_header(ident.new_cookie, secure=scope.get("scheme") == "https")
@@ -298,18 +329,38 @@ class GuardMiddleware:
             await self.app(scope, receive, send)
             return
 
-        # 1) 클라이언트별 요청 제한 + IP 상한
+        kind = sec.endpoint_class(path, method)
+
+        # 1) 비상 잠금(NCHALO_LOCKDOWN): AI·계산 요청만 막는다. 예약·QR·정적 화면은 그대로
+        if kind in ("ai", "heavy") and self.security.lockdown.active():
+            await error_response(503, sec.LOCKDOWN_503, {"retry_after_sec": 30, "scope": "lockdown"},
+                                 {"Retry-After": "30"})(scope, receive, send)
+            return
+
+        # 2) 등급별 요청 제한(세션 버킷 + IP 상한, security.DEFAULT_CLASS_LIMITS)
+        cls_lim = self.limiter.class_limiter(kind)
+        if cls_lim is not None:
+            allowed, retry, which = cls_lim.take_client(ident.key, ident.ip, 1.0)
+            if not allowed:
+                await self._too_many(scope, receive, send, retry, which,
+                                     NETWORK_429 if which == "network" else sec.CLASS_429.get(kind), kind)
+                return
+
+        if not write:
+            await self._run(scope, receive, send, path)
+            return
+
+        # 3) 쓰기 요청은 기존 클라이언트별 버킷 + IP 상한(RATE_LIMIT_*)도 지난다
         cost = self.limiter.config.costs.get(path, 1.0)
         allowed, retry, which = self.limiter.take_client(ident.key, ident.ip, cost)
         if not allowed:
-            secs = max(1, math.ceil(retry))
-            resp = error_response(429, NETWORK_429 if which == "network" else None,
-                                  {"retry_after_sec": secs, "scope": which}, {"Retry-After": str(secs)})
-            await resp(scope, receive, send)
+            if cls_lim is not None:
+                cls_lim.refund(ident.key, 1.0)
+            await self._too_many(scope, receive, send, retry, which, NETWORK_429 if which == "network" else None, None)
             return
 
-        # 2) 본문 크기 제한
-        limit = self.body_limits.get(path, self.default_body_limit)
+        # 4) 본문 크기 제한
+        limit = self.body_limits.get(path) or self.default_body_limit or sec.body_limit(path)
         length = Headers(scope=scope).get("content-length")
         if length is not None:
             try:
@@ -331,7 +382,30 @@ class GuardMiddleware:
                     raise _BodyTooLarge(limit)
             return message
 
-        await self.app(scope, limited_receive, send)
+        await self._run(scope, limited_receive, send, path)
+
+    async def _too_many(self, scope: Scope, receive: Receive, send: Send, retry: float, which: str | None,
+                        msg: str | None, kind: str | None) -> None:
+        secs = max(1, math.ceil(retry))
+        detail = {"retry_after_sec": secs, "scope": which}
+        if kind:
+            detail["class"] = kind
+        await error_response(429, msg, detail, {"Retry-After": str(secs)})(scope, receive, send)
+
+    async def _run(self, scope: Scope, receive: Receive, send: Send, path: str) -> None:
+        """무거운 계산은 동시 실행 상한(security.ConcurrencyGate) 안에서만 돌린다. 넘치면 503 + Retry-After."""
+        if not sec.is_gated(path):
+            await self.app(scope, receive, send)
+            return
+        gate = self.security.gate
+        if not await gate.acquire():
+            await error_response(503, sec.BUSY_503, {"retry_after_sec": 3, "scope": "busy"},
+                                 {"Retry-After": "3"})(scope, receive, send)
+            return
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            gate.release()
 
 
 # --------------------------------------------------------------------------- 응답 헤더
@@ -368,8 +442,8 @@ class HeadersMiddleware:
                     policy = cache_policy(path, method, message.get("status", 200))
                     if policy:
                         headers["Cache-Control"] = policy
-                headers.setdefault("X-Content-Type-Options", "nosniff")
-                headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+                for k, v in sec.SECURITY_HEADERS.items():
+                    headers.setdefault(k, v)
             await send(message)
 
         await self.app(scope, receive, send_wrapper)

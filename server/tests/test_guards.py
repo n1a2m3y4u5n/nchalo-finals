@@ -113,7 +113,7 @@ class RateLimitEndpointTests(unittest.TestCase):
         self.assertIn("요청이 너무 많습니다", r.json()["error"])
         self.assertGreaterEqual(int(r.headers["retry-after"]), 1)
         self.assertEqual(r.json()["detail"]["retry_after_sec"], int(r.headers["retry-after"]))
-        for _ in range(5):  # GET 은 제한하지 않는다
+        for _ in range(5):  # GET 은 이 버킷을 쓰지 않는다(등급 read 버킷만, 여기서는 꺼짐)
             self.assertEqual(self.c.get("/api/areas").status_code, 200)
 
     def test_heavy_endpoint_costs_more(self):
@@ -176,11 +176,22 @@ class RateLimitEndpointTests(unittest.TestCase):
     def test_client_ip_header(self):
         env = Env(rate=RateLimitConfig(capacity=100, refill_per_sec=0.001, ip_capacity=3, ip_refill_per_sec=0.001))
         try:
-            with mock.patch.dict(os.environ, {"CLIENT_IP_HEADER": "Fly-Client-IP"}):
+            # 시험 클라이언트의 상대 주소("testclient")를 터널(믿는 프록시)로 본다
+            with mock.patch.dict(os.environ, {"CLIENT_IP_HEADER": "Fly-Client-IP", "TRUSTED_PROXY_IPS": "testclient"}):
                 post = lambda ip: env.client.post("/api/parse", json={"text": "a"},  # noqa: E731
                                                   headers={"Fly-Client-IP": ip})
                 self.assertEqual([post("1.1.1.1").status_code for _ in range(4)], [200, 200, 200, 429])
                 self.assertEqual(post("2.2.2.2").status_code, 200)
+        finally:
+            env.close()
+
+    def test_ip_header_not_trusted_from_other_peers(self):
+        # 상대 주소가 터널(127.0.0.1)이 아니면 CF-Connecting-IP 를 꾸며도 같은 IP 로 센다(#667)
+        env = Env(rate=RateLimitConfig(capacity=100, refill_per_sec=0.001, ip_capacity=3, ip_refill_per_sec=0.001))
+        try:
+            post = lambda ip: env.client.post("/api/parse", json={"text": "a"},  # noqa: E731
+                                              headers={"CF-Connecting-IP": ip})
+            self.assertEqual([post(f"9.9.9.{i}").status_code for i in range(4)], [200, 200, 200, 429])
         finally:
             env.close()
 
