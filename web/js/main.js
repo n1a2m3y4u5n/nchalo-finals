@@ -2,6 +2,7 @@
 // loaded only for the routes that draw maps or charts. #/dashboard(정책 콘솔)는 12-18 메뉴에서 뺐다: 주소로만 열린다.
 // v3 shell: one top bar (phone 56px, desktop 64px with the three sections inline), a 3-tab bar on phones (홈 · AI 상담 · 내 예약),
 // and a menu sheet for data sources, language and mock mode.
+import './fresh-visit.js'; // 맨 먼저: 다시 접속하면 예약·계정만 두고 초기화(#726)
 import './version-check.js';
 import { t, tt, getLang, setLang, onLang, applyI18n } from './i18n.js';
 import { MOCK, mockHref, api } from './api.js';
