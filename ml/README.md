@@ -271,6 +271,21 @@ r = ride_match({"area": "jamsil", "home": {"lat": 37.5663, "lng": 126.8349}, "ge
 - 확률이 낮을 때 화면은 "성사 시 1인 X원, 안 되면 막차 안내"로 읽어야 한다(`web/js/views/packages.js` 문구는 백진원 님 몫).
 - `ml.ride_match`는 `ml/__init__.py`에서 같은 이름의 함수가 모듈을 가린다. 모듈 속 함수·상수가 필요하면 `from ml.ride_match import load_model`처럼 쓴다(`import ml.ride_match as m`은 함수를 돌려준다).
 
+## 서울 어느 공연장이든 (`venue_any.py`, `venue-any-0.1`, #306)
+
+`venue_profile(lat, lng, "YYYY-MM-DD")` → 가까운 역(800m, 없으면 1.5km 안 2곳)의 행사 밤 확률(`p_event`, 역 중 최댓값)과
+행사 밤 초과 승차(`if_event`, 21~23시 중앙값·90% 분위 합), 역 목록, `low_history`·`fallback`. 오류는 `{"error":{"code"}}`
+(`bad_request`·`no_station`·`internal`). 기존 4곳은 `event_forecast.event_prob` 이 더 정확하다.
+
+- 표: `python -m ml.train_venue_any [OA-12921 2025 CSV]` → `models/venue_any.json`(역 234곳, 요일×월 확률·초과 분위).
+- 판정: 역마다 21~23시 승차 log 잔차를 요일 중앙값 + 월 보정 기준선과 비교, 아래쪽 잔차 퍼짐으로 z ≥ 2.5.
+  종합운동장처럼 시즌 밤 절반 넘게가 행사인 역은 비시즌 밤만으로 기준선(linger 와 같은 처리).
+- linger 2025 판정과 겹침(Jaccard): 종합운동장 0.97, 월드컵경기장 0.81, 올림픽공원 0.55, 여의나루 0.38.
+- 짝수 주로 만든 표 → 홀수 주 시험(행사 10번 이상 역 39곳, 7,137밤, 행사 757밤): Brier 0.0703(요일만 0.0719),
+  AUC 0.812(요일만 0.824). 확률 크기는 조금 낫고 순서는 요일만과 비슷하다.
+- 한계: 서울교통공사 1~8호선 역만(고척돔 구일역 등 코레일·9호선·신분당 역은 `no_station`). 역의 튀는 밤은
+  그 근처 어떤 행사든 섞인다(대학가 축제·집회 포함). 1년치(2025)라 해마다 다시 만들어야 한다.
+
 ## 행사 밤 연간 예측 (`event_forecast.py`, `event-forecast-0.1`, #192)
 
 자문 #104 5번: 배포된 연간 로짓(`linger-logit-annual-v1`)이 2025 검증에서 단순 기준선보다 나빴다. 같은 라벨로 대체안을 만들었다.
