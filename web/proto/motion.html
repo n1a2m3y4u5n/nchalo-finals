@@ -275,7 +275,7 @@ h3 { font-size: 17px; margin: 0 0 4px; }
         <div><span class="k">물결</span><span>뒤 #c7d6ff 9초 · 가운데 #6f95ff 6초 · 앞 #1f5bff 4초 주기로 서로 다른 속도</span></div>
         <div><span class="k">말랑이</span><span>앞 물결 마루를 따라 오르내리고, 물결 기울기만큼 ±4° 기울어짐</span></div>
         <div><span class="k">문구</span><span>2.4초마다 바뀜, 200ms 위로 밀려남</span></div>
-        <div><span class="k">로고</span><span>물이 47%에 닿으면 물속 화면 중앙(60% 높이)에 흰 로고와 N차로가 딱 뜸: 0.92→1, 320ms, emphasized. 물이 더 차올라도 그 자리, 완료 때 물결과 함께 위로 빠짐</span></div>
+        <div><span class="k">로고</span><span>물이 60%에 닿으면 화면 한가운데(물속)에 흰 로고와 N차로가 딱 뜸: 0.92→1, 320ms, emphasized. 물이 더 차올라도 그 자리, 완료 때 물결과 함께 위로 빠짐</span></div>
         <div><span class="k">완료</span><span>물결이 600ms 동안 위로 빠지고, 내용이 8px 아래에서 40ms 간격으로 떠오름</span></div>
         <div><span class="k">짧은 요청</span><span>600ms 전에 끝나면 로더를 띄우지 않음(깜빡임 없음)</span></div>
       </dl>
@@ -397,7 +397,7 @@ h3 { font-size: 17px; margin: 0 0 4px; }
   const phone = $('phone'), loader = $('loader'), sea = $('sea'), svg = $('seaSvg'), malang = $('malang');
   const brandmark = $('brandmark');
   let logoShown = false;
-  const LOGO_AT = 0.47; // water level where the logo appears
+  const LOGO_AT = 0.6; // water level where the logo appears (water already covers the screen centre, so the white mark reads)
   const msg = $('msg'), msgText = $('msgText'), readout = $('readout'), app = $('app');
   const MESSAGES = ['오늘 밤 동선을 짜고 있어요', '막차 시간을 확인하고 있어요', '골목 가게 자리를 보고 있어요', '할인을 계산하고 있어요'];
   // [period seconds, amplitude px, wavelength px, y offset px] back/mid/front
@@ -475,7 +475,7 @@ h3 { font-size: 17px; margin: 0 0 4px; }
     level = 0; target = 0.04; running = true;
     logoShown = false; delete loader.dataset.logo; brandmark.classList.remove('on', 'leave');
     // logo sits in the water, centred under where the crest is when it appears: white on #1f5bff, clear of 말랑이
-    brandmark.style.setProperty('--logo-y', `${Math.round(H * 0.6)}px`);
+    brandmark.style.setProperty('--logo-y', `${Math.round(H * 0.5 - (brandmark.offsetHeight || 110) / 2)}px`); // 사장님 12-18: 화면 가운데
     loader.classList.add('on');
     app.classList.remove('reveal'); app.style.visibility = 'hidden';
     rotateMessages(true);
