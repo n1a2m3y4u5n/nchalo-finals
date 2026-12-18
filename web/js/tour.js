@@ -777,10 +777,25 @@ function mountStep(step, target, opener) {
   let lastKey = '';
   let ro = null;
 
+  // 화면이 다시 그려져 가리키던 요소가 바뀌면(내 예약 탑승권 새로 받기 등) 같은 자리를 다시 찾아 붙는다.
+  // 말풍선은 사용자가 '다음'·'그만 보기'·Esc 로만 닫는다(12-19: 저절로 사라지지 않게). 3초 동안 못 찾을 때만 닫는다.
+  let lostAt = 0;
   const sync = () => {
-    if (!layer.isConnected || !target.isConnected) {
+    if (!layer.isConnected) {
       dismissTip({ immediate: true });
       return;
+    }
+    if (!target.isConnected) {
+      const again = [...document.querySelectorAll(step.selector)].find((el) => el.isConnected && el.getClientRects().length);
+      if (again) {
+        target = again;
+        lostAt = 0;
+        if (ro) { try { ro.disconnect(); ro.observe(target); } catch (_) { /* ignore */ } }
+      } else {
+        if (!lostAt) lostAt = Date.now();
+        if (Date.now() - lostAt > 3000) dismissTip({ immediate: true });
+        return;
+      }
     }
     lastKey = positionTooltip(target, spotEl, tipEl, lastKey);
   };
@@ -807,9 +822,7 @@ function mountStep(step, target, opener) {
       finishStep(false);
     }
   };
-  const onBackdrop = (e) => {
-    if (e.target === layer) finishStep(false);
-  };
+  const onBackdrop = () => { /* 바깥을 눌러도 닫지 않는다: '다음'을 눌러야 닫힌다(12-19) */ };
 
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('resize', sync, { passive: true });
