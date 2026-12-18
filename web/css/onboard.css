@@ -11,7 +11,7 @@ dialog.onb.is-leaving { opacity: 0; transition: opacity 180ms var(--nc-ease-in);
 @keyframes onb-in { from { opacity: 0; } to { opacity: 1; } }
 .scr-onb-wait { min-height: 100dvh; background: #f2f4f6; }
 
-.onb-page { position: relative; box-sizing: border-box; min-height: 100%; padding: 52px 20px 0; display: flex; flex-direction: column; }
+.onb-page { position: relative; box-sizing: border-box; min-height: 100%; padding: calc(16px + env(safe-area-inset-top)) 20px 0; display: flex; flex-direction: column; }
 .onb-col { flex: 1 0 auto; display: flex; flex-direction: column; width: 100%; max-width: 560px; margin: 0 auto; }
 
 /* 위: 로고(또는 뒤로) · 진행 n / N · 막대 */
@@ -53,7 +53,7 @@ dialog.onb.is-leaving { opacity: 0; transition: opacity 180ms var(--nc-ease-in);
 /* ① 공연 카드 (216:1303 상태: 기본 · 누름 · 고름) */
 .onb-events { display: flex; flex-direction: column; gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; }
 .onb-ev {
-  display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; min-height: 80px; padding: 16px 14px 16px 18px;
+  display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; min-height: 80px; padding: 16px 18px;
   border: 1px solid transparent; border-radius: 18px; background: #fff; box-shadow: 0 4px 8px rgba(16, 24, 40, 0.07);
   font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background-color var(--nc-dur-1), border-color var(--nc-dur-1);
 }
@@ -68,7 +68,7 @@ dialog.onb.is-leaving { opacity: 0; transition: opacity 180ms var(--nc-ease-in);
 .onb-ev-txt b, .onb-ev-txt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
 .onb-ev-txt b { font-size: 18px; font-weight: 700; color: #191f28; }
 .onb-ev-txt span { font-size: 15px; font-weight: 500; color: #6b7684; }
-.onb-ev-end { flex: none; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.4; }
+.onb-ev-end { flex: none; min-width: max-content; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.4; }
 .onb-ev-end b { font-size: 20px; font-weight: 700; color: #191f28; }
 .onb-ev-end span { font-size: 15px; font-weight: 500; color: #6b7684; white-space: nowrap; }
 .onb-ev-chev { flex: none; display: block; width: 20px; height: 20px; }
@@ -124,7 +124,7 @@ dialog.onb.is-leaving { opacity: 0; transition: opacity 180ms var(--nc-ease-in);
 .onb .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ③ 정했어요 */
-.onb-done { display: flex; flex-direction: column; align-items: center; margin-top: 66px; text-align: center; }
+.onb-done { display: flex; flex-direction: column; align-items: center; margin-top: 56px; text-align: center; }
 .onb-check { display: grid; place-items: center; width: 80px; height: 80px; border-radius: 50%; background: #1f5bff; animation: onb-pop 360ms var(--nc-ease-out); }
 .onb-check img { display: block; }
 @keyframes onb-pop { from { transform: scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
