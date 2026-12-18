@@ -10,6 +10,7 @@ import { HOMES } from './state.js';
 import { drawPath, fadeIn, popIn, reduced, dur } from './motion.js';
 import { eventArea } from './conditions.js';
 import { routeArrows } from './route-arrows.js';
+import { displayName, pillText } from './display-name.js';
 import { ICON } from './ui.js';
 import { ACT_PIN, ACT_KO, isActivity, actWord } from './activity-kinds.js';
 
@@ -143,14 +144,14 @@ function looksAddress(name, addr) {
   if (/[동가로길리]\s*(산\s*)?\d+(-\d+)*(번지)?$/.test(t)) return true;
   return !!addr && t === String(addr).trim();
 }
-const shortName = (n) => { const t = String(n || '').replace(/\([^)]*\)|주식회사/g, '').replace(/\s+/g, ' ').trim(); return t.length > 10 ? `${t.slice(0, 9)}…` : t; };
+const shortName = (n) => displayName(n, 14); // 말줄임표 없이: 지점 꼬리 제거·업종 말 줄이기·단어 끊기(display-name.js)
 /** 홈 지도 가게 표시: 둥근 아이콘 + 이름 · 종류가 한 알약 안에. 알약 모양·점·아이콘만은 layout(capLayout)이 고른다. */
 function capIcon(pin, stop, color, n = 0) {
   const name = PIN_ICON[pin.kind];
   const addr = stop && stop.real_place && stop.real_place.address;
-  const nm = looksAddress(pin.name, addr) ? '' : shortName(pin.name);
-  const kind = kindOf(stop, pin);
-  const text = nm ? `<b>${esc(nm)}</b>${kind && kind !== nm ? `<span class="rcap-k"> · ${esc(kind)}</span>` : ''}` : (kind ? `<b>${esc(kind)}</b>` : '');
+  const raw = kindOf(stop, pin);
+  const pt = looksAddress(pin.name, addr) ? { name: '', kind: raw } : pillText(pin.name, raw);
+  const text = pt.name ? `<b>${esc(pt.name)}</b>${pt.kind ? `<span class="rcap-k"> · ${esc(pt.kind)}</span>` : ''}` : (raw ? `<b>${esc(raw)}</b>` : '');
   return window.L.divIcon({
     className: 'rpin-wrap', iconSize: [36, 36], iconAnchor: [18, 18],
     html: `<span class="rcap is-bare" data-cap="${text ? 1 : 0}"><span class="rpin" style="background:${color}">${name ? `<img src="assets/icons/pin-${name}.svg" alt="" width="18" height="18">` : '<i></i>'}${n ? `<em class="rpin-n" style="background:${color}">${n}</em>` : ''}</span>${text ? `<span class="rcap-t">${text}</span>` : ''}</span>`,
