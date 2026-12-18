@@ -168,7 +168,7 @@
   .trd-more { padding: 2px 16px 16px; }
 }
 
-.scr-bp .home-card.more-list { margin-top: 32px; }
+.scr-bp .panel-home > .pab { margin: 16px 0 0; }  /* 뜨는 동선 바로 아래 붙인다(#732) */
 .hype-what { display: grid; gap: 12px; font-size: var(--nc-fs-s); line-height: 1.6; color: var(--nc-text); }
 .hype-what p { margin: 0; }
 .hs-geo { margin-top: 4px; }
@@ -231,7 +231,12 @@
   .trd-score { font-size: 22px; line-height: 28px; }
   .trd-spark { grid-area: spark; width: 150px; height: 40px; margin: 0; }
   .trd-foot { display: none; }
-  .scr-bp .home-card.more-list { margin-top: 24px; }
+  /* 오른쪽 칸을 지도 카드 높이만큼 세로로 채우고, 남는 높이는 제휴 광고 띠가 모두 차지한다(#732) */
+  .scr-bp .panel-home { display: flex; flex-direction: column; min-height: calc(100dvh - 50px); }
+  .scr-bp .panel-home > .pab { flex: 1 1 auto; margin: 16px 0 0; min-height: 140px; }
+  .scr-bp .panel-home > .pab .pab-s { padding: 20px 24px; }
+  .scr-bp .panel-home > .pab .pab-h { font-size: 22px; }
+  .scr-bp .panel-home > .pab .pab-s img { width: 96px; height: 72px; }
   .scr-bp .home-foot { margin: 12px 8px 0; }
 }
 
