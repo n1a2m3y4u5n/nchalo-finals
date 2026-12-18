@@ -120,7 +120,22 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
     const given = Array.isArray(leg.line) && leg.line.length >= 2 ? leg.line : (a && b ? [[a.lat, a.lng], [b.lat, b.lng]] : null);
     if (!given) continue;
     all.push(...given);
-    const straight = given.length <= 2;
+    // 서버가 구간을 조각(parts: 도보·따릉이·지하철, 직선 근사 여부)으로 주면(#302) 조각마다 그리고, 근사 조각은 점선이다.
+    if (Array.isArray(leg.parts) && leg.parts.length) {
+      const tip = `${legLabel(leg.mode)} · ${mins(leg.minutes)} · ${km(leg.distance_km)}`;
+      leg.parts.forEach((part) => {
+        const seg = given.slice(part.i[0], part.i[1] + 1);
+        if (seg.length < 2) return;
+        const ln = L.polyline(seg, { className: `leg leg-${part.mode}${part.approx && leg.mode !== 'taxi_share' ? ' leg-approx' : ''}`, weight: 5, opacity: 1 });
+        L.polyline(seg, { className: 'leg-halo', weight: 9, opacity: 1, interactive: false }).addTo(group);
+        ln.bindTooltip(`${tip}${part.approx ? tt(' · 직선 근사', ' · straight-line estimate') : ''}`, { sticky: true }).addTo(group);
+        const pe = ln.getElement && ln.getElement();
+        if (pe) pe.setAttribute('tabindex', '-1');
+      });
+      if (leg.line_approx) straightLeft += 1; else if (leg.mode !== 'taxi_share') realGiven += 1;
+      continue;
+    }
+    const straight = leg.line_approx === true || (leg.line_approx == null && given.length <= 2);
     if (!straight && leg.mode !== 'taxi_share') realGiven += 1;
     if (straight && leg.mode !== 'taxi_share') straightLeft += 1;
     const cls = `leg leg-${leg.mode}${straight && leg.mode !== 'taxi_share' ? ' leg-approx' : ''}`;

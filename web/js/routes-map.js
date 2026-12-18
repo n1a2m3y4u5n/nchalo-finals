@@ -1,5 +1,6 @@
 // 홈 지도(Figma 확정안 79:431·98:791): 여러 동선을 한 지도에 색깔별로 겹쳐 그린다.
 // 선은 서버가 준 패키지의 걷기·따릉이 구간(필요하면 POST /api/route로 길 따라 다시 그림), 핀은 가게 종류 아이콘이다.
+// 서버가 직선 근사(parts[].approx, line_approx)로 준 조각은 점선으로 그려 실제 길과 헷갈리지 않게 한다(#302).
 // 지도 뼈대(타일·틀 맞추기)는 stage.js, 한 패키지를 번호로 그리는 일은 map.js가 하고 여기서는 건드리지 않는다.
 import { api } from './api.js';
 import { esc, won } from './format.js';
@@ -28,6 +29,22 @@ export function inkOn(hex) {
 const PIN_ICON = { restaurant: 'meat', food: 'meat', bar: 'bar', pub: 'bar', izakaya: 'izakaya', cafe: 'dessert', dessert: 'dessert', bakery: 'dessert', venue: 'venue' };
 const ON_FOOT = { walk: 'night_safe', bike: 'walk', run: 'run' }; // 서버 /api/route 모드
 const flat = (route) => route.legs.flatMap((l) => l.line);
+const solidOf = (route) => route.legs.filter((l) => !l.rough).map((l) => l.line);
+const roughOf = (route) => route.legs.filter((l) => l.rough).map((l) => l.line);
+/** 서버 구간 하나 -> 그릴 조각들. parts(#302)가 있으면 line을 조각별로 자르고, 없으면(예전 서버) 점 4개 이하를 근사로 본다. */
+function legPieces(leg, a, b) {
+  const given = Array.isArray(leg.line) && leg.line.length >= 2 ? leg.line : [[a.lat, a.lng], [b.lat, b.lng]];
+  if (Array.isArray(leg.parts) && leg.parts.length) {
+    return leg.parts.map((p) => {
+      const line = given.slice(p.i[0], p.i[1] + 1);
+      const s = line[0];
+      const e = line[line.length - 1];
+      return { a: { lat: s[0], lng: s[1] }, b: { lat: e[0], lng: e[1] }, mode: p.mode, line, rough: !!p.approx };
+    }).filter((x) => x.line.length >= 2);
+  }
+  const rough = leg.line_approx === true || (leg.line_approx == null && given.length <= 4);
+  return [{ a: { lat: a.lat, lng: a.lng }, b: { lat: b.lat, lng: b.lng }, mode: leg.mode, line: given, rough }];
+}
 
 /** 1인 가격: 서버는 package_total을 1인 값으로 주고, per_person === false면 일행 합계다. */
 export function perPerson(pkg, party = 2) {
@@ -46,8 +63,7 @@ export function routeOf(pkg) {
     const a = by.get(leg.from);
     const b = by.get(leg.to);
     if (!a || !b || a.kind === 'home' || b.kind === 'home' || !ON_FOOT[leg.mode]) continue;
-    const given = Array.isArray(leg.line) && leg.line.length >= 2 ? leg.line : [[a.lat, a.lng], [b.lat, b.lng]];
-    legs.push({ a: pt(a), b: pt(b), mode: leg.mode, line: given, rough: given.length <= 4 });
+    legs.push(...legPieces(leg, a, b));
   }
   const pins = stops.filter((s, i) => i > 0 && s.kind !== 'home' && typeof s.lat === 'number')
     .map((s) => ({ lat: s.lat, lng: s.lng, kind: s.poi_kind || s.kind }));
@@ -66,7 +82,7 @@ export function routeOf(pkg) {
 
 /** 대충 그어 둔 구간(점 4개 이하)을 길 따라 다시 받아 온다. 하나 받을 때마다 onChange. */
 export function refineLegs(route, onChange) {
-  return Promise.all(route.legs.filter((l) => l.rough).map(async (l) => {
+  return Promise.all(route.legs.filter((l) => l.rough && ON_FOOT[l.mode]).map(async (l) => {
     const r = await api.route(route.area, l.a, l.b, ON_FOOT[l.mode]);
     if (r && Array.isArray(r.line) && r.line.length > 2) { l.line = r.line; l.rough = false; if (onChange) onChange(route); }
   }));
@@ -118,8 +134,9 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
     const color = routeColor(i + 1);
     const path = flat(r);
     const opt = { interactive: false, lineCap: 'round', lineJoin: 'round' };
-    const halo = L.polyline(path, { ...opt, color: '#fff', weight: 8, opacity: 0.95 }).addTo(layer);
-    const line = L.polyline(path, { ...opt, color, weight: 4.5 }).addTo(layer);
+    const halo = L.polyline(solidOf(r), { ...opt, color: '#fff', weight: 8, opacity: 0.95 }).addTo(layer);
+    const line = L.polyline(solidOf(r), { ...opt, color, weight: 4.5 }).addTo(layer);
+    const approx = L.polyline(roughOf(r), { ...opt, color, weight: 3.5, opacity: 0.85, dashArray: '2 8' }).addTo(layer); // 직선 근사(#302)
     const pins = r.pins.map((p) => L.marker([p.lat, p.lng], { icon: pinIcon(p.kind, color), interactive: false, keyboard: false, zIndexOffset: 100 + (routes.length - i) }).addTo(layer));
     let bubble = null;
     if (bubbles && r.price != null && path.length) {
@@ -128,7 +145,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
         interactive: false, keyboard: false, zIndexOffset: 800,
       }).addTo(layer);
     }
-    items[i] = { r, halo, line, pins, bubble, path };
+    items[i] = { r, halo, line, approx, pins, bubble, path };
   });
   let current = selected;
   /** 같은 자리(화면에서 25px 안)에 겹친 핀은 하나만 보인다. 고른 동선, 그다음 순위 순으로 남긴다. */
@@ -151,10 +168,11 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
       const dim = sel >= 0 && !on;
       it.line.setStyle({ weight: on ? 7 : 4.5, opacity: dim ? 0.8 : 1 });
       it.halo.setStyle({ weight: on ? 11 : 8, opacity: dim ? 0.8 : 0.95 });
+      it.approx.setStyle({ weight: on ? 5 : 3.5, opacity: dim ? 0.7 : 0.85 });
       it.pins.forEach((p, k) => { p.setZIndexOffset((on ? 700 : 100) + k); const el = p.getElement(); if (el) el.style.opacity = dim ? '0.85' : ''; });
       if (it.bubble) it.bubble.setZIndexOffset(on ? 900 : 800);
     });
-    if (sel >= 0 && items[sel]) { items[sel].halo.bringToFront(); items[sel].line.bringToFront(); }
+    if (sel >= 0 && items[sel]) { items[sel].halo.bringToFront(); items[sel].line.bringToFront(); items[sel].approx.bringToFront(); }
     dedupePins();
   }
   /** 말풍선이 선·핀·다른 말풍선을 덮지 않게, 순위 순서대로 선 위 자리를 골라 위나 아래에 놓는다. */
@@ -193,8 +211,9 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
       const before = it.path;
       it.path = flat(it.r);
       if (before.length !== it.path.length) (it.anims || []).forEach((a) => a.skip()); // 선이 바뀌면 그리던 길이가 맞지 않으니 바로 끝 모습으로
-      it.halo.setLatLngs(it.path);
-      it.line.setLatLngs(it.path);
+      it.halo.setLatLngs(solidOf(it.r));
+      it.line.setLatLngs(solidOf(it.r));
+      it.approx.setLatLngs(roughOf(it.r));
     });
     dedupePins();
     layout();
@@ -211,6 +230,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
       const h = drawPath(it.halo, { delay });
       const l = drawPath(it.line, { delay });
       it.anims = [h, l];
+      if (it.approx._path) fadeIn(it.approx._path, { delay }); // 점선은 길이로 그을 수 없어 옅게 나타낸다
       const ms = l.ms || dur('--nc-dur-draw', 900);
       it.pins.forEach((p, k) => { const el = p.getElement(); if (el && !el.classList.contains('is-dup')) fadeIn(el, { delay: delay + (ms * (k + 1)) / (it.pins.length + 1) }); });
       const be = it.bubble && it.bubble.getElement();
