@@ -21,7 +21,7 @@ from datetime import timedelta
 
 from . import alley_score, anywhere, capacity, congestion, data, dispersion, enlocal, evidence, farhome, geo, grouping, homeplan, pricing, textutil
 from . import party, plan_extras, tastefit, weather_pref  # 실내 선호·자차·실시간 지하철(#230)
-from . import activities
+from . import activities, bike_live
 from .textutil import fmt_dur
 
 MODES = ("event", "daily", "foreign")
@@ -122,6 +122,9 @@ def _bike_near(area: str, p) -> tuple[dict | None, float]:
     key = ("bike", area, round(geo.latlng(p)[0], 4), round(geo.latlng(p)[1], 4))
 
     def build():
+        if data.is_temp(area):          # 임시 지역: 서울 전역 대여소를 격자 색인으로 찾는다
+            hit = data.bike_docks_near(p, 1.5, 1)
+            return (hit[0][1], hit[0][0]) if hit else (None, float("inf"))
         best, bd = None, float("inf")
         for b in data.bikes(area):
             d = geo.dist_km(p, b)
@@ -131,8 +134,22 @@ def _bike_near(area: str, p) -> tuple[dict | None, float]:
     return _cached(key, build)
 
 
+def _bike_pick_live(area: str, p, when) -> tuple[dict | None, float, int | None, str | None]:
+    """출발이 곧(60분 안)일 때 빌릴 대여소 고르기: 가까운 순으로 지금 자전거가 0대가 아닌 첫 곳.
+    대수를 모르는 대여소(실시간 자료 없음)는 있는 것으로 본다. 반환 (대여소, 거리 km, 지금 대수|None, 기준 시각|None).
+    BIKE_STATION_KM 안의 대여소가 모두 0대면 (None, inf, None, None) -> 따릉이를 쓰지 않는다."""
+    for d, b in data.bikes_near(area, p, BIKE_STATION_KM, 8):
+        n, as_of = bike_live.avail(b, when)
+        if n is None or n > 0:
+            return b, d, n, as_of
+    return None, float("inf"), None, None
+
+
 def leg_between(area: str, a, b, mode_hint: str | None = None) -> dict:
-    """두 지점 사이 이동 구간: walk | bike | bus."""
+    """두 지점 사이 이동 구간: walk | bike | bus.
+
+    mode_hint 가 "live:<출발 시각 ISO>" 이면 출발이 60분 안일 때 따릉이 실시간 대수를 본다: 빌릴 대여소가 0대면 다음으로 가까운
+    대수 있는 대여소, 없으면 따릉이 없이(도보·버스) 이어 간다. 대수를 알면 구간에 bike_from_avail·as_of 를 붙인다."""
     la, lb = geo.latlng(a), geo.latlng(b)
     km = geo.walk_km(la, lb)
     walk_min = float(math.ceil(km / geo.WALK_KMH * 60.0))
@@ -142,14 +159,21 @@ def leg_between(area: str, a, b, mode_hint: str | None = None) -> dict:
         return out
     sa, da = _bike_near(area, la)
     sb, db = _bike_near(area, lb)
+    av = as_of = None
+    if isinstance(mode_hint, str) and mode_hint.startswith("live:") and sa:
+        sa, da, av, as_of = _bike_pick_live(area, la, mode_hint[5:])
     if sa and sb and da <= BIKE_STATION_KM and db <= BIKE_STATION_KM and sa is not sb:
         ride_km = geo.walk_km(sa, sb)
         m = ride_km / geo.BIKE_KMH * 60.0 + geo.BIKE_DOCK_MIN + (da + db) * geo.ROUTE_FACTOR / geo.WALK_KMH * 60.0
         if km > WALK_MAX_KM or m + 5 < walk_min:
-            return {"mode": "bike", "minutes": float(math.ceil(m)), "distance_km": round(ride_km + (da + db) * 1.3, 2),
-                    "line": [[la[0], la[1]], [sa["lat"], sa["lng"]], [sb["lat"], sb["lng"]], [lb[0], lb[1]]],
-                    "bike_from": sa.get("name"), "bike_to": sb.get("name"),
-                    "bike_from_id": sa.get("id"), "bike_to_id": sb.get("id")}
+            leg = {"mode": "bike", "minutes": float(math.ceil(m)), "distance_km": round(ride_km + (da + db) * 1.3, 2),
+                   "line": [[la[0], la[1]], [sa["lat"], sa["lng"]], [sb["lat"], sb["lng"]], [lb[0], lb[1]]],
+                   "bike_from": sa.get("name"), "bike_to": sb.get("name"),
+                   "bike_from_id": sa.get("id"), "bike_to_id": sb.get("id")}
+            if av is not None:
+                leg["bike_from_avail"] = av
+                leg["as_of"] = as_of
+            return leg
     if km <= 2.6:
         return out
     m = float(math.ceil(km / 18.0 * 60.0 + 8.0))
@@ -283,12 +307,27 @@ class _Ctx:
         return v
 
     def leg(self, a: dict, b: dict) -> dict:
-        k = (a["key"], b["key"])
+        """a→b 구간. 동선이 지금부터 60분 안에 시작하면(q["t0"]) 따릉이 실시간 대수를 본다."""
+        live = _live_hint(self.q["t0"])
+        k = (a["key"], b["key"], bool(live))
         v = self._legs.get(k)
         if v is None:
-            v = leg_between(self.area, a, b)
+            v = leg_between(self.area, a, b, live) if live else leg_between(self.area, a, b)
             self._legs[k] = v
         return v
+
+
+def _live_hint(t) -> str | None:
+    """동선 시작 시각 t 가 지금부터 60분 안이고 실시간 자료가 켜져 있으면 leg_between 의 mode_hint, 아니면 None."""
+    if t is None or not bike_live.enabled():
+        return None
+    try:
+        t = geo.parse_iso(t)
+        if (t - geo.now_kst()).total_seconds() / 60.0 > bike_live.SOON_MIN:
+            return None
+    except (TypeError, ValueError):
+        return None
+    return "live:" + geo.iso(t)
 
 
 def _util(q, node, theme) -> float:
@@ -1457,8 +1496,9 @@ def assign_dispersion(packages: list[dict], n_buyers: int, user: dict | None = N
                     pass
             new_stops.append(s)
         legs = []
+        hint = _live_hint((pkg.get("meta") or {}).get("t0"))     # 동선이 곧 시작하면 따릉이 실시간 대수를 본다
         for i, (a, b) in enumerate(zip(new_stops, new_stops[1:])):
-            legs.append({"from": i + 1, "to": i + 2, **leg_between(area, a, b)})
+            legs.append({"from": i + 1, "to": i + 2, **(leg_between(area, a, b, hint) if hint else leg_between(area, a, b))})
         # ---- 귀가: 동승(확정) → 택시, 아니면 막차 가드레일 안의 지하철, 막차 이후면 대안표
         last = new_stops[-1]
         ride = None

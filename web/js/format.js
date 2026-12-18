@@ -183,3 +183,11 @@ export function euro(word) {
 }
 /** 서버 문장 속 "X(으)로"를 받침에 맞춰 고친다. 화면 표시 전용. */
 export const fixJosa = (text) => String(text ?? '').replace(/(\S+?)\(으\)로/g, (_, w) => `${w}${euro(w)}`);
+
+/** 따릉이 구간의 빌리는 곳 한 줄: "○○ 대여소 · 지금 자전거 7대". 대수는 서버가 알 때만(as_of 가 15분 안일 때) 붙인다. */
+export function bikeDockText(leg) {
+  if (!leg || leg.mode !== 'bike' || !leg.bike_from) return '';
+  const fresh = isNum(leg.bike_from_avail) && leg.as_of && Date.now() - new Date(leg.as_of).getTime() <= 15 * 60000;
+  const base = tt(`${leg.bike_from} 대여소`, `${leg.bike_from} dock`);
+  return fresh ? `${base}${tt(` · 지금 자전거 ${leg.bike_from_avail}대`, ` · ${leg.bike_from_avail} bikes now`)}` : base;
+}

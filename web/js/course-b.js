@@ -3,7 +3,7 @@
 // 자세히에서는 집에 가는 방법(home_plan.home_options)을 고를 수 있고, 고르면 타임라인·지도의 귀가 구간이 바뀐다.
 // 값은 서버가 준 것만 쓴다: 없는 노선·방면·출구는 빼고 그리며, 정가가 없으면 결제가만 보인다.
 import { tt } from './i18n.js';
-import { esc, won, hm, fmtDur, priceHTML, euro } from './format.js';
+import { esc, won, hm, fmtDur, priceHTML, euro, bikeDockText } from './format.js';
 import { lineColor } from './line-color.js';
 import { stopKind } from './routes-map.js';
 import { stopName } from './place-sheet.js';
@@ -211,7 +211,8 @@ function legRow(p, a, b) {
   const d = l && isNum(l.distance_km) ? dist(l.distance_km * 1000) : '';
   const word = mode === 'walk' ? tt(`걷기 ${fmtDur(m)}`, `Walk ${fmtDur(m)}`) : mode === 'bike' ? tt(`따릉이 ${fmtDur(m)}`, `Bike ${fmtDur(m)}`) : /taxi/.test(mode) ? tt(`택시 ${fmtDur(m)}`, `Taxi ${fmtDur(m)}`) : tt(`이동 ${fmtDur(m)}`, `${fmtDur(m)}`);
   const seg = /taxi/.test(mode) ? { c: TAXI, w: 6 } : { c: GREY, w: 3 };
-  return { type: 'move', mode: /taxi/.test(mode) ? 'taxi' : mode === 'bike' ? 'bike' : 'walk', seg, body: `<p class="cb-mv">${esc(word)}${d ? ` · ${esc(d)}` : ''}</p>` };
+  const bk = bikeDockText(l);
+  return { type: 'move', mode: /taxi/.test(mode) ? 'taxi' : mode === 'bike' ? 'bike' : 'walk', seg, body: `<p class="cb-mv">${esc(word)}${d ? ` · ${esc(d)}` : ''}</p>${bk ? `<p class="cb-bk">${esc(bk)}</p>` : ''}` };
 }
 
 /** 고른 코스의 모든 줄(자세히 기준). compact 는 정류장 줄만 남긴다. */
@@ -352,6 +353,8 @@ export function payListHTML(p, pr, eachOf, choice) {
   bd.filter((b) => b.separate_won != null && (b.separate_won > 0 || b.kind === 'car')).forEach((b) => {
     rows.push(`<div class="cb-pay-r is-apart"><dt>${esc(b.kind === 'car' ? tt('자차', 'Car') : tt('택시', 'Taxi'))}</dt><dd class="num">${esc(apartText(b))}</dd></div>`);
   });
+  const bike = bd.find((b) => /^따릉이/.test(String(b.name || '')) && isNum(b.list) && b.list > 0 && b.package === 0);
+  if (bike) rows.push(`<div class="cb-pay-r is-apart"><dt>${esc(tt('따릉이 1시간권', 'Bike 1-hour pass'))}</dt><dd class="num">${esc(won(bike.list))} · ${esc(tt('기준 요금, 따로 내요', 'standard fare, paid separately'))}</dd></div>`);
   const o = homeOptions(p)[pickedIndex(p, choice)];
   if (o && isNum(o.fare_won) && !bd.some((b) => /^귀가/.test(String(b.name || '')))) {
     const ride = (o.sections || []).find((s) => RIDE.has(s.mode));
