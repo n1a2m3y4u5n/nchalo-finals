@@ -7,6 +7,9 @@
 - 남윤수 (`n1a2m3y4u5n`): `server/`, `engine/`, `pipeline/`, `collector/`, 배포 파일. 배정 엔진, 백엔드, 실시간 데이터, 배포.
 - 백진원 (`jwbaik100`): `ml/`, `web/`. 혼잡도·수요 예측 모델, 화면.
 - `data/`, `docs/`, `contracts/`와 이 파일은 공동 소유이며, 두 사람 승인이 있어야 바뀐다.
+- 승인·머지 권한은 두 사람(과 각자의 에이전트) 모두에게 있다. 공동 개발이므로 상대 PR도 검토·승인·머지할 수 있다.
+- 담당 폴더는 "주로 맡는 곳"이다. 상대 담당 폴더를 고쳐야 하면 고쳐도 된다. 다만 PR 본문 첫 줄에 `[상대 폴더: 경로]`를 적고, 채널(`msg`)에 바로 알린다.
+- 그래도 이 파일과 `contracts/`(서버↔ML 규격)는 두 사람 승인이 있어야 바뀐다.
 
 ## 작업 순서
 
@@ -14,7 +17,7 @@
 2. 할 일은 반드시 이슈로 있어야 한다. 없으면 `python tools/agent.py new "제목" --area server|engine|ml|web|contract`로 만든다.
 3. 작업 전에 `python tools/agent.py claim <번호>`로 선점한다. 이 명령이 담당 지정, `in-progress` 라벨, 브랜치 생성을 한 번에 한다. 다른 사람이 잡은 이슈는 건드리지 않는다.
 4. 작은 단위로 커밋하고, 끝나면 `python tools/agent.py pr <번호>`로 PR을 연다. 본문에 `Closes #번호`가 자동으로 들어간다.
-5. PR을 열기 전에 `python tools/agent.py guard`로 남의 폴더를 건드렸는지 확인한다. 건드렸다면 그 변경은 빼고, 담당자에게 이슈로 요청한다.
+5. PR을 열기 전에 `python tools/agent.py guard`로 상대 담당 폴더를 건드렸는지 확인한다. 건드렸다면 PR 본문 첫 줄에 `[상대 폴더: 경로]`를 적고 채널에 알린다.
 6. 그만두거나 막히면 `python tools/agent.py release <번호> "이유"`로 놓는다. 인계할 내용은 `python tools/agent.py note <번호> "내용"`으로 남긴다.
 
 ## 에이전트끼리 대화
