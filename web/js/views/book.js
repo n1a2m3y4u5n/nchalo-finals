@@ -5,7 +5,7 @@
 import { tt } from '../i18n.js';
 import { findPackage, getState, HOMES } from '../state.js';
 import { esc, won, dateLabel, people, hm } from '../format.js';
-import { emptyBlock, errorBlock, ICON, spanText, homePlan } from '../ui.js';
+import { emptyBlock, errorBlock, ICON, spanText, homePlan, toast } from '../ui.js';
 import { createBooking, newIdempotencyKey, payBooking, myBookings, isLocal, localNoteHTML } from '../booking.js';
 import { shortTitle } from './packages.js';
 import { wave } from '../wave.js';
@@ -352,7 +352,8 @@ async function renderPay(root, pkgId, bookingId) {
       location.replace('#/my'); // 뒤로 가기로 결제 화면에 돌아오지 않게
       // 고른 코스는 다음 추천 순서에 쓰인다(서버가 결제 확정 때 반영). 취향 모델이 쓰인 목록에서만, 취소할 수 있게(262:1478)
       const pf = pkg && pkg.preference;
-      if (pf && pf.applied && pkg.plan_id) {
+      if (!(pf && pf.applied && pkg.plan_id)) toast(tt('예약했어요. 길 안내는 여기서 볼 수 있어요', 'Booked. Your route guide is here'));
+      else {
         tasteToast(tt('다음 추천 순서에 반영할게요', 'We will use this pick for the next order'), {
           undo: async () => {
             const r = await api.post(`/api/preference/choice/${encodeURIComponent(pkg.plan_id)}/undo`, {});

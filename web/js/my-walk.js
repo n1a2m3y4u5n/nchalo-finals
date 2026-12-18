@@ -4,7 +4,7 @@
 // 예약에는 회전 안내(turn-by-turn)가 없어 띠에는 "<가게>까지 걷는 중"을 쓴다.
 // b는 moveView()로 이 기기의 진행 상태(도착했어요·출발해요)와 고른 AI 안을 합친 예약이다.
 import { tt } from './i18n.js';
-import { esc, hm } from './format.js';
+import { esc, hm, fixJosa } from './format.js';
 import { ICON, toast } from './ui.js';
 import { api } from './api.js';
 import { stageMap, frame } from './stage.js';
@@ -24,12 +24,28 @@ export function isWalking(b) {
   if ((b.status !== 'in_progress' && b.status !== 'confirmed') || !phaseOf(b)) return false;
   return b.status === 'in_progress' || (b.checkins || []).length > 0 || !!(b.departure && Date.now() >= ms(b.departure.depart_at));
 }
+/** 길 안내를 열 수 있는 예약: 진행 중이거나 확정이고 가 볼 가게가 있다. */
+export function canGuide(b) { return (b.status === 'in_progress' || b.status === 'confirmed') && !!phaseOf(b); }
+/** 출발 전 미리보기: 길 안내는 열 수 있지만 아직 이동 중이 아니다. */
+export function isPreview(b) { return canGuide(b) && !isWalking(b); }
+const exitName = (b) => { const d = b.departure; return d ? (d.exit && d.exit.name) || d.gate || '' : ''; };
+/** 미리보기 위 띠: 알고 있는 값만 이어 붙인다(공연 끝 시각·출구·출발 시각). */
+function previewBanner(b, endIso) {
+  const d = b.departure;
+  if (!d || !d.depart_at) return tt('출발 시각과 출구는 공연이 끝나기 전에 정해져요', 'Your time and exit are set before the show ends');
+  const ex = exitName(b);
+  const end = endIso || null;
+  const a = [end ? tt(`${hm(end)} 공연 끝나면`, `After the ${hm(end)} show ends,`) : '', ex ? tt(fixJosa(`${ex}(으)로 나가요`), `leave by ${ex}`) : ''].filter(Boolean).join(' ');
+  return [a, tt(`출발 ${hm(d.depart_at)} 배정`, `Leave ${hm(d.depart_at)}`)].filter(Boolean).join(' · ');
+}
 function startPoint(b, phase) {
   if (phase.kind === 'stay') return { lat: phase.stop.lat, lng: phase.stop.lng };
   const stops = b.package.stops || [];
   const last = [...(b.checkins || [])].sort((x, y) => y.stop_index - x.stop_index)[0];
   const s = last && stops.find((x) => x.index === last.stop_index);
   if (s && typeof s.lat === 'number') return { lat: s.lat, lng: s.lng };
+  const ex = b.departure && b.departure.exit;
+  if (ex && typeof ex.lat === 'number' && typeof ex.lng === 'number') return { lat: ex.lat, lng: ex.lng }; // 첫 가게까지는 배정 출구에서 걷는다
   const o = b.package.origin;
   return o && typeof o.lat === 'number' ? { lat: o.lat, lng: o.lng } : null;
 }
@@ -66,9 +82,11 @@ function bannerText(b, ph) {
 /** extra: 시트 맨 아래에 붙일 HTML(후기). aiPill: 지도 위 "AI에게 묻기"(AI 도움 모듈이 넣는다). */
 export function walkHTML(b, extra = '', aiPill = '') {
   const ph = phaseOf(b);
-  return `<section class="wk mv" data-phase="${ph.kind}" aria-label="${esc(tt('이동 중', 'On the way'))}">
+  if (!ph) return '';
+  const pv = isPreview(b);
+  return `<section class="wk mv${pv ? ' is-preview' : ''}" data-phase="${ph.kind}" aria-label="${esc(tt('이동 중', 'On the way'))}">
     <div class="wk-map" data-role="wk-map" aria-label="${esc(tt('오늘 동선 지도', 'Map of tonight'))}"></div>
-    <div class="wk-banner" role="status"><span class="wk-go">${ph.kind === 'stay' ? ICON.clock : ICON.walk}</span><p data-role="wk-banner-text">${esc(bannerText(b, ph))}</p></div>
+    <div class="wk-banner" role="status"><span class="wk-go">${pv || ph.kind === 'stay' ? ICON.clock : ICON.walk}</span><p data-role="wk-banner-text">${esc(pv ? previewBanner(b) : bannerText(b, ph))}</p></div>
     <div class="mv-fabs">
       <button type="button" class="wk-fab" data-walk-close aria-label="${esc(tt('닫고 티켓 보기', 'Close and show the ticket'))}">${ICON.close}</button>
       ${aiPill}
@@ -95,7 +113,7 @@ function listHTML(b, m, walkInfo, hr) {
     const ride = m.segs.find((x) => x.kind === 'ride');
     rows.push(`<li class="mv-trip">${legsHTML(hr, { walk: m.hp && m.hp.walk_min, ride: ride ? (ride.b - ride.a) / MIN : NaN })}</li>`);
   };
-  const nowText = ph.kind === 'walk' ? tt(`지금 · ${ph.stop.name}까지 걷는 중`, `Now · walking to ${ph.stop.name}`) : tt(`지금 · ${ph.stop.name}에 있어요`, `Now · at ${ph.stop.name}`);
+  const nowText = m.preview ? tt(`출발 · ${exitName(b) ? `${exitName(b)}에서 ` : ''}${ph.stop.name}까지`, `Leave · to ${ph.stop.name}`) : ph.kind === 'walk' ? tt(`지금 · ${ph.stop.name}까지 걷는 중`, `Now · walking to ${ph.stop.name}`) : tt(`지금 · ${ph.stop.name}에 있어요`, `Now · at ${ph.stop.name}`);
   rows.push(`<li class="mv-row now"><span class="mv-t num">${esc(t2(m.now))}</span><span class="mv-dot now" aria-hidden="true"><i></i></span><span class="mv-name">${esc(nowText)}</span></li>`);
   const leg = (text, cls = '') => `<li class="mv-leg ${cls}"><span class="mv-line" aria-hidden="true"></span><span class="mv-legt">${cls.includes('ride') ? ICON.train : ICON.walk}${esc(text)}</span></li>`;
   m.segs.forEach((s) => {
@@ -124,6 +142,10 @@ function listHTML(b, m, walkInfo, hr) {
 /** 지도·시트를 붙인다. 반환: 정리 함수와 시간이 흐를 때 부르는 refresh. */
 export function mountWalk(el, b) {
   const ph = phaseOf(b);
+  if (!ph) return { refresh() {}, model: () => null, preview: false, watch: () => false, dispose() {} };
+  const preview = isPreview(b); // 출발 시각 전: 같은 화면을 읽기 전용으로 보인다(도착·출발 버튼 없음)
+  const depMs = b.departure ? ms(b.departure.depart_at) : NaN;
+  const clock = () => (preview && Number.isFinite(depMs) ? Math.max(Date.now(), depMs) : Date.now()); // 미리보기는 출발 시각에 나선다고 보고 센다
   const next = ph.stop;
   const start = startPoint(b, ph);
   const area = b.package.area || 'jamsil';
@@ -159,7 +181,7 @@ export function mountWalk(el, b) {
     });
     if (start) {
       pts.push([start.lat, start.lng]);
-      L.marker([start.lat, start.lng], { icon: L.divIcon({ className: 'wk-me', html: '<span></span><i></i>', iconSize: [44, 44], iconAnchor: [22, 22] }), interactive: false, keyboard: false, zIndexOffset: 1000 }).addTo(layer);
+      if (!preview) L.marker([start.lat, start.lng], { icon: L.divIcon({ className: 'wk-me', html: '<span></span><i></i>', iconSize: [44, 44], iconAnchor: [22, 22] }), interactive: false, keyboard: false, zIndexOffset: 1000 }).addTo(layer);
     }
   }
   // 공연장 출구(#348): 모든 출구를 작게, 배정 출구는 파랗게 + 첫 가게까지 점선. 첫 가게에 닿기 전에만 화면에 담는다.
@@ -181,7 +203,7 @@ export function mountWalk(el, b) {
   if (map && hr) {
     const lastStop = (b.package.stops || []).filter((s) => typeof s.lat === 'number').pop();
     homeDraw = drawHome(L, layer, hr, map);
-    if (lastStop && lastStop.index === next.index) homeDraw.pts.forEach((p) => pts.push(p));
+    if (lastStop && (preview || lastStop.index === next.index)) homeDraw.pts.forEach((p) => pts.push(p));
     map.on('moveend', () => homeDraw.place());
   }
   const fit = () => { if (map && pts.length) { const p = pad(); frame(map, pts, { top: p.top, under: p.under, side: 48, right: p.right, maxZoom: 17 }); } if (homeDraw) homeDraw.place(); };
@@ -202,6 +224,7 @@ export function mountWalk(el, b) {
   function countMin(node) {
     if (!node || walkCur == null || ph.kind !== 'walk') return;
     const to = Math.max(1, Math.round(walkCur));
+    if (preview && !cu) cu = { done: true };
     if (!cu && !reduced() && !transit) {
       const dep = b.departure ? ms(b.departure.depart_at) : NaN;
       const plan = Math.round((ms(next.eta) - dep) / MIN);
@@ -216,8 +239,9 @@ export function mountWalk(el, b) {
   }
   const paint = () => {
     if (!alive) return;
-    const now = Date.now();
+    const now = clock();
     const m = nightModel(b, ph, walkCur, legs, now);
+    m.preview = preview;
     const nx = afterStop(b, next);
     let big = '';
     let l1 = '';
@@ -245,7 +269,8 @@ export function mountWalk(el, b) {
       const wm = Math.round(transit.walk_min);
       trHTML = `<p class="mv-tr" data-tick="tr2">${esc(stn ? tt(`대중교통 약 ${Math.round(transit.minutes)}분 (추정) · 도보 ${wm}분은 멀어요 · ${stn}`, `Transit ~${Math.round(transit.minutes)} min (est.) · ${stn}`) : tt(`대중교통 약 ${Math.round(transit.minutes)}분 (추정) · 도보 ${wm}분은 멀어요`, `Transit ~${Math.round(transit.minutes)} min (est.)`))}</p>`;
     }
-    const [endL, endR] = endsText(b, m);
+    const [endL0, endR] = endsText(b, m);
+    const endL = preview ? tt(`${t2(now)} 출발`, `Leave ${t2(now)}`) : endL0;
     const np = needlePct(m);
     body.innerHTML = `<div class="mv-hero">
         ${big ? `<p class="mv-min num" data-tick="min">${big}</p>` : ''}
@@ -253,16 +278,16 @@ export function mountWalk(el, b) {
       </div>
       ${trHTML}
       <div class="mv-night">
-        <p class="mv-nowlab num" style="--x:${np.toFixed(2)}">${esc(tt(`지금 ${t2(now)}`, `Now ${t2(now)}`))}</p>
+        <p class="mv-nowlab num" style="--x:${np.toFixed(2)}">${esc(preview ? tt(`출발 ${t2(now)}`, `Leave ${t2(now)}`) : tt(`지금 ${t2(now)}`, `Now ${t2(now)}`))}</p>
         <div class="mv-bar" data-role="wk-bar" aria-hidden="true">${barHTML(m, bar.W)}</div>
         <p class="mv-ends num"><span>${esc(endL)}</span><span>${esc(endR)}</span></p>
       </div>
       <ol class="sr-only">${m.segs.filter((s) => s.kind === 'stay').map((s) => `<li>${esc(t2(s.a))} ${esc(s.s.name)}</li>`).join('')}</ol>
-      <button type="button" class="mv-primary" data-move-advance>${esc(btn)}</button>
+      ${preview ? `<p class="mv-hold" data-role="wk-hold">${esc(Number.isFinite(depMs) ? tt(`${t2(depMs)} 출발 시각이 되면 여기서 누를 수 있어요`, `You can tap here once it is ${t2(depMs)}`) : tt('출발 시각이 정해지면 여기서 누를 수 있어요', 'You can tap here once your time is set'))}</p>` : `<button type="button" class="mv-primary" data-move-advance>${esc(btn)}</button>`}
       <hr class="mv-hr">
       ${listHTML(b, m, { dist }, hr)}
       ${b.move && b.move.plan ? `<p class="mv-planned">${esc(tt('AI가 바꾼 일정으로 보고 있어요. 새 가게는 예약 할인·체크인에 들어 있지 않아요.', 'Showing the plan changed with AI. New places are not covered by the booking discount or check-in.'))} <button type="button" class="mv-undo" data-move-undo>${esc(tt('원래 일정 보기', 'Show the original plan'))}</button></p>` : ''}
-      <button type="button" class="mv-late" data-move-late>${ICON.chat}<span>${esc(tt('가게에 조금 늦는다고 알리기', 'Tell the shop I will be a bit late'))}</span></button>`;
+      ${preview ? '' : `<button type="button" class="mv-late" data-move-late>${ICON.chat}<span>${esc(tt('가게에 조금 늦는다고 알리기', 'Tell the shop I will be a bit late'))}</span></button>`}`;
     bus.apply();
     tickScan(body, seen);
     countMin(body.querySelector('.mv-min'));
@@ -271,15 +296,23 @@ export function mountWalk(el, b) {
   };
   paint();
   fit();
+  // 미리보기 띠에 공연 끝 시각을 더한다(행사 목록 /api/events 의 end). 못 받으면 띠는 그대로 둔다.
+  if (preview && b.event_id && b.departure) {
+    api.optional('GET', '/api/events').then((list) => {
+      const e = Array.isArray(list) ? list.find((x) => x.id === b.event_id) : null;
+      const bt = el.querySelector('[data-role="wk-banner-text"]');
+      if (alive && e && e.end && bt) bt.textContent = previewBanner(b, e.end);
+    }).catch(() => {});
+  }
 
-  const from = ph.kind === 'walk' ? start : null;
+  const from = ph.kind === 'walk' ? start : null; // 미리보기는 출구(없으면 공연장)에서 첫 가게까지
   if (from) {
     api.route(area, from, next, 'walk').then((r) => {
       if (!alive) return;
       transit = transitOf(r);
       if (transit) {
         walkCur = transit.minutes;
-        const bt = el.querySelector('[data-role="wk-banner-text"]');
+        const bt = preview ? null : el.querySelector('[data-role="wk-banner-text"]');
         if (bt) bt.textContent = tt(`${next.name}까지 대중교통 추천`, `Take transit to ${next.name}`);
         const go = el.querySelector('.wk-go');
         if (go) go.innerHTML = ICON.train;
@@ -343,5 +376,5 @@ export function mountWalk(el, b) {
     navigator.geolocation.getCurrentPosition((p) => { if (map) map.panTo([p.coords.latitude, p.coords.longitude]); },
       () => toast(tt('위치를 가져오지 못했어요. 위치 권한을 확인해 주세요.', 'Could not get your location. Check the location permission.')), { timeout: 8000, maximumAge: 30000 });
   });
-  return { refresh: paint, model: () => nightModel(b, ph, walkCur, legs, Date.now()), dispose: () => { alive = false; bus.dispose(); if (ro) ro.disconnect(); if (map) map.remove(); } };
+  return { refresh: paint, model: () => nightModel(b, ph, walkCur, legs, clock()), preview, watch: () => isWalking(b), dispose: () => { alive = false; bus.dispose(); if (ro) ro.disconnect(); if (map) map.remove(); } };
 }
