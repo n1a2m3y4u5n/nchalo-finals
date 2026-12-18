@@ -135,7 +135,7 @@ export function placeLabels(map, stops, { onPick, pins = [] } = {}) {
       let best = null;
       for (const pos of ['r', 'l', 'a', 'b']) {
         const rect = { ...cand[pos], w, h };
-        const out = rect.x < 4 || rect.x + w > size.x - 60 || rect.y < 4 || rect.y + h > size.y - 4;
+        const out = rect.x < 4 || rect.x + w > size.x - 60 || rect.y < 4 || rect.y + h > size.y - 30;
         const score = (out ? 1e6 : 0) + [...taken, ...placed].filter((q) => !(q.x === mine.x && q.y === mine.y)).reduce((n, q) => n + (hit(rect, q) ? Math.max(1, Math.min(rect.x + w, q.x + q.w) - Math.max(rect.x, q.x)) * Math.max(1, Math.min(rect.y + h, q.y + q.h) - Math.max(rect.y, q.y)) : 0), 0);
         if (!best || score < best.score) best = { pos, rect, score };
         if (score === 0) break;
