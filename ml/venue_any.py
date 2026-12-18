@@ -6,7 +6,7 @@
 공연장 합산 p_event(역 중 최댓값)와 if_event(초과 승차 합, 중앙값·90% 분위 합).
 표는 ml/models/venue_any.json(python -m ml.train_venue_any 로 만든다). 표준 라이브러리만 쓴다.
 
-한계: OA-12921 은 서울교통공사(1~8호선) 역만 있다 → 9호선·신분당·공항철도·경의중앙 역은 빠진다(`coverage_note`).
+한계: 서울교통공사 1~8호선(OA-12921)과 9호선 2·3단계(OA-22441)만 있다 → 9호선 1단계·신분당·공항철도·코레일 역은 빠진다.
 역의 튀는 밤은 그 역 근처 어떤 행사든 섞인다(공연장 하나만의 값이 아님). 기존 4곳(POI109·106·127·105)은
 ml.event_forecast.event_prob 가 더 정확하다(행사장별 2년 판정).
 """
@@ -21,7 +21,7 @@ from pathlib import Path
 MODEL_PATH = Path(__file__).resolve().parent / "models" / "venue_any.json"
 RADIUS_M, FALLBACK_M, FALLBACK_N = 800.0, 1500.0, 2
 LOW_HISTORY = 5
-COVERAGE_NOTE = "서울교통공사 1~8호선 역만(9호선·신분당·공항철도·경의중앙 등 빠짐)"
+COVERAGE_NOTE = "서울교통공사 1~8호선·9호선 2·3단계 역만(9호선 1단계·신분당·공항철도·코레일 등 빠짐)"
 
 
 @lru_cache(maxsize=1)

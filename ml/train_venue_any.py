@@ -1,7 +1,8 @@
-"""서울 전 지하철역 행사 밤 표 만들기 (#306). 실행: python -m ml.train_venue_any [OA-12921 2025 CSV 경로]
+"""서울 전 지하철역 행사 밤 표 만들기 (#306). 실행: python -m ml.train_venue_any [OA-12921 2025 CSV] [OA-22441 2025 CSV]
 
 공연장 예측을 과거 자료가 있는 4곳에서 서울 어느 공연장이든으로 넓히려고, 역마다 같은 표를 만든다.
-1) OA-12921(서울교통공사 역별·일별·시간대별 승하차, 2025)에서 역 이름별(호선 합) 날짜별 21~23시 승차.
+1) OA-12921(서울교통공사 1~8호선 역별·일별·시간대별 승하차, 2025)과 OA-22441(9호선 2·3단계 언주~중앙보훈병원 13역,
+   "순승차")에서 역 이름별(호선 합) 날짜별 21~23시 승차. 9호선 파일은 경로를 줄 때만 더한다.
 2) log1p 승차 → 요일 중앙값 + 월 보정 기준선 → z = 잔차 / 아래쪽 잔차 퍼짐(1.4826·중앙값, 하한 0.10).
    깨끗한 밤만으로 네 번 다시. 시즌 행사 역(종합운동장형)은 비시즌 밤만으로 기준선(detect 설명). linger 의 혼합 EM 대신 고정 문턱.
 3) 행사 밤 = z ≥ 2.5 (기존 4곳 linger 판정과 겹침이 3.0 보다 높아서 고름, 지표 파일 agreement). 역마다 요일×월 계층 빈도(#195 hier_table, a1=30, a2=10)로 행사 밤 확률 표.
@@ -12,6 +13,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import re
@@ -39,19 +41,28 @@ def norm(name: str) -> str:
     return n
 
 
-def boardings(content: bytes) -> dict[str, np.ndarray]:
-    """역 이름(호선 합) → 365일 21~23시 승차. 365일이 다 있는 역만."""
-    acc: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+def boardings(content: bytes, line9: bytes | None = None) -> dict[tuple[str, str], np.ndarray]:
+    """(역 이름, 호선) → 365일 21~23시 승차. 365일이 다 있는 줄만.
+
+    OA-12921 열 22·23 = 21-22·22-23시. OA-22441(9호선 2·3단계)은 열 6+시 → 27·28, 구분 '순승차'.
+    """
+    acc: dict[tuple, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     for r in csv.reader(io.StringIO(content.decode("cp949"), newline="")):
         if len(r) > 23 and r[5] == "승차" and r[1][:4] == "2025":
             try:
-                acc[norm(r[4])][r[1]] += int(r[22]) + int(r[23])
+                acc[(norm(r[4]), r[2])][r[1]] += int(r[22]) + int(r[23])
+            except ValueError:
+                continue
+    for r in csv.reader(io.StringIO(line9.decode("cp949"), newline="")) if line9 else []:
+        if len(r) > 28 and r[5] == "순승차" and r[1][:4] == "2025":
+            try:
+                acc[(norm(r[4]), "9호선")][r[1]] += int(r[27]) + int(r[28])
             except ValueError:
                 continue
     out = {}
-    for name, by_day in acc.items():
+    for key, by_day in acc.items():
         if len(by_day) >= 360:
-            out[name] = np.array([by_day.get(d.isoformat(), np.nan) for d in DAYS], dtype=float)
+            out[key] = np.array([by_day.get(d.isoformat(), np.nan) for d in DAYS], dtype=float)
     return out
 
 
@@ -164,18 +175,24 @@ def agreement(flags: dict[str, np.ndarray]) -> dict:
     return out
 
 
-def build(content: bytes) -> tuple[dict, dict]:
-    board = boardings(content)
+def build(content: bytes, line9: bytes | None = None) -> tuple[dict, dict]:
+    board = boardings(content, line9)
     coords = {s["name"]: s for s in json.loads((ROOT / "data" / "stations_seoul.json").read_text(encoding="utf-8"))["subway"]}
+    by_name: dict[str, list] = defaultdict(list)
+    for (name, _line), x in sorted(board.items()):
+        by_name[name].append((x, *detect(x)))
     flags, stations, unmatched = {}, {}, []
-    for name, x in sorted(board.items()):
-        ev, base, heavy = detect(x)
+    for name, rows in sorted(by_name.items()):
+        # 호선마다 따로 판정하고 어느 한 줄이라도 튀면 그 역의 행사 밤(9호선처럼 큰 줄이 작은 줄 신호를 덮지 않게)
+        ev = np.logical_or.reduce([r[1] for r in rows])
+        heavy = any(r[3] for r in rows)
+        x = np.sum([r[0] for r in rows], axis=0)
         flags[name] = ev
         s = coords.get(name) or coords.get(name.removesuffix("역"))
         if not s:
             unmatched.append(name)
             continue
-        excess = (x - base)[ev]
+        excess = np.sum([np.clip(r[0] - r[2], 0, None) for r in rows], axis=0)[ev]
         q = [int(round(v)) for v in np.percentile(excess, [50, 80, 90])] if len(excess) >= 3 else None
         stations[name] = {"lat": s["lat"], "lng": s["lng"], "lines": s.get("lines"), "events": int(ev.sum()), "season_heavy": heavy,
                           "base_median": int(round(float(np.nanmedian(x)))), "excess_q": q}
@@ -183,9 +200,10 @@ def build(content: bytes) -> tuple[dict, dict]:
     tab = hier_table(rows, A1, A2)
     for n in stations:
         stations[n]["p"] = [[round(v, 3) for v in row] for row in tab[n]]
-    model = {"model_id": "venue-any-0.1", "built_from": "OA-12921 2025 (서울교통공사 1~8호선·9호선 2·3단계)",
+    model = {"model_id": "venue-any-0.1", "built_from": "OA-12921 2025 (서울교통공사 1~8호선)"
+             + (" + OA-22441 2025 (9호선 2·3단계)" if line9 else ""),
              "window": "21~23시 승차", "rule": f"강건 z ≥ {Z_EVENT:g}", "a1": A1, "a2": A2, "stations": stations}
-    metrics = {"model_id": model["model_id"], "stations_in_csv": len(board), "stations_matched": len(stations),
+    metrics = {"model_id": model["model_id"], "stations_in_csv": len(by_name), "station_lines": len(board), "stations_matched": len(stations),
                "unmatched": unmatched, "holdout_alt_weeks": holdout({n: flags[n] for n in stations}),
                "agreement_with_linger_2025": agreement(flags)}
     return model, metrics
@@ -193,8 +211,11 @@ def build(content: bytes) -> tuple[dict, dict]:
 
 def main(argv: list[str]) -> None:
     content, sha = load(argv[1] if len(argv) > 1 else None)
-    model, metrics = build(content)
+    line9 = Path(argv[2]).read_bytes() if len(argv) > 2 else None
+    model, metrics = build(content, line9)
     metrics["sha256"] = sha
+    if line9:
+        metrics["sha256_oa22441"] = hashlib.sha256(line9).hexdigest()
     model["sha256"] = sha
     OUT.write_text(json.dumps(model, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     OUT_METRICS.write_text(json.dumps(metrics, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
