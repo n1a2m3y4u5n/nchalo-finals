@@ -12,6 +12,35 @@ const secNo = (id) => { const m = /(\d+)/.exec(String(id || '')); return m ? Num
 const alleyOf = (nm) => (/골목/.test(nm) ? nm : `${nm} 골목상권`);
 const f1 = (v) => (isNum(v) ? String(Math.round(v * 10) / 10).replace(/\.0$/, '') : null);
 const wonCell = (n) => (isNum(n) ? (n === 0 ? '0원' : n >= 1e8 ? wonShort(n) : n >= 1e4 ? `${num(Math.round(n / 1e4))}만원` : won(n)) : '—');
+// 저장된 목 응답이나 예전 서버 응답에 내부 파일명·영문 키·수식이 남아 있으면 한국어로 풀어 쓴다
+export function cleanAssumption(s) {
+  let t = String(s || '');
+  if (!/(transit\.json|last_trains|all_at_once|lp_bound|uptake_sensitivity|expected_compliance|exp\(|min\(|linger|OA-\d+|Σ)/.test(t)) return t;
+  if (/승강장 처리용량\s*=/.test(t)) {
+    return '승강장 처리용량은 각 호선의 양방향 열차 횟수와 칸 수, 칸당 정원 160명, 열차당 추가로 탈 수 있는 비율 50%(혼잡도 한계 150%에서 도착 열차 탑승률 100%를 뺀 값)을 곱해 합산해요. 2호선(5분 간격·10량) 기준 시간당 19,200명이며, 종합운동장역 2호선 실측 최대 시간당 승차 인원(2023년 6월 30일 18,966명·2025년 5월 7일 14,818명) 이상이에요.';
+  }
+  if (/유효 처리용량\s*=\s*min\(/.test(t)) {
+    return '환승역은 관객이 몰리는 호선 비율에 따라 가장 먼저 포화되는 호선을 기준으로 유효 처리용량을 계산해요. 올림픽공원역은 9호선 72%·5호선 28%, 종합운동장역은 2호선 96%·9호선 4% 비중을 적용했고, 호선별 혼잡 자료가 없는 역은 각 호선 처리용량을 더했어요.';
+  }
+  if (/수용률\s*=.*exp\(/.test(t)) {
+    return '쿠폰 금액 후보는 0, 2,000, 3,000, 4,000, 5,000원이에요. 보상 없이 남는 비율은 4%로 두고, 금액이 커질수록 수용률이 완만하게 올라 약 4,600원(500엔)에서 65%에 이르도록 설정한 참고 시나리오예요(고베 설문 결과를 참고한 가정이며 원문 수식은 아니에요). 쿠폰 금액은 역 대기 비용(1인당 분당 400원, 시간당 12,000원에 대기 가중치 2배 적용)과 예상 쿠폰 지출을 합쳐 가장 적은 쪽으로 골라요.';
+  }
+  t = t
+    .replace(/\s*\(transit\.json\s+last_trains\)/g, ' (저장된 역별 막차 시각 기준)')
+    .replace(/transit\.json\s*시간대별\s*승하차\s*[×x]\s*0\.5/g, '저장된 시간대별 승하차 인원의 50%')
+    .replace(/transit\.json/g, '저장된 지하철 시간표')
+    .replace(/last_trains/g, '역별 막차 시각')
+    .replace(/\(all_at_once\)/g, '')
+    .replace(/all_at_once/g, '한꺼번에 퇴장')
+    .replace(/\(lp_bound\)/g, '')
+    .replace(/lp_bound/g, '연속 완화 비교값')
+    .replace(/waves_expected_compliance\.no_reward_uptake_sensitivity\s*에\s*있다/g, '별도 민감도 항목으로 함께 계산해 두었어요')
+    .replace(/expected_compliance_no_reward|no_reward_uptake_sensitivity|uptake_sensitivity/g, '무보상 수용률 민감도')
+    .replace(/\(E2,\s*linger\s*v2\)/gi, '')
+    .replace(/,\s*OA-\d+/g, '')
+    .replace(/\(OA-\d+\)/g, '');
+  return t.replace(/\s{2,}/g, ' ').trim();
+}
 
 export async function mount(el, ctx) {
   const def = AREA_DEFAULTS[ctx.area] || AREA_DEFAULTS.jamsil;
@@ -95,7 +124,7 @@ export async function mount(el, ctx) {
       ['쿠폰 지출', '0원', '0원', wonCell(x.budget)],
     ];
     const table = `<table class="c29-cmp"><caption class="sr-only">한꺼번에, 나눠서, 쿠폰만 퇴장했을 때 비교</caption><thead><tr>${head.map(([t, c]) => `<th scope="col"${c ? ` class="${c}"` : ''}>${esc(t)}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map((r) => `<tr><th scope="row">${esc(r[0])}</th>${r.slice(1).map((v, i) => `<td${i === 1 ? ' class="rec"' : ''}>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      <tbody>${rows.map((r) => `<tr><th scope="row">${esc(r[0])}</th>${r.slice(1).map((v, i) => `<td data-col="${esc(head[i + 1][0])}"${i === 1 ? ' class="rec"' : ''}>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 
     const egress = (x.params && x.params.egress_min) || 8;
     const o = secs.map((s) => mins(x.end, s.release_time));
@@ -117,8 +146,8 @@ export async function mount(el, ctx) {
           <div data-role="arr" class="c29-arr"></div>
         </div>
       </section>
-      <p class="c29-note">관객 전원이 몇 분 안에 한 역으로 가는 가정의 스트레스 시나리오예요. 실측 대기열이 아니고, 쿠폰 수용률은 가정이에요.${env.via !== 'live' ? ' 서버가 답하지 않아 저장된 계산 결과를 보여 줘요.' : ''}</p>
-      ${x.assumptions.length ? `<details class="c29-asm"><summary>계산에 쓴 가정 보기</summary><ul>${x.assumptions.map((s) => `<li>${esc(s)}</li>`).join('')}</ul></details>` : ''}`;
+      <p class="c29-note">관객 전원이 몇 분 안에 한 역으로 몰릴 때를 가정한 계산이에요. 실측 대기열이 아니고, 쿠폰 수용률도 가정이에요.${env.via !== 'live' ? ' 서버가 답하지 않아 저장된 계산 결과를 보여 줘요.' : ''}</p>
+      ${x.assumptions.length ? `<details class="c29-asm"><summary>계산에 쓴 가정 보기</summary><ul>${x.assumptions.map((s) => `<li>${esc(cleanAssumption(s))}</li>`).join('')}</ul></details>` : ''}`;
     const r = x.reduction || {};
     const ans = $('[data-role="answer"]');
     if (ans) { ans.className = 'c29-sr'; ans.textContent = `${num(x.attendance)}명을 ${num(secs.length)}개 구역으로 나눠 내보내면 역 최대 줄이 ${pct(r.queue_max_pct, 0)} 짧아져요.`; }
