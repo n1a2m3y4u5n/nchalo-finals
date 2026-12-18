@@ -234,7 +234,6 @@ export async function render(root) {
           </div>
         </div>
       </section>
-      <div class="home-vn" data-role="venue-now"></div>
       <section class="trend" data-role="trend" aria-labelledby="trend-h">
         <div class="trend-head"><h2 id="trend-h">${esc(tt('지금 뜨는 동선', 'Trending routes'))}</h2>
           <button type="button" class="trend-what" data-role="hype-what" aria-haspopup="dialog">${esc(tt('인기 점수란?', 'What is the buzz score?'))}</button></div>
