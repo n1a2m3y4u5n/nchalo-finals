@@ -1,6 +1,7 @@
 /* 홈 탑승권 시트 (#660, js/home-sheet.js): 휴대폰·태블릿에서 손잡이를 끌거나 눌러 지도 칸을 peek / 기본 / full 로 바꾼다.
  * PC(1024~)는 탑승권이 지도 옆 칸이라 손잡이를 감춘다. */
 .hs-handle { display: none; }
+.bp-fold { display: flex; flex-direction: column; gap: 24px; } /* 경로·정보 줄을 묶은 칸: 모든 너비에서 예전과 같은 간격 */
 
 @media (max-width: 1023px) {
   .hs-handle {
@@ -24,7 +25,7 @@
 
   /* 접는 칸: 경로·정보 줄. 포커스 링이 잘리지 않게 안쪽 여백 4px 를 바깥 여백으로 되돌린다 */
   .bp-fold {
-    display: flex; flex-direction: column; gap: 24px; overflow: hidden; padding: 4px; margin: -4px;
+    overflow: hidden; padding: 4px; margin: -4px;
     max-height: calc(var(--hs-fold-h, 400px) + 40px);
     transition: max-height 220ms var(--nc-ease-sheet, cubic-bezier(0.32, 0.72, 0, 1)), margin 220ms var(--nc-ease-sheet, cubic-bezier(0.32, 0.72, 0, 1)), padding 220ms var(--nc-ease-sheet, cubic-bezier(0.32, 0.72, 0, 1)), opacity 160ms ease;
   }
