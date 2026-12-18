@@ -141,6 +141,14 @@ class EndpointTests(unittest.TestCase):
         self.assertEqual(self.seen, [])  # 외부 호출 없음
 
     @mock.patch.dict(os.environ, {"SEOUL_API_KEY": "SECRETKEY123"})
+    def test_source_model_skips_live_key(self):
+        c = self.make(self.sample_ok)
+        body = c.get("/api/realtime/POI109?source=model").json()
+        self.assertIs(body["simulated"], True)  # 키가 있어도 예측 모델 값(콘솔 거점 목록과 같은 기준)
+        self.assertEqual(self.seen, [])
+        self.assertEqual(c.get("/api/realtime/POI109?source=x").status_code, 422)
+
+    @mock.patch.dict(os.environ, {"SEOUL_API_KEY": "SECRETKEY123"})
     def test_env_key_used_for_any_code(self):
         c = self.make(self.sample_ok)
         body = c.get("/api/realtime/POI109").json()

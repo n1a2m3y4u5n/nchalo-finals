@@ -516,7 +516,8 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
         return ok(out)
 
     @app.get("/api/realtime/{code}")
-    async def realtime_city(code: str, scale: str | None = Query(None, pattern="^area_night$")):
+    async def realtime_city(code: str, scale: str | None = Query(None, pattern="^area_night$"),
+                            source: str | None = Query(None, pattern="^model$")):
         code = code.strip().upper()
         if not CODE_RE.match(code):
             raise ApiError(422, "장소 코드 형식이 올바르지 않습니다 (예: POI009).", {"field": "code"})
@@ -527,7 +528,8 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
         async def simulate(c: str) -> dict:
             return await run_in_threadpool(simulated_realtime, st, c)
 
-        out = await st.realtime.get(code, simulate)
+        # source=model: 실시간 키가 있어도 혼잡 예측 모델 값만(콘솔이 거점 목록과 같은 기준으로 시간대별 막대를 그릴 때)
+        out = await simulate(code) if source == "model" else await st.realtime.get(code, simulate)
         if scale and out.get("simulated") is not False:  # 실측이 아닌 예측값만 콘솔용 상대 지수로(#550)
             out = await run_in_threadpool(console_realtime, st, code, out)
         return ok(out)

@@ -916,3 +916,5 @@ details.cx-twin[open] > summary { margin-bottom: var(--nc-space-2); }
   .c29-live { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   .c29-live-r { max-width: none; }
 }
+.c29-livepop { margin-top: 6px; font-size: 15px; color: var(--cx-sub); font-variant-numeric: tabular-nums; }
+.c29-livepop b { color: var(--cx-text); }

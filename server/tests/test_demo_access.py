@@ -69,7 +69,7 @@ def test_real_code_login_unchanged(app):
     assert c.post("/api/organizer/login", json={"code": "wrong"}).status_code == 403
     r = c.post("/api/organizer/login", json={"code": FAKE_CODE})
     assert r.status_code == 200 and r.json() == {"ok": True}
-    assert c.get("/api/demo/whoami").json() == {"shop_demo": False, "org_demo": False}
+    assert c.get("/api/demo/whoami").json() == {"shop_demo": False, "org_demo": False, "org": True}
     # 코드 로그인은 쓰기 동작도 된다
     assert c.post("/api/organizer/demo/reset", json={"end_in_min": 20}).status_code == 200
     live = c.get("/api/organizer/live").json()

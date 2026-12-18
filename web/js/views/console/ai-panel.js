@@ -189,10 +189,13 @@ export function mountPanel(host, opts = {}) {
       <ul class="cxai-sugg">${SUGGESTED.map((q) => `<li><button type="button" data-q="${esc(q)}"><span>${esc(q)}</span><span aria-hidden="true">→</span></button></li>`).join('')}</ul>
       <p class="cxai-uses">${esc(eventName ? `${eventName} 기준으로 답해요. ` : '')}쓰는 자료: ${esc(USES)}.</p>`;
   }
-  fetch('/api/organizer/events', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
-    const e = d && (d.events || []).find((x) => x.id === d.default_event_id);
-    if (e && e.name) { eventName = e.name; if (body.querySelector('.cxai-sugg')) empty(); }
-  }).catch(() => {});
+  // 주최사 세션이 있을 때만 행사 이름을 묻는다(세션 없이 부르면 403 이 콘솔에 남는다). whoami 는 늘 200.
+  fetch('/api/demo/whoami', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null))
+    .then((w) => (w && w.org ? fetch('/api/organizer/events', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)) : null))
+    .then((d) => {
+      const e = d && (d.events || []).find((x) => x.id === d.default_event_id);
+      if (e && e.name) { eventName = e.name; if (body.querySelector('.cxai-sugg')) empty(); }
+    }).catch(() => {});
   empty();
 
   function busy(on) {
