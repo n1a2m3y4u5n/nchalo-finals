@@ -636,6 +636,7 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
     booking_store = register_booking_routes(app, deps)  # 본선: 예약·QR·체크인·주최사·시연 (contracts/api.md)
     deps.booking_store = booking_store  # 컨시어지가 /api/parse 와 같은 시연 행사 규칙을 쓴다(#83)
     preference = register_preference_routes(app, deps, booking_store)  # 취향 모델 연결·가상 일행 시연 (#127)
+    deps.preference = preference  # 컨시어지 동선도 같은 취향 순서·노출 기록
 
     # ---------------------------------------------------------------- 그 밖
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"],

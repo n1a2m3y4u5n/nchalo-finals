@@ -86,7 +86,14 @@ def models() -> list[dict]:
          "purpose": ("엔진이 만든 후보 안에서 순서만 바꾼다(앞 두 자리 평균 점수, 세 번째 자리 탐색). "
                      "선택·후기 실측이 0건이라 추천 정확도 향상은 주장하지 않는다"),
          "type": "베이지안 로지스틱(정규 근사 갱신)", "status": "implemented", "inputs": [], "wired": True,
-         "wired_at": "server/main.py /api/plan (server/preference.rank_packages)"},
+         "wired_at": "server/main.py /api/plan, server/ai.py /api/concierge (server/preference.rank_packages)"},
+        {"id": "ml-exit-total", "name": "행사 귀가 총량 예측", "module": "ml.exit_total",
+         "purpose": ("행사장 역 21~23시 초과 승차 총량과 80·90% conformal 구간(학습한 4곳만). 콘솔은 달력만 쓰는 전날 값이다: "
+                     "2025 검증 MAE 3,241명·오차율 중앙값 57%(장소별 중앙값 기준선 3,873명), 80% 구간 포함률 0.814지만 "
+                     "폭이 상한÷하한 19배라 넓다. 당일 값(MAE 1,496명)은 다음 날 나오는 하차 값을 쓴 사후 상한이라 쓰지 않는다"),
+         "type": "계층 축소 로그 평균 + split conformal(exit-total-0.1)", "status": "implemented",
+         "inputs": ["OA-12921"], "wired": True,
+         "wired_at": "server/booking.py exit_forecast (주최사 콘솔 귀가 예상, 학습하지 않은 장소는 숨김)"},
         {"id": "ml-ride-match", "name": "동승 성사 확률", "module": "ml.ride_match",
          "purpose": "귀가지·성별·일행·구매자 수·종료 창으로 같은 밤 동승 조가 생길 확률(모의 구매자 라벨, 실측 아님)",
          "type": "로지스틱 회귀 + isotonic 보정", "status": "implemented", "inputs": ["OA-22300"], "wired": True,
@@ -99,8 +106,9 @@ def models() -> list[dict]:
         {"id": "plogging-cnn", "name": "봉투 채움 이미지 분류기", "purpose": "수거 사진으로 학습한 CNN으로 v0 대체",
          "type": "이미지 분류", "status": "planned", "inputs": []},
         {"id": "realtime-reorder", "name": "실시간 혼잡 기반 순서 재조정", "module": None,
-         "purpose": ("계획(코드 없음): OA-21285 실시간 값이 예측과 다르면 순서 변경 제안. 실시간 수집기(collector)는 "
-                     "돌고 있지만 이 값으로 패키지 순서를 다시 짜는 경로는 아직 없다"),
+         "purpose": ("계획(코드 없음): OA-21285 실시간 혼잡 값이 예측과 다르면 순서를 바꾸는 경로는 없다. 있는 것은 "
+                     "engine.replan 과 AI 여행 중 도구(replan_remaining·compare_modes)로, 지금 위치·시각에서 남은 일정을 "
+                     "막차 안에 다시 짜거나 이동 수단을 비교한다. 이 둘은 실시간 혼잡 값을 쓰지 않는다"),
          "type": "온라인 재최적화", "status": "planned", "inputs": ["OA-21285"], "wired": False, "wired_at": None},
         {"id": "station-demand-gbm", "name": "행사일 역 승차 예측(GBM)", "module": None,
          "purpose": ("계획(코드 없음): OA-12921 일별 승하차로 행사일 피크를 학습해 ml-predict 의 도착 총량을 바꾼다. "

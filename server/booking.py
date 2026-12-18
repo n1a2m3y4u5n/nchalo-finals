@@ -1023,7 +1023,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         if not isinstance(r, dict) or "error" in r:
             return None
         return {**r, "date": d.isoformat(),
-                "note": "전날 기준(요일·시즌·공휴일만 보고 낸 값). 실제 밤마다 차이가 커서 80% 구간을 함께 본다."}
+                "note": f"{d.isoformat()} 밤 값(행사 끝나는 날의 요일·시즌·공휴일만 보고 낸 값). 실제 밤마다 차이가 커서 80% 구간을 함께 본다."}
 
     def concurrent_of(ev: dict) -> list[dict]:
         from . import multi_event

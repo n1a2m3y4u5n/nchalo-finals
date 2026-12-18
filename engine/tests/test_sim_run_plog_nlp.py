@@ -435,7 +435,7 @@ class TestRegistry(unittest.TestCase):
         self.assertIn("planned", {m["status"] for m in ms})
         by = {m["id"]: m for m in ms}
         self.assertEqual(len(by), len(ms))             # id 중복 없음
-        for mid in ("ml-predict", "ml-prefer", "ml-ride-match"):
+        for mid in ("ml-predict", "ml-prefer", "ml-ride-match", "ml-exit-total"):
             self.assertTrue(by[mid]["wired"], mid)
             self.assertTrue(by[mid]["wired_at"], mid)
         self.assertFalse(by["ml-correct"]["wired"])  # 학습됐지만 어느 경로에서도 부르지 않는다

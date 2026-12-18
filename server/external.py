@@ -1274,6 +1274,7 @@ class ServerDeps:
     allowed_image_types: set[str]
     round_up_10min: Callable[[dt.datetime], dt.datetime]
     booking_store: Any = None                 # 예약 저장소(시연 행사 규칙 #62·#83). register_booking_routes 뒤에 채운다
+    preference: Any = None                    # 취향 모델(preference.PreferenceService). 컨시어지도 같은 순서를 쓴다(#127)
 
 
 def register_external_routes(app: FastAPI, deps: ServerDeps, service: ExternalService | None = None) -> None:
