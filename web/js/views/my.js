@@ -199,7 +199,8 @@ export async function render(root, { params }) {
     }));
     fillWalk(root, main);
   }
-  const tick = setInterval(() => root.querySelectorAll('[data-left]').forEach((el) => { tickText(el, leftText(el.dataset.left)); if (walk) walk.refresh(); }), 20000);
+  // 이동 중 화면은 [data-left] 가 없어도 20초마다 다시 센다(지금 바늘·막차 여유가 AI 알림과 같은 값이게, 확인 15)
+  const tick = setInterval(() => { root.querySelectorAll('[data-left]').forEach((el) => tickText(el, leftText(el.dataset.left))); if (walk) walk.refresh(); }, 20000);
 
   async function refresh({ first = false } = {}) {
     let res;

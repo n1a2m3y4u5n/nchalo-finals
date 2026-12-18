@@ -288,6 +288,7 @@ def modes_sentence(res: dict) -> str:
 
 KIND_WORDS = (("디저트", "dessert"), ("카페", "cafe"), ("커피", "cafe"), ("술", "bar"), ("바", "bar"), ("식당", "restaurant"),
               ("밥", "restaurant"))
+REPLAN_WORDS = ("다시 짜", "다시짜", "줄여", "줄인 안")
 SWAP_WORDS = ("말고", "대신", "바꿔", "바꾸")
 ADD_WORDS = ("한 곳 더", "한곳 더", "더 가", "추가")
 
@@ -347,7 +348,9 @@ def rule_reply(trip: Trip, deps: Any, text: str) -> dict:
             return {"error": str(e)}
 
     want = replan_options_from_text(trip, t) if trip.position is not None else None
-    if want:
+    if want is None and trip.position is not None and any(w in t for w in REPLAN_WORDS):
+        want = {}  # "남은 일정을 다시 짜 줘"(막힘·막차 여유 알림, 확인 15): 엔진이 막차에 맞게 머무는 시간을 줄인 안을 낸다
+    if want is not None:
         res = call("replan_remaining", lambda: run_replan(trip, deps, want))
         reply = res.get("error") or replan_sentence(res)
     elif any(w in t for w in SLOW_WORDS) or any(w in t for w in WALK_WORDS):

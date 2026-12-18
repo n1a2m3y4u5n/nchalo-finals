@@ -183,3 +183,4 @@ body[data-route="concierge"] {
 /* 휴대폰에선 알약이 한 줄에 들도록 '+ 직접 입력'은 빼고(아래 입력칸이 바로 보인다), 태블릿은 Figma처럼 640px 단 */
 @media (max-width: 599px) { .ac-pill.is-out { display: none; } }
 @media (min-width: 600px) and (max-width: 1023px) { body[data-route="concierge"] { --ac-col: 640px; } }
+.ac-trace + .ac-ai { margin-top: -6px; }
