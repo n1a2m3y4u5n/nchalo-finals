@@ -51,3 +51,22 @@ test('#619 홈 띠: 광고 표기 + #/partners, 이동 중 still 은 애니메�
   assert.match(m.partnerSlotHTML('home', pkg, { still: true }), /class="pa pa-still"/);
   assert.doesNotMatch(m.partnerSlotHTML('home', pkg), /pa-still/);
 });
+
+test('지도 위 내 위치 말풍선(#645): 택시→택시, 역까지 10분 넘게→킥보드, 그 밖→프랜차이즈, 자차→없음, 닫으면 없음', () => {
+  globalThis.location.search = '';
+  const ss = new Map();
+  globalThis.sessionStorage = { getItem: (k) => (ss.has(k) ? ss.get(k) : null), setItem: (k, v) => ss.set(k, v), removeItem: (k) => ss.delete(k) };
+  assert.equal(A.pinKind(pkg(4, { home_choice: { mode: 'taxi' } })), 'taxi');
+  assert.equal(A.pinKind(pkg(13)), 'scooter');
+  assert.equal(A.pinKind(pkg(4)), 'franchise');
+  assert.equal(A.pinKind(pkg(4, { home_choice: { mode: 'car' } })), null);
+  const h = A.partnerPinHTML(pkg(4, { home_choice: { mode: 'taxi' } }));
+  assert.match(h, /광고 · 카카오 T 택시/); assert.match(h, /3,000원 할인/); assert.match(h, /data-pin-x/); assert.match(h, /rel="noopener noreferrer sponsored"/);
+  assert.equal(A.partnerPinHTML(pkg(4, { home_choice: { mode: 'car' } })), '');
+  A.dismissPin();
+  assert.equal(A.partnerPinHTML(pkg(13)), '');
+  ss.clear();
+  globalThis.location.search = '?ads=0';
+  assert.equal(A.partnerPinHTML(pkg(13)), '');
+  globalThis.location.search = '';
+});

@@ -15,6 +15,7 @@ import { lastTrainBlock, lastTrainAt, homePlanOf, dayText } from './my-ticket.js
 import { qrSvg } from './qr.js';
 import { loadMove, canUndo } from './my-move.js';
 import { attachDot, mountLocCtl, isNear } from './live-loc.js';
+import { partnerPinHTML, dismissPin } from './partner-ads.js';
 
 const MIN = 60000;
 const ms = (x) => (x ? new Date(x).getTime() : NaN);
@@ -452,7 +453,7 @@ export function mountNightMap(root, b) {
   const map = stageMap(el, { zoom: 15 });
   const L = window.L;
   if (!map) { el.hidden = true; if (ctl) ctl.hidden = true; return () => {}; }
-  const dot = attachDot(map); // 내 위치(누른 뒤에만): 파란 점 + 정확도 원
+  const dot = attachDot(map, { pin: () => partnerPinHTML(p), onPinClose: dismissPin }); // 내 위치(누른 뒤에만): 파란 점 + 정확도 원 + 점 위 작은 제휴 광고(#645)
   const loc = mountLocCtl(ctl, map);
   let alive = true;
   const pin = (ll, i) => L.marker(ll, { icon: L.divIcon({ className: 'wk-mk', html: `<span class="${i < 0 ? 'night' : 'blue'}">${i < 0 ? '' : i + 1}</span>`, iconSize: [32, 32], iconAnchor: [16, 16] }), interactive: false, keyboard: false, zIndexOffset: 1000 }).addTo(map);

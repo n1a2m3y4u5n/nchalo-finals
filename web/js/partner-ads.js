@@ -25,6 +25,14 @@ const CSS = `
 .pab-h{font-size:17px;font-weight:800;line-height:1.35;word-break:keep-all}
 .pab-imgs{display:flex}
 .pab-imgs img{width:44px;height:33px;object-fit:contain;margin-left:-6px}
+.pap-w{position:absolute;left:0;top:0;transform:translate(-50%,calc(-100% - 20px));display:flex;align-items:center;gap:2px;pointer-events:auto;filter:drop-shadow(0 2px 6px rgba(25,31,40,.28))}
+.pap{display:flex;align-items:center;gap:6px;min-height:44px;padding:4px 10px 4px 6px;border-radius:22px;background:var(--pa-bg,#fff);color:#191f28;text-decoration:none;white-space:nowrap}
+.pap img{width:36px;height:27px;object-fit:contain}
+.pap-t{display:grid;line-height:1.2}
+.pap-ad{font-size:12px;font-weight:600;color:#4e5968}
+.pap-o{font-size:15px;font-weight:800;color:var(--pa-accent,#191f28)}
+.pap-x{width:32px;height:32px;border:0;border-radius:50%;background:rgba(255,255,255,.92);color:#4e5968;font-size:18px;line-height:1;cursor:pointer}
+.pap-w::after{content:"";position:absolute;left:50%;bottom:-7px;width:12px;height:12px;margin-left:-6px;transform:rotate(45deg);background:var(--pa-bg,#fff);z-index:-1}
 @media (prefers-reduced-motion:no-preference){.pa-img{animation:pa-in .5s ease-out both}@keyframes pa-in{from{transform:translateX(10px);opacity:0}to{transform:none;opacity:1}}}
 `;
 function ensureStyle() {
@@ -167,4 +175,40 @@ export function partnerSlotHTML(slot, pkg, opts = {}) {
     }
   } catch (_) { /* 광고 자리는 본 화면을 깨지 않는다 */ }
   return '';
+}
+
+// ------------------------------------------------------------------ 지도 위 작은 광고(#645): 내 실시간 위치 점 위 말풍선 한 개
+// 카카오 T 처럼 지도 위 내 위치 곁에 작게 띄운다. 고르는 기준은 위 'home' 자리와 같고(택시 골랐으면 택시, 역까지 10분 넘게 걸으면 킥보드),
+// 그 밖에는 마지막 가게 근처 프랜차이즈. 위치는 이 기기에서만 쓴다(서버로 보내지 않음). 닫으면 이 탭에서는 다시 띄우지 않는다.
+const PIN_OFF = 'nchalo.pin.off';
+const PIN_TEXT = {
+  taxi: () => tt(`귀가 택시 ${PARTNERS.taxi.coupon.toLocaleString('ko-KR')}원 할인`, `₩${PARTNERS.taxi.coupon.toLocaleString('en-US')} off a taxi home`),
+  scooter: () => tt('킥보드 잠금 해제 무료', 'Free scooter unlock'),
+  franchise: () => tt('근처 매장 파인트 1+1', 'Pint 1+1 nearby'),
+};
+export function pinDismissed() { try { return sessionStorage.getItem(PIN_OFF) === '1'; } catch (_) { return false; } }
+export function dismissPin() { try { sessionStorage.setItem(PIN_OFF, '1'); } catch (_) { /* 저장소가 막혀도 이번 화면에서는 지운다 */ } }
+/** 이 예약에 맞는 지도 말풍선 종류. 자차 귀가면 null. */
+export function pinKind(pkg) {
+  const mode = pkg && pkg.home_choice ? pkg.home_choice.mode : (pickedTaxi(pkg) ? 'taxi' : 'transit');
+  if (mode === 'car') return null;
+  if (mode === 'taxi') return 'taxi';
+  const walk = firstWalk(homePlan(pkg));
+  return walk != null && walk >= 10 ? 'scooter' : 'franchise';
+}
+/** 내 위치 점 위 말풍선 HTML. ?ads=0 이거나 닫았거나 맞는 광고가 없으면 ''. */
+export function partnerPinHTML(pkg) {
+  try {
+    if (typeof location !== 'undefined' && /[?&]ads=0\b/.test(location.search || '')) return '';
+    if (pinDismissed()) return '';
+    const k = pinKind(pkg);
+    const p = k && PARTNERS[k];
+    if (!p) return '';
+    ensureStyle();
+    const cta = p.cta ? p.cta({}) : null;
+    const th = p.theme || {};
+    const head = `<img src="${esc(imgUrl(p.img))}" alt="" width="36" height="27"><span class="pap-t"><span class="pap-ad">${esc(tt(`광고 · ${p.brand}`, `Ad · ${p.brand}`))}</span><span class="pap-o">${esc(PIN_TEXT[k]())}</span></span>`;
+    const link = cta ? `<a class="pap" href="${esc(cta.href)}" target="_blank" rel="noopener noreferrer sponsored">${head}</a>` : `<a class="pap" href="#/partners">${head}</a>`;
+    return `<div class="pap-w" data-pin="${k}" style="${esc(`--pa-bg:${th.bg};--pa-accent:${th.accent}`)}" aria-label="${esc(tt(`광고: ${p.brand}`, `Ad: ${p.brand}`))}">${link}<button type="button" class="pap-x" data-pin-x aria-label="${esc(tt('광고 닫기', 'Close ad'))}">×</button></div>`;
+  } catch (_) { return ''; }
 }
