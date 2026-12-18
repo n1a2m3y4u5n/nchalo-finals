@@ -460,7 +460,10 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
                        lng: float | None = Query(None, ge=-180, le=180), radius: int = Query(1000, ge=50, le=20000)):
         # 전국 장소·주소 검색(#375), 실패는 빈 목록. lat·lng 를 주면 반경(m) 안에서 가까운 순(#717)
         near = (lat, lng, radius) if lat is not None and lng is not None else None
-        return ok({"q": geo_search.normalize(q), "items": geo_search.search(q, near=near)})
+        out = {"q": geo_search.normalize(q), "items": geo_search.search(q, near=near)}
+        if not geo_search.available():
+            out["unavailable"] = True   # 빈 결과와 '검색을 못 함'을 화면이 나눠 말하게(사용성 시험 N06)
+        return ok(out)
 
     @app.get("/api/places")
     def places(area: str | None = Query(None, max_length=32), when: str | None = Query(None, max_length=40),

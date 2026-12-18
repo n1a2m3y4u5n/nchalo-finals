@@ -39,6 +39,11 @@ def _api_key() -> str:
     return (os.environ.get("KAKAO_REST_API_KEY") or "").strip()
 
 
+def available() -> bool:
+    """전국 검색을 쓸 수 있나(키가 있나). 없으면 화면이 '결과 없음' 대신 '지금은 전국 검색을 쓸 수 없음'을 알린다(#N06)."""
+    return bool(_api_key())
+
+
 def _http_get(url: str, params: dict, key: str, timeout: float) -> dict:
     req = urllib.request.Request(f"{url}?{urllib.parse.urlencode(params)}", headers={"Authorization": f"KakaoAK {key}"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - 고정된 https 주소
