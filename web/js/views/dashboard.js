@@ -34,6 +34,7 @@ const SECTIONS = [
 const OLD_SECTIONS = { flow: 'dispersion', alleys: 'frontier', data: 'live' };
 const SECTION_OF = Object.fromEntries(SECTIONS.flatMap((s) => s.views.map((v) => [v, s])));
 const BY_ID = Object.fromEntries(SECTIONS.map((s) => [s.id, s]));
+const C29 = new Set(['tonight', 'exit', 'live']);
 const AREA_KEY = 'nchalo.console.area';
 
 /** "#/dashboard/<x>" -> a view id (section ids open their first view). */
@@ -141,6 +142,7 @@ export async function render(root) {
           ${legendLine()}
         </div>
       </div>
+      <aside class="cx-ai-slot" data-role="cx-ai-slot"></aside>
     </div>`;
 
   const cx = root.querySelector('[data-console]');
@@ -179,6 +181,7 @@ export async function render(root) {
     cx.querySelector('[data-role="top-title"]').textContent = VIEWS[view].label();
     cx.querySelector('[data-role="area-ctl"]').hidden = view === 'ops' || view === 'dissolve'; // 오늘 운영은 행사 자체가, 해산 시뮬레이션은 고정 시나리오가 지역을 정한다
     topEl.dataset.view = view;
+    cx.classList.toggle('cx-c29', C29.has(view)); // 확인 29 · B안 화면(오늘 밤 할 일·퇴장 파동·실시간 현황): 흰 바탕, 표시 범례 없음
     slot.classList.toggle('cx-pane', view !== 'ops' && view !== 'dissolve'); // 분석 화면은 데스크톱에서 흰 판 하나에 담는다(해산 시뮬레이션은 카드 여러 장)
     if (sec.views.length > 1) {
       viewsEl.hidden = false;

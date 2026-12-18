@@ -31,3 +31,9 @@ test('출구별로 인원을 더하고 먼저 여는 출구부터', () => {
   assert.deepEqual(g.map((x) => [x.name, x.people]), [['남쪽', 200], ['서쪽', 200]]);
   assert.equal(g[1].first.slice(11, 16), '20:45'); assert.equal(g[1].last.slice(11, 16), '20:50');
 });
+
+test('쿠폰 구역: 구역 인원 × 수용 예상을 더한다(없는 구역은 뺀다)', () => {
+  const s = (size, up) => ({ size, coupon: up == null ? null : { expected_uptake: up } });
+  const r = T.couponShift([s(1000, null), s(1000, 0.5), s(1000, 0.25)]);
+  assert.equal(r.sections.length, 2); assert.equal(r.total, 2000); assert.equal(r.people, 750);
+});
