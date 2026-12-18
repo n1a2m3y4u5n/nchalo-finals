@@ -15,7 +15,7 @@ const PREF_OLD = { 음식: '맛집', '조용한 곳': '조용' }; // 저장된 �
 export const prefLabel = (v) => { const r = PREFS.find(([k]) => k === v); return r ? r[getLang() === 'en' ? 2 : 1] : v; };
 // event_id is picked once the event list arrives: the demo event (시연 행사, /api/events top) when there is one,
 // otherwise FALLBACK_EVENT, otherwise the first event (#54).
-export const DEFAULT_FORM = { mode: 'event', event_id: null, party_size: 2, party_ages: { adult: 2, teen: 0, child: 0 }, budget_per_person: 50000, home: 'magok', prefs: [], gender: null };
+export const DEFAULT_FORM = { mode: 'event', event_id: null, party_size: 2, party_ages: { adult: 2, teen: 0, child: 0 }, budget_per_person: 50000, home: '', prefs: [], gender: null }; // 집 미정이 기본(#757): 예시 동네(마곡)를 확정값처럼 보내지 않는다
 export const FALLBACK_EVENT = 'ev-002';
 
 // 공연 없이 이용(daily): 서버 /api/plan(server/main.py)은 시작 시각이 없으면 지금 시각(10분 올림)으로 채우고, 엔진은 출발점을

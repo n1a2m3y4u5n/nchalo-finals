@@ -46,9 +46,11 @@ function homeForBooking() {
   try { saved = JSON.parse(localStorage.getItem('nchalo.home.v1')); } catch (_) { /* 무시 */ }
   const ll = req.home && typeof req.home.lat === 'number' ? req.home : !st.request && saved && typeof saved.lat === 'number' ? saved : null;
   if (!ll) return {};
+  // 이름은 좌표와 같은 곳일 때만 빌린다(#757): 대화에서 상도동으로 바꿨는데 예전 핀(시청) 이름이 탑승권에 붙지 않게
+  const close = (p) => p && typeof p.lat === 'number' && Math.hypot(p.lat - ll.lat, p.lng - ll.lng) < 0.01;
   const preset = HOMES.find((h) => h.id === form.home);
-  const near = saved && typeof saved.lat === 'number' && Math.hypot(saved.lat - ll.lat, saved.lng - ll.lng) < 0.01 ? saved.name : null;
-  const name = req.home_name || ll.name || (preset ? preset.ko.replace(/\s*\(.*\)$/, '') : null) || (form.customHome && form.customHome.name) || near || null;
+  const near = close(saved) ? saved.name : null;
+  const name = req.home_name || ll.name || (close(preset) ? preset.ko.replace(/\s*\(.*\)$/, '') : null) || (close(form.customHome) ? form.customHome.name : null) || near || null;
   return { home: { lat: ll.lat, lng: ll.lng }, ...(name ? { home_name: String(name).slice(0, 40) } : {}) };
 }
 
