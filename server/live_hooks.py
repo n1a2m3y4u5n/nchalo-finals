@@ -34,6 +34,40 @@ def _seoul_fetcher(app: Any):
     return seoul_path.make_search(get_json, int(os.environ.get("SEOUL_PATH_DAILY_LIMIT", "900")))
 
 
+def _bus_line(app: Any):
+    """서울 버스 노선 실제 좌표(15000193, 12-19). DATA_GO_KR_KEY 가 있을 때만. 미승인·실패면 엔진이 도로 근사로 그린다."""
+    import os
+    from . import bus_route_path
+    ext = getattr(app.state, "external", None)
+    if ext is None or not ext.key("DATA_GO_KR_KEY") or os.environ.get("BUS_ROUTE_PATH", "1") in ("0", "off"):
+        return None
+
+    def get_json(url: str, params: dict) -> dict:
+        svc = app.state.external
+        r = svc._request("bus_route_path", "GET", svc._data_go_kr_url(url, svc.key("DATA_GO_KR_KEY"), {**params, "resultType": "json"}),
+                         check_status=False)
+        from .external import ExternalError, parse_bus_items
+        if r.status_code in (401, 403):
+            raise bus_route_path.NotApproved(str(r.status_code))
+        try:
+            rows = parse_bus_items(r.status_code, r.text)     # 버스 도착정보와 같은 응답 해석(XML·JSON, 미승인 표지)
+        except ExternalError as e:
+            if e.reason == "not_approved":
+                raise bus_route_path.NotApproved("not_approved") from None
+            raise
+        return {"msgHeader": {"headerCd": "0" if rows else "4"}, "msgBody": {"itemList": rows}}
+    def get_gg(url: str, params: dict) -> dict:
+        import json
+        from .external import _not_approved
+        svc = app.state.external
+        r = svc._request("bus_route_gg", "GET", svc._data_go_kr_url(url, svc.key("DATA_GO_KR_KEY"), {**params, "format": "json"}),
+                         check_status=False)
+        if r.status_code in (401, 403) or _not_approved(r.text[:600]):
+            raise bus_route_path.NotApproved(str(r.status_code))
+        return json.loads(r.text)
+    return bus_route_path.make_lookup(get_json, get_gg=get_gg)
+
+
 def _chain(*fns):
     """앞에서부터 첫 결과를 쓰는 길찾기 묶음. 공급자마다 plan 당 횟수가 다르다(engine/transit_route.apply 가 .providers 를 읽는다):
     카카오 4번(오늘 한도의 70%를 넘으면 1번), 그 밖(ODsay 등)은 1번."""
@@ -58,6 +92,8 @@ def install(app: Any, st: Any = None) -> None:
     engine_route.set_fetcher(_chain(kakao_transit.make_search() if kakao_transit.enabled() else None,
                                     transit_route.search if transit_route._key() else None,
                                     _seoul_fetcher(app)))
+    from engine import leg_geometry
+    leg_geometry.set_bus_line(_bus_line(app))   # 버스 구간을 서울 노선 실제 좌표로(없으면 도로 근사)
     engine_route.set_local(True)          # ODsay 가 없거나 막혀도 귀가 지하철 경로는 자체 라우터로(#324)
     ext = getattr(app.state, "external", None)
     if ext is None or not ext.key("SEOUL_SUBWAY_API_KEY"):
