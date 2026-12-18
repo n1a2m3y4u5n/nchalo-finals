@@ -17,6 +17,8 @@ FIXTURE = Path(__file__).parent / "tests" / "data" / "nlp_eval.jsonl"
 NOW = {"now": "2026-12-01T12:00:00+09:00"}
 FIELDS = ("area", "mode", "party_size", "budget_per_person", "home_name", "duration_min", "lang", "gender", "late_ok",
           "prefs")
+# #649: 이 필드는 기대값에 적힌 문항에서만 채점한다(옛 문항의 필드 정확도 분모는 그대로)
+EXTRA_FIELDS = ("no_alcohol", "party_ages", "start_time", "home_by")
 
 
 def load(split: str | None = None) -> list[dict]:
@@ -38,6 +40,10 @@ def _got(req: dict) -> dict:
         "late_ok": bool(req.get("late_ok")),
         "prefs": sorted(req.get("prefs") or []),
         "date": req["start"][:10],
+        "no_alcohol": bool(req.get("no_alcohol")),
+        "party_ages": req.get("party_ages"),
+        "start_time": req["start"][11:16],
+        "home_by": (req.get("home_by") or "")[11:16] or None,
     }
 
 
@@ -60,6 +66,9 @@ def check(row: dict) -> dict[str, bool]:
         else:   # 기대값이 목록이면 그중 하나면 정답(예: lang ["ko","en"], home_name ["미사","하남"]) — #97
             want = exp.get(f)
             ok[f] = got[f] in want if isinstance(want, list) else got[f] == want
+    for f in EXTRA_FIELDS:
+        if f in exp:
+            ok[f] = got[f] == exp[f]
     return ok
 
 
@@ -70,18 +79,23 @@ def _has_area_hint(row: dict) -> bool:
 def run(split: str | None = None) -> dict:
     rows = load(split)
     per_field = {f: 0 for f in FIELDS}
+    extra = {f: [0, 0] for f in EXTRA_FIELDS}
     full, fails = 0, []
     for r in rows:
         ok = check(r)
         for f, v in ok.items():
-            per_field[f] += v
+            if f in per_field:
+                per_field[f] += v
+            else:
+                extra[f][0] += v
+                extra[f][1] += 1
         if all(ok.values()):
             full += 1
         else:
             fails.append((r["id"], r["text"], [f for f, v in ok.items() if not v]))
     n = len(rows) or 1
     return {"n": len(rows), "case_accuracy": round(full / n, 4), "field_accuracy": round(sum(per_field.values()) / (n * len(FIELDS)), 4),
-            "per_field": {f: round(v / n, 3) for f, v in per_field.items()}, "fails": fails}
+            "per_field": {f: round(v / n, 3) for f, v in per_field.items()}, "extra": {f: f"{a}/{b}" for f, (a, b) in extra.items() if b}, "fails": fails}
 
 
 if __name__ == "__main__":
@@ -89,6 +103,8 @@ if __name__ == "__main__":
     res = run(sp)
     print(f"n={res['n']} 문항 정확도={res['case_accuracy']:.1%} 필드 정확도={res['field_accuracy']:.1%}")
     print(json.dumps(res["per_field"], ensure_ascii=False))
+    if res["extra"]:
+        print("추가 필드(#649):", json.dumps(res["extra"], ensure_ascii=False))
     if "--fails" in sys.argv:
         for i, t, fs in res["fails"]:
             print(i, t, fs)

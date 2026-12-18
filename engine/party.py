@@ -84,12 +84,18 @@ def is_alcohol_centred(poi: dict) -> bool:
     return any(w in text for w in _ALCOHOL_WORDS)
 
 
+def no_alcohol(q: dict) -> bool:
+    """술을 빼 달라는 요청(#649): no_alcohol=true 또는 drink=false. 자차가 아니어도 술 중심 가게를 뺀다."""
+    raw = q.get("raw") or {}
+    return bool(raw.get("no_alcohol")) or raw.get("drink") is False
+
+
 def drop_bars(q: dict, pois: list[dict]) -> list[dict]:
-    return [p for p in pois if not is_alcohol_centred(p)] if has_minor(q) else pois
+    return [p for p in pois if not is_alcohol_centred(p)] if (has_minor(q) or no_alcohol(q)) else pois
 
 
 def route_ok(q: dict, route: list[dict], legs: list[dict]) -> bool:
-    if not has_minor(q):
+    if not (has_minor(q) or no_alcohol(q)):
         return True
     return not any(is_alcohol_centred(n) for n in route[1:] if n.get("role") in ("poi", "popular"))
 

@@ -44,6 +44,11 @@ PLACES = {
     "광명": (37.4786, 126.8646), "과천": (37.4292, 126.9876), "길동": (37.5378, 127.1400), "둔촌": (37.5276, 127.1362),
     "오금": (37.5021, 127.1281), "신길": (37.5170, 126.9177), "당산": (37.5343, 126.9024), "노량진": (37.5131, 126.9425),
     "봉천": (37.4822, 126.9417), "신도림": (37.5088, 126.8912), "왕십리역": (37.5612, 127.0371),
+    # 다른 지명을 품은 역·동네 이름(#649): 긴 이름이 먼저 잡혀 '건대입구로'의 '구로'가 귀가지로 읽히지 않는다
+    "건대입구": (37.5404, 127.0692), "홍대입구": (37.5572, 126.9245), "서울대입구": (37.4812, 126.9527),
+    "강남구청": (37.5171, 127.0412), "잠실새내": (37.5116, 127.0864), "잠실나루": (37.5207, 127.1037),
+    "구로디지털단지": (37.4853, 126.9015), "마포구청": (37.5638, 126.9033), "성수역": (37.5446, 127.0557),
+    "여의나루": (37.5270, 126.9328), "신촌역": (37.5551, 126.9369),
 }
 GAZ = dict(GU)
 GAZ.update({k[:-1]: v for k, v in GU.items() if len(k) >= 3})      # '강서' 처럼 '구' 생략
@@ -121,6 +126,120 @@ def _find_places(text: str) -> list[tuple[int, int, str]]:
         for m in re.finditer(r"\b" + en + r"\b", low):
             out.append((m.start(), m.end(), ko))
     return sorted(out)
+
+
+# ---------------------------------------------------------------- 부정 표현(#649): '술집은 빼고', '술 없는 간식'은 술을 원하는 게 아니다
+NEG_TAIL = re.compile(r"^[가-힣]{0,2}\s*(?:은|는|이|가|도|만)?\s*(?:(?:빼|제외|말고|없|금지|질색|사절|생략|싫)|안\s*(?:마시|마셔|먹|땡|좋|드)|"
+                      r"못\s*(?:마시|마셔|먹)|(?:마시|먹)기\s*싫)")
+NEG_HEAD = re.compile(r"(?:\bno|\bwithout|\bnon|\bnot|\bzero)[\s-]*(?:any\s+)?$")
+NO_ALCOHOL_RE = re.compile(r"금주|무알콜|무알코올|논알콜|논알코올|술\s*(?:은|도)?\s*(?:안|못)\s*(?:마|먹)|술\s*끊|알코올\s*(?:은|도)?\s*(?:없|빼|제외|싫)|"
+                           r"no alcohol|non-?alcoholic|without alcohol|alcohol[- ]free|don'?t drink|do not drink|no drinks?\b|no drinking|not drinking|teetotal")
+
+
+def _pref_hits(low: str, words: list[str]) -> tuple[bool, bool]:
+    """취향 낱말이 문장에 (원한다는 뜻으로, 빼 달라는 뜻으로) 나왔는지."""
+    pos = neg = False
+    for w in words:
+        for m in re.finditer(re.escape(w), low):
+            if NEG_TAIL.match(low[m.end():m.end() + 10]) or NEG_HEAD.search(low[max(0, m.start() - 8):m.start()]):
+                neg = True
+            else:
+                pos = True
+    return pos, neg
+
+
+# ---------------------------------------------------------------- 일행 연령(#649): '아이 둘 포함 네 명' → 성인 2 · 어린이 2
+_NUM = r"(\d+|한|두|세|네|다섯|여섯|하나|둘|셋|넷)"
+_AFTER_NUM = r"(?=\s|명|분|$|[,.!?]|이랑|이서|이|랑|과|와|포함)(?!\s*(?:살|세(?![가-힣])|개월|학년))"
+_CHILD_RE = re.compile(r"(?<![가-힣A-Za-z])(아이들?|애들|아기|아가|어린이|꼬마|유아|초등학생|초딩)(?=\s|$|[,.!?]|[랑와과는도를이가만]|한테)(?:\s*" + _NUM + _AFTER_NUM + r"(?:\s*명|\s*분)?)?")
+_TEEN_RE = re.compile(r"(?<![가-힣A-Za-z])(청소년|중학생|고등학생|중딩|고딩|10대)(?=\s|$|[,.!?]|[랑와과는도를이가만]|한테)(?:\s*" + _NUM + _AFTER_NUM + r"(?:\s*명|\s*분)?)?")
+_ADULT_RE = re.compile(r"(?:성인|어른)\s*" + _NUM + r"\s*명?")
+
+
+def _kn(tok: str | None, plural: bool) -> int:
+    if tok is None:
+        return 2 if plural else 1
+    return int(tok) if tok.isdigit() else KNUM.get(tok, 1)
+
+
+def _minors(t: str) -> dict | None:
+    """문장 속 아이·청소년·성인 수. 없으면 None. {"child","teen","adult"(없으면 None),"rest"(수 낱말을 뺀 문장)}"""
+    child = teen = 0
+    adult = None
+    rest = t
+    for m in _CHILD_RE.finditer(t):
+        child += _kn(m.group(2), m.group(1).endswith("들"))
+    for m in _TEEN_RE.finditer(t):
+        teen += _kn(m.group(2), False)
+    if not (child or teen):
+        return None
+    m = _ADULT_RE.search(t)
+    if m:
+        adult = _kn(m.group(1), False)
+    for rx in (_CHILD_RE, _TEEN_RE, _ADULT_RE):
+        rest = rx.sub(" ", rest)
+    return {"child": child, "teen": teen, "adult": adult, "rest": rest}
+
+
+def _party_ages(t: str, party: int | None, kids: dict | None) -> dict | None:
+    if not kids:
+        return None
+    c, tn = kids["child"], kids["teen"]
+    if kids["adult"] is not None:
+        a = kids["adult"]
+    elif party is not None:
+        a = party - c - tn if (party > c + tn or re.search(r"포함|합쳐|합해|포함해", t)) else party   # '아이 둘 포함 네 명' / '아이 둘이랑 어른 둘'
+    else:
+        a = 2 if re.search(r"부부|부모|엄마|아빠|남편|아내|와이프|가족|양가", t) else 1
+    a = max(1, a)
+    while a + c + tn > 12:
+        if a > 1:
+            a -= 1
+        elif c > 0:
+            c -= 1
+        else:
+            tn -= 1
+    return {"adult": a, "teen": tn, "child": c}
+
+
+# ---------------------------------------------------------------- 시각(#649): 시작 시각과 귀가 마감을 따로 읽는다
+_TIME_RE = re.compile(r"(새벽|아침|오전|낮|오후|저녁|밤)?\s*(?:(\d{1,2})\s*시\s*(반|(\d{1,2})\s*분)?(?!\s*간)|(\d{1,2}):(\d{2})(?!\d)|(자정)|(정오))")
+_HOME_CUE = re.compile(r"^\s*(?:전에|전까지|이전에?|안에|내에|까지는?\s*(?:집|귀가|도착|들어|돌아|가는|가야|가고|가려|가면|가는데|가야지|가고 싶|나와야|끝)|"
+                       r"까지\s*(?:집|귀가)|쯤\s*(?:집|귀가|도착)|(?:집|귀가|도착|들어가|돌아가)[가-힣]*\s*(?:전|해야|하고 싶|하고싶|했으면))")
+_END_CUE = re.compile(r"^\s*(?:까지(?:만|는)?|이전에?|전에)")
+
+
+def _times(t: str) -> list[dict]:
+    out = []
+    for m in _TIME_RE.finditer(t):
+        if m.group(7):
+            h, mm, tag = 0, 0, "자정"
+        elif m.group(8):
+            h, mm, tag = 12, 0, "정오"
+        elif m.group(5):
+            h, mm, tag = int(m.group(5)), int(m.group(6)), m.group(1)
+            if h > 24 or mm > 59:
+                continue
+        else:
+            h = int(m.group(2))
+            mm = 30 if m.group(3) == "반" else int(m.group(4) or 0)
+            tag = m.group(1)
+            if h > 24 or mm > 59:
+                continue
+        if re.match(r"\s*월", t[m.end():m.end() + 2]):
+            continue
+        after = t[m.end():m.end() + 14]
+        if tag in ("오후", "저녁", "밤") and h < 12:
+            h += 12
+        elif tag is None and 5 <= h <= 11 and not m.group(5):
+            h += 12                      # 밤 서비스: 맨 숫자 5~11시는 저녁
+        elif tag is None and h == 12 and not m.group(5):
+            h = 24                       # 12시는 자정
+        elif tag in ("밤", "새벽") and h == 12:
+            h = 24 if tag == "밤" else 24
+        kind = "home" if _HOME_CUE.match(after) else ("end" if _END_CUE.match(after) else "start")
+        out.append({"h": h % 24, "m": mm, "kind": kind, "next_day": (h >= 24 or h < 5), "span": (m.start(), m.end())})
+    return out
 
 
 def _event_for(area: str | None, kind: str | None, venue: str | None, day, now):
@@ -212,16 +331,19 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
         lang = d.get("lang") or "en"
 
     # ---- 인원
+    kids = _minors(t)
+    tp = kids["rest"] if kids else t       # '아이 둘'의 '둘'을 일행 수로 읽지 않게 아이 수 낱말을 뺀다(#649)
+    lowp = tp.lower()
     party = None
     # "5인 1인당 4만"(#97): 뒤에 'N인당'이 오면 인원. "1인 3만원"(뒤에 금액)은 1인당 예산이라 인원이 아니다
-    m = re.search(r"(\d+)\s*명", t) or re.search(r"(\d+)\s*인(?!\s*당)(?!\s*\d+\s*(?:만|천|,\d|\d{3}))(?!\s*[일이삼사오육칠팔구십]+만)", t)
-    if m and not re.match(r"\s*당", t[m.end():m.end() + 2]):
+    m = re.search(r"(\d+)\s*명", tp) or re.search(r"(\d+)\s*인(?!\s*당)(?!\s*\d+\s*(?:만|천|,\d|\d{3}))(?!\s*[일이삼사오육칠팔구십]+만)(?!\s*(?:예산|가격|비용|금액|기준|씩|이상|이하|정도))", tp)
+    if m and not re.match(r"\s*당", tp[m.end():m.end() + 2]):
         party = int(m.group(1))
     if party is None:
         for pat, n in [(r"혼자|혼밥|혼술|나 혼자|alone|solo|just me|by myself", 1), (r"둘이|두\s*명|커플|연인|데이트|for two|couple", 2),
                        (r"셋이|세\s*명", 3), (r"넷이|네\s*명", 4), (r"다섯\s*명|다섯이", 5), (r"여섯\s*명|여섯이", 6),
                        (r"회식|동아리|단체", 6)]:
-            if re.search(pat, low):
+            if re.search(pat, lowp):
                 party = n
                 break
     if party is None:
@@ -229,19 +351,23 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
         if m:
             party = int(m.group(1))
     if party is None:   # 쉼표·끝에 홀로 쓴 "둘", "셋"(#97). '둘레길' 같은 낱말 속은 빼려고 앞뒤 구분자를 본다
-        m = re.search(r"(?:^|[\s,])(둘|셋|넷|다섯)(?=$|[\s,.!?~])", t)
+        m = re.search(r"(?:^|[\s,])(둘|셋|넷|다섯)(?=$|[\s,.!?~])", tp)
         if m:
             party = {"둘": 2, "셋": 3, "넷": 4, "다섯": 5}[m.group(1)]
-    if party is None and (re.search(r"(?<!들)친구\s*(?:랑|와|하고|만나|데리고|한테)|여자\s*친구|남자\s*친구|여친|남친", t)
+    if party is None and (re.search(r"(?<!들)친구\s*(?:랑|와|하고|만나|데리고|한테)|여자\s*친구|남자\s*친구|여친|남친", tp)
                           or re.search(r"\bme and (?:my|a) \w+|\bmy \w+ and i\b", low)):
         party = 2   # 나 + 친구 한 명(#97). '친구들'은 수를 모르니 넣지 않는다
+    ages = _party_ages(t, party, kids)
+    if ages:
+        party = sum(ages.values())
+        matched["party_ages"] = ages
     if party:
         matched["party_size"] = party
     party = int(max(1, min(12, party or d.get("party_size") or 2)))
 
     # ---- 예산
     budget = None
-    m = re.search(r"(?:1\s*인\s*당?|인당|각자|1인당|per person|pp)\s*" + AMOUNT_RE, t)
+    m = re.search(r"(?:1\s*인\s*당?|인당|각자|1인당|per person|pp)\s*(?:예산|가격|비용|금액|기준)?\s*(?:은|는|이|가|으로)?\s*(?:약|대략)?\s*" + AMOUNT_RE, t)
     if m:
         budget = _amount(m.group(1))
     else:
@@ -289,9 +415,17 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
     # ---- 취향
     prefs = []
     low_p = re.sub(r"(커피|차|티)\s*한\s*잔", r"\1", low)   # '커피 한잔'은 술이 아니다(#97)
+    negated: set[str] = set()
     for p, ws in PREF_WORDS.items():
-        if any(w in low_p for w in ws):
+        pos, neg = _pref_hits(low_p, ws)
+        if neg:
+            negated.add(p)      # '술집은 빼고', '술 없는 간식'은 취향이 아니라 제외다(#649)
+        elif pos:
             prefs.append(p)
+    no_alcohol = "술" in negated or bool(NO_ALCOHOL_RE.search(low_p))
+    if no_alcohol:
+        prefs = [p for p in prefs if p != "술"]
+        matched["no_alcohol"] = True
     if prefs:
         matched["prefs"] = prefs
     # ---- 하고 싶은 것(놀거리, #activities): 취향 설문 play 키로 넘긴다
@@ -322,18 +456,18 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
             if w in t:
                 day = (now + timedelta(days=(i - now.weekday()) % 7)).date()
                 break
-    hour = None
-    m = re.search(r"(새벽|아침|오전|오후|저녁|밤)?\s*(\d{1,2})\s*시\s*(반|(\d{1,2})\s*분)?", t)
-    if m and not re.search(r"\d\s*시간", t[m.start():m.end() + 2]):
-        h = int(m.group(2))
-        mm = 30 if m.group(3) == "반" else int(m.group(4) or 0)
-        tag = m.group(1)
-        if tag in ("오후", "저녁", "밤") and h < 12:
-            h += 12
-        elif tag is None and 5 <= h <= 11:
-            h += 12
-        hour = (h % 24, mm)
+    hour = hb = None              # 시작 시각 / 귀가(·종료) 마감(#649)
+    hb_kind = None
+    tm = _times(t)
+    starts = [x for x in tm if x["kind"] == "start"]
+    ends = [x for x in tm if x["kind"] != "start"]
+    if starts:
+        hour = (starts[0]["h"], starts[0]["m"])
         matched["time"] = f"{hour[0]:02d}:{hour[1]:02d}"
+    if ends:
+        hb = ends[0]
+        hb_kind = hb["kind"]
+        matched["home_by" if hb_kind == "home" else "end_time"] = f"{hb['h']:02d}:{hb['m']:02d}"
 
     # ---- 행사
     event_id = None
@@ -359,6 +493,7 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
 
     if mode == "event" and event_id:
         start = data.event(event_id)["end"]
+        st = geo.parse_iso(start)
     else:
         base_day = day or now.date()
         h, mi = hour if hour else (21, 0)
@@ -367,6 +502,26 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
         if hour and hour[0] < 5:
             st += timedelta(days=1)
         start = geo.iso(st)
+    home_by_iso = None
+    if hb:
+        base_day = st.date() if hour or (mode == "event" and event_id) else (day or now.date())
+        hb_dt = st.replace(year=base_day.year, month=base_day.month, day=base_day.day, hour=hb["h"], minute=hb["m"])
+        if hb["h"] < 5:
+            hb_dt += timedelta(days=1)
+        if hb_dt <= st:
+            hb_dt += timedelta(days=1)
+        travel = 30 if hb_kind == "home" else 0     # 귀가 마감이면 집까지 이동 30분(가정)은 코스에서 뺀다
+        if hb_kind == "home":
+            home_by_iso = geo.iso(hb_dt)
+        if not dur:
+            avail = int((hb_dt - st).total_seconds() // 60)
+            if avail < 60 + travel + 30 and not hour and not (mode == "event" and event_id):
+                st = max(now.replace(second=0, microsecond=0), hb_dt - timedelta(minutes=150 + travel))   # 시작을 안 말했고 마감이 코앞이면 일찍 시작
+                start = geo.iso(st)
+                avail = int((hb_dt - st).total_seconds() // 60)
+            dur = max(60, min(480, avail - travel))
+            matched["duration_min"] = dur
+            matched["time"] = matched.get("time") or f"{st.hour:02d}:{st.minute:02d}"
 
     req = {"area": area, "mode": mode, "event_id": event_id, "start": start,
            "duration_min": int(dur or d.get("duration_min") or 180),
@@ -375,6 +530,12 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
            "gender": gender or d.get("gender"), "lang": lang}
     if play:
         req["taste"] = {"play": play}
+    if ages:
+        req["party_ages"] = ages
+    if no_alcohol:
+        req["no_alcohol"] = True      # 엔진이 술 중심 가게(kind=bar)를 후보에서 뺀다(engine.party)
+    if home_by_iso:
+        req["home_by"] = home_by_iso  # 귀가 마감. 시작 시각(start)과 따로 둔다
     if center:
         req["center"] = center
     # 늦은 귀가를 직접 고른 경우만 막차 가드레일을 끈다

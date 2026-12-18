@@ -14,6 +14,7 @@ AI 경로(Claude)와 규칙 경로가 같은 함수를 쓴다: 빠진 슬롯이 
 """
 from __future__ import annotations
 
+import datetime as dt
 import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable
@@ -47,6 +48,11 @@ INDOOR_NO_RE = re.compile(r"상관\s*(?:없|업)|괜찮|야외|밖|아니|아뇨
 DRINK_NO_RE = re.compile(r"안\s*마|못\s*마|술\s*(?:은|는)?\s*(?:안|못|없|빼)|안\s*해|^\s*(?:아니|아뇨|노|no\b|nope)|don'?t drink|no drink",
                          re.I)
 DRINK_YES_RE = re.compile(r"마실|마셔|마시|한잔|한\s*잔|술|대리|^\s*(?:네|넵|예|응|yes|yeah|sure)|drink", re.I)
+
+# 시간 질문에 '지금 바로'·'공연 끝나고 바로'로 답하면 시작 시각을 들은 것으로 본다(#649)
+NOW_START_RE = re.compile(r"지금|바로|곧바로|끝나고|이따|right\s*away|now|asap|after the (?:show|game|concert)", re.I)
+NOW_EXPLICIT_RE = re.compile(r"지금\s*부터|지금\s*바로|바로\s*시작|from now|right now", re.I)
+ASK_MAX_REPEAT = 2   # 같은 질문에 답이 두 번 안 맞으면 세 번째부터는 묻지 않고 기본값으로 정한다(#649)
 
 DEFAULTS = {"party_size": 2, "budget_per_person": 50000, "duration_min": 180}
 
@@ -174,6 +180,24 @@ class SlotState:
         return not self.missing
 
 
+def _now_start(deps: Any) -> str:
+    """'지금 바로' 시작 시각: 지금(10분 올림). deps 에 round_up_10min 이 있으면 그것을 쓴다."""
+    from .clock import app_now
+    now = app_now()
+    fn = getattr(deps, "round_up_10min", None)
+    if callable(fn):
+        return fn(now).isoformat()
+    now = now.replace(second=0, microsecond=0)
+    return (now + dt.timedelta(minutes=(-now.minute) % 10)).isoformat()
+
+
+def alcohol_free(req: dict | None) -> bool:
+    """술을 빼야 하는 대화인가(#649): 술을 빼 달라고 했거나, 마시지 않는다고 했거나, 청소년·어린이가 같이 간다."""
+    r = req or {}
+    ages = r.get("party_ages") or {}
+    return bool(r.get("no_alcohol")) or r.get("drink") is False or (int(ages.get("teen") or 0) + int(ages.get("child") or 0)) > 0
+
+
 def _text(m: Any) -> tuple[str, str]:
     if isinstance(m, dict):
         return str(m.get("role") or ""), str(m.get("content") or "")
@@ -234,6 +258,7 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
     waived: list[str] = []
     waived_now: list[str] = []
     tparts: set[str] = set()
+    retries: dict[str, int] = {}
     mode_said = False
     foreign = False  # 외국인 요청(영어 문장 등): 공연 여부는 따로 묻고, 공연이 없으면 foreign 모드로 계획한다
     if mode in ("daily", "foreign"):
@@ -273,6 +298,7 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
         last = i == len(users) - 1
         before = missing()
         expected = before[0] if before and answered else None  # 질문에 대한 답일 때만 짧은 답·'알아서'를 그 슬롯으로 받는다
+        tparts_before = len(tparts)
         p = _parse(deps, text, area, event_id)
         m = _matched(p)
         if m.get("area") and expected != "home":
@@ -309,7 +335,11 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
                     fields.setdefault("area", p2["area"])
 
         # ---- party
-        if m.get("party_size"):
+        if m.get("party_ages"):   # '아이 둘 포함 네 명'(#649): 연령 구성까지 읽었다
+            ages = {k: int((m["party_ages"] or {}).get(k) or 0) for k in ("adult", "teen", "child")}
+            fields["party_ages"], fields["party_size"] = ages, sum(ages.values())
+            filled["party"] = fields["party_size"]
+        elif m.get("party_size"):
             filled["party"] = fields["party_size"] = int(p.get("party_size") or m["party_size"])
         elif expected == "party":
             n = NUM_RE.search(text)
@@ -331,6 +361,12 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
         if m.get("time") and p.get("start"):
             fields["start"] = p["start"]
             tparts.add("start")
+        if m.get("home_by") and p.get("home_by"):   # 귀가 마감은 시작 시각과 따로 둔다(#649)
+            fields["home_by"] = p["home_by"]
+        if "start" not in tparts and not m.get("time") and ((expected == "time" and NOW_START_RE.search(text)) or NOW_EXPLICIT_RE.search(text)):
+            tparts.add("start")   # '지금 바로'·'공연 끝나고 바로': 시작은 지금(행사면 행사 끝)
+            if not _event_ready(fields):
+                fields["start"] = _now_start(deps)
         if m.get("duration_min"):
             fields["duration_min"] = int(p.get("duration_min") or m["duration_min"])
             tparts.add("dur")
@@ -371,6 +407,12 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
         elif "대리" in text:
             filled["drink"] = fields["drink"] = True
 
+        # ---- 술 빼기(#649): '술집은 빼고'. 앞에서 말한 술 취향도 지운다
+        if m.get("no_alcohol"):
+            fields["no_alcohol"] = True
+            if fields.get("prefs"):
+                fields["prefs"] = [x for x in fields["prefs"] if x != "술"]
+
         # ---- prefs
         if m.get("prefs") and expected not in ("drink", "indoor", "home"):
             fields["prefs"] = sorted(set(fields.get("prefs") or []) | set(p.get("prefs") or m["prefs"]))
@@ -378,6 +420,16 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
         if expected == "prefs" and not WAIVE_RE.search(text):
             fields["prefs_note"] = text.strip()[:100]
             filled["prefs"] = fields.get("prefs") or fields["prefs_note"]
+
+        # ---- 같은 질문 되풀이 막기(#649): 답했는데 그 슬롯이 그대로면 센다. 시간은 시작·길이 중 하나라도 들었으면 진전이다
+        if expected and answered:
+            progressed = len(tparts) > tparts_before if expected == "time" else False
+            if expected in missing() and not progressed and expected not in waived:
+                retries[expected] = retries.get(expected, 0) + 1
+                if retries[expected] >= ASK_MAX_REPEAT and expected != "show":
+                    waived.append(expected)
+                    if last:
+                        waived_now.append(expected)
 
         # ---- 알아서
         if WAIVE_ALL_RE.search(text):
@@ -423,7 +475,7 @@ SLOT_OPTIONS = {
     "ko": {"show": (0, ["공연 보고 나서요", "공연 없이 놀아요"]),
            "party": (1, ["혼자", "둘이", "3명", "4명 이상"]),
            "budget": (1, ["3만 원", "5만 원", "10만 원"]),
-           "time": (0, ["8시부터 3시간", "10시부터 2시간", "9시 반부터 4시간"]),
+           "time": (0, ["지금부터 3시간", "10시부터 2시간", "11시 전에 집에 가요"]),
            "time_dur": (1, ["2시간", "3시간", "4시간"]),
            "time_dur_event": (1, ["2시간", "3시간", "4시간"]),
            "time_start": (1, ["8시", "9시 반", "10시"]),
@@ -433,7 +485,7 @@ SLOT_OPTIONS = {
     "en": {"show": (0, ["After the show", "No show tonight"]),
            "party": (1, ["Just me", "Two of us", "3 people", "4 people"]),
            "budget": (1, ["30,000 won", "50,000 won", "100,000 won"]),
-           "time": (0, ["From 8 for 3 hours", "From 10 for 2 hours", "From 9:30 for 4 hours"]),
+           "time": (0, ["From now for 3 hours", "From 10 for 2 hours", "Home before 11"]),
            "time_dur": (1, ["2 hours", "3 hours", "4 hours"]),
            "time_dur_event": (1, ["2 hours", "3 hours", "4 hours"]),
            "time_start": (1, ["8 pm", "9:30", "10 pm"]),
@@ -441,6 +493,8 @@ SLOT_OPTIONS = {
            "drink": (0, ["Yes, a drink or two", "No drinks"]),
            "prefs": (0, ["Barbecue and a drink", "A quiet bar", "Dessert cafe"])},
 }
+# 술을 뺀 대화(금주·아이 동반)에서 취향 질문의 빠른 답: 술집을 권하지 않는다(#649)
+DRY_PREFS = {"ko": (0, ["가벼운 맛집", "조용한 카페", "디저트 카페"]), "en": (0, ["An easy meal", "A quiet cafe", "Dessert cafe"])}
 _EXAMPLES_KO = re.compile(r"\s*'[^']*'(?:\s*,\s*'[^']*')*\s*처럼[^.]*\.")
 _EXAMPLES_EN = re.compile(r"(?:,\s*|\s+)(?:[Ff]or example|Answer)\s+'.*$")
 
@@ -462,7 +516,10 @@ def options_for(state: SlotState, lang: str = "ko") -> tuple[int, list[str]] | N
     if state.next_slot == "indoor":
         opts = INDOOR_OPTIONS.get(lang)
         return (0, list(opts)) if opts else None
-    got = SLOT_OPTIONS.get(lang, {}).get(_question_key(state) or "")
+    key = _question_key(state) or ""
+    if key == "prefs" and alcohol_free(state.req) and lang in DRY_PREFS:
+        return DRY_PREFS[lang][0], list(DRY_PREFS[lang][1])
+    got = SLOT_OPTIONS.get(lang, {}).get(key)
     return (got[0], list(got[1])) if got else None
 
 

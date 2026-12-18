@@ -20,7 +20,7 @@ from typing import Any
 
 from .jsonutil import to_jsonable
 from .schemas import now_kst
-from .slots import QUESTIONS, SlotState, _what, _when
+from .slots import QUESTIONS, SlotState, _what, _when, alcohol_free
 
 log = logging.getLogger("nchalo.server")
 
@@ -57,11 +57,12 @@ SUGGEST = {
     "ko": {"indoor": {"rain": "비 안 맞는 실내 코스", "snow": "눈 피하는 실내 코스", "cold": "따뜻한 실내 코스",
                       "heat": "시원한 실내 코스"},
            "crowd": "붐비는 곳 피해서 한잔", "last": "막차 여유 있게 짧게", "quiet": "둘이서 조용한 술집",
-           "easy": "가볍게 맛집 코스"},
+           "easy": "가볍게 맛집 코스", "crowd_dry": "붐비는 곳 피해서 가볍게", "quiet_dry": "둘이서 조용한 카페"},
     "en": {"indoor": {"rain": "An indoor route out of the rain", "snow": "An indoor route out of the snow",
                       "cold": "A warm indoor route", "heat": "A cool indoor route"},
            "crowd": "Avoid the crowds", "last": "Short, with time to spare for the last train",
-           "quiet": "A quiet bar for two", "easy": "An easy food route"},
+           "quiet": "A quiet bar for two", "easy": "An easy food route",
+           "crowd_dry": "Avoid the crowds, keep it light", "quiet_dry": "A quiet cafe for two"},
 }
 
 
@@ -210,14 +211,15 @@ def starter_suggestions(card: dict | None, state: SlotState, body: Any) -> list[
     c = card or {}
     home, home_name = home_of(body, state)
     out: list[str] = []
+    dry = alcohol_free(state.req)   # 금주·아이 동반이면 술집을 권하지 않는다(#649)
     wx = c.get("weather")
     if wx and wx.get("kind") in s["indoor"]:
         out.append(s["indoor"][wx["kind"]])
     if c.get("last_train") or home or home_name:
         out.append(s["last"])
     if (c.get("crowd") or {}).get("level") in ("busy", "crowded"):
-        out.append(s["crowd"])
-    out += [s["quiet"], s["easy"]]
+        out.append(s["crowd_dry"] if dry else s["crowd"])
+    out += [s["quiet_dry"] if dry else s["quiet"], s["easy"]]
     return list(dict.fromkeys(out))[:MAX_SUGGESTIONS]
 
 
