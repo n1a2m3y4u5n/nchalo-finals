@@ -11,6 +11,7 @@
 import { MOCK, mockHref } from '../api-console.js';
 import { demoWhoami, demoExit } from '../booking.js';
 import { esc, bindTips, legendLine, AREA_NAMES, areaName, hideTip, L, seg, onSeg } from './console/shared.js';
+import { attachConsoleAi } from './console/ai-panel.js';
 
 const VIEWS = {
   tonight: { label: () => L('오늘 밤 할 일', 'Tonight at a glance'), load: () => import('./console/tonight.js') },
@@ -128,6 +129,7 @@ export async function render(root) {
             <span class="sr-only" id="cx-area-lb">${esc(L('지역', 'Area'))}</span>
             ${seg({ role: 'area', labelledby: 'cx-area-lb', options: Object.keys(AREA_NAMES).map((id) => [id, areaName(id)]), value: area })}
           </div>
+          <button type="button" class="cxai-btn" data-role="ai-open">AI 상담</button>
         </div>
         <div class="cx-body">
           <p class="cx-mode" data-role="mode" ${MOCK ? '' : 'hidden'}>${MOCK ? `<b>${esc(L('목 데이터', 'Mock data'))}</b><span>${esc(L('엔진으로 미리 계산해 저장한 결과를 보여 줘요.', 'Showing engine results saved in advance.'))}</span><a href="${esc(mockHref(false))}">${esc(L('실제 서버로 보기', 'Use the live server'))}</a>` : ''}</p>
@@ -150,6 +152,7 @@ export async function render(root) {
   const topSlot = cx.querySelector('[data-role="top-slot"]');
   const topEl = cx.querySelector('[data-role="top"]');
   offs.push(bindTips(cx));
+  offs.push(attachConsoleAi(cx, cx.querySelector('[data-role="ai-open"]'))); // AI 상담(확인 29): 오른쪽 칸 슬롯이 있으면 그 안, 없으면 서랍
   // 데모 콘솔(코드 없이 들어온 2시간 세션)이면 맨 위에 한 줄. 게이트에서 데모로 들어오면 nchalo:demo 로 다시 본다.
   const demoLine = cx.querySelector('[data-role="demo-line"]');
   const checkDemo = () => { if (!MOCK) demoWhoami().then((w) => { if (alive) demoLine.hidden = !(w && w.org_demo); }).catch(() => {}); };
