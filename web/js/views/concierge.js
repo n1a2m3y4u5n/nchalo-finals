@@ -21,7 +21,7 @@ import { streamConcierge, createLive, liveHTML } from '../ai-live.js';
 import { DEFAULT_FORM, conditionRows, eventArea, evTitle, formFromRequest, homeName, isConfirmPhrase, isNoShow, openConditions, requestFromForm, showIntent } from '../conditions.js';
 import { agesOf, hasMinor } from '../party.js';
 import { savedHome } from './onboard.js';
-import { itinHTML, itinText, openPlace, openRoute, shareText } from './concierge-itin.js';
+import { itinHTML, itinText, openPlace, openRoute, shareText, drawItinMaps } from './concierge-itin.js';
 
 // 말랑이(마스코트) 40px 원형 아바타. 모자가 원 위로 살짝 나온다. 장식이라 alt를 비운다. 답을 만드는 동안에는 생각 중 얼굴로 바꾼다.
 const MALANG_AVA = '<span class="ac-ava" aria-hidden="true"><img src="assets/mascot/malang-base.svg" alt="" width="48" height="48"></span>';
@@ -359,7 +359,7 @@ export async function render(root) {
     const trace = meta.local ? '' : traceHTML(meta, { key: String(i), open: !!meta.traceOpen }); // AI가 한 일 줄(확인 15): 답 바로 위, 대화 폭 전체
     // 첫 코스는 답 아래 자세한 일정(확인 13 A안, #394)으로, 나머지 코스는 그 아래 카드로
     const others = pkgs.slice(1, 3);
-    const itin = pkgs.length ? itinHTML(pkgs[0], i, { more: others.length ? `<p class="ci-alt">${esc(tt(`다른 코스도 ${others.length}개 있어요`, `${others.length} more plans`))}</p>
+    const itin = pkgs.length ? itinHTML(pkgs[0], i, { party: partyAt(i), sources: (meta.tool_calls || []).filter((c) => c && c.ok !== false).length, more: others.length ? `<p class="ci-alt">${esc(tt(`다른 코스도 ${others.length}개 있어요`, `${others.length} more plans`))}</p>
       <ol class="ac-pkgs" aria-label="${esc(tt('다른 코스', 'Other plans'))}">${others.map((p) => pkgCard(p, i)).join('')}</ol>` : '' }) : '';
     return `${trace ? `<li class="ac-turn ac-trace">${trace}</li>` : ''}<li class="ac-turn ac-ai">${MALANG_AVA}<div class="ac-body">
       <p class="sr-only">${esc(tt('AI 답변', 'AI reply'))}</p>
@@ -384,6 +384,8 @@ export async function render(root) {
     return `<li class="ac-turn ac-me"><p class="sr-only">${esc(tt('내 메시지', 'You said'))}</p><p class="ac-mine">${esc(m.content)}</p></li>`;
   }
 
+  function partyAt(k) { const m = chat[Number(k)]; const r = (m && m.meta && m.meta.request) || {}; return Number(r.party_size) || null; }
+
   function drawMaps() {
     while (maps.length) { try { maps.pop().remove(); } catch (_) { /* gone */ } }
     log.querySelectorAll('[data-minimap]').forEach((el) => {
@@ -398,6 +400,7 @@ export async function render(root) {
       if (pts.length > 1) fit(map, L.latLngBounds(pts.map((p) => p.ll)), { padding: [20, 20], maxZoom: 16 });
       maps.push(map);
     });
+    maps.push(...drawItinMaps(log, (k) => { const m = chat[k]; return m && m.meta && Array.isArray(m.meta.packages) ? m.meta.packages[0] : null; }));
   }
 
   function draw() {
@@ -641,11 +644,11 @@ export async function render(root) {
     if (pl) {
       const [k, order] = pl.dataset.itinPlace.split(':').map(Number);
       const pkg = itinPkg(k);
-      if (pkg) openPlace(pkg, order, { onAlt: (txt) => send(txt), onPick: pick(k) });
+      if (pkg) openPlace(pkg, order, { onAlt: (txt) => send(txt), onPick: pick(k), party: partyAt(k) });
       return;
     }
     const rt = e.target.closest('[data-itin-route]');
-    if (rt) { const k = Number(rt.dataset.itinRoute); const pkg = itinPkg(k); if (pkg) openRoute(pkg, { onPick: pick(k) }); return; }
+    if (rt) { const k = Number(rt.dataset.itinRoute); const pkg = itinPkg(k); if (pkg) openRoute(pkg, { onPick: pick(k), party: partyAt(k) }); return; }
     const act = e.target.closest('[data-itin-act]');
     if (act) {
       const [what, k] = act.dataset.itinAct.split(':');
