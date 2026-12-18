@@ -13,6 +13,15 @@ const dur = (m) => (m >= 60 ? tt(`${Math.floor(m / 60)}시간 ${m0(m % 60) ? `${
 
 export const homePlanOf = (pkg) => (pkg && (pkg.home_plan || (pkg.ride_home && pkg.ride_home.home_plan))) || null;
 
+/** "2호선 → 8호선 환승 1회" 같은 문구에서 뒤의 환승 횟수를 덜어 경로만 남긴다(남는 게 없으면 그대로). */
+const tripNote = (t) => { const x = String(t || '').replace(/\s*·?\s*환승\s*\d+회\s*$/, '').trim(); return x || String(t || ''); };
+
+const carNote = (c) => {
+  const km = num(c.distance_km) ? `${c.distance_km.toFixed(c.distance_km < 10 ? 1 : 0)}km` : '';
+  const toll = num(c.toll_won) && c.toll_won > 0 ? tt(`통행료 ${won(c.toll_won)}${c.toll_approx ? '쯤' : ''} 포함`, `incl. ${won(c.toll_won)} toll`) : '';
+  return [km, toll].filter(Boolean).join(tt(', ', ', '));
+};
+
 /** 수단별 {key, label, time, cost, note}. 값이 없는 수단은 뺀다. */
 export function homeModes(hp) {
   if (!hp) return [];
@@ -26,7 +35,7 @@ export function homeModes(hp) {
     const total = r.route_minutes + (lm && lm.mode === 'walk' ? lm.minutes : 0);
     const via = ic ? tt(`${ic.terminal}까지${ic.kind ? `, ${ic.kind} 따로` : ''}`, `to ${ic.terminal}${ic.kind ? `, ${ic.kind} extra` : ''}`)
       : bus.length ? tt(`버스 ${bus.map((b) => b.bus_no || b.line).filter(Boolean).slice(0, 2).join('·')} 포함`, `incl. bus ${bus.map((b) => b.bus_no || b.line).filter(Boolean).slice(0, 2).join('·')}`)
-        : r.transfer_text || '';
+        : tripNote(r.transfer_text);
     out.push({ key: 'transit', label: tt('대중교통', 'Transit'), time: dur(total), cost: num(r.fare_won) ? won(r.fare_won) : '', note: via });
   } else if (hp.mode === 'subway' || hp.mode === 'intercity') {
     out.push({ key: 'transit', label: tt('대중교통', 'Transit'), time: tt('경로 어림', 'approx.'), cost: '', note: hp.station ? tt(`${hp.station}역에서`, `from ${hp.station}`) : '' });
@@ -35,7 +44,7 @@ export function homeModes(hp) {
   if (c && num(c.minutes)) {
     const cost = (num(c.fuel_won) ? c.fuel_won : 0) + (num(c.toll_won) ? c.toll_won : 0);
     out.push({ key: 'car', label: tt('자차', 'Car'), time: `${c.approx ? tt('약 ', '~') : ''}${dur(c.minutes)}`, cost: cost ? won(cost) : '',
-      note: [num(c.distance_km) ? `${c.distance_km.toFixed(c.distance_km < 10 ? 1 : 0)}km` : '', num(c.toll_won) && c.toll_won > 0 ? tt(`통행료 ${won(c.toll_won)}${c.toll_approx ? '쯤' : ''}`, `toll ${won(c.toll_won)}`) : '', tt('기름값', 'fuel')].filter(Boolean).join(' · ') });
+      note: carNote(c) });
   }
   const t = hp.taxi;
   if (t && num(t.minutes) && num(t.fare_won)) {
@@ -49,6 +58,7 @@ export function homeModes(hp) {
 function extLinksHTML(pkg, hp) {
   const r = hp.route || {};
   if (!(hp.mode === 'subway' || hp.mode === 'intercity')) return '';
+  const secs = Array.isArray(r.sections) ? r.sections : [];
   const approx = r.approx || r.source === 'approx' || !Array.isArray(r.sections) || !r.sections.length;
   if (!approx && r.source !== 'local') return '';
   const stops = (pkg.stops || []).filter((s) => s && num(s.lat) && num(s.lng));
@@ -56,7 +66,7 @@ function extLinksHTML(pkg, hp) {
   const home = homeI >= 0 ? stops[homeI] : pkg.home;
   const from = homeI > 0 ? stops[homeI - 1] : stops[stops.length - 2];
   if (!from || !home || !num(home.lat) || !num(home.lng)) return '';
-  return extMapsHTML({ name: from.name, lat: from.lat, lng: from.lng }, { name: tt('집', 'Home'), lat: home.lat, lng: home.lng }, estimateNote(approx ? 'approx' : r.source));
+  return extMapsHTML({ name: from.name, lat: from.lat, lng: from.lng }, { name: tt('집', 'Home'), lat: home.lat, lng: home.lng }, approx ? estimateNote('approx') : (secs.some((x) => x && x.mode === 'bus') ? estimateNote(r.source) : ''));
 }
 
 export function homeModesHTML(pkg) {
@@ -66,11 +76,12 @@ export function homeModesHTML(pkg) {
   const lm = hp.last_mile && num(hp.last_mile.minutes) ? hp.last_mile : null;
   const lmText = lm ? tt(`${lm.from || '내린 곳'}에서 집 문 앞까지 ${lm.mode === 'taxi' ? '택시' : '걸어서'} ${dur(lm.minutes)}${num(lm.fare_won) ? ` · ${won(lm.fare_won)}` : ''}`,
     `${lm.from || 'Stop'} to your door: ${lm.mode === 'taxi' ? 'taxi' : 'walk'} ${dur(lm.minutes)}`) : '';
-  const carSrc = hp.car && hp.car.source === 'kakao' ? tt('자차: 카카오모빌리티', 'Car: Kakao Mobility') : hp.car ? tt('자차: 거리 기준 어림', 'Car: estimated from distance') : '';
+  const carSrc = hp.car && hp.car.source === 'kakao' ? tt('자차는 카카오모빌리티 기준', 'Car: Kakao Mobility') : hp.car ? tt('자차는 거리 기준 어림', 'Car: estimated from distance') : '';
+  const row = (m) => `<li class="hm-r is-${m.key}${m.key === 'transit' ? ' is-pick' : ''}"><div class="hm-top"><span class="hm-l">${esc(m.label)}</span><b class="hm-t num">${esc(m.time)}</b></div>${[m.cost, m.note].filter(Boolean).length ? `<p class="hm-d">${esc([m.cost, m.note].filter(Boolean).join(' · '))}</p>` : ''}</li>`;
   return `<section class="hm" aria-label="${esc(tt('집까지 가는 방법', 'Ways home'))}">
     <h3 class="hm-h">${esc(tt('집까지 가는 방법', 'Ways home'))}</h3>
-    <ul class="hm-grid">${modes.map((m) => `<li class="hm-c is-${m.key}"><span class="hm-l">${esc(m.label)}</span><b class="hm-t num">${esc(m.time)}</b>${m.cost ? `<span class="hm-cost num">${esc(m.cost)}</span>` : ''}${m.note ? `<span class="hm-n">${esc(m.note)}</span>` : ''}</li>`).join('')}</ul>
-    ${lmText ? `<p class="hm-lm">${esc(lmText)}${lm.note ? `<span>${esc(lm.note)}</span>` : ''}</p>` : ''}
+    <ul class="hm-list">${modes.map(row).join('')}</ul>
+    ${lmText ? `<p class="hm-lm">${esc(lmText)}${lm.note ? ` ${esc(lm.note)}` : ''}</p>` : ''}
     ${carSrc ? `<p class="hm-src">${esc(carSrc)}</p>` : ''}
     ${extLinksHTML(pkg, hp)}
   </section>`;
