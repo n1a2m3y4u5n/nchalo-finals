@@ -243,3 +243,10 @@ QR 주소 전체, `<ticket>.<sig>` 부분, 예약 번호 중 하나를 받는다
 ## 부록: 시연 행사로 plan 받기
 
 화면은 `POST /api/plan`에 `{"area": "jamsil", "mode": "event", "event_id": "demo-MMDD", "party_size": 2, …}`를 보낸다. 서버는 기준 행사(`ev-001`)로 계산하고 시작 시각은 시연 행사의 종료 시각을 쓴다. 예약은 `demo-MMDD`에 묶인다. 현재 시연 행사 ID는 `POST /api/organizer/demo/reset` 응답이나 `GET /api/shops`의 `event_id`로 알 수 있다.
+
+## home_plan 귀가 보강 필드 (#406, 모두 선택·하위 호환)
+
+- `home_plan.car` = `{minutes, distance_km, toll_won (int|null), toll_approx (bool), fuel_won, source ("kakao"|"estimate"), approx, from, geometry ([[lat,lng],...]|null)}` — 마지막 가게 → 실제 집(지방 집이면 집까지) 자차 비교. 계획·가격은 바꾸지 않는다.
+- `home_plan.route.sections[]` — `mode: "bus"` 구간 가능(`bus_no`, `line`, `start`, `end`, `minutes`, `stations`, `path`). 지하철 경로가 없거나 모두 막차 뒤면 버스만 경로를 쓴다(ODsay, 요청당 1회·10분 단위 캐시).
+- `home_plan.last_mile` = `{mode ("walk"|"taxi"), from, distance_km, minutes, fare_won?, approx, note?, source ("route"|"estimate"), geometry ([[lat,lng],[lat,lng]] 직선)}` — 역 자료 밖(수원 등)은 대표 역, 지방 집은 도착 역·터미널 → 집.
+- `home_plan.intercity.last_departure_known` 은 여전히 `false`(KTX·SRT·고속버스 막차 자료 없음).

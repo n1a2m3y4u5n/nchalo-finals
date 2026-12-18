@@ -79,8 +79,9 @@ class LastMile(unittest.TestCase):
         p = pkg(h)
         p["home_plan"]["mode"] = "taxi_solo"
         self.assertNotIn("last_mile", lastmile.apply(p, q(h))["home_plan"])
-        p = pkg(h)
-        self.assertNotIn("last_mile", lastmile.apply(p, dict(q(h), home_final={"lat": 35.1, "lng": 129.0}))["home_plan"])
+        p = pkg(h)                                       # 지방 집(#406): 도착 역(부산역) → 집
+        lm = lastmile.apply(p, dict(q(h), home_final={"lat": 35.1, "lng": 129.0}))["home_plan"]["last_mile"]
+        self.assertEqual(lm["from"], "부산역")
 
 
 if __name__ == "__main__":

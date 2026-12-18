@@ -84,16 +84,16 @@ class OdsayHome(unittest.TestCase):
         self.assertNotIn("path", secs[0])
 
     def test_failed_route_marks_approx(self):
-        for fn in (lambda o, d, dep: None, lambda o, d, dep: bang_i_magok(walk1=600.0)):
-            pk, _ = self.plan(fn)
-            r = pk[0]["home_plan"]["route"]
-            self.assertEqual((r["approx"], r["sections"]), (True, None))
+        pk, _ = self.plan(lambda o, d, dep: None)
+        r = pk[0]["home_plan"]["route"]
+        self.assertEqual((r["approx"], r["sections"]), (True, None))
 
-    def test_board_after_last_train_is_rejected(self):
+    def test_board_after_last_train_falls_back_to_bus(self):
         pk, _ = self.plan(lambda o, d, dep: bang_i_magok(walk1=600.0))
-        lg = pk[0]["legs"][-1]
-        self.assertNotIn("routed", lg)                     # 막차 뒤 승차 경로만 있음 → 근사 그대로
-        self.assertEqual(lg["minutes"], self.base["legs"][-1]["minutes"])
+        r = pk[0]["home_plan"]["route"]                    # 막차 뒤 지하철 경로는 버리고 버스만 경로를 쓴다(#406)
+        self.assertFalse(r["approx"])
+        self.assertIn("bus", [s["mode"] for s in r["sections"]])
+        self.assertNotIn("subway", [s["mode"] for s in r["sections"]])
 
     def test_error_falls_back(self):
         def boom(o, d, dep):
@@ -111,10 +111,10 @@ class OdsayHome(unittest.TestCase):
 
 
 class Pick(unittest.TestCase):
-    def test_bus_only_paths_skipped_and_names(self):
+    def test_bus_only_paths_used_last_and_names(self):
         self.assertEqual(transit_route.transfer_text([{"mode": "bus", "lines": ["3216"]}]), "3216번 한 번에")
         res = {"paths": [bang_i_magok()["paths"][0]]}
-        self.assertIsNone(transit_route.pick_home_path(res, "jamsil", router.geo.parse_iso("2026-12-18T22:00:00+09:00"),
+        self.assertIsNotNone(transit_route.pick_home_path(res, "jamsil", router.geo.parse_iso("2026-12-18T22:00:00+09:00"),
                                                        None))
 
     def test_bus_leg_routed_and_next_stop_shifted(self):
