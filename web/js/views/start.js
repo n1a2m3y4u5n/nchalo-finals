@@ -131,7 +131,7 @@ function sparkHTML(series) {
 }
 const PEOPLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.8c1.6.6 2.7 2 3 4.2"/></svg>';
 function trendHTML(it, i) {
-  const team = tt(`오늘 ${it.teams}팀 예약`, `${it.teams} groups booked today`);
+  const team = '';   // 예약 팀 수는 실제 값이 아닌 추정치라 보여 주지 않는다
   const price = wonShort(it.price);
   return `<li><button type="button" class="trd" data-trend="${it.route}" aria-pressed="false">
     <b class="trd-rank num">${i + 1}</b>
@@ -140,7 +140,7 @@ function trendHTML(it, i) {
     <span class="trd-sub trd-sub-d">${esc([team, price].filter(Boolean).join(' · '))}</span>
     <span class="trd-hype"><span class="trd-hl">${esc(tt('하입', 'Hype'))}</span><b class="trd-score num">${it.score}</b><span class="trd-up num" aria-label="${esc(tt(`${it.delta} 올라감`, `up ${it.delta}`))}">▲${it.delta}</span></span>
     ${sparkHTML(it.series)}
-    <span class="trd-foot"><span class="trd-team">${PEOPLE}${esc(team)}</span><b class="trd-price num">${esc(price)}</b></span>
+    <span class="trd-foot">${team ? `<span class="trd-team">${PEOPLE}${esc(team)}</span>` : '<span></span>'}<b class="trd-price num">${esc(price)}</b></span>
   </button></li>`;
 }
 
@@ -431,7 +431,7 @@ export async function render(root) {
       body: `<div class="hype-what">
         <p>${esc(tt('이 동선이 지나는 골목이 요즘 밤에 얼마나 뜨고 있는지를 0부터 100으로 나타낸 값이에요.', 'How fast the alleys on this route are heating up at night, from 0 to 100.'))}</p>
         <p>${esc(tt('서울시 상권 매출(OA-15572)에서 밤 9시~자정 매출 비중이 1년 전 같은 분기보다 얼마나 늘었는지(모멘텀)를 70%, 서울 같은 유형 상권 중 지금 밤 비중 순위를 30%로 합쳐요. ▲는 늘어난 폭이에요.', 'We blend momentum in the 9 pm to midnight sales share against the same quarter last year (Seoul commercial sales, OA-15572) at 70% with the current night-share rank among similar areas at 30%. ▲ shows the rise.'))}</p>
-        <p>${esc(tt('골목 매출 자료가 없는 동선은 오늘 밤 추천 순위와 할인율로 매기고, 최근 3시간 흐름과 예약 팀 수는 이 지수로 셈한 추정치예요.', 'Routes without alley sales data are ranked by tonight’s recommendation order and discount; the three-hour trend and booking counts are estimates from the score.'))}</p>
+        <p>${esc(tt('골목 매출 자료가 없는 동선은 오늘 밤 추천 순위와 할인율로 매기고, 최근 3시간 흐름은 이 지수로 셈한 추정치예요.', 'Routes without alley sales data are ranked by tonight’s recommendation order and discount; the three-hour trend is an estimate from the score.'))}</p>
       </div>`,
     });
   }
