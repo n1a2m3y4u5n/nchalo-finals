@@ -89,7 +89,7 @@ export async function mount(el, ctx) {
 
   // ------------------------------------------------------------ events
   const evEnv = await getEvents(ctx.area).catch(() => null);
-  const events = evEnv && Array.isArray(evEnv.data) ? evEnv.data : [];
+  const events = (evEnv && Array.isArray(evEnv.data) ? evEnv.data : []).filter((e) => !e.is_demo); // 시연 행사(demo-MMDD)는 엔진이 몰라 simulate 400·externality 404
   const sel = $('[data-role="ev"]');
   sel.innerHTML = events.length ? events.map((e) => `<option value="${esc(e.id)}"${e.id === def.event ? ' selected' : ''}>${esc(e.title)} · ${esc((e.start || '').slice(5, 10))}</option>`).join('') : `<option value="${esc(def.event)}">${esc(def.event)}</option>`;
   if (!el.isConnected) return () => {};

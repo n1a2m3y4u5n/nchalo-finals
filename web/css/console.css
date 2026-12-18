@@ -739,3 +739,10 @@ details.cx-twin[open] > summary { margin-bottom: var(--nc-space-2); }
   .dz-kpi-v { flex-direction: row; gap: 4px 12px; }
   .dz-kpi-v b { font-size: 32px; }
 }
+
+/* 오늘 운영 로그인 안내 */
+.ops-gate { max-width: 460px; padding: 8px 0 24px; }
+.ops-gate h3 { font-size: 20px; font-weight: 700; margin: 0 0 8px; }
+.ops-gate-p { margin: 0 0 16px; color: var(--cx-ink-2, #4e5968); font-size: 15px; line-height: 1.55; }
+.ops-gate-sub { margin: 16px 0 0; }
+.ops-gate-sub a { color: var(--cx-c1, #2563eb); text-decoration: underline; text-underline-offset: 3px; }
