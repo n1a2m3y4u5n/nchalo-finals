@@ -100,18 +100,16 @@ export function ageMin(lv, nowMs = Date.now()) {
 const HOT = 1.3;      // 이 배수부터 붉게
 const CHART_H = 8;    // 막대 개수(시간)
 
-/** 머리글 한 줄: 평소 대비. 오래된 값은 과거형으로. */
+/** 한 줄 제목의 뒷부분: 평소 대비. 오래된 값은 과거형으로. */
 function liveHead(lv, stale) {
   const r = lv.ratio;
-  let head;
-  if (r == null) head = `승차 약 ${num(`${n0(lv.now)}명`)}`;
-  else if (r >= 1.15) head = `평소보다 ${num(x(r))} ${stale ? '붐볐어요' : '붐벼요'}`;
-  else if (r < 0.85) head = `평소보다 ${stale ? '한산했어요' : '한산해요'}`;
-  else head = `평소와 ${stale ? '비슷했어요' : '비슷해요'}`;
-  return `<p class="vn-v${r != null && r >= HOT ? ' is-hot' : ''}">${head}</p>`;
+  if (r == null) return `승차 약 ${num(`${n0(lv.now)}명`)}`;
+  if (r >= 1.15) return `평소보다 ${num(x(r))} ${stale ? '붐볐어요' : '붐벼요'}`;
+  if (r < 0.85) return `평소보다 ${stale ? '한산했어요' : '한산해요'}`;
+  return `평소와 ${stale ? '비슷했어요' : '비슷해요'}`;
 }
 
-/** 평소 시간대 막대(회색) 위에 지금 값(파랑)을 겹쳐 그린다. 눈금은 세 곳만. 평소 표가 없으면 ''. */
+/** 시간당 막대 하나에 값 하나. 지금 시각은 파란 막대(지금 값), 나머지는 평소 값. 지금 막대에만 평소 눈금. 평소 표가 없으면 ''. */
 function liveChart(lv, stale) {
   const cells = lv.cells;
   if (!cells) return '';
@@ -119,45 +117,41 @@ function liveChart(lv, stale) {
   const hrs = Array.from({ length: CHART_H }, (_, i) => s0 + i);
   const us = hrs.map((h) => (cells[String(h)] ? cells[String(h)].s30 : 0));
   const top = Math.max(1, ...us, lv.now);
+  const pct = (v) => Math.max(3, (v / top) * 100);
   const cols = hrs.map((h, i) => {
-    const on = h === lv.hour;
-    const u = us[i];
-    return `<span class="vn-c">${u ? `<i class="vn-u" style="height:${Math.max(3, (u / top) * 100)}%"></i>` : ''}${on ? `<i class="vn-l" style="height:${Math.max(3, (lv.now / top) * 100)}%"></i>` : ''}</span>`;
+    if (h !== lv.hour) return `<span class="vn-c">${us[i] ? `<i class="vn-u" style="height:${pct(us[i])}%"></i>` : ''}</span>`;
+    return `<span class="vn-c"><i class="vn-l" style="height:${pct(lv.now)}%"></i>${lv.usual != null ? `<i class="vn-t" style="bottom:${(lv.usual / top) * 100}%"></i>` : ''}</span>`;
   }).join('');
-  const lab = stale ? '그때' : '지금';
-  const alt = `${lab} 최근 30분 승차 약 ${n0(lv.now)}명${lv.usual != null ? `, 평소 이 시간 ${n0(lv.usual)}명` : ''}. 막대는 평소 시간대별 승차`;
+  const col = hrs.indexOf(lv.hour);
+  const now = col >= 2 && col <= 5 ? `<span class="vn-now" style="left:${((col + 0.5) / CHART_H) * 100}%">${stale ? '그때' : '지금'}</span>` : '';
+  const alt = `${stale ? '그때' : '지금'} 최근 30분 승차 약 ${n0(lv.now)}명${lv.usual != null ? `, 평소 이 시간 ${n0(lv.usual)}명` : ''}. 막대는 시간대별 평소 승차`;
   return `<div class="vn-chart" role="img" aria-label="${esc(alt)}"><div class="vn-bars">${cols}</div>
-    <div class="vn-ticks"><span>${s0}시</span><span>${s0 + CHART_H / 2}시</span><span>${s0 + CHART_H}시</span></div></div>`;
+    <div class="vn-ticks"><span>${s0}시</span>${now}<span>${s0 + CHART_H}시</span></div></div>`;
 }
 
-/** 제목 줄 오른쪽 범례: 파랑 = 지금, 회색 = 평소. */
-const legend = (stale, hasUsual) => `<span class="vn-lg"><span class="vn-kl">${stale ? '그때' : '지금'}</span>${hasUsual ? ' <span class="vn-ku">평소</span>' : ''}</span>`;
-
-/** 예측(2025 역 승하차 판정): 같은 요일·달 붐빈 밤 비율을 말로, 행사 밤 승차 배수. */
+/** 예측(2025 역 승하차 판정): 같은 요일·달 붐빈 밤 비율, 행사 밤 승차 배수. [이름, 값] 쌍. */
 function predRows(pr) {
-  const rows = [];
-  const pct = Math.round(pr.p * 100);
-  rows.push(pct === 0 ? '같은 요일·같은 달 밤에 붐빈 적이 거의 없어요' : `같은 요일·같은 달 밤 ${num(`${pct}%`)}가 붐볐어요`);
-  if (pr.vs_med && pr.vs_med >= 1.05) rows.push(`행사가 있던 밤 21~23시엔 평소의 ${num(x(pr.vs_med))}${pr.vs_p90 && pr.vs_p90 > pr.vs_med ? `, 많을 땐 ${num(x(pr.vs_p90))}` : ''} 탔어요`);
+  const rows = [['같은 요일·달 붐빈 밤', `${num(`${Math.round(pr.p * 100)}%`)}`]];
+  if (pr.vs_med && pr.vs_med >= 1.05) rows.push(['행사가 있던 밤 21~23시', `평소의 ${num(x(pr.vs_med))}`]);
   return rows;
 }
 
-/** 월간 통계 한 줄(월별 밤 승차 하루 평균, 전년 같은 달 대비). */
-function monthRow(mo) {
-  const m = `${Number(mo.month.slice(5))}월`;
-  const yoy = mo.yoy == null ? '' : `, 1년 전보다 ${num(`${Math.abs(mo.yoy).toFixed(Math.abs(mo.yoy) < 10 ? 1 : 0)}%`)} ${mo.yoy < 0 ? '적어요' : '많아요'}(행사일 포함)`;
+/** 월간 통계(월별 밤 승차 하루 평균, 전년 같은 달 대비). */
+function monthRows(mo) {
   const where = mo.nearby ? `인근 ${withYeok(mo.name)} ` : '';
-  return `${where}${m} 밤 하루 평균 ${num(`${n0(mo.mean)}명`)}${yoy}`;
+  const rows = [[`${where}${Number(mo.month.slice(5))}월 밤 하루 평균`, num(`${n0(mo.mean)}명`)]];
+  if (mo.yoy != null) rows.push(['1년 전보다', `${num(`${Math.abs(mo.yoy).toFixed(Math.abs(mo.yoy) < 10 ? 1 : 0)}%`)} ${mo.yoy < 0 ? '적어요' : '많아요'}`]);
+  return rows;
 }
 
 /** 최신 이용 통계(2026, 역별): 월간 자료가 없을 때만. */
-function recentRow(s) {
+function recentRows(s) {
   const r = s && s.recent;
-  if (!r || r.vs_prev == null) return '';
+  if (!r || r.vs_prev == null) return [];
   const pct = Math.abs(Math.round((r.vs_prev - 1) * 100));
   const m = (v) => Number(v.slice(5));
   const span = r.months[0] === r.months[1] ? `${m(r.months[0])}월` : `${m(r.months[0])}~${m(r.months[1])}월`;
-  return `${span} 밤 평소 승차 ${num(`${n0(r.usual)}명`)}, 1년 전보다 ${num(`${pct}%`)} ${r.vs_prev < 1 ? '적어요' : '많아요'}`;
+  return [[`${span} 밤 평소 승차`, num(`${n0(r.usual)}명`)], ['1년 전보다', `${num(`${pct}%`)} ${r.vs_prev < 1 ? '적어요' : '많아요'}`]];
 }
 
 /** 조용한 출처. 실시간은 짧게, 예측·월간 자료의 출처는 '자세히' 안에서만. */
@@ -195,11 +189,11 @@ export async function renderVenueNow(el, at, day = new Date()) {
   const name = (lv && place && place.name) || shortName(at.name) || (pr && pr.stations[0] && withYeok(pr.stations[0].name)) || (mo && withYeok(mo.name)) || '이 근처';
   const title = lv ? `${name} ${stale ? '최근 자료' : '지금'}` : `${name} 오늘 밤`;
   const rows = [];
+  if (lv) { rows.push(['최근 30분 승차', num(`${n0(lv.now)}명`)]); if (lv.usual != null) rows.push(['평소 이 시간', num(`${n0(lv.usual)}명`)]); }
+  if (mo) rows.push(...monthRows(mo));
+  else if (pr) rows.push(...recentRows(pr.stations.find((s) => s.recent)));
   if (pr) rows.push(...predRows(pr));
-  if (mo) rows.push(monthRow(mo));
-  else if (pr) { const r = recentRow(pr.stations.find((s) => s.recent)); if (r) rows.push(r); }
-  if (lv && lv.ratio != null) rows.unshift(`최근 30분 승차 약 ${num(`${n0(lv.now)}명`)}${lv.usual != null ? `, 평소 이 시간 ${num(`${n0(lv.usual)}명`)}` : ''}`);
-  const more = rows.length ? `<div class="vn-rows">${rows.map((t) => `<p class="vn-row">${t}</p>`).join('')}</div><p class="vn-src">${sourceText(null, false, pr, mo, true)}</p>` : '';
+  const more = rows.length ? `<dl class="vn-rows">${rows.map(([k, v]) => `<div class="vn-row"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><p class="vn-src">${sourceText(null, false, pr, mo, true)}</p>` : '';
   if (!lv) {   // 실시간이 없으면 말이 본문이다
     el.innerHTML = `<section class="vn" aria-label="${esc(title)}"><h2 class="vn-h">${esc(title)}</h2>${more}</section>`;
     return;
@@ -208,7 +202,7 @@ export async function renderVenueNow(el, at, day = new Date()) {
   const foot = more
     ? `<details class="vn-more"><summary><span class="vn-src">${src}</span><span class="vn-tog"><b class="vn-to">자세히</b><b class="vn-tc">접기</b></span></summary>${more}</details>`
     : `<p class="vn-src vn-solo">${src}</p>`;
-  el.innerHTML = `<section class="vn" aria-label="${esc(title)}"><div class="vn-top"><h2 class="vn-h">${esc(title)}</h2>${lv.cells ? legend(stale, lv.usual != null) : ''}</div>${liveHead(lv, stale)}${liveChart(lv, stale)}${foot}</section>`;
+  el.innerHTML = `<section class="vn" aria-label="${esc(title)}"><h2 class="vn-h vn-v${lv.ratio != null && lv.ratio >= HOT ? ' is-hot' : ''}">${esc(lv ? `${name} ${stale ? '최근 자료' : '지금'}` : title)} ${liveHead(lv, stale)}</h2>${liveChart(lv, stale)}${foot}</section>`;
 }
 
 // ---- 화면 여러 곳에서 같은 카드(#403): 홈(고른 공연), AI 상담(추천 코스 위), 결과 화면.
