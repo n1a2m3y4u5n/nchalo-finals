@@ -9,6 +9,7 @@ import { getLang } from './i18n.js';
 import { HOMES } from './state.js';
 import { drawPath, fadeIn, popIn, reduced, dur } from './motion.js';
 import { eventArea } from './conditions.js';
+import { chip, declutter } from './stage.js';
 
 const FALLBACK = ['#1f5bff', '#e5484d', '#f76b15', '#d6409f', '#12a594', '#30a46c', '#1b2a4a', '#e09b00'];
 /** 동선 색 n번(1부터). 토큰 --nc-route-n, 없으면 기본값. */
@@ -135,7 +136,7 @@ function along(path, f) {
  * routes 를 한 지도에 그린다. i번째 동선 색은 routeColor(i + 1), 먼저 온 동선이 위에 온다.
  * bubbles: 선 위에 "순위 + 1인 가격" 말풍선. 돌려주는 것: select(i)로 한 동선만 굵게·맨 위로, sync()로 다시 맞춤, points()로 틀 맞출 점들.
  */
-export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro = true, mute = null } = {}) {
+export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro = true, mute = null, labels = false } = {}) {
   // mute {on, off}: 고른 동선만 on 색, 나머지는 off 색(회색)으로 그린다(확인 16 A 2차). 고르는 게 바뀌면 select()가 색을 다시 칠한다.
   const L = window.L;
   map.invalidateSize(); // 틀이 방금 자리 잡았으면 크기를 다시 재야 선이 잘리지 않는다
@@ -173,6 +174,27 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
       if (!dup) seen.push(c);
     }));
   }
+  /** 가게 이름표(홈): 핀 옆 흰 이름표. 고른 동선, 그다음 순위 순으로 자리를 잡고, 핀·다른 이름표를 덮게 되면 그 이름표는 숨긴다(stage.js declutter, #428). */
+  let tags = [];
+  const tagText = (n) => { const t = String(n || '').replace(/\([^)]*\)|주식회사/g, '').replace(/\s+/g, ' ').trim(); return t.length > 10 ? `${t.slice(0, 9)}…` : t; };
+  function drawTags() {
+    if (!labels || !map._loaded) return;
+    tags.forEach((m) => layer.removeLayer(m));
+    tags = [];
+    const order = items.map((_, i) => i).filter((i) => items[i]).sort((a, b) => (a === current ? -1 : b === current ? 1 : a - b));
+    const seen = new Set();
+    order.forEach((i) => items[i].pins.forEach((p, k) => {
+      const pin = items[i].r.pins[k];
+      const el = p.getElement();
+      const text = tagText(pin.name);
+      const key = `${pin.lat.toFixed(5)},${pin.lng.toFixed(5)}`;
+      if (!text || seen.has(key) || (el && el.classList.contains('is-dup'))) return;
+      seen.add(key);
+      const m = chip(map, [pin.lat, pin.lng], text, { side: 'r' });
+      if (m) { map.removeLayer(m); layer.addLayer(m); tags.push(m); }
+    }));
+    declutter(map);
+  }
   function select(sel) {
     current = sel;
     items.forEach((it, i) => {
@@ -193,6 +215,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
     });
     if (sel >= 0 && items[sel]) { items[sel].halo.bringToFront(); items[sel].line.bringToFront(); items[sel].approx.bringToFront(); }
     dedupePins();
+    drawTags();
   }
   /** 말풍선이 선·핀·다른 말풍선을 덮지 않게, 순위 순서대로 선 위 자리를 골라 위나 아래에 놓는다. */
   function layout() {
@@ -236,8 +259,11 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
     });
     dedupePins();
     layout();
+    drawTags();
   }
   map.on('moveend', dedupePins);
+  const tidy = () => declutter(map);
+  if (labels) map.on('moveend', tidy);
   if (bubbles) { map.on('moveend', layout); layout(); }
   select(selected);
   /** 등장: 동선을 순위 순으로 120ms 간격으로 그어 나가고, 핀은 선이 닿을 즈음 나타난다. 확대가 시작되면 바로 끝 모습. */
@@ -257,12 +283,13 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
     });
     map.once('zoomstart', skipIntro);
   }
+  if (labels) { const t = setTimeout(tidy, items.length * 120 + 1600); map.once('unload', () => clearTimeout(t)); } // 핀이 다 자란 뒤 이름표 자리를 한 번 더 맞춘다
   return {
     layer, select, sync,
     points: () => [...items.flatMap((it) => it.path), ...items.flatMap((it) => it.r.pins.map((p) => [p.lat, p.lng]))],
     layout,
     skip: skipIntro,
-    remove: () => { map.off('moveend', dedupePins); map.off('moveend', layout); map.off('zoomstart', skipIntro); layer.remove(); },
+    remove: () => { tags = []; map.off('moveend', tidy); map.off('moveend', dedupePins); map.off('moveend', layout); map.off('zoomstart', skipIntro); layer.remove(); },
   };
 }
 
