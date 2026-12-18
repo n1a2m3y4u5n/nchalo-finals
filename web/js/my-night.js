@@ -19,6 +19,7 @@ import { loadMove, canUndo } from './my-move.js';
 import { attachDot, mountLocCtl, isNear } from './live-loc.js';
 import { partnerPinHTML, dismissPin } from './partner-ads.js';
 import { isRide, rideMin } from './ride-choice.js';
+import { mountPerkPins } from './route-perks.js';
 
 const MIN = 60000;
 const ms = (x) => (x ? new Date(x).getTime() : NaN);
@@ -612,6 +613,7 @@ export function mountNightMap(root, b, { now = Date.now() } = {}) {
   }
   if (bar && L.DomEvent && L.DomEvent.disableClickPropagation) L.DomEvent.disableClickPropagation(bar);
   const p = b.package || {};
+  const perkPins = mountPerkPins(map, b); // 지쿠·배라 말풍선(#720)
   const dot = attachDot(map, { pin: () => partnerPinHTML(p), onPinClose: dismissPin }); // 내 위치(누른 뒤에만): 파란 점 + 정확도 원 + 점 위 작은 제휴 광고(#645)
   const onDay = isCourseNight(courseDateOf(b)); // 내 위치는 예약한 날에만(#633)
   if (!onDay && ctl) ctl.hidden = true;
@@ -848,6 +850,7 @@ export function mountNightMap(root, b, { now = Date.now() } = {}) {
     if (fitBtn) fitBtn.removeEventListener('click', fitAll);
     arrows.remove();
     dot();
+    perkPins();
     loc();
     try { if (map.stop) map.stop(); map.remove(); } catch (_) { /* 이미 지워짐 */ }
   };
