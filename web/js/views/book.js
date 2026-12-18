@@ -19,6 +19,7 @@ import { withHomePick, apartText } from '../course-b.js';
 import { withFaces, vouchersForBooking } from '../voucher.js';
 import { bookingFromPackage, ordinal, startNameOf, startRowOf, exitWaveRowOf, departOf, homeArriveOf, tripSpan } from '../trip.js';
 import { partnerSlotHTML } from '../partner-ads.js';
+import { openQrSheet } from '../my-pass.js';
 
 const NICK_KEY = 'nchalo.nickname';
 const HOLD_MIN = 30; // server/booking.py PENDING_HOLD_MIN: 결제 대기 예약이 자리를 잡아 두는 시간
@@ -384,7 +385,7 @@ function renderDone(root, b, src) {
   const total = b.price && b.price.package_total != null ? b.price.package_total : 0;
   const detailHref = b.booking_id ? `#/my/${encodeURIComponent(b.booking_id)}` : '#/my';
   root.innerHTML = `<div class="bx bx-done">
-    <p class="bx-done-p">${esc(tt(`${won(total)} 결제를 마쳤어요.`, `${won(total)} paid.`))}</p>
+    <div class="bx-done-top"><p class="bx-done-p">${esc(tt(`${won(total)} 결제를 마쳤어요.`, `${won(total)} paid.`))}</p>${b.qr ? `<button type="button" class="btn btn-secondary bx-done-qr" data-role="open-qr">${esc(tt('체크인 QR 보기', 'Show check-in QR'))}</button>` : ''}</div>
     <div class="bx-done-tk">${ticketHTML(b)}</div>
     <div class="bx-done-act">
       <a class="btn btn-primary btn-cta btn-block" href="${detailHref}" data-role="to-my">${esc(tt('이 예약 자세히 보기 · 길 안내', 'Details and route guide'))}</a>
@@ -395,6 +396,9 @@ function renderDone(root, b, src) {
   const tk = root.querySelector('.tk');
   if (tk) tk.classList.add('tk-in');
   mountTicketQRs(root);
+  // 작은 화면(390×844)에서 탑승권 아래 QR이 하단 메뉴에 잘려(사용성 시험 N16) 위에서 한 번에 크게 여는 단추를 둔다
+  const qrBtn = root.querySelector('[data-role="open-qr"]');
+  if (qrBtn) qrBtn.addEventListener('click', () => openQrSheet(b));
   // 내 예약으로 가면서: 길 안내 입구 안내, 취향 모델이 쓰인 목록이면 "다음 추천에 반영"(되돌릴 수 있게, 262:1478)
   root.querySelector('[data-role="to-my"]').addEventListener('click', () => {
     const pf = src && src.preference;
