@@ -2,7 +2,7 @@
 // 검색 칸 아래 한 목록에서 바로 고르고, 고른 뒤에는 지도 위에서 한 번 확인한다(A3 313:160, PC 314:159).
 // 결과는 "이름이 맞는 곳"(맞는 글자는 파랗게 굵게)과 "주소에 ○○가 들어간 곳" 두 묶음이고, 맨 아래에 "지도에서 직접 고르기".
 // 전국 검색(/api/geo/search)과 먼저 보여 주는 동네·역 줄은 그대로다. 이 파일은 화면과 고르는 흐름만 맡는다.
-import { geoSearcher, dedupe } from './geo-search.js';
+import { geoSearcher, dedupe, FAIL_MSG } from './geo-search.js';
 import { stageMap } from './stage.js';
 
 const MQ_PC = '(min-width: 1024px)';
@@ -174,7 +174,7 @@ export function wirePicker(root, { tt, esc, local, quickTop, quick, copy, onConf
     const lead = grp === 1 ? `<span class="pp-ico">${ICO('pin', 20)}</span><span class="pp-no num">${i + 1}</span>` : `<span class="pp-ico pp-ico-a">${ICO('pin', 20)}</span>`;
     return `<li><button type="button" class="pp-row${grp === 2 ? ' pp-row-a' : ''}" data-g="${i}" data-grp="${grp}">${lead}<span class="pp-t">${hl(r.title, s, esc)}</span>${sub ? `<span class="pp-s">${sub}</span>` : ''}</button></li>`;
   }
-  function draw(waiting) {
+  function draw(waiting, failed = false) {
     const s = query;
     g1.innerHTML = rows1.map((r, i) => rowHTML(r, i, 1, s)).join('');
     g1.hidden = !rows1.length;
@@ -182,7 +182,7 @@ export function wirePicker(root, { tt, esc, local, quickTop, quick, copy, onConf
     h2.hidden = !rows2.length;
     h2.textContent = tt(`주소에 "${s}"이 들어간 곳`, `Address contains "${s}"`);
     const n = rows1.length + rows2.length;
-    empty.textContent = n ? tt(`${n}곳을 찾았어요`, `${n} found`) : waiting ? tt('전국에서 찾고 있어요', 'Searching nationwide') : tt('찾는 곳이 없어요. 역, 동네, 장소 이름이나 주소로 찾아보세요.', 'Nothing found. Try a station, area, place or address.');
+    empty.textContent = n ? tt(`${n}곳을 찾았어요`, `${n} found`) : waiting ? tt('전국에서 찾고 있어요', 'Searching nationwide') : failed ? FAIL_MSG(tt) : tt('찾는 곳이 없어요. 역, 동네, 장소 이름이나 주소로 찾아보세요.', 'Nothing found. Try a station, area, place or address.');
     empty.classList.toggle('sr-only', n > 0);
     markRows();
     if (pc() && !waiting && rows1.length && (!sel || free || !rows1.includes(sel))) select(rows1[0], { auto: true });
@@ -205,7 +205,7 @@ export function wirePicker(root, { tt, esc, local, quickTop, quick, copy, onConf
     quickEl.hidden = true; resEl.hidden = false;
     rows1 = near; rows2 = [];
     draw(true);
-    geo.search(s, (found) => {
+    geo.search(s, (found, { failed } = {}) => {
       if (my !== seq || isGone()) return;
       const more = dedupe(found, near.map((r) => r.place));
       const key = norm(s);
@@ -218,7 +218,7 @@ export function wirePicker(root, { tt, esc, local, quickTop, quick, copy, onConf
         else rows2.push({ title: x.name, sub: addrPart(addr, s), subRaw: addrPart(addr, s), addr, place });
       }
       rows1 = rows1.slice(0, 9); rows2 = rows2.slice(0, 8);
-      draw(false);
+      draw(false, failed);
     });
   }
 
