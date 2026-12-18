@@ -78,7 +78,7 @@
 .mv-dot.now { border: 0; background: rgba(31, 91, 255, 0.16); box-shadow: none; width: 28px; height: 28px; justify-self: center; }
 .mv-dot.now i { width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; background: var(--mv-blue); }
 .mv-leg { min-height: 64px; }
-.mv-line { grid-column: 2; justify-self: center; align-self: stretch; width: 0; border-left: 4px dotted #8c949e; }
+.mv-line { grid-column: 2; justify-self: center; align-self: stretch; width: 0; border-left: 4px solid #8c949e; }
 .mv-leg.cur .mv-line { border-left-color: var(--mv-blue); }
 .mv-leg.ride .mv-line { border-left: 6px solid #996cac; border-radius: 3px; }
 .mv-legt { grid-column: 3 / 5; display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 500; color: var(--mv-sub); }
@@ -102,7 +102,7 @@
 .tr-leg { display: grid; grid-template-columns: 66px 40px 1fr; column-gap: 14px; min-height: 40px; }
 .tr-leg.ride { min-height: 64px; }
 .tr-rail { grid-column: 2; position: relative; justify-self: center; width: 14px; }
-.tr-walk { position: absolute; left: 50%; top: 4px; bottom: 4px; width: 0; margin-left: -2.5px; border-left: 5px dotted #1f5bff; }
+.tr-walk { position: absolute; left: 50%; top: 4px; bottom: 4px; width: 0; margin-left: -2.5px; border-left: 5px solid #1f5bff; }
 .tr-walk.gray { border-left-color: #c3c8d0; }
 .tr-bar { position: absolute; left: 50%; top: 7px; bottom: 7px; width: 8px; margin-left: -4px; border-radius: 4px; background: var(--c); }
 .tr-st { position: absolute; left: 0; top: 0; width: 14px; height: 14px; box-sizing: border-box; border: 3px solid var(--c); border-radius: 50%; background: #fff; }
