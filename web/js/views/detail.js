@@ -1,7 +1,8 @@
 // 패키지 상세 (A안): the route on a real map up top; the sheet: title, big price, time bar -> steps (1차 · 2차 · 귀가) -> the way home
 // (last-train plan, shared ride, inline gender choice) -> folded details (price breakdown with who funds it
 // and the off-peak reward, crowd spreading, reasons, data) -> sticky "N명 X원 예약하기" -> booking (views/book.js).
-import { homeModesHTML, bindHomeModes, homePickOf } from '../home-modes.js';
+import { homeModesHTML, bindHomeModes, homePickOf, homePlanOf } from '../home-modes.js';
+import { homeRoute, stepItems } from '../move-transit.js';
 import { withHomePick, homeChoiceOf } from '../course-b.js';
 import { extMapsHTML, estimateNote } from '../ext-maps.js';
 import { t, tt, getLang } from '../i18n.js';
@@ -145,8 +146,17 @@ export function timelineHTML(pkg) {
     const nextStop = leg ? (pkg.stops || [])[leg.to - 1] : null;
     const xm = leg && leg.mode === 'bus' && !leg.routed && Number(leg.distance_km) >= 1.5 && nextStop && nextStop.kind !== 'home' && typeof s.lat === 'number' && typeof nextStop.lat === 'number'
       ? `<li class="tl-leg tl-xm"><span class="tl-time"></span><span class="tl-bar" aria-hidden="true"></span><div>${extMapsHTML(s, nextStop, estimateNote('local'))}</div></li>` : '';
-    return stopRow + legRow + xm;
+    // 귀가 대중교통: 한 줄("대중교통 30분") 대신 도보 → 9호선 → 환승 → 버스 → 도보를 같은 타임라인에 줄줄이(12-19)
+    const steps = nextStop && nextStop.kind === 'home' && (!pkg.home_choice || pkg.home_choice.mode === 'transit') ? homeSteps(pkg) : '';
+    return stopRow + (steps || legRow) + xm;
   }).join('');
+}
+
+function homeSteps(pkg) {
+  const items = stepItems(homeRoute({ package: pkg }, homePlanOf(pkg)));
+  if (!items.length) return '';
+  return items.map((x) => `<li class="tl-leg tl-step m-${esc(x.kind)}" style="--c:${esc(x.color)}"><span class="tl-time"></span><span class="tl-bar" aria-hidden="true"></span>
+      <p class="tl-legtxt">${x.kind === 'ride' || x.kind === 'taxi' ? '' : (MODE_ICON.walk || '')}<b>${esc(x.title)}</b> <span class="num">${esc(fmtDur(x.minutes))}</span>${x.sub ? ` <span class="tl-stepsub">${esc(x.sub)}</span>` : ''}</p></li>`).join('');
 }
 
 /**
@@ -324,7 +334,7 @@ export async function render(root, { params }) {
         </section>
         <section class="dt-sec ride-card" aria-labelledby="ride-h">
           <div class="dt-sec-h"><h2 id="ride-h">${esc(rideTitle)}</h2></div>
-          <div data-role="ride">${rideHTML(pkg)}${homeModesHTML(pkg)}</div>
+          <div data-role="ride">${rideHTML(pkg)}${homeModesHTML(pkg, { steps: false })}</div>
         </section>
         <div class="dt-folds">
           ${foldHTML('price', t('detail.price'), esc(tt(`따로 사면 ${won(price.list_total)} · ${won(disc)} 아껴요`, `Separately ${won(price.list_total)} · save ${won(disc)}`)),
@@ -369,7 +379,7 @@ export async function render(root, { params }) {
     const v = withFaces(withHomePick(base, homePickOf(base)));
     const vp = v.price || {};
     const ride = root.querySelector('[data-role="ride"]');
-    if (ride) ride.innerHTML = `${rideHTML(v)}${homeModesHTML(base)}`;
+    if (ride) ride.innerHTML = `${rideHTML(v)}${homeModesHTML(base, { steps: false })}`;
     const tl = root.querySelector('[data-role="tl"]');
     if (tl) tl.innerHTML = timelineHTML(v);
     const tb = root.querySelector('.timebar');

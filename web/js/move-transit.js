@@ -55,10 +55,42 @@ function lastMileRow(lm) {
   return `<li class="tr-leg ride"><span class="tr-rail" aria-hidden="true"><i class="tr-bar" style="--c:${INK}"></i></span><div class="tr-body"><p class="tr-t"><b>${esc(tt('택시', 'Taxi'))}</b><span class="num">${esc(tt(`약 ${fmtDur(mins(lm.minutes))}`, `~${fmtDur(mins(lm.minutes))}`))}</span></p><p class="tr-s">${esc(from + fare)}</p>${lm.note ? `<p class="tr-s">${esc(lm.note)}</p>` : ''}</div></li>`;
 }
 
+/**
+ * 코스 일정(상세 timeline)에 끼워 넣을 귀가 대중교통 구간들(12-19: "대중교통 길 순서"를 따로 두지 않고 한 타임라인으로).
+ * [{ kind: 'walk'|'xfer'|'ride'|'taxi', title, sub, minutes, color }]. 실제 경로(real)가 없으면 [].
+ */
+export function stepItems(hr) {
+  if (!hr || !hr.real || hr.hsr) return [];
+  const secs = hr.sections || [];
+  const out = [];
+  secs.forEach((s, i) => {
+    const m = mins(s.minutes);
+    if (s.mode === 'taxi') { out.push({ kind: 'taxi', title: tt('택시', 'Taxi'), sub: s.start ? tt(`${s.start}에서`, `from ${s.start}`) : '', minutes: m, color: INK }); return; }
+    if (s.mode === 'walk') {
+      const prev = secs.slice(0, i).reverse().find((x) => x.mode !== 'walk');
+      const next = secs.slice(i + 1).find((x) => x.mode !== 'walk');
+      if (prev && next) out.push({ kind: 'xfer', title: tt('환승', 'Transfer'), sub: tt(`${lineText(next)} 타는 곳으로`, `to ${lineText(next)}`), minutes: m, color: WALK_BLUE });
+      else if (next) out.push({ kind: 'walk', title: tt('도보', 'Walk'), sub: next.mode === 'subway' ? tt(`${stn(next.start)}까지`, `to ${next.start}`) : tt(`${next.start} 정류장까지`, `to ${next.start} stop`), minutes: m, color: WALK_BLUE });
+      else if (prev) out.push({ kind: 'walk', title: tt('도보', 'Walk'), sub: prev.mode === 'subway' ? tt(`${stn(prev.end)}에서 집까지`, `from ${prev.end} to home`) : tt('내린 곳에서 집까지', 'from the stop to home'), minutes: m, color: WALK_BLUE });
+      return;
+    }
+    const dir = s.mode === 'subway' && s.direction ? tt(`${s.direction} 방면`, `towards ${s.direction}`) : '';
+    const sub = [s.start && s.end ? `${s.start} → ${s.end}` : '', dir].filter(Boolean).join(' · ');
+    out.push({ kind: 'ride', mode: s.mode, title: lineText(s) || tt('지하철', 'Subway'), sub, minutes: m, color: lineColor(s) });
+  });
+  const lm = hr.lastMile;
+  if (lm && lm.mode && !secs.slice(-1).some((x) => x.mode === 'walk' || x.mode === 'taxi')) {
+    out.push(lm.mode === 'walk'
+      ? { kind: 'walk', title: tt('도보', 'Walk'), sub: tt('내린 곳에서 집까지', 'from the stop to home'), minutes: mins(lm.minutes), color: WALK_BLUE }
+      : { kind: 'taxi', title: tt('택시', 'Taxi'), sub: lm.from ? tt(`${lm.from}에서 집 앞까지`, `from ${lm.from} to your door`) : '', minutes: mins(lm.minutes), color: INK });
+  }
+  return out;
+}
+
 /** 시트 구간 목록(세로 레일). approx: {walk, ride} 분(알 때만). */
 export function legsHTML(hr, approx = {}) {
   const row = (rail, body, cls = '') => `<li class="tr-leg${cls}"><span class="tr-rail" aria-hidden="true">${rail}</span><div class="tr-body">${body}</div></li>`;
-  const walk = (bold, rest, gray) => row(`<i class="tr-walk${gray ? ' gray' : ''}"></i>`, `<p class="tr-w"><b>${esc(bold)}</b>${rest ? `<span>${esc(rest)}</span>` : ''}</p>`, ' walk');
+  const walk = (bold, rest, gray, xfer) => row(`<i class="tr-walk${gray ? ' gray' : ''}${xfer ? ' xfer' : ''}"></i>`, `<p class="tr-w"><b>${esc(bold)}</b>${rest ? `<span>${esc(rest)}</span>` : ''}</p>`, xfer ? ' walk xfer' : ' walk');
   const out = [];
   if (!hr.real) {
     out.push(walk(Number.isFinite(approx.walk) ? tt(`도보 약 ${fmtDur(mins(approx.walk))}`, `Walk ~${fmtDur(mins(approx.walk))}`) : tt('도보', 'Walk'), tt('가까운 역까지', 'to the nearest station'), true));
@@ -77,7 +109,7 @@ export function legsHTML(hr, approx = {}) {
       const prev = secs.slice(0, i).reverse().find((x) => x.mode !== 'walk');
       const next = secs.slice(i + 1).find((x) => x.mode !== 'walk');
       const m = mins(s.minutes);
-      if (prev && next) out.push(walk(tt(`환승 ${fmtDur(m)}`, `Transfer ${fmtDur(m)}`), tt(`${lineText(next)} 타는 곳으로`, `to ${lineText(next)}`)));
+      if (prev && next) out.push(walk(tt(`환승 ${fmtDur(m)}`, `Transfer ${fmtDur(m)}`), tt(`${lineText(next)} 타는 곳으로`, `to ${lineText(next)}`), false, true));
       else if (next) out.push(walk(tt(`도보 ${fmtDur(m)}`, `Walk ${fmtDur(m)}`), next.mode === 'subway' ? tt(`${stn(next.start)}까지`, `to ${next.start}`) : tt(`${next.start} 정류장까지`, `to ${next.start} stop`)));
       else if (prev && hr.hsr) out.push(walk(tt(`도보 ${fmtDur(m)}`, `Walk ${fmtDur(m)}`), tt(`${hr.hsr.opt.origin_name} 타는 곳까지`, `to the ${hr.hsr.opt.origin_name} platform`)));
       else if (prev) out.push(walk(tt(`도보 ${fmtDur(m)}`, `Walk ${fmtDur(m)}`), prev.mode === 'subway' ? tt(`${stn(prev.end)}에서 집까지`, `from ${prev.end} to home`) : tt('내린 곳에서 집까지', 'from the stop to home')));
