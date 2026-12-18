@@ -18,6 +18,13 @@ const CSS = `
 .pa-cta{grid-area:cta;display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:10px;border-radius:12px;background:var(--pa-btn,#191f28);color:var(--pa-btn-ink,#fff);font-weight:800;font-size:16px;text-decoration:none}
 .pa-note{grid-area:note;margin:8px 0 0;font-size:15px;color:#6b7684}
 .pa-more{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.pa.pa-still .pa-img{animation:none}
+.pab{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;margin:12px 0;padding:14px 16px;border-radius:16px;text-decoration:none;color:#191f28;background:linear-gradient(100deg,#FFF7B8 0%,#DDF7EC 55%,#FFE3EF 100%)}
+.pab-t{display:grid;gap:2px;min-width:0}
+.pab-k{font-size:15px;font-weight:600;color:#4e5968}
+.pab-h{font-size:17px;font-weight:800;line-height:1.35;word-break:keep-all}
+.pab-imgs{display:flex}
+.pab-imgs img{width:44px;height:33px;object-fit:contain;margin-left:-6px}
 @media (prefers-reduced-motion:no-preference){.pa-img{animation:pa-in .5s ease-out both}@keyframes pa-in{from{transform:translateX(10px);opacity:0}to{transform:none;opacity:1}}}
 `;
 function ensureStyle() {
@@ -64,11 +71,12 @@ function imgUrl(name) {
 
 function card(p, ctx) {
   ensureStyle();
+  const still = !!(ctx && ctx.still);
   const cta = p.cta ? p.cta(ctx) : null;
   const sub = p.sub ? p.sub(ctx) : '';
   const th = p.theme || {};
   const vars = `--pa-bg:${th.bg || '#f2f4f6'};--pa-ink:${th.ink || '#191f28'};--pa-accent:${th.accent || '#3182f6'};--pa-btn:${th.btn || '#191f28'};--pa-btn-ink:${th.btnInk || '#fff'}`;
-  return `<aside class="pa" style="${esc(vars)}" aria-label="${esc(tt(`광고: ${p.brand}`, `Ad: ${p.brand}`))}">
+  return `<aside class="pa${still ? ' pa-still' : ''}" style="${esc(vars)}" aria-label="${esc(tt(`광고: ${p.brand}`, `Ad: ${p.brand}`))}">
     <div class="pa-top"><span class="pa-brand">${esc(p.brand)}</span><span class="pa-ad">${esc(tt('광고', 'Ad'))}</span></div>
     ${p.img ? `<img class="pa-img" src="${esc(imgUrl(p.img))}" alt="" width="104" height="78" loading="lazy" decoding="async">` : ''}
     <p class="pa-offer">${p.offer(ctx)}</p>
@@ -82,6 +90,20 @@ function card(p, ctx) {
 export function partnerPreviewHTML(kind, ctx = {}) {
   const p = PARTNERS[kind];
   return p ? card(p, { coupon: p.coupon, ...ctx, preview: true }) : '';
+}
+
+/** 홈 화면 띠(#619): 오늘 밤 제휴 혜택 3가지로 #/partners 를 연다. '광고' 표기. ?ads=0 이면 ''. */
+export function partnerHomeBannerHTML() {
+  try {
+    if (typeof location !== 'undefined' && /[?&]ads=0\b/.test(location.search || '')) return '';
+    ensureStyle();
+    const ks = ['taxi', 'scooter', 'franchise'];
+    return `<a class="pab" href="#/partners" aria-label="${esc(tt('광고: 오늘 밤 제휴 혜택 보기', 'Ad: see tonight’s partner perks'))}">
+      <span class="pab-t"><span class="pab-k">${esc(tt('광고 · 오늘 밤 제휴 혜택 3가지', 'Ad · 3 partner perks tonight'))}</span>
+      <span class="pab-h">${esc(tt('귀가 택시 3,000원 할인 · 킥보드 잠금 해제 무료 · 파인트 1+1', '₩3,000 off a taxi home · free scooter unlock · pint 1+1'))}</span></span>
+      <span class="pab-imgs" aria-hidden="true">${ks.map((k) => `<img src="${esc(imgUrl(PARTNERS[k].img))}" alt="" width="44" height="33" loading="lazy">`).join('')}</span>
+    </a>`;
+  } catch (_) { return ''; }
 }
 
 const homePlan = (pkg) => (pkg && (pkg.home_plan || (pkg.ride_home && pkg.ride_home.home_plan))) || null;
@@ -124,7 +146,7 @@ export function partnerPickHTML(opts, picked) {
  *       'done' (결제 완료 — 택시를 골랐으면 택시, 아니면 마지막 가게 근처 프랜차이즈)
  * 보여 줄 것이 없으면 ''. ?ads=0 이면 모두 끈다.
  */
-export function partnerSlotHTML(slot, pkg) {
+export function partnerSlotHTML(slot, pkg, opts = {}) {
   try {
     if (typeof location !== 'undefined' && /[?&]ads=0\b/.test(location.search || '')) return '';
     const hp = homePlan(pkg) || {};
@@ -132,14 +154,14 @@ export function partnerSlotHTML(slot, pkg) {
     if (slot === 'home') {
       // 택시 광고는 귀가를 택시로 골랐을 때만, 자차를 골랐으면 광고 없음, 대중교통이면 역까지 10분 넘게 걸을 때 킥보드
       const mode = pkg && pkg.home_choice ? pkg.home_choice.mode : 'transit';
-      if (mode === 'taxi') return taxiFare || pickedFare(pkg) ? card(PARTNERS.taxi, { fare: taxiFare || pickedFare(pkg), coupon: PARTNERS.taxi.coupon }) : '';
+      if (mode === 'taxi') return taxiFare || pickedFare(pkg) ? card(PARTNERS.taxi, { fare: taxiFare || pickedFare(pkg), coupon: PARTNERS.taxi.coupon, still: opts.still }) : '';
       if (mode === 'car') return '';
       const walk = firstWalk(hp);
-      if (walk != null && walk >= 10) return card(PARTNERS.scooter, { walk });
+      if (walk != null && walk >= 10) return card(PARTNERS.scooter, { walk, still: opts.still });
       return '';
     }
     if (slot === 'done') {
-      if (pickedTaxi(pkg)) return card(PARTNERS.taxi, { fare: taxiFare, coupon: PARTNERS.taxi.coupon });
+      if (pickedTaxi(pkg)) return card(PARTNERS.taxi, { fare: taxiFare, coupon: PARTNERS.taxi.coupon, still: opts.still });
       const s = lastShop(pkg);
       return card(PARTNERS.franchise, { near: s ? s.name : '' });
     }

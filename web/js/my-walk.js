@@ -17,6 +17,7 @@ import { homeRoute, legsHTML, drawHome, busLive } from './move-transit.js';
 import { loadExits, drawExits } from './venue-exits.js';
 import { openQrSheet } from './my-pass.js';
 import { ACT_PIN, isActivity } from './activity-kinds.js';
+import { partnerSlotHTML } from './partner-ads.js';
 
 const MIN = 60000;
 const ms = (iso) => (iso ? new Date(iso).getTime() : NaN);
@@ -317,6 +318,7 @@ export function mountWalk(el, b) {
       ${nearTo ? `<div class="mv-near"><p>${esc(tt(`${nearTo.name} 근처예요 · 도착했어요?`, `Near ${nearTo.name} · are you there?`))}</p>${ph.kind === 'stay' ? `<button type="button" class="mz-b pri" data-move-arrive="${nearTo.index}"><b>${esc(tt('도착했어요', "I'm here"))}</b></button>` : ''}</div>` : ''}
       ${!preview && canUndo(b.booking_id) ? `<button type="button" class="mv-back" data-move-back>${esc(tt('되돌리기', 'Undo'))}</button>` : ''}
       ${hasM ? `<div class="mz-btns">${btns}</div>${shorten ? `<button type="button" class="mz-adv" data-move-advance aria-label="${esc(btn)}">${esc(advLabel)}</button>` : ''}` : (qrBtn ? `<div class="mz-btns one">${qrBtn}</div>` : '')}
+      ${ph.kind !== 'walk' && !nx && !preview ? partnerSlotHTML('home', b.package, { still: true }) : ''}
       <button type="button" class="mz-fold" data-sheet-toggle aria-label="${esc(tt('남은 일정·결제·예약 번호 펼치기', 'Show the rest, payment and booking number'))}"><span>${esc(tt('남은 일정·결제·예약 번호', 'Rest of tonight, payment, booking no.'))}</span>${ICON.chevD}</button>
       ${trHTML}
       <div class="mv-night">
