@@ -1,0 +1,573 @@
+// 첫 진입 (Figma 확인 9 · 첫 진입: 공연과 집 먼저, 페이지 207:2)
+// ① 공연 고르기 211:203 → 카드 누름 ①-a 자세히 시트 217:941 (PC는 목록+지도 217:1088) → ② 집 고르기 211:292 → ③ 정했어요 211:499 → 홈.
+// 공연 선택은 앱 상태(sessionStorage nchalo.state.v2 의 form: mode·event_id·picked)에, 집은 홈이 쓰던 localStorage nchalo.home.v1 에 둔다.
+// 둘 다 있으면 바로 홈, 하나만 없으면 그 하나만(1/1) 묻는다. 화면은 전체 화면 <dialog>라 홈 화면 위에 떠서 초점이 안에 갇힌다.
+// 값이 없는 자리(퇴장 인원 가정치, 출구 번호, 퇴장 흐름이 없는 공연장)는 숫자를 지어내지 않고 그 줄을 숨긴다.
+import { tt, getLang } from '../i18n.js';
+import { api } from '../api.js';
+import { getState, setState, HOMES, nearestHome } from '../state.js';
+import { esc, hm, dateLabel, dayKey } from '../format.js';
+import { stageMap, distM } from '../stage.js';
+import { loadSampleRoutes } from '../routes-map.js';
+import { shortTitle } from './packages.js';
+import { evTitle, isNoShow, DEFAULT_FORM } from '../conditions.js';
+
+const HOME_KEY = 'nchalo.home.v1';
+const ICO = (n, w = 20, h = w) => `<img src="assets/icons/onb-${n}.svg" alt="" width="${w}" height="${h}">`;
+
+// ------------------------------------------------------------------ 저장소 (홈과 같은 자리)
+export function savedHome() { try { const h = JSON.parse(localStorage.getItem(HOME_KEY)); return h && typeof h.lat === 'number' ? h : null; } catch (_) { return null; } }
+export function saveHome(h) { try { localStorage.setItem(HOME_KEY, JSON.stringify(h)); } catch (_) { /* blocked */ } }
+/** 무엇을 물어야 하나. 공연은 이번 세션에 직접 고른 적이 있으면(form.picked), 집은 저장돼 있거나 "나중에"를 눌렀으면 묻지 않는다. */
+export function onboardNeeds() {
+  const f = getState().form || {};
+  return { event: !f.picked, home: !savedHome() && !f.homeLater };
+}
+function patchForm(patch) {
+  const st = getState();
+  setState({ form: { ...DEFAULT_FORM, ...(st.form || {}), ...patch } });
+}
+
+// ------------------------------------------------------------------ 오늘 밤 공연
+/** 시연 행사, 오늘 끝나는 공연, 없으면 앞으로 가장 가까운 공연 몇 개(홈 공연 시트와 같은 규칙). */
+export function tonightEvents(all, isDemo = (e) => !!e && (e.is_demo === true || e.source === 'demo')) {
+  const today = dayKey(new Date().toISOString());
+  const rest = all.filter((e) => !isDemo(e) && e.end);
+  const tonight = rest.filter((e) => dayKey(e.end) === today);
+  const soon = rest.filter((e) => new Date(e.end).getTime() >= Date.now()).sort((a, b) => new Date(a.end) - new Date(b.end)).slice(0, 5);
+  return [...all.filter(isDemo), ...(tonight.length ? tonight : soon)].slice(0, 6);
+}
+const isStreet = (e) => /거리|버스킹|busk/i.test(`${e.title || ''} ${e.kind || ''} ${e.venue_name || ''}`);
+/** 끝 시각을 믿을 수 있나. 공연 목록(KOPIS 등)이 날짜만 준 공연은 아니다. 샘플 행사는 홈 탑승권처럼 끝 시각을 쓴다. */
+const hasTime = (e) => !!(e && e.end) && !(e.times_known === false && e.source !== 'sample' && e.source !== 'demo' && !e.is_demo);
+const shortDay = (iso) => dateLabel(iso).replace(/\s*\(.*\)$/, '').replace(/^(\d+)월 (\d+)일$/, '$1.$2');
+const venueOf = (e) => e.venue_name || e.hall || '';
+const evSub = (e) => [venueOf(e), e.gu].filter(Boolean).join(' · ');
+const isToday = (iso) => dayKey(iso) === dayKey(new Date().toISOString());
+const AREA_SHORT = { jamsil: ['잠실', 'Jamsil'], mapo: ['마포', 'Mapo'], yeouido: ['여의도', 'Yeouido'] };
+
+// ------------------------------------------------------------------ 집 동네
+const QUICK = [['magok', '강서구', 'Gangseo-gu'], ['hongdae', '마포구', 'Mapo-gu'], ['gangnam', '강남구', 'Gangnam-gu'], ['jamsil', '송파구', 'Songpa-gu'], ['sillim', '관악구', 'Gwanak-gu']];
+const SHORT = { hongdae: ['홍대', 'Hongdae'] };
+const presetShort = (p) => (SHORT[p.id] ? SHORT[p.id][getLang() === 'en' ? 1 : 0] : (getLang() === 'en' ? p.en : p.ko).replace(/\s*\(.*\)$/, '').replace(/역$/, '').replace(/ Stn\.$/, ''));
+const guOf = (id) => { const q = QUICK.find(([x]) => x === id); return q ? (getLang() === 'en' ? q[2] : q[1]) : ''; };
+const josaEul = (w) => { const c = String(w).trim().slice(-1).charCodeAt(0); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? '을' : '를'; };
+
+let stationsP = null;
+/** 서울 지하철역 374곳(data/stations_seoul.json을 줄인 web/assets/stations.json): 이름, 노선, 좌표, 막차. */
+function stations() {
+  if (!stationsP) {
+    stationsP = fetch('assets/stations.json').then((r) => (r.ok ? r.json() : null)).then((d) => (d && Array.isArray(d.rows) ? d.rows.map(([name, lines, lat, lng, last, lastWe]) => ({ name, lines, lat, lng, last, lastWe })) : [])).catch(() => []);
+  }
+  return stationsP;
+}
+const lineText = (lines) => (lines || []).map((l) => (/^\d+$/.test(l) ? tt(`${l}호선`, `Line ${l}`) : l)).join(' · ');
+async function nearestStation(p, maxM = 2000) {
+  const rows = await stations();
+  let best = null;
+  for (const s of rows) { const d = distM(p, s); if (d <= maxM && (!best || d < best.d)) best = { ...s, d }; }
+  return best;
+}
+const weekendNight = () => [0, 6].includes(new Date().getDay());
+/** "00:20" 같은 막차 시각을 밤 기준 분으로(새벽 4시 전은 다음 날). */
+const nightMin = (s) => { const [h, m] = String(s).split(':').map(Number); return (h < 4 ? h + 24 : h) * 60 + m; };
+
+function askPosition() {
+  return new Promise((ok) => {
+    if (!navigator.geolocation) { ok(null); return; }
+    navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude }), () => ok(null), { timeout: 10000, maximumAge: 600000 });
+  });
+}
+
+// ------------------------------------------------------------------ 숫자
+function manText(n) {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '';
+  if (getLang() === 'en') return Math.round(n).toLocaleString('en-US');
+  const r = n >= 10000 ? Math.round(n / 1000) * 1000 : Math.round(n / 100) * 100;
+  const man = Math.floor(r / 10000);
+  const cheon = Math.floor((r % 10000) / 1000);
+  const baek = Math.round((r % 1000) / 100);
+  return [man ? `${man}만` : '', cheon ? `${cheon}천` : '', !man && baek ? `${baek}백` : ''].filter(Boolean).join(' ') || '0';
+}
+const KST_HM = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const minOf = (iso) => { const d = new Date(iso); if (Number.isNaN(d.getTime())) return null; const [h, m] = KST_HM.format(d).split(':').map(Number); return h * 60 + m; };
+const hhmm = (min) => { const m = ((min % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+const spanText = (min) => { const h = Math.floor(min / 60); const m = min % 60; return getLang() === 'en' ? `about ${h ? `${h} h ` : ''}${m ? `${m} min` : ''}`.trim() : `약 ${h ? `${h}시간` : ''}${h && m ? ' ' : ''}${m ? `${m}분` : ''}`; };
+
+// ------------------------------------------------------------------ 공연 자세히: 서버 값으로만 채운다
+const detailCache = new Map();
+/**
+ * {attendance, station:{name, walk, lines}, last:{station, time, to}, flow:[{t, n}], routes:[...]}.
+ * 퇴장 파동(POST /api/exit-waves)은 공연장 코드가 있는 공연만 계산된다. 없으면 가까운 역은 역 목록에서, 퇴장 흐름은 숨긴다.
+ */
+function eventDetail(ev) {
+  if (detailCache.has(ev.id)) return detailCache.get(ev.id);
+  const att = typeof ev.expected_attendance === 'number' && !(ev.attendance_basis && ev.attendance_basis.method === 'assumed_default') ? ev.expected_attendance : null;
+  const waves = ev.venue_code && hasTime(ev)
+    ? api.optional('POST', '/api/exit-waves', { venue_code: ev.venue_code, event_id: ev.id, end_time: ev.end, ...(att && att >= 100 ? { attendance: Math.min(120000, att) } : {}) }).catch(() => null)
+    : Promise.resolve(null);
+  const p = (async () => {
+    const w = await waves;
+    const out = { attendance: att, station: null, last: null, flow: null };
+    const st = w && w.station;
+    if (st && st.name) {
+      out.station = { name: st.name, walk: typeof st.walk_min_from_venue === 'number' ? Math.round(st.walk_min_from_venue) : null, lines: st.lines || [] };
+      const lt = (st.last_trains || []).filter((x) => x && x.time).sort((a, b) => nightMin(a.time) - nightMin(b.time))[0];
+      if (lt) out.last = { station: st.name, time: lt.time, to: lt.to || null };
+    } else if (typeof ev.lat === 'number') {
+      const s = await nearestStation(ev, 1500);
+      if (s) {
+        out.station = { name: s.name, walk: Math.max(1, Math.round((s.d * 1.3) / 75)), lines: s.lines, rough: true };
+        const t = weekendNight() && s.lastWe ? s.lastWe : s.last;
+        if (t) out.last = { station: s.name, time: t, to: null };
+      }
+    }
+    // 서버가 공연장 규모로 셈한 인원(가정 기본값이 아닐 때)도 쓴다
+    if (!out.attendance && w && typeof w.attendance === 'number' && !(ev.attendance_basis && ev.attendance_basis.method === 'assumed_default')) out.attendance = w.attendance;
+    const tl = (w && Array.isArray(w.timeline) ? w.timeline : []).filter((x) => typeof x.arrivals_all_at_once === 'number');
+    if (tl.length >= 4) {
+      const buckets = [];
+      for (const x of tl) {
+        const k = Math.floor((x.min || 0) / 10);
+        if (!buckets[k]) buckets[k] = { t: null, n: 0 };
+        buckets[k].n += x.arrivals_all_at_once;
+        if (!buckets[k].t) buckets[k].t = hhmm((minOf(tl[0].t) ?? 0) + k * 10);
+      }
+      const rows = buckets.filter(Boolean).slice(0, 6);
+      if (rows.some((b) => b.n > 0)) out.flow = rows;
+    }
+    return out;
+  })();
+  detailCache.set(ev.id, p);
+  p.catch(() => detailCache.delete(ev.id));
+  return p;
+}
+const routesCache = new Map();
+function eventRoutes(ev) {
+  if (!routesCache.has(ev.id)) {
+    const p = loadSampleRoutes(ev, { home: savedHome() }).then((rs) => rs.slice(0, 2)).catch(() => []);
+    routesCache.set(ev.id, p);
+  }
+  return routesCache.get(ev.id);
+}
+const KIND_KO = { restaurant: '식당', food: '식당', meat: '고기', bar: '술집', pub: '술집', izakaya: '이자카야', cafe: '카페', dessert: '디저트', bakery: '디저트', alley: '골목', walk: '산책' };
+const KIND_EN = { restaurant: 'Dinner', food: 'Dinner', meat: 'BBQ', bar: 'Bar', pub: 'Bar', izakaya: 'Izakaya', cafe: 'Café', dessert: 'Dessert', bakery: 'Dessert', alley: 'Alley', walk: 'Walk' };
+function kindsText(kinds) {
+  const en = getLang() === 'en';
+  const names = (kinds || []).map((k) => (en ? KIND_EN : KIND_KO)[k]).filter(Boolean);
+  if (names.length === 2 && names[0] === names[1]) return en ? `two ${names[0].toLowerCase()}s` : `${names[0]} 두 곳`;
+  return names.join(' → ');
+}
+function wonShort(n) {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '';
+  if (getLang() === 'en') return `₩${Math.round(n).toLocaleString('en-US')}`;
+  return `${manText(Math.round(n / 1000) * 1000)} 원`;
+}
+
+/** 시트·PC 카드 공통 내용. 비동기 자리는 data-role로 채운다. */
+function detailHTML(ev, hid) {
+  const time = !hasTime(ev) ? '' : `${ev.start ? `${hm(ev.start)} – ` : ''}${hm(ev.end)}`;
+  const place = ev.address || (ev.gu ? tt(`서울 ${ev.gu}`, `${ev.gu}, Seoul`) : '');
+  return `<div class="od-head">
+      <div class="od-title"><h2 id="${hid}">${esc(evTitle(ev))}</h2><p>${esc([venueOf(ev), place].filter(Boolean).join(' · '))}</p></div>
+      <button type="button" class="od-close" data-role="od-close" aria-label="${esc(tt('닫기', 'Close'))}">${ICO('close')}</button>
+    </div>
+    <div class="od-map" data-role="od-map" aria-label="${esc(tt(`${venueOf(ev)} 위치 지도`, `Map of ${venueOf(ev)}`))}"></div>
+    <dl class="od-rows" data-role="od-rows">
+      ${time ? `<div><dt>${esc(tt('시간', 'Time'))}</dt><dd class="num">${esc(time)}${isToday(ev.end) ? '' : ` <span class="od-day">${esc(dateLabel(ev.end))}</span>`}</dd></div>` : ''}
+      <div data-row="att" hidden><dt>${esc(tt('퇴장 인원', 'Leaving'))}</dt><dd></dd></div>
+      <div data-row="station" hidden><dt>${esc(tt('가까운 역', 'Nearest stn.'))}</dt><dd></dd></div>
+      <div data-row="last" hidden><dt>${esc(tt('오늘 막차', 'Last train'))}</dt><dd class="num"></dd></div>
+    </dl>
+    <section class="od-flow" data-role="od-flow" hidden aria-label="${esc(tt('퇴장 흐름, 10분마다', 'Exit flow, every 10 minutes'))}">
+      <div class="od-sec-h"><h3>${esc(tt('퇴장 흐름', 'Exit flow'))}</h3><span class="od-peak num" data-role="od-peak"></span></div>
+      <div class="od-bars" data-role="od-bars"></div>
+    </section>
+    <section class="od-routes" data-role="od-routes" aria-busy="true">
+      <h3>${esc(tt('이 공연 끝나고 많이 가는 동선', 'Popular routes after this show'))}</h3>
+      <ul data-role="od-route-list"><li class="od-route od-route-sk"><span class="sk"></span></li><li class="od-route od-route-sk"><span class="sk"></span></li></ul>
+    </section>`;
+}
+/** 지도 위 공연장 핀: "출발 공연장" 알약 + 꼬리 + 점 (213:674). */
+function venueMarker(map, ev) {
+  const L = window.L;
+  const html = `<span class="onb-vpin"><span class="onb-vpin-pill"><span>${esc(tt('출발', 'From'))}</span><b>${esc(venueOf(ev) || evTitle(ev))}</b></span><i></i></span>`;
+  return L.marker([ev.lat, ev.lng], { icon: L.divIcon({ className: 'onb-vpin-wrap', html, iconSize: [0, 0], iconAnchor: [0, 0] }), interactive: false, keyboard: false }).addTo(map);
+}
+/** 자세히 내용을 서버 값으로 채운다. 값이 없는 줄·묶음은 숨긴 채 둔다. */
+async function fillDetail(box, ev, alive) {
+  const d = await eventDetail(ev).catch(() => null);
+  if (!alive() || !d) { if (alive()) box.querySelector('[data-role="od-rows"]')?.classList.add('is-done'); }
+  else {
+    const row = (k, text) => { const r = box.querySelector(`[data-row="${k}"]`); if (r && text) { r.querySelector('dd').textContent = text; r.hidden = false; } };
+    if (d.attendance) row('att', tt(`약 ${manText(d.attendance)} 명 퇴장 예상`, `About ${manText(d.attendance)} people`));
+    if (d.station) row('station', tt(`${d.station.name}역${d.station.walk ? ` · 걸어서 ${d.station.rough ? '약 ' : ''}${d.station.walk}분` : ''}`, `${d.station.name}${d.station.walk ? ` · ${d.station.walk} min walk` : ''}`));
+    if (d.last) row('last', tt(`${d.last.station}역${d.last.to ? ` ${d.last.to} 방향` : ''} ${d.last.time}`, `${d.last.station}${d.last.to ? ` to ${d.last.to}` : ''} ${d.last.time}`));
+    if (d.flow) {
+      const max = Math.max(...d.flow.map((b) => b.n)) || 1;
+      const peak = d.flow.findIndex((b) => b.n === max);
+      const pk = d.flow[peak];
+      box.querySelector('[data-role="od-peak"]').textContent = tt(`${pk.t}~${hhmm(nightMin(pk.t) + 10)} 가장 붐벼요`, `Busiest ${pk.t}–${hhmm(nightMin(pk.t) + 10)}`);
+      box.querySelector('[data-role="od-bars"]').innerHTML = d.flow.map((b, i) => `<div class="od-bar${i === peak ? ' is-peak' : ''}">
+        ${i === peak ? `<b class="od-bar-n num">${esc(tt(`약 ${manText(b.n)} 명`, `~${manText(b.n)}`))}</b>` : ''}
+        <i style="height:${Math.max(6, Math.round((b.n / max) * 64))}px"></i><span class="num">${esc(b.t)}</span></div>`).join('');
+      box.querySelector('[data-role="od-bars"]').setAttribute('aria-label', d.flow.map((b) => `${b.t} ${manText(b.n)}${tt('명', '')}`).join(', '));
+      box.querySelector('[data-role="od-bars"]').setAttribute('role', 'img');
+      box.querySelector('[data-role="od-flow"]').hidden = false;
+    }
+  }
+  const rs = await eventRoutes(ev);
+  if (!alive()) return;
+  const sec = box.querySelector('[data-role="od-routes"]');
+  sec.removeAttribute('aria-busy');
+  if (!rs.length) { sec.hidden = true; return; }
+  sec.querySelector('[data-role="od-route-list"]').innerHTML = rs.map((r, i) => {
+    const kinds = kindsText(r.kinds);
+    const name = r.alley ? `${r.alley}${kinds ? ` ${kinds}` : ''}` : shortTitle(r.names);
+    const price = wonShort(r.price);
+    return `<li class="od-route"><b class="od-rank r${i + 1} num">${i + 1}</b><span class="od-route-t"><b>${esc(name)}</b>${price ? `<span>${esc(tt(`1인 ${price}`, `${price} per person`))}</span>` : ''}</span></li>`;
+  }).join('');
+}
+
+// ------------------------------------------------------------------ 화면 틀
+const MQ_PC = '(min-width: 1024px)';
+function headHTML({ n, total, back }) {
+  const bars = Array.from({ length: total }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
+  return `<div class="onb-head">
+      <span class="onb-brand"><img src="assets/logo-ticket.svg" alt="" width="36" height="24"><b>${esc(tt('N차로', 'N-charo'))}</b></span>
+      ${back ? `<button type="button" class="onb-back" data-role="back" aria-label="${esc(tt('뒤로', 'Back'))}">${ICO('back', 24)}</button>` : ''}
+      <span class="onb-count num" aria-label="${esc(tt(`${total}단계 중 ${n}단계`, `Step ${n} of ${total}`))}"><b>${n}</b> / ${total}</span>
+    </div>
+    <div class="onb-bars" aria-hidden="true">${bars}</div>`;
+}
+
+/**
+ * 첫 진입을 띄운다. need = {event, home}. single이면 홈 탑승권에서 연 집 고르기(1/1, 뒤로 = 닫기).
+ * 끝나면 {done:true} 또는 {left:true}(다른 화면으로 떠남)로 풀린다.
+ */
+export function runOnboarding(need, { single = false } = {}) {
+  return new Promise((resolve) => {
+    const steps = [need.event && 'event', need.home && 'home'].filter(Boolean);
+    if (!steps.length) { resolve({ done: true }); return; }
+    const total = steps.length;
+    let events = [];
+    let areas = [];
+    let picked = null; // 고른 공연(또는 null = 공연 없이)
+    let chosenHome = null;
+    let gone = false;
+    let pcMap = null;
+    let pcPin = null;
+    let doneTimer = null;
+    const dlg = document.createElement('dialog');
+    dlg.className = 'onb';
+    dlg.setAttribute('aria-labelledby', 'onb-h');
+    document.body.appendChild(dlg);
+    document.documentElement.style.overflow = 'hidden';
+    document.body.classList.add('onb-open');
+    dlg.addEventListener('cancel', (e) => { e.preventDefault(); if (single) finish({ done: false }); });
+    const onHash = () => finish({ left: true });
+    window.addEventListener('hashchange', onHash);
+
+    function finish(result) {
+      if (gone) return;
+      gone = true;
+      clearTimeout(doneTimer);
+      window.removeEventListener('hashchange', onHash);
+      closeSheet();
+      if (pcMap) { pcMap.remove(); pcMap = null; }
+      dlg.classList.add('is-leaving');
+      const end = () => { if (dlg.open) dlg.close(); dlg.remove(); document.body.classList.remove('onb-open'); if (!document.querySelector('dialog[open]')) document.documentElement.style.overflow = ''; resolve(result); };
+      if (result.left || matchMedia('(prefers-reduced-motion: reduce)').matches) end(); else setTimeout(end, 180);
+    }
+    const focusTitle = () => { const h = dlg.querySelector('#onb-h'); if (h) h.focus({ preventScroll: true }); };
+    dlg.showModal();
+
+    const loaded = Promise.all([
+      api.events().then((x) => { events = Array.isArray(x) ? x : []; }).catch(() => { events = []; }),
+      api.get('/api/areas').then((a) => { areas = Array.isArray(a) ? a : []; }).catch(() => { areas = []; }),
+    ]);
+
+    // -------------------------------------------------------------- ① 공연 고르기
+    function showEvent() {
+      const n = steps.indexOf('event') + 1;
+      dlg.dataset.step = 'event';
+      dlg.innerHTML = `<div class="onb-page onb-page-event">
+        <div class="onb-col">
+          ${headHTML({ n, total, back: false })}
+          <h1 id="onb-h" class="onb-h" tabindex="-1">${esc(tt('오늘 어떤 공연 보세요?', 'Which show are you seeing tonight?'))}</h1>
+          <p class="onb-lead"><span class="onb-lead-a">${esc(tt('끝나는 시각에 맞춰 막차와 동선을 짜 드려요', 'We plan your route and last train around the end time'))}</span><span class="onb-lead-b">${esc(tt('카드를 누르면 오른쪽 지도에서 위치와 자세한 내용을 보여 줘요', 'Pick a card to see where it is and more on the map'))}</span></p>
+          <div class="onb-search"><label class="onb-search-in">${ICO('search', 22)}<input type="search" data-role="ev-q" placeholder="${esc(tt('공연 이름이나 공연장 찾기', 'Search shows or venues'))}" aria-label="${esc(tt('공연 이름이나 공연장 찾기', 'Search shows or venues'))}" autocomplete="off" enterkeyhint="search"></label></div>
+          <h2 class="onb-sec" data-role="ev-sec">${esc(tt('오늘 밤 서울 공연', 'Tonight in Seoul'))}</h2>
+          <ul class="onb-events" data-role="ev-list" aria-busy="true">${'<li><span class="onb-ev onb-ev-sk"><span class="sk"></span></span></li>'.repeat(4)}</ul>
+          <p class="onb-empty" data-role="ev-empty" role="status" hidden></p>
+          <div class="onb-foot"><button type="button" class="onb-btn2" data-role="no-show">${esc(tt('공연 없이 놀아요', 'No show tonight'))}</button></div>
+        </div>
+        <div class="onb-side" data-role="side" hidden>
+          <div class="onb-side-map" data-role="side-map" aria-hidden="true"></div>
+          <section class="onb-detail" data-role="side-detail" aria-labelledby="od-h-pc"></section>
+        </div>
+      </div>`;
+      const list = dlg.querySelector('[data-role="ev-list"]');
+      const q = dlg.querySelector('[data-role="ev-q"]');
+      let selected = null;
+      const draw = () => {
+        const s = q.value.trim().toLowerCase();
+        const rows = s ? events.filter((e) => `${evTitle(e)} ${e.title || ''} ${venueOf(e)} ${e.gu || ''}`.toLowerCase().includes(s)).slice(0, 8) : tonightEvents(events);
+        const tonight = rows.some((e) => e.end && isToday(e.end));
+        dlg.querySelector('[data-role="ev-sec"]').textContent = s ? tt(`찾은 공연 ${rows.length}개`, `${rows.length} found`) : tonight ? tt('오늘 밤 서울 공연', 'Tonight in Seoul') : tt('곧 열리는 서울 공연', 'Coming up in Seoul');
+        list.removeAttribute('aria-busy');
+        list.innerHTML = rows.map((e) => {
+          const end = hasTime(e) ? hm(e.end) : '';
+          const day = e.end && !isToday(e.end) ? shortDay(e.end) : '';
+          return `<li><button type="button" class="onb-ev" data-ev="${esc(e.id)}" aria-haspopup="dialog"${selected === e.id ? ' aria-current="true"' : ''}>
+            <span class="onb-ev-ico">${ICO(isStreet(e) ? 'mic' : 'music', 24)}</span>
+            <span class="onb-ev-txt"><b>${esc(evTitle(e))}</b><span>${esc(evSub(e))}</span></span>
+            ${end || day ? `<span class="onb-ev-end"><b class="num">${esc(end || day)}</b><span>${esc(end ? (day ? tt(`${day} 끝`, `ends ${day}`) : tt('끝', 'ends')) : tt('공연일', 'date'))}</span></span>` : ''}
+            <span class="onb-ev-chev">${ICO('chev')}</span></button></li>`;
+        }).join('');
+        const empty = dlg.querySelector('[data-role="ev-empty"]');
+        empty.hidden = rows.length > 0;
+        empty.textContent = rows.length ? '' : (s ? tt('찾는 공연이 없어요. 이름을 줄여서 찾아보세요.', 'No match. Try a shorter name.') : tt('오늘 밤 공연을 불러오지 못했어요. 공연 없이 시작할 수 있어요.', 'Could not load tonight\'s shows. You can start without one.'));
+      };
+      loaded.then(() => { if (!gone && dlg.dataset.step === 'event') draw(); });
+      q.addEventListener('input', draw);
+      dlg.querySelector('[data-role="no-show"]').addEventListener('click', () => pickEvent(null));
+      list.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-ev]');
+        if (!b) return;
+        const ev = events.find((x) => x.id === b.dataset.ev);
+        if (!ev) return;
+        if (matchMedia(MQ_PC).matches) { selected = ev.id; list.querySelectorAll('[data-ev]').forEach((x) => (x === b ? x.setAttribute('aria-current', 'true') : x.removeAttribute('aria-current'))); openSide(ev); }
+        else openSheet(ev, b);
+      });
+      // PC: 나뉜 화면에서는 카드에 올리기만 해도 지도 핀이 그 공연장으로 간다
+      list.addEventListener('mouseover', (e) => {
+        const b = e.target.closest('[data-ev]');
+        if (!b || !pcMap || !matchMedia(MQ_PC).matches) return;
+        const ev = events.find((x) => x.id === b.dataset.ev);
+        if (ev) pinOn(ev);
+      });
+      list.addEventListener('mouseleave', () => { const ev = selected && events.find((x) => x.id === selected); if (ev && pcMap) pinOn(ev); });
+      focusTitle();
+    }
+    function pinOn(ev) {
+      if (!pcMap || typeof ev.lat !== 'number') return;
+      if (pcPin) pcPin.remove();
+      pcPin = venueMarker(pcMap, ev);
+      pcMap.setView([ev.lat, ev.lng], 16, { animate: false });
+      // 오른쪽 자세히 카드에 가리지 않게 핀을 남은 지도 가운데로
+      const card = dlg.querySelector('[data-role="side-detail"]');
+      if (card && card.offsetWidth) pcMap.panBy([(card.offsetWidth + 24) / 2, 0], { animate: false });
+    }
+    function openSide(ev) {
+      const page = dlg.querySelector('.onb-page-event');
+      const side = dlg.querySelector('[data-role="side"]');
+      page.classList.add('is-split');
+      side.hidden = false;
+      if (!pcMap) pcMap = stageMap(dlg.querySelector('[data-role="side-map"]'), { center: [ev.lat || 37.5665, ev.lng || 126.978], zoom: 16 });
+      if (pcMap) { pcMap.invalidateSize(); pinOn(ev); }
+      const box = dlg.querySelector('[data-role="side-detail"]');
+      box.innerHTML = `${detailHTML(ev, 'od-h-pc')}<div class="od-dock"><button type="button" class="onb-btn1" data-role="od-pick">${esc(tt('이 공연으로 정하기', 'Choose this show'))}</button></div>`;
+      box.querySelector('[data-role="od-map"]').remove(); // PC는 왼쪽 큰 지도가 대신한다
+      box.querySelector('[data-role="od-close"]').addEventListener('click', () => {
+        page.classList.remove('is-split'); side.hidden = true;
+        if (pcMap) { pcMap.remove(); pcMap = null; pcPin = null; }
+        const card = dlg.querySelector(`[data-ev="${CSS.escape(ev.id)}"]`);
+        if (card) { card.removeAttribute('aria-current'); card.focus(); }
+      });
+      box.querySelector('[data-role="od-pick"]').addEventListener('click', () => pickEvent(ev));
+      const token = (box._t = (box._t || 0) + 1);
+      fillDetail(box, ev, () => !gone && box._t === token && box.isConnected);
+    }
+
+    // ①-a 휴대폰: 아래 시트(대화상자)
+    let sheet = null;
+    function openSheet(ev, opener) {
+      closeSheet();
+      sheet = document.createElement('dialog');
+      sheet.className = 'onb-sheet';
+      sheet.setAttribute('aria-labelledby', 'od-h');
+      sheet.innerHTML = `<div class="onb-sheet-scroll"><div class="onb-grip" aria-hidden="true"></div>${detailHTML(ev, 'od-h')}</div>
+        <div class="od-dock"><button type="button" class="onb-btn1" data-role="od-pick">${esc(tt('이 공연으로 정하기', 'Choose this show'))}</button></div>`;
+      document.body.appendChild(sheet);
+      const me = sheet;
+      let map = null;
+      const close = () => { if (me.open) me.close(); };
+      me.addEventListener('close', () => { if (map) map.remove(); me.remove(); if (sheet === me) sheet = null; if (opener && opener.isConnected && !me._go) opener.focus({ preventScroll: true }); });
+      me.addEventListener('click', (e) => { if (e.target === me) close(); });
+      me.querySelector('[data-role="od-close"]').addEventListener('click', close);
+      me.querySelector('[data-role="od-pick"]').addEventListener('click', () => { me._go = true; close(); pickEvent(ev); });
+      me.showModal();
+      me.querySelector('[data-role="od-close"]').focus();
+      const mapEl = me.querySelector('[data-role="od-map"]');
+      if (typeof ev.lat === 'number') {
+        map = stageMap(mapEl, { center: [ev.lat, ev.lng], zoom: 16 });
+        if (map) { venueMarker(map, ev); map.setView([ev.lat, ev.lng], 16); }
+      } else mapEl.remove();
+      fillDetail(me, ev, () => me.isConnected);
+    }
+    function closeSheet() { if (sheet && sheet.open) { sheet._go = true; sheet.close(); } }
+
+    function pickEvent(ev) {
+      picked = ev;
+      if (ev) patchForm({ mode: 'event', event_id: ev.id, picked: true });
+      else patchForm({ mode: 'daily', event_id: null, picked: true });
+      if (pcMap) { pcMap.remove(); pcMap = null; pcPin = null; }
+      if (steps.includes('home')) showHome(); else finish({ done: true });
+    }
+
+    // -------------------------------------------------------------- ② 집 고르기
+    function showHome() {
+      const n = steps.indexOf('home') + 1;
+      const back = single || steps.indexOf('home') > 0;
+      dlg.dataset.step = 'home';
+      dlg.innerHTML = `<div class="onb-page onb-page-home">
+        <div class="onb-col">
+          ${headHTML({ n, total, back })}
+          <h1 id="onb-h" class="onb-h" tabindex="-1">${esc(tt('끝나고 어디로 돌아가세요?', 'Where are you heading after?'))}</h1>
+          <p class="onb-lead">${esc(tt('집 동네를 알면 막차와 택시비를 바로 계산해요', 'With your home area we can work out the last train and taxi fare'))}</p>
+          <button type="button" class="onb-btn1 onb-geo" data-role="geo">${ICO('locate', 22)}<span>${esc(tt('지금 위치를 집으로', 'Use my location as home'))}</span></button>
+          <p class="onb-msg" data-role="geo-msg" role="status"></p>
+          <div class="onb-search"><label class="onb-search-in">${ICO('search', 22)}<input type="search" data-role="home-q" placeholder="${esc(tt('동, 역, 주소로 찾기', 'Search by area or station'))}" aria-label="${esc(tt('동, 역, 주소로 찾기', 'Search by area or station'))}" aria-controls="onb-results" autocomplete="off" enterkeyhint="search"></label></div>
+          <div class="onb-results-wrap" data-role="results" hidden><ul class="onb-hoods onb-results" id="onb-results"></ul><p class="onb-empty" data-role="res-empty" role="status"></p></div>
+          <section data-role="quick">
+            <h2 class="onb-sec">${esc(tt('많이 고르는 동네', 'Popular areas'))}</h2>
+            <ul class="onb-hoods">${QUICK.map(([id]) => {
+              const h = HOMES.find((x) => x.id === id);
+              return h ? `<li><button type="button" class="onb-hood" data-home="${id}"><b>${esc(presetShort(h))}</b><span>${esc(guOf(id))}</span>${ICO('chev')}</button></li>` : '';
+            }).join('')}</ul>
+          </section>
+          <div class="onb-foot onb-foot-quiet"><button type="button" class="onb-quiet" data-role="later">${esc(tt('나중에 정할게요', 'Decide later'))}</button></div>
+        </div>
+      </div>`;
+      const q = dlg.querySelector('[data-role="home-q"]');
+      const res = dlg.querySelector('[data-role="results"]');
+      const quick = dlg.querySelector('[data-role="quick"]');
+      const backBtn = dlg.querySelector('[data-role="back"]');
+      if (backBtn) backBtn.addEventListener('click', () => { if (single) finish({ done: false }); else showEvent(); });
+      dlg.querySelector('[data-role="later"]').addEventListener('click', () => { patchForm({ homeLater: true }); finish({ done: true }); });
+      dlg.querySelector('[data-role="geo"]').addEventListener('click', async (e) => {
+        const b = e.currentTarget;
+        const msg = dlg.querySelector('[data-role="geo-msg"]');
+        b.classList.add('is-busy'); b.disabled = true; msg.textContent = tt('지금 위치를 찾고 있어요', 'Finding your location');
+        const p = await askPosition();
+        if (gone) return;
+        b.classList.remove('is-busy'); b.disabled = false;
+        if (!p) { msg.textContent = tt('위치를 받지 못했어요. 아래에서 동네를 골라 주세요.', 'Could not get your location. Pick an area below.'); return; }
+        msg.textContent = '';
+        const preset = nearestHome(p);
+        const st = await nearestStation(p, 3000);
+        const name = preset ? presetShort(preset) : st ? st.name : null;
+        setHome({ id: preset ? preset.id : 'custom', lat: p.lat, lng: p.lng, name, src: 'geo' },
+          st ? tt(`지금 위치 · ${st.name}역 근처`, `Your location · near ${st.name}`) : tt('지금 위치', 'Your location'));
+      });
+      let seq = 0;
+      q.addEventListener('input', async () => {
+        const s = q.value.trim().replace(/역$/, '');
+        const my = ++seq;
+        if (!s) { res.hidden = true; quick.hidden = false; q.parentElement.classList.remove('is-on'); return; }
+        q.parentElement.classList.add('is-on');
+        const rows = await stations();
+        if (my !== seq || gone) return;
+        const en = getLang() === 'en';
+        const presets = HOMES.filter((h) => h.id !== 'custom' && (h.ko.includes(s) || h.en.toLowerCase().includes(s.toLowerCase()) || (h.kw || []).some((k) => k.includes(s))))
+          .map((h) => ({ key: `p:${h.id}`, title: presetShort(h), sub: guOf(h.id) || (en ? h.en : h.ko).replace(/^[^(]*\(?|\)$/g, ''), home: { id: h.id, lat: h.lat, lng: h.lng, name: presetShort(h), src: 'pick' } }));
+        const sts = rows.filter((r) => r.name.includes(s)).sort((a, b) => (a.name.startsWith(s) ? 0 : 1) - (b.name.startsWith(s) ? 0 : 1) || a.name.length - b.name.length).slice(0, 6)
+          .map((r) => ({ key: `s:${r.name}`, title: tt(`${r.name}역`, r.name), sub: lineText(r.lines), home: { id: 'custom', lat: r.lat, lng: r.lng, name: r.name, src: 'search' } }));
+        const all = [...presets, ...sts].slice(0, 8);
+        quick.hidden = true; res.hidden = false;
+        res._rows = all;
+        res.querySelector('ul').innerHTML = all.map((r, i) => `<li><button type="button" class="onb-hood onb-res" data-res="${i}">${ICO('pin')}<span class="onb-res-t"><b>${esc(r.title)}</b>${r.sub ? `<span>${esc(r.sub)}</span>` : ''}</span></button></li>`).join('');
+        res.querySelector('[data-role="res-empty"]').textContent = all.length ? tt(`${all.length}곳을 찾았어요`, `${all.length} found`) : tt('찾는 곳이 없어요. 역 이름이나 동 이름으로 찾아보세요.', 'Nothing found. Try a station or area name.');
+        res.querySelector('[data-role="res-empty"]').classList.toggle('sr-only', all.length > 0);
+      });
+      res.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-res]');
+        const r = b && res._rows && res._rows[Number(b.dataset.res)];
+        if (r) setHome(r.home, r.sub ? `${r.title} · ${r.sub}` : r.title);
+      });
+      dlg.querySelector('[data-role="quick"]').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-home]');
+        const h = b && HOMES.find((x) => x.id === b.dataset.home);
+        if (h) setHome({ id: h.id, lat: h.lat, lng: h.lng, name: presetShort(h), src: 'pick' }, [guOf(h.id), presetShort(h)].filter(Boolean).join(' '));
+      });
+      focusTitle();
+    }
+    function setHome(h, where) {
+      chosenHome = h;
+      saveHome(h);
+      const form = { home: h.id && h.id !== 'custom' ? h.id : 'custom', customHome: h.id && h.id !== 'custom' ? null : { lat: h.lat, lng: h.lng, name: h.name || tt('현재 위치', 'Current location') }, homeLater: false };
+      patchForm(form);
+      showDone(where);
+    }
+
+    // -------------------------------------------------------------- ③ 정했어요
+    async function showDone(where) {
+      const n = total;
+      const name = chosenHome.name || tt('지금 위치', 'Your location');
+      dlg.dataset.step = 'done';
+      await loaded;
+      if (gone) return;
+      const f = getState().form || {};
+      const daily = isNoShow(f);
+      const ev = picked || (daily ? null : events.find((e) => e.id === f.event_id) || null);
+      const a = ev && areas.find((x) => x.id === ev.area);
+      const from = daily ? tt('지금 여기', 'Here') : ev ? ((a && a.name && String(a.name).split(/[·,]/)[0].trim()) || (AREA_SHORT[ev.area] && AREA_SHORT[ev.area][getLang() === 'en' ? 1 : 0]) || venueOf(ev)) : tt('공연장', 'Venue');
+      const startMin = daily ? Math.ceil(minOf(new Date().toISOString()) / 10) * 10 : hasTime(ev) ? minOf(ev.end) : null;
+      const span = (f.duration_min || 180) + 20;
+      dlg.innerHTML = `<div class="onb-page onb-page-done">
+        <div class="onb-col">
+          ${headHTML({ n, total, back: false })}
+          <div class="onb-done">
+            <span class="onb-check">${ICO('check', 36)}</span>
+            <h1 id="onb-h" class="onb-h" tabindex="-1">${esc(tt(`${name}${josaEul(name)} 집으로 정했어요`, `${name} is home`))}</h1>
+            <p class="onb-lead">${esc(tt('이제 공연 끝나고 막차까지 남은 시간을 알려 드릴게요', 'We will show how long you have until the last train'))}</p>
+            <div class="scr-bp onb-pass">
+              <div class="bp"><div class="bp-face">
+                <div class="bp-top">
+                  <div class="bp-head"><span class="bp-brand"><img src="assets/mark-ticket-sm.svg" alt="" width="28" height="20"><b>${esc(tt('N차로 탑승권', 'N-charo boarding pass'))}</b></span>
+                    <span class="bp-date num">${esc(dateLabel((ev && ev.end) || new Date().toISOString()).replace(/[()]/g, ''))}</span></div>
+                  <div class="bp-route">
+                    <div class="bp-end bp-from"><b class="bp-big">${esc(from)}</b><span class="bp-sub"><span>${esc(daily ? tt('공연 없이', 'No show') : ev ? venueOf(ev) : '')}</span></span></div>
+                    <div class="bp-mid"><span class="bp-line" aria-hidden="true"><i></i><img src="assets/mark-ticket-sm.svg" alt="" width="28" height="20"><i></i></span><span class="bp-dur num">${startMin == null ? '' : esc(spanText(Math.ceil((startMin + span) / 10) * 10 - startMin))}</span></div>
+                    <div class="bp-end bp-to"><b class="bp-big">${esc(chosenHome.name || tt('집', 'Home'))}</b><span class="bp-sub">${esc(tt('집', 'Home'))}</span></div>
+                  </div>
+                </div>
+                <div class="bp-stub"><dl class="bp-info">
+                  <div><dt>${esc(daily ? tt('시작', 'Starts') : tt('공연 끝', 'Show ends'))}</dt><dd class="num">${startMin == null ? '—' : hhmm(startMin)}</dd></div>
+                  <div><dt>${esc(tt('경유', 'Via'))}</dt><dd class="bp-ai">${esc(tt('AI와 정해요', 'Pick with AI'))}</dd></div>
+                  <div data-role="pass-last" hidden><dt>${esc(tt('막차', 'Last train'))}</dt><dd class="num"></dd></div>
+                </dl></div>
+              </div></div>
+            </div>
+            <p class="onb-where">${ICO('pin')}<span>${esc(where || name)}</span><button type="button" class="onb-link" data-role="change">${esc(tt('바꾸기', 'Change'))}</button></p>
+          </div>
+          <div class="onb-foot">
+            <p class="onb-note" data-role="note">${esc(tt('잠시 뒤 홈으로 넘어가요', 'Taking you home in a moment'))}</p>
+            <button type="button" class="onb-btn1" data-role="go">${esc(tt('바로 홈 보기', 'Go to home now'))}</button>
+          </div>
+        </div>
+      </div>`;
+      dlg.querySelector('[data-role="go"]').addEventListener('click', () => finish({ done: true }));
+      dlg.querySelector('[data-role="change"]').addEventListener('click', () => { clearTimeout(doneTimer); showHome(); });
+      focusTitle();
+      // 막차: 공연장에서 가까운 역의 오늘 막차(값이 있을 때만)
+      if (ev) eventDetail(ev).then((d) => {
+        if (gone || dlg.dataset.step !== 'done' || !d || !d.last) return;
+        const box = dlg.querySelector('[data-role="pass-last"]');
+        if (!box) return;
+        box.querySelector('dd').textContent = d.last.time;
+        box.hidden = false;
+      }).catch(() => {});
+      // 잠시 뒤 홈으로. 화면을 만지는 중(바꾸기에 초점·마우스)에는 기다린다
+      const page = dlg.querySelector('.onb-page-done');
+      let hold = false;
+      page.addEventListener('pointerenter', () => { hold = true; }, { once: false });
+      page.addEventListener('pointerleave', () => { hold = false; });
+      const tick = () => { if (gone || dlg.dataset.step !== 'done') return; if (hold && dlg.querySelector('[data-role="change"]') === document.activeElement) { doneTimer = setTimeout(tick, 800); return; } finish({ done: true }); };
+      doneTimer = setTimeout(tick, 1500);
+    }
+
+    if (steps[0] === 'event') showEvent(); else showHome();
+  });
+}

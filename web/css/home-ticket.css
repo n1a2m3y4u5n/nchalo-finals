@@ -50,8 +50,24 @@
 .bp-sub { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--nc-text-sub); white-space: nowrap; }
 .bp-sub > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bp-chev { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.bp-to.is-unset .bp-big { color: var(--nc-text-sub); }
-.bp-to.is-unset .bp-sub { color: var(--nc-accent-ink); font-weight: 700; }
+/* 도착 칸: 집이 있으면 "마곡 / 집 바꾸기", 없으면 '＋ 집 정하기' 흰 보조 단추 (Figma 확인 9 · 207:551) */
+.bp-edit { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; color: #1f5bff; font-weight: 700; }
+.bp-edit svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.bp-edit u { text-underline-offset: 3px; }
+.bp-add { display: none; }
+.bp-to.is-unset {
+  align-self: center; align-items: center; justify-content: center; gap: 6px; min-width: 112px; min-height: 76px; margin: 0; padding: 8px 12px;
+  background: #fff; border: 1.5px solid #e1e5ec; border-radius: 16px; box-shadow: 0 4px 12px rgba(16, 24, 40, 0.06), 0 3px 0 #e1e5ec;
+  transition: transform var(--nc-dur-1) var(--nc-ease-out), box-shadow var(--nc-dur-1) var(--nc-ease-out), background-color var(--nc-dur-1);
+}
+.bp-to.is-unset:hover { background: #f9fafb; }
+.bp-to.is-unset:active { transform: translateY(2px); box-shadow: 0 1px 0 #e1e5ec; background: #fff; }
+.bp-to.is-unset .bp-big, .bp-to.is-unset .bp-sub { display: none; }
+.bp-to.is-unset .bp-add { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.bp-add-plus { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #1f5bff; }
+.bp-add-plus img { display: block; }
+.bp-add b { font-size: 17px; line-height: 22px; font-weight: 700; color: #1b2333; white-space: nowrap; }
+.bp-info dd.is-unknown { color: #8b95a1; }
 .bp .sk { display: inline-block; width: 72px; height: 36px; margin: 6px 0; border-radius: var(--nc-radius-sm); background: var(--nc-surface-2); }
 
 .bp-mid { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 14px; }
