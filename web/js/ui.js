@@ -1,6 +1,7 @@
 // Shared view helpers: icons, pills, honesty tags, loading / error / empty states, toasts, lazy libraries.
 import { t, tt, getLang } from './i18n.js';
 import { esc, hm, won, fmtDur } from './format.js';
+import { homeArriveOf } from './trip.js';
 import { MOCK, mockHref } from './api.js';
 import { reduced, dur } from './motion.js';
 
@@ -201,7 +202,7 @@ export function packageSpan(pkg) {
   const out = stops.filter((s) => s.kind !== 'home');
   const last = out[out.length - 1] || first;
   const home = stops.find((s) => s.kind === 'home');
-  return { start: first.depart || first.arrive, end: last.depart || last.arrive, home: home ? home.arrive : null };
+  return { start: first.depart || first.arrive, end: last.depart || last.arrive, home: home ? (homeArriveOf(pkg) || home.arrive) : null };
 }
 export function spanText(pkg) {
   const sp = packageSpan(pkg);

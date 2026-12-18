@@ -196,18 +196,20 @@ export function nowHTML(b, m, now = Date.now()) {
 }
 
 // ------------------------------------------------------------------ 코스 타임라인 (확인 25 B)
-/** 예약을 코스 모양(plan)으로 바꿔 확인 25 B 타임라인 하나로 그린다. 출발지는 차수 없이 "출발", 가게는 1차부터. */
+/** 예약을 코스 모양(plan)으로 바꿔 확인 25 B 타임라인 하나로 그린다. 출발지는 탑승권과 같은 기준(공연 끝 · 공연장), 가게는 1차부터. */
 function planOf(b, m) {
   const p = b.package;
-  const stops = [{ kind: 'anchor', order: 0, name: startName(b), depart: isoOf(m.t0), arrive: isoOf(m.t0), lat: p.origin && p.origin.lat, lng: p.origin && p.origin.lng }];
+  const startLabel = (p.origin && p.origin.name) || startName(b);
+  const stops = [{ kind: 'anchor', order: 0, name: startLabel, depart: isoOf(m.t0), arrive: isoOf(m.t0), lat: p.origin && p.origin.lat, lng: p.origin && p.origin.lng }];
   const legs = [];
   m.stops.forEach((x, i) => {
     stops.push({ kind: 'alley', order: i + 1, name: shopName(x), biz: x.s.category || '', arrive: isoOf(x.at), depart: isoOf(x.out), lat: x.s.lat, lng: x.s.lng });
     legs.push({ from: i, to: i + 1, mode: 'walk', minutes: legMin(b, i) });
   });
   const h = p.home;
-  if (h && ok(ms(h.arrive_iso))) stops.push({ kind: 'home', order: stops.length, name: h.name, arrive: h.arrive_iso, lat: h.lat, lng: h.lng });
-  return { id: b.booking_id, area: p.area, stops, legs, home_plan: p.home_plan, ride_home: p.ride_home, price: null };
+  const arr = homeArriveOf(b);
+  if (h && ok(ms(arr))) stops.push({ kind: 'home', order: stops.length, name: h.name, arrive: arr, lat: h.lat, lng: h.lng });
+  return { id: b.booking_id, event_id: b.event_id, mode: p.mode, area: p.area, origin: p.origin, stops, legs, home_plan: p.home_plan, home_choice: p.home_choice, ride_home: p.ride_home, price: null };
 }
 
 /** 지금 줄 아래: "지금" 한 줄(또는 근처 안내) + 넘기는 단추 + 되돌리기. */

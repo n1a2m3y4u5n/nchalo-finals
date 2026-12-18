@@ -4,7 +4,7 @@ import { tt } from './i18n.js';
 import { esc, hm, dateLabel, people, fixJosa, dayKey, diffMin, fmtDur } from './format.js';
 import { ICON } from './ui.js';
 import { labelForName } from './place-label.js';
-import { ordinal, startNameOf, departOf, homeArriveOf, tripSpan, shortPlace } from './trip.js';
+import { ordinal, startNameOf, startRowOf, departOf, homeArriveOf, homeSummaryOf, tripSpan, shortPlace } from './trip.js';
 
 export { ordinal }; // 차수는 trip.js 한 곳: 가게만 1차부터 센다
 const station = (s) => (s ? (/역$/.test(s) ? s : tt(`${s}역`, `${s} Stn`)) : '');
@@ -29,7 +29,7 @@ export function lastTrainAt(hp) {
 export function destOf(b) {
   const home = b.package.home;
   if (home && home.name) {
-    const at = home.arrive_iso || home.arrive || home.eta; // arrive 는 "HH:MM" 표시 문자열이라 ISO 를 먼저
+    const at = homeArriveOf(b) || home.arrive_iso || home.arrive || home.eta; // arrive 는 "HH:MM" 표시 문자열이라 ISO 를 먼저
     return { kind: 'home', name: bare(home.name), full: home.name, at: okT(at) ? at : null };
   }
   const hp = homePlanOf(b);
@@ -81,7 +81,8 @@ const MARK_IMG = '<img src="assets/mark-ticket-sm.svg" alt="" width="28" height=
  * 집이 없으면 "집을 정하면 막차를 알려 드려요". 모르면 null.
  */
 export function lastTrainBlock(b) {
-  if (b.package && b.package.home_choice && (b.package.home_choice.mode === 'taxi' || b.package.home_choice.mode === 'car')) return null; // 택시·자차로 고른 귀가는 막차를 따지지 않는다
+  const mode = homeSummaryOf(b).mode;
+  if (mode === 'taxi' || mode === 'car' || (b.package && b.package.home_choice && (b.package.home_choice.mode === 'taxi' || b.package.home_choice.mode === 'car'))) return null; // 택시·자차로 고른 귀가는 막차를 따지지 않는다
   const hp = homePlanOf(b);
   const home = b.package.home;
   if (hp && hp.mode === 'intercity') {
@@ -115,8 +116,8 @@ function orderRows(b, failIndex = -1) {
   const nowIdx = b.status === 'in_progress' && cks.length ? Math.max(...cks.map((c) => c.stop_index)) : null;
   const rows = [];
   const t0 = departOf(b);
-  const venue = p.origin && p.origin.name ? shortPlace(p.origin.name) : '';
-  if (t0 && venue) rows.push({ t: hm(t0), name: b.event_id || p.mode === 'event' ? tt('공연 끝', 'Show ends') : tt('출발', 'Start'), sub: venue, cls: 'start' });
+  const sr = startRowOf(b);
+  if (t0 && sr.place) rows.push({ t: hm(t0), name: sr.text, sub: '', cls: 'start' });
   (p.stops || []).forEach((s, i) => {
     const c = done.get(s.index);
     const now = s.index === nowIdx;
@@ -126,9 +127,10 @@ function orderRows(b, failIndex = -1) {
   });
   const h = p.home;
   if (h && h.name && b.status !== 'cancelled') {
-    const at = h.arrive_iso || h.arrive;
+    const hs = homeSummaryOf(b);
+    const at = hs.arriveIso || h.arrive_iso || h.arrive;
     rows.push({ t: okT(at) ? hm(at) : (h.arrive || ''), name: h.name === '집' ? tt('집 도착', 'Home') : tt(`${h.name} 집 도착`, `Home, ${h.name}`),
-      sub: h.station && h.walk_min != null ? tt(`${station(h.station)}에서 걸어서 ${fmtDur(h.walk_min)}`, `${fmtDur(h.walk_min)} walk from ${station(h.station)}`) : '', cls: 'end' });
+      sub: hs.subText, cls: 'end' });
   }
   return rows;
 }

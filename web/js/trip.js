@@ -38,6 +38,161 @@ export function startNameOf({ event_id: eventId, area, venue } = {}) {
 }
 
 const okT = (iso) => !!iso && !Number.isNaN(new Date(iso).getTime());
+const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
+const RIDE_MODES = new Set(['subway', 'bus', 'train', 'taxi', 'car']);
+const trivialWalk = (s) => s && s.mode === 'walk' && !(Number(s.minutes) >= 1) && !(Number(s.distance_m) >= 80);
+const fmtDist = (m) => (isNum(m) && m > 0 ? (m < 1000 ? `${Math.round(m / 10) * 10}m` : `${(m / 1000).toFixed(1)}km`) : '');
+const stnLabel = (s) => {
+  const t = String(s || '').replace(/\s*\(.*\)\s*$/, '').trim();
+  return t ? (/역$/.test(t) ? t : tt(`${t}역`, `${t} Stn`)) : '';
+};
+
+/** 공연이 있는 코스인지. mode가 있으면 그 값, 없으면 free-가 아닌 event_id로 본다. */
+export function isEventTrip(x) {
+  if (!x) return false;
+  const p = x.package || x;
+  const mode = p.mode || (p.meta && p.meta.mode) || '';
+  if (mode === 'event') return true;
+  if (mode === 'daily') return false;
+  const eid = x.event_id || (p.meta && p.meta.event_id) || '';
+  return !!eid && !String(eid).startsWith('free-');
+}
+
+/** 첫 줄(출발) 표현: 공연이 있는 코스면 "공연 끝 · {공연장}", 아니면 "출발 · {출발지}". */
+export function startRowOf(x) {
+  const p = (x && x.package) || x || {};
+  const label = isEventTrip(x) ? tt('공연 끝', 'Show ends') : tt('출발', 'Start');
+  const first = (p.stops || [])[0];
+  const raw = (p.origin && p.origin.name)
+    || (first && (first.kind === 'anchor' || first.order === 0 || first.order === 1) ? first.name : '')
+    || '';
+  const place = shortPlace(raw) || '';
+  return { label, place, text: place ? `${label} · ${place}` : label };
+}
+
+function modeOfOpt(o) {
+  const secs = ((o && o.sections) || []).filter(Boolean);
+  if (o && (o.kind === 'car' || (secs.length && secs.every((s) => s.mode === 'car')))) return 'car';
+  if (o && (o.kind === 'taxi' || (secs.length && secs.every((s) => s.mode === 'taxi')))) return 'taxi';
+  return 'transit';
+}
+
+function addMinIso(iso0, min) {
+  if (!okT(iso0) || !isNum(min)) return null;
+  return new Date(new Date(iso0).getTime() + min * 60000).toISOString();
+}
+
+function pickHomeOption(p, hp, choice) {
+  if (!hp) return null;
+  const base = Array.isArray(hp.home_options) ? hp.home_options.filter((o) => o && Array.isArray(o.sections)) : [];
+  const have = new Set(base.map(modeOfOpt));
+  const opts = [...base];
+  const shops = (p.stops || []).filter((s) => s && s.kind !== 'home');
+  const last = shops[shops.length - 1];
+  const d0 = ((base.find((o) => o.default) || base[0]) || {}).depart_at || (last && (last.depart || last.arrive)) || null;
+  if (!have.has('taxi') && hp.taxi && isNum(hp.taxi.minutes) && isNum(hp.taxi.fare_won)) {
+    opts.push({ kind: 'taxi', default: false, depart_at: d0, arrive_at: addMinIso(d0, hp.taxi.minutes), total_min: hp.taxi.minutes, sections: [{ mode: 'taxi', minutes: hp.taxi.minutes }] });
+  }
+  if (!have.has('car') && hp.car && isNum(hp.car.minutes)) {
+    opts.push({ kind: 'car', default: false, depart_at: d0, arrive_at: addMinIso(d0, hp.car.minutes), total_min: hp.car.minutes, sections: [{ mode: 'car', minutes: hp.car.minutes }] });
+  }
+  if (!opts.length) return null;
+  if (choice != null && choice >= 0 && choice < opts.length) return opts[choice];
+  const ch = p.home_choice;
+  if (ch && ch.mode) {
+    const def = opts.find((o) => o.default && modeOfOpt(o) === ch.mode);
+    if (def) return def;
+    if (isNum(ch.index) && opts[ch.index] && modeOfOpt(opts[ch.index]) === ch.mode) return opts[ch.index];
+    const byMode = opts.find((o) => modeOfOpt(o) === ch.mode);
+    if (byMode) return byMode;
+  }
+  return opts.find((o) => o.default) || opts[0];
+}
+
+/**
+ * 귀가 요약의 단일 기준값: 고른(또는 기본) 귀가 선택지의 실제 구간(sections)에서 도착 시각과 마지막 도보 분·거리를 뽑는다.
+ * 탑승권(결제 전·완료)·내 예약·코스 타임라인·상세가 모두 이 값을 쓴다. 자차·택시를 골랐으면 역 도보를 붙이지 않는다.
+ */
+export function homeSummaryOf(x, { choice = null, option = null } = {}) {
+  const empty = { hasHome: false, mode: null, arriveIso: null, totalMin: null, walkMin: null, walkDistM: null, walkDistText: '', alightName: '', subText: '' };
+  if (!x) return empty;
+  const p = x.package || x || {};
+  const hp = p.home_plan || (p.ride_home && p.ride_home.home_plan) || null;
+  const homeObj = p.home || null;
+  const homeStop = (p.stops || []).find((s) => s && s.kind === 'home') || null;
+  const hasHome = Boolean((homeObj && (homeObj.name || okT(homeObj.arrive_iso) || okT(homeObj.arrive))) || homeStop);
+  if (!hasHome) return empty;
+
+  const opt = option || pickHomeOption(p, hp, choice);
+  const mode = opt ? modeOfOpt(opt)
+    : (p.home_choice && p.home_choice.mode)
+      || (hp && hp.mode === 'car' ? 'car' : hp && /taxi/.test(String(hp.mode || '')) ? 'taxi' : 'transit');
+  const arriveIso = (opt && okT(opt.arrive_at) ? opt.arrive_at : null)
+    || (homeObj && okT(homeObj.arrive_iso) ? homeObj.arrive_iso : null)
+    || (homeStop && okT(homeStop.arrive_iso || homeStop.arrive) ? (homeStop.arrive_iso || homeStop.arrive) : null)
+    || (homeObj && okT(homeObj.arrive) ? homeObj.arrive : null)
+    || (homeObj && okT(homeObj.eta) ? homeObj.eta : null)
+    || null;
+  const totalMin = opt && isNum(opt.total_min) ? Math.round(opt.total_min)
+    : mode === 'car' && hp && hp.car && isNum(hp.car.minutes) ? Math.round(hp.car.minutes)
+      : mode === 'taxi' && hp && hp.taxi && isNum(hp.taxi.minutes) ? Math.round(hp.taxi.minutes)
+        : null;
+
+  if (mode === 'car') {
+    const subText = totalMin > 0 ? tt(`자차 · 약 ${fmtDur(totalMin)}`, `Car · about ${fmtDur(totalMin)}`) : tt('자차로 귀가', 'By car');
+    return { hasHome: true, mode, arriveIso, totalMin, walkMin: null, walkDistM: null, walkDistText: '', alightName: '', subText };
+  }
+  if (mode === 'taxi') {
+    const subText = totalMin > 0 ? tt(`택시 · 약 ${fmtDur(totalMin)}`, `Taxi · about ${fmtDur(totalMin)}`) : tt('택시로 귀가', 'By taxi');
+    return { hasHome: true, mode, arriveIso, totalMin, walkMin: null, walkDistM: null, walkDistText: '', alightName: '', subText };
+  }
+
+  const rawSecs = (opt && Array.isArray(opt.sections) && opt.sections.length) ? opt.sections
+    : (hp && hp.route && Array.isArray(hp.route.sections) && hp.route.sections.length ? hp.route.sections : null);
+  if (rawSecs) {
+    const secs = rawSecs.filter((s) => s && !trivialWalk(s));
+    const last = secs[secs.length - 1];
+    if (last && last.mode === 'walk') {
+      const walkMin = Math.max(1, Math.round(Number(last.minutes) || 0));
+      const walkDistM = isNum(last.distance_m) && last.distance_m > 0 ? Math.round(last.distance_m / 10) * 10 : null;
+      const walkDistText = fmtDist(last.distance_m);
+      const prevRide = [...secs.slice(0, -1)].reverse().find((s) => RIDE_MODES.has(s.mode));
+      const rawFrom = last.from_name || (prevRide && (prevRide.to_name || prevRide.end)) || '';
+      const alightName = rawFrom ? (prevRide && prevRide.mode !== 'subway' ? String(rawFrom).trim() : stnLabel(rawFrom)) : '';
+      const base = alightName ? tt(`${alightName}에서 걸어서 ${fmtDur(walkMin)}`, `${fmtDur(walkMin)} walk from ${alightName}`) : tt(`걸어서 ${fmtDur(walkMin)}`, `${fmtDur(walkMin)} walk`);
+      return { hasHome: true, mode, arriveIso, totalMin, walkMin, walkDistM, walkDistText, alightName, subText: walkDistText ? `${base} · ${walkDistText}` : base };
+    }
+    if (last && last.mode === 'taxi') {
+      const tm = Math.max(1, Math.round(Number(last.minutes) || 0));
+      const prevRide = [...secs.slice(0, -1)].reverse().find((s) => RIDE_MODES.has(s.mode) && s.mode !== 'taxi');
+      const rawFrom = last.from_name || last.start || (prevRide && (prevRide.to_name || prevRide.end)) || '';
+      const alightName = rawFrom ? (prevRide && prevRide.mode !== 'subway' ? String(rawFrom).trim() : stnLabel(rawFrom)) : '';
+      const subText = alightName ? tt(`${alightName}에서 택시 · 약 ${fmtDur(tm)}`, `Taxi ~${fmtDur(tm)} from ${alightName}`) : tt(`택시 · 약 ${fmtDur(tm)}`, `Taxi · about ${fmtDur(tm)}`);
+      return { hasHome: true, mode, arriveIso, totalMin, walkMin: null, walkDistM: null, walkDistText: '', alightName, subText };
+    }
+    return { hasHome: true, mode, arriveIso, totalMin, walkMin: 0, walkDistM: null, walkDistText: '', alightName: '', subText: '' };
+  }
+
+  // 구간이 없는 예전 예약·근사 계획 대체값
+  const lm = hp && hp.last_mile && isNum(hp.last_mile.minutes) ? hp.last_mile : null;
+  if (lm && lm.mode === 'walk' && lm.minutes > 0) {
+    const walkMin = Math.max(1, Math.round(lm.minutes));
+    const walkDistM = isNum(lm.distance_km) && lm.distance_km > 0 ? Math.round((lm.distance_km * 1000) / 10) * 10 : null;
+    const walkDistText = walkDistM ? fmtDist(walkDistM) : '';
+    const alightName = lm.from ? String(lm.from).trim() : '';
+    const base = alightName ? tt(`${alightName}에서 걸어서 ${fmtDur(walkMin)}`, `${fmtDur(walkMin)} walk from ${alightName}`) : tt(`걸어서 ${fmtDur(walkMin)}`, `${fmtDur(walkMin)} walk`);
+    return { hasHome: true, mode, arriveIso, totalMin, walkMin, walkDistM, walkDistText, alightName, subText: walkDistText ? `${base} · ${walkDistText}` : base };
+  }
+  if (homeObj && homeObj.station && isNum(homeObj.walk_min) && homeObj.walk_min > 0) {
+    const walkMin = Math.round(homeObj.walk_min);
+    const walkDistM = isNum(homeObj.walk_m) && homeObj.walk_m > 0 ? Math.round(homeObj.walk_m / 10) * 10 : null;
+    const walkDistText = walkDistM ? fmtDist(walkDistM) : '';
+    const alightName = stnLabel(homeObj.station);
+    const base = tt(`${alightName}에서 걸어서 ${fmtDur(walkMin)}`, `${fmtDur(walkMin)} walk from ${alightName}`);
+    return { hasHome: true, mode, arriveIso, totalMin, walkMin, walkDistM, walkDistText, alightName, subText: walkDistText ? `${base} · ${walkDistText}` : base };
+  }
+  return { hasHome: true, mode, arriveIso, totalMin, walkMin: null, walkDistM: null, walkDistText: '', alightName: '', subText: '' };
+}
 
 /** 출발 시각: 주최 측이 배정한 출발 → 계획한 공연 끝(leave_at) → 첫 가게 도착. 결제 전과 후가 같은 값을 가리킨다. */
 export function departOf(b) {
@@ -49,10 +204,9 @@ export function departOf(b) {
   return first && okT(first.eta) ? first.eta : null;
 }
 
-/** 집 도착 시각(ISO): 서버가 계획의 집 정거장 도착으로 정한 한 값. 없으면 null. */
-export function homeArriveOf(b) {
-  const h = (b.package || {}).home;
-  return h && okT(h.arrive_iso) ? h.arrive_iso : null;
+/** 집 도착 시각(ISO): 고른 귀가 구간의 도착 시각(없으면 집 정거장 도착). 없으면 null. */
+export function homeArriveOf(b, choice = null) {
+  return homeSummaryOf(b, { choice }).arriveIso;
 }
 
 /** 소요 시간 = 공연 끝(출발)에서 집 도착까지. 분(없으면 null)과 화면 문구. */
@@ -61,7 +215,9 @@ export function tripSpan(b) {
   const t1 = homeArriveOf(b);
   const m = t0 && t1 ? diffMin(t0, t1) : null;
   if (m === null || m <= 0) return { min: null, text: '' };
-  return { min: m, text: tt(`공연 끝에서 집까지 ${fmtDur(m)}`, `Show end to home: ${fmtDur(m)}`) };
+  const p = (b && b.package) || b || {};
+  const daily = p.mode === 'daily' || (p.meta && p.meta.mode === 'daily') || String((b && b.event_id) || '').startsWith('free-');
+  return { min: m, text: daily ? tt(`출발에서 집까지 ${fmtDur(m)}`, `Start to home: ${fmtDur(m)}`) : tt(`공연 끝에서 집까지 ${fmtDur(m)}`, `Show end to home: ${fmtDur(m)}`) };
 }
 
 const KIND_KO = { restaurant: '식당', bar: '주점', pub: '주점', cafe: '카페', dessert: '디저트 가게', bakery: '빵집', karaoke: '노래방', game: '오락실', culture: '문화 공간', ...ACT_KO };
@@ -92,7 +248,7 @@ export function bookingFromPackage(pkg, { party = 0, homeName = '', eventId = nu
   return {
     booking_id: 'pre', status: 'pending_payment', party_size: party, code: '', event_id: eventId, checkins: [], departure: null, qr: null,
     package: {
-      package_id: pkg.id, area: pkg.area, mode, stops: shops, home, home_plan: pkg.home_plan || (pkg.ride_home && pkg.ride_home.home_plan) || null, home_choice: pkg.home_choice || null,
+      package_id: pkg.id, area: pkg.area, mode: mode || pkg.mode || (pkg.meta && pkg.meta.mode) || '', stops: shops, legs: pkg.legs || [], home, home_plan: pkg.home_plan || (pkg.ride_home && pkg.ride_home.home_plan) || null, home_choice: pkg.home_choice || null,
       ride_home: pkg.ride_home || null, after_last_train: pkg.after_last_train,
       leave_at: anchor ? (anchor.depart || anchor.arrive) : null,
       origin: anchor ? { name: anchor.name, lat: anchor.lat, lng: anchor.lng } : null,

@@ -144,3 +144,44 @@ def test_home_of_uses_plan_home_stop_arrival():
     # 예약한 집이 계획의 집과 3km 넘게 다르면 막차 기준 추정
     far = booking.home_of(pkg, {}, {"lat": 37.30, "lng": 127.0}, "수원")
     assert far["arrive_iso"] > "2026-12-18T00:51"
+
+
+def test_home_of_uses_home_options_arrival_and_last_walk():
+    """귀가 선택지(home_options)가 있으면 도착 시각과 마지막 도보 구간(역·분·거리)을 쓰고, 택시·자차면 역 도보를 붙이지 않는다."""
+    seongsu = {"lat": 37.543, "lng": 127.051}
+    pkg = {
+        "stops": [{"kind": "home", "name": "성수", "lat": seongsu["lat"], "lng": seongsu["lng"], "arrive": "2026-12-18T22:27:36+09:00"}],
+        "home_plan": {
+            "mode": "subway",
+            "home_options": [
+                {"kind": "fastest", "default": True, "depart_at": "2026-12-18T21:55:00+09:00", "arrive_at": "2026-12-18T22:28:00+09:00",
+                 "sections": [
+                     {"mode": "subway", "line": "수인분당선", "from_name": "선정릉", "to_name": "서울숲", "minutes": 7.0},
+                     {"mode": "walk", "minutes": 5.4, "distance_m": 440, "from_name": "서울숲", "to_name": "집"},
+                 ]},
+                {"kind": "car", "default": False, "depart_at": "2026-12-18T21:55:00+09:00", "arrive_at": "2026-12-18T22:15:00+09:00",
+                 "sections": [{"mode": "car", "minutes": 20, "from_name": "가게", "to_name": "집"}]},
+            ],
+        },
+    }
+    h = booking.home_of(pkg, {}, seongsu, "성수")
+    assert h["arrive"] == "22:28" and h["arrive_iso"] == "2026-12-18T22:28:00+09:00"
+    assert h["station"] == "서울숲" and h["walk_min"] == 5 and h["walk_m"] == 440
+
+    # 자차를 고른 경우: 도착 시각은 자차 도착, 역 도보는 붙이지 않는다
+    car_pkg = {**pkg, "home_choice": {"index": 1, "kind": "car", "mode": "car"},
+               "home_plan": {"mode": "subway", "home_options": [
+                   {**pkg["home_plan"]["home_options"][0], "default": False},
+                   {**pkg["home_plan"]["home_options"][1], "default": True},
+               ]}}
+    hc = booking.home_of(car_pkg, {}, seongsu, "성수")
+    assert hc["arrive"] == "22:15" and "walk_min" not in hc
+
+    # 출발 배정 시각이 10분 늦어지면 home.arrive_iso 와 home_options.arrive_at 이 함께 10분 밀린다
+    shifted = booking.shift_to_departure(
+        {"leave_at": "2026-12-18T20:20:00+09:00", "stops": [{"eta": "2026-12-18T20:30:00+09:00"}],
+         "home": h, "home_plan": pkg["home_plan"]},
+        "2026-12-18T20:30:00+09:00",
+    )
+    assert shifted["home"]["arrive"] == "22:38"
+    assert shifted["home_plan"]["home_options"][0]["arrive_at"] == "2026-12-18T22:38:00+09:00"
