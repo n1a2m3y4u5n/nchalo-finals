@@ -41,9 +41,7 @@ export function reorderTo(packages, mode) {
   return out.length === packages.length ? out : packages;
 }
 
-// ------------------------------------------------------------------ 목록 위 한 줄 + 원래 순서로 보기
-const MALANG = (w = 28) => `<img class="pl-m" src="assets/mascot/malang-home.svg" alt="" width="${w}" height="${w}">`;
-const CHEV = '<svg class="pl-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+// ------------------------------------------------------------------ 목록 위 한 줄 + 원래 순서로 보기 (얼굴·마스코트 없이 글 한 줄 + '왜?' 글 링크, 12-18)
 function lineText(p, packages) {
   if (isBaseView(packages)) return tt('원래 순서로 보고 있어요', 'Showing the original order');
   const short = p.survey ? tasteShort() : '';
@@ -54,7 +52,7 @@ function lineText(p, packages) {
 export function prefLineHTML(packages) {
   const p = prefOf(packages);
   if (!p || !(p.learned || p.order_changed)) return '';
-  return `<button type="button" class="pref-line" data-role="pref-why" aria-haspopup="dialog">${MALANG()}<span class="pl-t" data-role="pl-t">${esc(lineText(p, packages))}</span><b>${esc(tt('왜?', 'Why?'))}${CHEV}</b></button>`;
+  return `<button type="button" class="pref-line" data-role="pref-why" aria-haspopup="dialog"><span class="pl-t" data-role="pl-t">${esc(lineText(p, packages))}</span><b>${esc(tt('왜?', 'Why?'))}</b></button>`;
 }
 /** 순서가 바뀐 목록 아래: "원래 순서로 보기" ↔ "취향 순서로 보기". */
 export function origToggleHTML(packages) {

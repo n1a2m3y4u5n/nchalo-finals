@@ -275,17 +275,36 @@ export function priceSummaryHTML(pr) {
   return `<div class="cb-sum"><p class="cb-sum-pay num"><span>${esc(tt('1인', 'Each'))}</span> <b>${esc(won(pr.pay))}</b></p>${pr.list != null && pr.save != null ? `<p class="cb-sum-save num">${esc(tt(`정가 ${won(pr.list)}보다 ${won(pr.save)} 아껴요`, `${won(pr.save)} less than ${won(pr.list)} list price`))}</p>` : ''}</div>`;
 }
 
-/** 결제 내역(자세히): 서버 breakdown 줄 그대로(가게는 이름만), 마지막에 1인 결제. */
-export function payListHTML(p, pr, eachOf) {
+/** 왜 싼지 한 문장(15px 회색): 가게 할인(덜 붐비는 시간이면 그것도), 분산 보상. 이유가 없으면 ''. */
+export function whySentence(p) {
+  const shops = shopsOf(p).slice(1).filter((s) => s.item && isNum(s.item.list) && s.item.list > s.item.package);
+  const quiet = shops.some((s) => s.congestion && s.congestion.level === '여유');
+  const reward = (p.price && Array.isArray(p.price.breakdown) ? p.price.breakdown : []).some((b) => /분산/.test(String(b.name || '')) && isNum(b.package) && b.package < 0);
+  const A = shops.length ? tt(`${quiet ? '덜 붐비는 시간·골목이라 ' : ''}가게가 깎아 주고`, `${quiet ? 'Quiet hours, ' : ''}shops take money off`) : '';
+  const B = reward ? tt('붐비는 역을 피해 가서 분산 보상을 받아요', 'and you get a reward for avoiding the crowded station') : '';
+  if (A && B) return `${A}, ${B}`;
+  return A ? A.replace('깎아 주고', '깎아 줘요') : B;
+}
+
+/** 결제 영수증(자세히): 서버 breakdown 줄(가게는 이름만) → "정가 X원에서 Y원 할인"(파랑, 한 번) → 1인 결제. 귀가 요금이 결제에 없으면 회색 "따로 내요". */
+export function payListHTML(p, pr, eachOf, choice) {
   if (!pr) return '';
-  const rows = (p.price && Array.isArray(p.price.breakdown) ? p.price.breakdown : []).filter((b) => isNum(b.package) && b.package !== 0).map((b) => {
+  const bd = p.price && Array.isArray(p.price.breakdown) ? p.price.breakdown : [];
+  const rows = bd.filter((b) => isNum(b.package) && b.package !== 0).map((b) => {
     const v = eachOf(b.package);
     let name = String(b.name || '');
     name = /분산/.test(name) ? tt('분산 보상', 'Dispersal reward') : name.split(' · ')[0].replace(/\s*\(.*\)\s*$/, '');
     return `<div class="cb-pay-r"><dt>${esc(name)}</dt><dd class="num${v < 0 ? ' is-save' : ''}">${esc(v < 0 ? `−${won(-v)}` : won(v))}</dd></div>`;
-  }).join('');
+  });
+  const o = homeOptions(p)[pickedIndex(p, choice)];
+  if (o && isNum(o.fare_won) && !bd.some((b) => /^귀가/.test(String(b.name || '')))) {
+    const ride = (o.sections || []).find((s) => RIDE.has(s.mode));
+    rows.push(`<div class="cb-pay-r is-apart"><dt>${esc(ride ? rideName(ride) : tt('귀가', 'Home'))}</dt><dd class="num">${esc(won(o.fare_won))} · ${esc(tt('따로 내요', 'paid separately'))}</dd></div>`);
+  }
+  const off = pr.list != null && pr.save != null ? `<p class="cb-pay-off num">${esc(tt(`정가 ${won(pr.list)}에서 ${won(pr.save)} 할인`, `${won(pr.save)} off the ${won(pr.list)} list price`))}</p>` : '';
+  const why = whySentence(p);
   return `<section class="cb-sec" aria-labelledby="cb-pay-h"><h2 class="cb-h" id="cb-pay-h">${esc(tt('결제', 'Payment'))}</h2>
-    <dl class="cb-pay">${rows}<div class="cb-pay-r cb-pay-tot"><dt>${esc(tt('1인 결제', 'You pay'))}</dt><dd class="num">${esc(won(pr.pay))}</dd></div></dl></section>`;
+    <dl class="cb-pay">${rows.join('')}</dl>${off}<div class="cb-pay-r cb-pay-tot"><span>${esc(tt('1인 결제', 'You pay'))}</span><b class="num">${esc(won(pr.pay))}</b></div>${why ? `<p class="cb-why">${esc(why)}</p>` : ''}</section>`;
 }
 
 /** 지도에 쓸 고른 귀가 구간: 선(노선 색)과 첫 승차역 이름표. sectionMarks 가 읽는 모양(start/line)으로 바꿔 준다. */

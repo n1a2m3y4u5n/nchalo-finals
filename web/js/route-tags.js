@@ -23,7 +23,7 @@ function along(path, f) {
  * routes[i] 위에 labels[i]("귀가 00:26")를 번호 i+1과 함께 띄운다. 돌려주는 것: select(i), layout(), remove().
  * onPick(i): 꼬리표를 눌렀을 때.
  */
-export function routeTags(map, routes, labels, { selected = 0, onPick, avoid = null } = {}) {
+export function routeTags(map, routes, labels, { selected = 0, onPick, avoid = null, bottom = 4 } = {}) {
   const L = window.L;
   let cur = selected;
   const tags = routes.map((r, i) => {
@@ -64,7 +64,7 @@ export function routeTags(map, routes, labels, { selected = 0, onPick, avoid = n
         for (const pos of ['a', 'b', 'r', 'l']) {
           const rect = pos === 'a' ? { x: c.x - w / 2, y: c.y - h - 10, w, h } : pos === 'b' ? { x: c.x - w / 2, y: c.y + 10, w, h }
             : pos === 'r' ? { x: c.x + 12, y: c.y - h / 2, w, h } : { x: c.x - w - 12, y: c.y - h / 2, w, h };
-          const out = rect.x < 4 || rect.x + w > size.x - 56 || rect.y < 4 || rect.y + h > size.y - 4;
+          const out = rect.x < 4 || rect.x + w > size.x - 56 || rect.y < 4 || rect.y + h > size.y - bottom;
           const score = (out ? 1e6 : 0) + taken.reduce((n, q) => n + (hit(rect, q) ? Math.max(1, Math.min(rect.x + w, q.x + q.w) - Math.max(rect.x, q.x)) * Math.max(1, Math.min(rect.y + h, q.y + q.h) - Math.max(rect.y, q.y)) : 0), 0);
           if (!best || score < best.score) best = { ll, pos, rect, score };
           if (score === 0) break;
@@ -73,6 +73,7 @@ export function routeTags(map, routes, labels, { selected = 0, onPick, avoid = n
       }
       t.m.setLatLng(best.ll);
       box.classList.remove('below', 'l', 'r');
+      box.classList.toggle('is-hide', best.score > 0); // 자리가 없으면 숨긴다(이름표·핀을 덮지 않게)
       if (best.pos !== 'a') box.classList.add(best.pos === 'b' ? 'below' : best.pos);
       taken.push(best.rect);
     });
@@ -93,18 +94,26 @@ export function routeTags(map, routes, labels, { selected = 0, onPick, avoid = n
  * 자리는 오른쪽 → 왼쪽 → 위 → 아래 순으로 핀·다른 이름표·지도 가장자리를 피해 고르고, 어디에도 못 놓으면 숨긴다(핀만 남는다).
  * stops: [{ order, name, kind?, pre?, fixed?, lat, lng }]. 돌려주는 것: setActive(order|null), layout(), rects(), remove().
  */
-export function placeLabels(map, stops, { onPick, pins = [] } = {}) {
+export function placeLabels(map, stops, { onPick, pins = [], bottom = 30 } = {}) {
   const L = window.L;
   let active = null;
+  let hover = null;
   const items = stops.filter((s) => typeof s.lat === 'number' && typeof s.lng === 'number' && s.name).map((s) => {
     const text = s.pre ? `${esc(s.pre)} · <b>${esc(s.name)}</b>` : `<b>${esc(s.name)}</b>${s.kind ? ` · ${esc(s.kind)}` : ''}`;
     const tag = s.fixed ? 'span' : 'button';
+    const no = s.no != null ? `<b class="plab-no" aria-hidden="true">${esc(String(s.no))}</b>` : '';
     const m = L.marker([s.lat, s.lng], {
-      icon: L.divIcon({ className: 'plab-wrap', iconSize: [0, 0], html: `<${tag}${s.fixed ? '' : ' type="button" aria-haspopup="dialog"'} class="plab${s.fixed ? ' is-fixed' : ''}"><span>${text}</span></${tag}>` }),
+      icon: L.divIcon({ className: 'plab-wrap', iconSize: [0, 0], html: `<${tag}${s.fixed ? '' : ` type="button" aria-haspopup="dialog" aria-label="${esc(s.no != null ? `${s.no}. ` : '')}${esc(s.name)}"`} class="plab${s.fixed ? ' is-fixed' : ''}"><span class="plab-t">${text}</span>${no}</${tag}>` }),
       interactive: !s.fixed, keyboard: false, zIndexOffset: s.fixed ? 900 : 950,
     }).addTo(map);
     const btn = m.getElement() && m.getElement().firstElementChild;
-    if (btn && !s.fixed) btn.addEventListener('click', (e) => { e.stopPropagation(); if (onPick) onPick(s.order); });
+    if (btn && !s.fixed) {
+      btn.addEventListener('click', (e) => { e.stopPropagation(); if (onPick) onPick(s.order); });
+      btn.addEventListener('mouseenter', () => { hover = s.order; layout(); });
+      btn.addEventListener('mouseleave', () => { if (hover === s.order) { hover = null; layout(); } });
+      btn.addEventListener('focus', () => { hover = s.order; layout(); });
+      btn.addEventListener('blur', () => { if (hover === s.order) { hover = null; layout(); } });
+    }
     return { m, s, btn, rect: null };
   });
   const placed = [];
@@ -124,9 +133,26 @@ export function placeLabels(map, stops, { onPick, pins = [] } = {}) {
     // 이름표 주인 핀 자리도 다른 이름표가 덮지 않게
     items.forEach((it) => { const c = map.latLngToContainerPoint([it.s.lat, it.s.lng]); taken.push({ x: c.x - 18, y: c.y - 18, w: 36, h: 36 }); });
     const hit = (a, b) => a.x < b.x + b.w + 4 && a.x + a.w + 4 > b.x && a.y < b.y + b.h + 4 && a.y + a.h + 4 > b.y;
+    // 348:1925: 가게 핀끼리 화면에서 64px 안으로 붙으면 핀마다 번호(1~4)만 보이고, 이름은 고른·가리킨 가게에만 붙인다.
+    const shops = items.filter((it) => !it.s.fixed && it.btn && it.s.no != null);
+    const pts = shops.map((it) => map.latLngToContainerPoint([it.s.lat, it.s.lng]));
+    const crowded = pts.some((a, i) => pts.some((b, j) => j > i && Math.hypot(a.x - b.x, a.y - b.y) < 64));
+    const nums = [];
+    shops.forEach((it, i) => {
+      const num = crowded && it.s.order !== active && it.s.order !== hover;
+      it.num = num;
+      it.dx = 0;
+      if (!num) return;
+      // 거의 같은 자리의 가게(30m 안 등)는 번호 원이 겹치지 않게 옆으로 비켜 놓는다
+      while (nums.some((q) => Math.hypot(q.x - (pts[i].x + it.dx), q.y - pts[i].y) < 30)) it.dx += 30;
+      nums.push({ x: pts[i].x + it.dx, y: pts[i].y });
+      placed.push({ x: pts[i].x + it.dx - 16, y: pts[i].y - 16, w: 32, h: 32 });
+    });
     items.forEach((it) => {
       if (!it.btn) return;
-      it.btn.classList.remove('is-hide');
+      if (it.num) { it.btn.className = `plab is-num${it.s.order === active ? ' on' : ''}`; it.btn.style.marginLeft = it.dx ? `${it.dx}px` : ''; return; }
+      it.btn.style.marginLeft = '';
+      it.btn.classList.remove('is-hide', 'is-num');
       const c = map.latLngToContainerPoint([it.s.lat, it.s.lng]);
       const w = it.btn.offsetWidth || 120;
       const h = it.btn.offsetHeight || 32;
@@ -135,12 +161,12 @@ export function placeLabels(map, stops, { onPick, pins = [] } = {}) {
       let best = null;
       for (const pos of ['r', 'l', 'a', 'b']) {
         const rect = { ...cand[pos], w, h };
-        const out = rect.x < 4 || rect.x + w > size.x - 60 || rect.y < 4 || rect.y + h > size.y - 30;
+        const out = rect.x < 4 || rect.x + w > size.x - 60 || rect.y < 4 || rect.y + h > size.y - bottom;
         const score = (out ? 1e6 : 0) + [...taken, ...placed].filter((q) => !(q.x === mine.x && q.y === mine.y)).reduce((n, q) => n + (hit(rect, q) ? Math.max(1, Math.min(rect.x + w, q.x + q.w) - Math.max(rect.x, q.x)) * Math.max(1, Math.min(rect.y + h, q.y + q.h) - Math.max(rect.y, q.y)) : 0), 0);
         if (!best || score < best.score) best = { pos, rect, score };
         if (score === 0) break;
       }
-      const hide = best.score > 0 && it.s.order !== active;
+      const hide = best.score > 0 && it.s.order !== active && it.s.order !== hover;
       it.btn.className = `plab p-${best.pos}${it.s.fixed ? ' is-fixed' : ''}${it.s.order === active ? ' on' : ''}${hide ? ' is-hide' : ''}`;
       if (!hide) placed.push(best.rect);
     });

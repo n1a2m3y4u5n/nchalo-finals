@@ -245,7 +245,9 @@ export async function render(root) {
   let venueNowCache = '';
   root.addEventListener('keydown', (e) => { if (e.key === 'Escape' && placeAt != null) closePlaceSheet(); });
   const wide = () => window.matchMedia('(min-width: 1024px)').matches;
-  const pad = () => (wide() ? { top: 72, under: 72, side: 72, maxZoom: 17 } : open ? { top: 40, under: 36, side: 40, maxZoom: 17 } : { top: 64, under: 72, side: 48, maxZoom: 17 });
+  // 폰: 시트가 지도 아래 24px 를 덮고 그 위에 출처 표기가 있어, 이름표는 지도 아래 56px 안에 두지 않는다(확인 25 B 후속).
+  const sheetGap = () => (wide() ? 30 : 56);
+  const pad = () => (wide() ? { top: 72, under: 72, side: 72, maxZoom: 17 } : open ? { top: 40, under: 64, side: 40, maxZoom: 17 } : { top: 56, under: 88, side: 48, maxZoom: 17 });
 
   let mapRoutes = [];
   const choices = { ...(st.homePick || {}) }; // 코스 id → 고른 귀가 선택지 번호(이 세션의 계획 상태)
@@ -259,11 +261,11 @@ export async function render(root) {
     const s0 = (cur.stops || [])[0];
     const hm0 = homeMapOf(cur, choices[cur.id]);
     const items = [
-      ...shopsOf(cur).slice(1).map((s) => ({ order: s.order, name: stopName(s), kind: stopKind(s), lat: s.lat, lng: s.lng })),
+      ...shopsOf(cur).slice(1).map((s, i) => ({ order: s.order, no: i + 1, name: stopName(s), kind: stopKind(s), lat: s.lat, lng: s.lng })),
       ...(s0 && typeof s0.lat === 'number' ? [{ order: 'start', pre: tt('출발', 'Start'), name: stopName(s0), lat: s0.lat, lng: s0.lng, fixed: true }] : []),
       ...(hm0 && hm0.label && hm0.label.name ? [{ order: 'stn', name: hm0.label.name, kind: hm0.label.sub, lat: hm0.label.ll[0], lng: hm0.label.ll[1], fixed: true }] : []),
     ];
-    labels = placeLabels(map, items, { onPick: (order) => openPlaceSheet(order), pins: (mapRoutes[sel] || { pins: [] }).pins });
+    labels = placeLabels(map, items, { onPick: (order) => openPlaceSheet(order), pins: (mapRoutes[sel] || { pins: [] }).pins, bottom: sheetGap() });
     labels.setActive(placeAt);
   }
   /** 고른 코스의 귀가 구간(고른 선택지): 노선 색 선과 갈아타는 자리 표지(mode-marks.js). 틀 맞춤에는 넣지 않는다(집이 멀면 지도가 너무 넓어진다). */
@@ -298,13 +300,14 @@ export async function render(root) {
     const o = routes[sel].origin || routes[0].origin;
     if (o) pins = venuePin(map, [o.lat, o.lng]);
     map.invalidateSize();
-    frame(map, [...(o ? [[o.lat, o.lng]] : []), ...pointsOf(routes)], pad()); // 그리기 전에 틀을 맞춰 두면 선이 그려지는 중 확대가 없다
+    // 틀은 고른 코스에 맞춘다(확인 25 B): 세 코스를 다 넣으면 가게가 한 점으로 뭉친다. 다른 코스는 가장자리로 지나가도 된다.
+    frame(map, [...(o ? [[o.lat, o.lng]] : []), ...pointsOf([routes[sel]])], pad());
     drawHomeLeg(shown[sel]);
     ctl = drawRoutes(map, routes, { selected: sel, bubbles: false, mute: MUTE });
     mapRoutes = routes;
     mountLabels(shown);
-    tags = routeTags(map, routes, shown.map(() => ''), { selected: sel, onPick: (i) => pickIndex(i), avoid: () => (labels ? labels.rects() : []) });
-    refit = () => { map.invalidateSize(); frame(map, [...(o ? [[o.lat, o.lng]] : []), ...ctl.points()], pad()); relayout(); };
+    tags = routeTags(map, routes, shown.map(() => ''), { selected: sel, onPick: (i) => pickIndex(i), avoid: () => (labels ? labels.rects() : []), bottom: sheetGap() });
+    refit = () => { map.invalidateSize(); const r = mapRoutes[sel] || routes[0]; const oo = r.origin || o; frame(map, [...(oo ? [[oo.lat, oo.lng]] : []), ...pointsOf([r])], pad()); relayout(); };
     refit();
     const my = ++mapSeq;
     Promise.all(routes.map((r) => refineLegs(r, () => { if (my === mapSeq) { ctl.sync(r); relayout(); } }, { alive: () => my === mapSeq }))).then(() => { if (my === mapSeq) { routes.forEach((r) => ctl.sync(r)); refit(); } });
@@ -337,7 +340,7 @@ export async function render(root) {
     drawHomeLeg(getState().packages[sel]);
     mountLabels(getState().packages.slice(0, 3));
     if (tags) tags.select(sel);
-    relayout();
+    refit();
     window.scrollTo(0, y);
     if (focus) body.querySelector('.cb-sw-b.on')?.focus({ preventScroll: true });
   }
@@ -414,8 +417,7 @@ export async function render(root) {
           ${homeChooserHTML(cur, choices[cur.id])}
           <section class="cb-sec" aria-labelledby="cb-tl-h"><h2 class="cb-h" id="cb-tl-h">${esc(tt('일정', 'Schedule'))}</h2>${timelineHTML(cur, choices[cur.id])}</section>
           <div class="cb-rule"></div>
-          ${priceSummaryHTML(pr)}
-          <div class="cb-paysec">${payListHTML(cur, pr, (n) => eachOf(cur, n, party))}</div>
+          <div class="cb-paysec">${payListHTML(cur, pr, (n) => eachOf(cur, n, party), choices[cur.id])}</div>
           <div class="ps-extra">
             ${needsGender(packages) ? genderAskHTML('pk-g', { card: true }) : ''}
             ${prefLineHTML(packages)}

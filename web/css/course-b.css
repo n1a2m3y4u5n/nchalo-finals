@@ -126,6 +126,27 @@
 @media (min-width: 1024px) {
   .cb-half { display: none; }
   .cb-title { padding-top: 28px; padding-bottom: 12px; }
-  .cb-paysec { display: none; }
+
 }
 .scr-pk2 .plab { max-width: 260px; }
+
+/* 348:1925: 가게가 붙어 있으면 핀 위에 번호만(고른·가리킨 가게만 이름표) */
+.scr-pk2 .plab .plab-no { display: none; }
+.scr-pk2 .plab.is-num { width: 32px; height: 32px; padding: 0; justify-content: center; border: 2px solid #fff; border-radius: 16px; background: var(--nc-accent); color: #fff; transform: translate(-50%, -50%); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28); }
+.scr-pk2 .plab.is-num .plab-t { display: none; }
+.scr-pk2 .plab.is-num .plab-no { display: block; font-size: 16px; line-height: 20px; font-weight: 700; color: #fff; }
+.scr-pk2 .rtag.is-hide { display: none; }
+
+/* 영수증(자세히): 할인은 파랑 한 줄, 합계, 왜 싼지 한 문장 */
+.cb-pay-off { margin: 12px 0 0; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--nc-accent); }
+.cb-pay-r.is-apart dt, .cb-pay-r.is-apart dd { color: #6b7280; }
+.cb-pay-tot { margin-top: 8px; }
+.cb-pay-tot b { font-weight: 600; color: #111827; }
+.cb-why { margin: 8px 0 0; font-size: 15px; line-height: 23px; color: #6b7280; }
+
+/* 취향 순서 한 줄: 상자·얼굴 없이 글 한 줄 + "왜?" 글 링크, 원래 순서로 보기는 글 단추 */
+.scr-pk2 .pref-line { min-height: 48px; margin: 0; padding: 12px 0; border-radius: 0; background: none; box-shadow: none; font-size: 16px; color: #374151; }
+.scr-pk2 .pref-line b { font-weight: 600; color: var(--nc-accent); text-decoration: underline; text-underline-offset: 3px; }
+.scr-pk2 .pref-orig { justify-content: flex-start; min-height: 44px; margin: 0; padding: 0; font-weight: 600; color: var(--nc-accent); }
+.scr-pk2 .pref-orig:hover { background: none; text-decoration: underline; text-underline-offset: 3px; }
+.cb-pay-tot span { color: #111827; }
