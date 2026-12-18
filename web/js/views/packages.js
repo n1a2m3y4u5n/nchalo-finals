@@ -208,7 +208,7 @@ function marginOf(p) {
     }
     if (!Number.isNaN(lt) && !Number.isNaN(dep)) {
       const min = Math.round((lt - dep) / 60000 - (Number(hp.walk_min) || 0));
-      return { min, text: min >= 0 ? tt(`${min}분`, `${min} min`) : tt('막차 뒤', 'After'), bad: min <= 5 };
+      return { min, text: min >= 0 ? tt(`${min}분`, `${min} min`) : tt('막차 뒤', 'After'), bad: min < 15 };
     }
   }
   if (p.after_last_train) return { min: null, text: tt('막차 뒤', 'After'), bad: true };
@@ -245,6 +245,36 @@ const MODE_WORD = { walk: ['걷기', 'Walk'], bike: ['따릉이', 'Bike'], taxi_
 const KIND_WORD = { restaurant: ['식당', 'Restaurant'], food: ['식당', 'Restaurant'], bar: ['술집', 'Bar'], pub: ['술집', 'Pub'], izakaya: ['이자카야', 'Izakaya'], cafe: ['카페', 'Cafe'], dessert: ['디저트', 'Dessert'], bakery: ['빵집', 'Bakery'] };
 const kindWord = (s) => { const k = KIND_WORD[s.poi_kind]; return k ? tt(k[0], k[1]) : ''; };
 
+const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
+/** 서버가 일행 합계로 준 값(per_person === false)이면 한 사람 몫으로 나눈다. */
+const eachOf = (p, n, party) => (isNum(n) ? (p.price && p.price.per_person === false ? Math.round(n / Math.max(1, party)) : n) : null);
+/**
+ * 값 하나로 모은 가격(확인 16 A 3차): 1인 결제, 정가(따로 샀을 때), 아끼는 돈, 몇 % 싼지.
+ * 정가보다 싸지 않으면 정가·아끼는 돈은 null 이라 줄째 그리지 않는다.
+ */
+function priceOf(p, party) {
+  const pr = p && p.price;
+  if (!pr || !isNum(pr.package_total)) return null;
+  const pay = eachOf(p, pr.package_total, party);
+  const list = eachOf(p, pr.list_total, party);
+  const save = isNum(pr.saving) ? eachOf(p, pr.saving, party) : (list != null ? list - pay : null);
+  const good = list != null && save != null && save > 0 && list > pay;
+  return { pay, list: good ? list : null, save: good ? save : null, rate: good ? Math.round((save / list) * 100) : null };
+}
+const breakdownOf = (p) => (p.price && Array.isArray(p.price.breakdown) ? p.price.breakdown : []);
+/** 코스 전체의 "왜 싸요" 한 줄: 가게 할인(덜 붐비는 시간이면 그것도), 분산 보상. 이유가 될 것이 없으면 ''. */
+function priceWhy(p, party) {
+  const pr = priceOf(p, party);
+  if (!pr || pr.save == null) return '';
+  const shops = shopsOf(p).slice(1).filter((s) => s.item && isNum(s.item.list) && s.item.list > s.item.package);
+  const quiet = shops.some((s) => s.congestion && s.congestion.level === '여유');
+  const reward = breakdownOf(p).some((b) => /분산/.test(String(b.name || '')) && isNum(b.package) && b.package < 0);
+  const A = shops.length ? tt(`${quiet ? '덜 붐비는 시간·골목이라 ' : ''}가게가 깎아 주고`, `${quiet ? 'quiet hours, ' : ''}shops take money off`) : '';
+  const B = reward ? tt('붐비는 역을 피해 가서 분산 보상을 받아요', 'you avoid the crowded station and get a dispersal reward') : '';
+  if (A && B) return `${A}, ${B}`;
+  if (A) return A.replace('깎아 주고', '깎아 줘요');
+  return B;
+}
 /**
  * 순서 목록(확인 16 A 2차): "시각 · 표시 · 이름 · 값(오른쪽)" 한 줄씩, 사이에는 머묾과 이동만 짧게.
  * 가게 줄은 data-place 로 구분하고 이름·종류·값을 따로 둔다(다음 라운드에서 가게 상세·할인 강조를 얹기 쉽게).
@@ -294,24 +324,52 @@ function stepsHTML(p) {
   return `<ol class="ps-steps" aria-label="${esc(tt('코스 순서', 'Route order'))}">${rows.join('')}</ol>`;
 }
 
-/** 코스 비교 탭: 코스마다 귀가·1인·걷기·막차 여유를 세로로(확인 16 A 2차, 294:133). 펼치면 "1안 00:26" 한 줄로 줄어든다. */
+/** 코스 비교 탭(확인 16 A 3차, 324:138): 코스마다 귀가·1인 결제·정가(취소선)·아끼는 돈(파랑)·막차 여유(15분 아래는 빨강)를 세로로. 펼치면 "1안 00:26" 한 줄로 줄어든다. */
 function tabsHTML(shown, sel, party) {
+  const prices = shown.map((p) => priceOf(p, party));
+  const hasList = prices.some((x) => x && x.list != null);
+  const rows = [
+    ['h', tt('귀가', 'Home')],
+    ['p', tt('1인 결제', 'You pay')],
+    ...(hasList ? [['l', tt('정가', 'List price')], ['s', tt('아끼는 돈', 'You save')]] : []),
+    ['m', tt('막차 여유', 'Margin')],
+  ];
   const cols = shown.map((p, i) => {
     const mg = marginOf(p);
-    const per = perPerson(p, party);
-    const km = KM(walkKm(p));
+    const pr = prices[i];
     const home = hm(homeAt(p));
+    const cell = {
+      h: `<span class="t-h num">${esc(home)}</span>`,
+      p: `<span class="t-p num">${esc(pr ? won(pr.pay) : '-')}</span>`,
+      l: `<span class="t-l num">${pr && pr.list != null ? esc(won(pr.list)) : '-'}</span>`,
+      s: `<span class="t-s num">${pr && pr.save != null ? esc(won(pr.save)) : '-'}</span>`,
+      m: `<span class="t-m num${mg.bad ? ' bad' : ''}">${esc(mg.text)}</span>`,
+    };
     return `<button type="button" role="tab" id="pk-tab-${i}" class="ps-tab${i === sel ? ' on' : ''}" data-pick="${i}" aria-selected="${i === sel}" aria-controls="pk-panel" tabindex="${i === sel ? 0 : -1}"
-      aria-label="${esc(tt(`${i + 1}안, 귀가 ${home}, 1인 ${won(per)}, 걷기 ${km}, 막차 여유 ${mg.text}`, `Route ${i + 1}, home ${home}, ${won(per)} each, walk ${km}, last-train margin ${mg.text}`))}">
-      <b class="t-n">${esc(tt(`${i + 1}안`, `#${i + 1}`))}</b><span class="t-h num">${esc(home)}</span><span class="t-p num">${esc(won(per))}</span><span class="t-w num">${esc(km)}</span><span class="t-m num${mg.bad ? ' bad' : ''}">${esc(mg.text)}</span></button>`;
+      aria-label="${esc(tt(`${i + 1}안, 귀가 ${home}, 1인 결제 ${pr ? won(pr.pay) : '-'}${pr && pr.save != null ? `, ${won(pr.save)} 아껴요` : ''}, 막차 여유 ${mg.text}`, `Route ${i + 1}, home ${home}, ${pr ? won(pr.pay) : '-'}${pr && pr.save != null ? `, save ${won(pr.save)}` : ''}, last-train margin ${mg.text}`))}">
+      <b class="t-n">${esc(tt(`${i + 1}안`, `#${i + 1}`))}</b>${rows.map(([k]) => cell[k]).join('')}</button>`;
   }).join('');
-  return `<div class="ps-tabs" role="tablist" aria-label="${esc(tt('코스 비교', 'Compare routes'))}"><div class="ps-axis" aria-hidden="true"><span>${esc(tt('귀가', 'Home'))}</span><span>${esc(tt('1인', 'Each'))}</span><span>${esc(tt('걷기', 'Walk'))}</span><span>${esc(tt('막차 여유', 'Margin'))}</span></div>${cols}</div>`;
+  return `<div class="ps-tabs" role="tablist" aria-label="${esc(tt('코스 비교', 'Compare routes'))}"><div class="ps-axis" aria-hidden="true">${rows.map(([, l]) => `<span>${esc(l)}</span>`).join('')}</div>${cols}</div>`;
 }
 
-/** 고른 코스의 핵심 값 한 줄: 1인 · 귀가 · 막차 여유. */
-function keyValsHTML(p, party) {
+/** 고른 코스의 핵심 값 한 줄(다 펼쳤을 때): 귀가 · 막차 여유. */
+function keyValsHTML(p) {
   const mg = marginOf(p);
-  return `<p class="ps-keys num"><span>${esc(tt('1인', 'Each'))} <b>${esc(won(perPerson(p, party)))}</b></span><span>${esc(tt('귀가', 'Home'))} <b class="at">${esc(hm(homeAt(p)))}</b></span><span>${esc(tt('막차 여유', 'Margin'))} <b${mg.bad ? ' class="bad"' : ''}>${esc(mg.text)}</b></span></p>`;
+  return `<p class="ps-keys num"><span>${esc(tt('귀가', 'Home'))} <b class="at">${esc(hm(homeAt(p)))}</b></span><span>${esc(tt('막차 여유', 'Margin'))} <b${mg.bad ? ' class="bad"' : ''}>${esc(mg.text)}</b></span></p>`;
+}
+
+/** 아껴요 한 줄: "10,300원 아껴요 · 정가보다 23% 싸요". 정가보다 싸지 않으면 ''. */
+function saveLineHTML(p, party) {
+  const pr = priceOf(p, party);
+  if (!pr || pr.save == null) return '';
+  return `<p class="ps-save num"><b>${esc(tt(`${won(pr.save)} 아껴요`, `Save ${won(pr.save)}`))}</b><span> · ${esc(tt(`정가보다 ${pr.rate}% 싸요`, `${pr.rate}% below list price`))}</span></p>`;
+}
+
+/** "왜" 줄: 코스가 정가보다 싼 이유가 있으면 그것, 없으면 세 코스를 견준 한 줄. */
+function whyHTML(p, all, party) {
+  const price = priceWhy(p, party);
+  if (price) return `<p class="ps-why"><b>${esc(tt('왜 싸', 'Why cheaper'))}</b>${esc(tt('요', ':'))} <span>${esc(price)}</span></p>`;
+  return `<p class="ps-why"><b>${esc(tt('왜', 'Why'))}</b> <span>${esc(whyLine(p, all, party))}</span></p>`;
 }
 
 /** 청소년·어린이가 함께일 때 결과가 어떻게 달라졌는지 한 줄(#379). 엔진 규칙과 같다: 술 중심 가게 제외, 어린이는 22:30 귀가 목표(가정). */
@@ -374,6 +432,7 @@ export async function render(root) {
   const wide = () => window.matchMedia('(min-width: 1024px)').matches;
   const pad = () => (wide() ? { top: 72, under: 72, side: 72, maxZoom: 17 } : open ? { top: 40, under: 36, side: 40, maxZoom: 17 } : { top: 64, under: 72, side: 48, maxZoom: 17 });
 
+  const relayout = () => { if (tags) tags.layout(); };
   /** 세 코스를 한 지도에: 선·핀은 routes-map.js, 코스마다 "번호 + 귀가 시각" 꼬리표는 route-tags.js. */
   function drawMap(packages) {
     const shown = (packages || []).slice(0, 3);
@@ -388,10 +447,10 @@ export async function render(root) {
     frame(map, [...(o ? [[o.lat, o.lng]] : []), ...pointsOf(routes)], pad()); // 그리기 전에 틀을 맞춰 두면 선이 그려지는 중 확대가 없다
     ctl = drawRoutes(map, routes, { selected: sel, bubbles: false, mute: MUTE });
     tags = routeTags(map, routes, shown.map(homeTag), { selected: sel, onPick: (i) => pickIndex(i) });
-    refit = () => { map.invalidateSize(); frame(map, [...(o ? [[o.lat, o.lng]] : []), ...ctl.points()], pad()); tags.layout(); };
+    refit = () => { map.invalidateSize(); frame(map, [...(o ? [[o.lat, o.lng]] : []), ...ctl.points()], pad()); relayout(); };
     refit();
     const my = ++mapSeq;
-    Promise.all(routes.map((r) => refineLegs(r, () => { if (my === mapSeq) { ctl.sync(r); tags.layout(); } }, { alive: () => my === mapSeq }))).then(() => { if (my === mapSeq) { routes.forEach((r) => ctl.sync(r)); refit(); } });
+    Promise.all(routes.map((r) => refineLegs(r, () => { if (my === mapSeq) { ctl.sync(r); relayout(); } }, { alive: () => my === mapSeq }))).then(() => { if (my === mapSeq) { routes.forEach((r) => ctl.sync(r)); refit(); } });
   }
 
   /** 코스를 바꾼다: 목록·탭을 다시 그리고 지도는 다시 그리지 않고 색과 꼬리표만 바꾼다. */
@@ -403,6 +462,7 @@ export async function render(root) {
     draw(getState().packages);
     if (ctl) ctl.select(sel);
     if (tags) tags.select(sel);
+    relayout();
     window.scrollTo(0, y);
     if (focus) body.querySelector('.ps-tab.on')?.focus({ preventScroll: true });
   }
@@ -439,8 +499,9 @@ export async function render(root) {
       <div id="pk-panel" class="ps-panel" role="${shown.length > 1 ? 'tabpanel' : 'group'}" aria-labelledby="pk-tab-${sel}">
         <div class="ps-head2">
           <h2 class="ps-title"><span class="pre">${esc(tt(`${sel + 1}안 · `, `#${sel + 1} · `))}</span>${esc(courseName(cur))}</h2>
-          ${keyValsHTML(cur, party)}
-          <p class="ps-why"><b>${esc(tt('왜', 'Why'))}</b><span>${esc(whyLine(cur, shown, party))}</span></p>
+          ${keyValsHTML(cur)}
+          ${saveLineHTML(cur, party)}
+          ${whyHTML(cur, shown, party)}
           ${soldOutHTML(cur, { short: true })}
         </div>
         <div class="ps-detail" id="pk-detail">
