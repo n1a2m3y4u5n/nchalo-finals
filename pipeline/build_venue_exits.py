@@ -66,8 +66,9 @@ VENUES = [
                   {"name": "남문", "short": "남문", "bearing": 180,
                    "source": "서울시설공단 서울월드컵경기장 찾아오시는 길(sisul.or.kr/open_content/worldcup/introduce/location.jsp)"}],
      "dirs": ["N", "E"]},
+    # entrance 점 3389084156 은 대극장이 아니라 세종이야기(way 380883714, 동쪽 130m 광장 밑) 출입구라서 쓰지 않는다(#376).
     {"id": "sejong", "name": "세종문화회관 대극장", "aliases": ["세종대극장", "세종문화회관"],
-     "outline": ("way", 223158436), "match_m": 200, "entrances": [3389084156], "dirs": ["N", "S"]},
+     "outline": ("way", 223158436), "match_m": 200, "dirs": ["N", "E", "S"]},
     {"id": "sac", "name": "예술의전당 음악당 (콘서트홀)", "aliases": ["예술의전당"],
      "outline": ("way", 303947127), "match_m": 350, "dirs": ["N", "E", "S", "W"]},
     {"id": "bluesquare", "name": "블루스퀘어", "aliases": ["블루스퀘어", "BLUESQUARE"],
@@ -109,6 +110,50 @@ def centroid(pts):
     return (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
 
 
+def _xy(c, p):
+    """c 기준 (동쪽 m, 북쪽 m)."""
+    k = 111320.0
+    return (p[1] - c[1]) * k * math.cos(math.radians(c[0])), (p[0] - c[0]) * k
+
+
+def area_centroid(pts):
+    """닫힌 윤곽의 면적 무게중심. 꼭짓점 평균(centroid)은 점이 몰린 쪽(건물의 튀어나온 부분 등)으로 쏠려
+    중심이 건물 가장자리에 놓이고 출구가 엉뚱한 곳에 잡힌다(블루스퀘어 #376). 면적이 0이면 꼭짓점 평균."""
+    o = pts[0]
+    xy = [_xy(o, p) for p in pts]
+    a = cx = cy = 0.0
+    for (x0, y0), (x1, y1) in zip(xy, xy[1:] + xy[:1]):
+        w = x0 * y1 - x1 * y0
+        a += w
+        cx += (x0 + x1) * w
+        cy += (y0 + y1) * w
+    if abs(a) < 1e-6:
+        return centroid(pts)
+    cx, cy = cx / (3 * a), cy / (3 * a)
+    k = 111320.0
+    return o[0] + cy / k, o[1] + cx / (k * math.cos(math.radians(o[0])))
+
+
+def ray_edge(pts, c, deg: float):
+    """중심 c 에서 deg 방향으로 쏜 반직선이 닫힌 윤곽과 마지막으로 만나는 점(건물 그 방향의 바깥 끝). 못 만나면 None."""
+    dx, dy = math.sin(math.radians(deg)), math.cos(math.radians(deg))
+    xy = [_xy(c, p) for p in pts]
+    best = None
+    for (x0, y0), (x1, y1) in zip(xy, xy[1:] + xy[:1]):
+        ex, ey = x1 - x0, y1 - y0
+        den = dx * ey - dy * ex
+        if abs(den) < 1e-9:
+            continue
+        t = (x0 * ey - y0 * ex) / den          # 반직선 위 거리(m)
+        u = (x0 * dy - y0 * dx) / den          # 선분 위 위치 0..1
+        if t > 0 and -1e-9 <= u <= 1 + 1e-9 and (best is None or t > best):
+            best = t
+    if best is None:
+        return None
+    k = 111320.0
+    return c[0] + dy * best / k, c[1] + dx * best / (k * math.cos(math.radians(c[0])))
+
+
 def bearing(a, b) -> float:
     p1, p2 = math.radians(a[0]), math.radians(b[0])
     dl = math.radians(b[1] - a[1])
@@ -121,8 +166,13 @@ def dist_m(a, b) -> float:
     return math.hypot((a[0] - b[0]) * k, (a[1] - b[1]) * k * math.cos(math.radians(a[0])))
 
 
-def edge_point(pts, c, deg: float):
-    """윤곽 점 중 중심에서 본 방향이 deg 에 가장 가깝고(±25°) 가장 먼 점."""
+def edge_point(pts, c, deg: float, closed: bool = False):
+    """건물 윤곽의 deg 방향 끝. 닫힌 윤곽(way)은 중심에서 쏜 반직선이 윤곽과 만나는 점, 여러 조각을 이은 관계(relation)는
+    윤곽 점 중 중심에서 본 방향이 deg 에 가장 가깝고(±25°) 가장 먼 점."""
+    if closed:
+        hit = ray_edge(pts, c, deg)
+        if hit:
+            return hit
     def diff(p):
         return abs((bearing(c, p) - deg + 180) % 360 - 180)
     near = [p for p in pts if diff(p) <= 25] or sorted(pts, key=diff)[:3]
@@ -142,7 +192,8 @@ def build(raw: dict[int | str, dict], nodes: dict[int, dict]) -> dict:
             print("윤곽 없음, 건너뜀:", v["id"], file=sys.stderr)
             continue
         pts = ring(el)
-        c = centroid(pts)
+        closed = el["type"] == "way" and len(pts) > 3
+        c = area_centroid(pts) if closed else centroid(pts)
         exits, used_dirs, srcs = [], set(), {f"OSM {el['type']} {el['id']} 윤곽"}
 
         def add(name, short, p, source, approx, osm=None):
@@ -164,13 +215,13 @@ def build(raw: dict[int | str, dict], nodes: dict[int, dict]) -> dict:
                 srcs.add("OSM entrance 점(이름 없음 → 방향 이름)")
         for o in v.get("official") or []:
             deg = o["bearing"] if "bearing" in o else bearing(c, o["toward"])
-            add(o["name"], o["short"], edge_point(pts, c, deg), o["source"], True)
+            add(o["name"], o["short"], edge_point(pts, c, deg, closed), o["source"], True)
             srcs.add("공식 안내(이름) + OSM 윤곽(위치 근사)")
         for d in v.get("dirs") or []:
             deg, nm, sh = DIRS[d]
             if nm in used_dirs:
                 continue
-            add(nm, sh, edge_point(pts, c, deg), f"OSM {el['type']} {el['id']} 윤곽의 {nm[:-4]} 끝(위치 근사, 실제 출구 번호 모름)", True)
+            add(nm, sh, edge_point(pts, c, deg, closed), f"OSM {el['type']} {el['id']} 윤곽의 {nm[:-4]} 끝(위치 근사, 실제 출구 번호 모름)", True)
         out.append({"id": v["id"], "name": v["name"], "aliases": v["aliases"],
                     "lat": round(c[0], 6), "lng": round(c[1], 6), "match_m": v.get("match_m", 300),
                     "osm": f"{el['type']}/{el['id']}", "source": " · ".join(sorted(srcs)), "exits": exits})

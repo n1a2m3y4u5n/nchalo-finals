@@ -19,7 +19,7 @@ from . import geo
 
 DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "venue_exits.json"
 MATCH_M = 300            # 이름이 안 맞을 때 행사 좌표가 공연장 중심에서 이만큼(m) 안이면 그 공연장
-NAME_MATCH_KM = 1.5      # 이름이 맞으면 이 거리 안까지 같은 공연장으로 본다
+NAME_MATCH_KM = 0.8      # 공연장 이름이 구체적으로 맞으면 이 거리(km) 안까지 같은 공연장으로 본다
 BALANCE_SLACK = 1.5      # 한 출구에 공정 몫의 1.5배까지 — 가정
 
 
@@ -40,9 +40,24 @@ def _norm(s: str | None) -> str:
     return "".join(ch for ch in str(s or "").lower() if ch.isalnum())
 
 
+def name_matches(n: str, v: dict) -> bool:
+    """행사의 공연장 이름(정규화 n)이 이 공연장을 '구체적으로' 가리키는가.
+
+    행사 이름이 공연장 이름·별칭을 담고 있어야 한다("KSPO DOME(올림픽공원)" 은 KSPO DOME). 반대로 행사 이름이 공연장 이름의
+    일부일 뿐이면("올림픽공원" ⊂ "KSPO DOME (올림픽공원 체조경기장)", "잠실종합운동장" ⊂ "잠실종합운동장 주경기장") 단지 이름이라
+    그 안의 어느 건물인지 알 수 없다. 이런 이름으로 맞추면 같은 단지의 다른 공연장·몇백 m 떨어진 행사가 엉뚱한 공연장의
+    출구를 받는다(#376)."""
+    if not n:
+        return False
+    return any(_norm(a) and _norm(a) in n for a in [v["name"], *v.get("aliases", [])])
+
+
 def find_venue(lat: float | None, lng: float | None, name: str | None = None,
                path: str | Path | None = None) -> dict | None:
-    """행사 좌표·공연장 이름으로 출구 자료가 있는 공연장을 찾는다. 없으면 None."""
+    """행사 좌표·공연장 이름으로 출구 자료가 있는 공연장을 찾는다. 없으면 None.
+
+    후보: (1) 이름이 구체적으로 맞고 NAME_MATCH_KM 안인 공연장, (2) 좌표가 공연장 중심에서 match_m 안인 공연장.
+    이름이 맞는 후보를 먼저, 그 안에서 가까운 순이다."""
     if lat is None or lng is None:
         return None
     here = (float(lat), float(lng))
@@ -50,8 +65,7 @@ def find_venue(lat: float | None, lng: float | None, name: str | None = None,
     best, best_d = None, None
     for v in venues(path):
         d = geo.dist_km(here, (v["lat"], v["lng"]))
-        named = bool(n) and any(_norm(a) and (_norm(a) in n or n in _norm(a)) for a in [v["name"], *v.get("aliases", [])])
-        if named and d <= NAME_MATCH_KM:
+        if name_matches(n, v) and d <= NAME_MATCH_KM:
             d -= 10.0          # 이름이 맞는 공연장을 거리보다 앞에 둔다
         elif d * 1000 > v.get("match_m", MATCH_M):
             continue
