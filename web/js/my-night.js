@@ -5,7 +5,7 @@ import { courseName } from './course-name.js';
 import { tt } from './i18n.js';
 import { esc, hm, won, fmtDur, priceHTML, people, fixJosa, dayKey, euro } from './format.js';
 import { ICON } from './ui.js';
-import { api } from './api.js';
+import { api, goodRoute } from './api.js';
 import { stageMap, frame, distM } from './stage.js';
 import { routeArrows } from './route-arrows.js';
 import { timelineHTML, homeMapOf, homeOptions, pickedIndex } from './course-b.js';
@@ -706,13 +706,21 @@ export function mountNightMap(root, b, { now = Date.now() } = {}) {
     const line = L.polyline(lg.pts, { className: 'rt', color: '#1f5bff', weight: 5, opacity: 0.75, interactive: false }).addTo(walkLayer);
     const rec = { halo, line, pts: lg.pts };
     legPolys.set(lg.key, rec);
-    api.route(p.area || 'jamsil', lg.from, lg.to, 'walk').then((r) => {
-      if (!alive || !map._mapPane || !r || !Array.isArray(r.line) || r.line.length < 2) return;
+    // 서버가 직선 근사(approximate·fallback)로 답하면 그 선은 쓰지 않고 4·12·30초 뒤 다시 묻는다(map.js 와 같은 방식, #710).
+    // 임시 지역 보행망을 아직 받는 중이거나 외부 라우터가 잠깐 실패한 때다. 끝내 못 받으면 처음 그린 직선이 남는다.
+    const area = p.area || 'jamsil';
+    const apply = (r) => {
+      if (!alive || !map._mapPane || !goodRoute(r)) return;
       rec.pts = r.line;
       halo.setLatLngs(r.line);
       line.setLatLngs(r.line);
       line.setStyle({ opacity: 1 });
       arrows.update();
+    };
+    api.route(area, lg.from, lg.to, 'walk').then((r) => {
+      if (goodRoute(r)) return apply(r);
+      if (!alive) return null;
+      return api.routeRetry(area, lg.from, lg.to, 'walk', { alive: () => alive && !!map._mapPane }).then(apply);
     }).catch(() => {});
   });
   const arrows = routeArrows(map, () => [...legPolys.values()].map((x) => ({ pts: x.pts, gap: 110 })), {
@@ -732,10 +740,17 @@ export function mountNightMap(root, b, { now = Date.now() } = {}) {
         const [a, z] = [item.path[0], item.path[item.path.length - 1]];
         const meters = Math.hypot(a[0] - z[0], (a[1] - z[1]) * 0.8) * 111000;
         if (meters >= 60 && meters <= 5500) {
-          api.route('auto', { lat: a[0], lng: a[1] }, { lat: z[0], lng: z[1] }, 'walk').then((r) => {
-            if (!alive || !map._mapPane || !r || !Array.isArray(r.line) || r.line.length < 2) return;
+          const from = { lat: a[0], lng: a[1] };
+          const to = { lat: z[0], lng: z[1] };
+          const apply = (r) => {
+            if (!alive || !map._mapPane || !goodRoute(r)) return;
             halo.setLatLngs(r.line);
             line.setLatLngs(r.line);
+          };
+          api.route('auto', from, to, 'walk').then((r) => {
+            if (goodRoute(r)) return apply(r);
+            if (!alive) return null;
+            return api.routeRetry('auto', from, to, 'walk', { alive: () => alive && !!map._mapPane }).then(apply);
           }).catch(() => {});
         }
       }
