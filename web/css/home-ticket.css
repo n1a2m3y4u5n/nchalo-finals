@@ -106,6 +106,8 @@
 .trend-what { min-height: 44px; margin: -7px -8px; padding: 0 8px; border: 0; border-radius: var(--nc-radius-sm); background: none; color: var(--nc-accent); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
 .trend-what:hover { background: var(--nc-pressed); }
 .trend-what:focus-visible { outline: 3px solid var(--nc-focus); outline-offset: 0; }
+.trend-empty { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 2px; }
+.trend-empty p { margin: 0; color: var(--nc-ink-2, #4b5563); font-size: 15px; }
 .trend-list {
   margin: 0; padding: 0 16px; list-style: none; border-radius: 18px; background: var(--nc-surface);
   box-shadow: 0 8px 20px rgba(18, 26, 51, 0.08), 0 1px 3px rgba(0, 0, 0, 0.06);

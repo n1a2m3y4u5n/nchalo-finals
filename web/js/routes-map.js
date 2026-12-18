@@ -534,7 +534,13 @@ export async function loadSampleRoutes(ev, { max = 8, onChange, home: at, alive,
   const base = ev
     ? { ...(evArea || { area: ev.area || 'jamsil' }), mode: 'event', event_id: ev.id, start: ev.end || undefined, ...common }
     : { ...(from ? { area: 'auto', center: { lat: from.lat, lng: from.lng, ...(from.name ? { name: from.name } : {}) } } : { area: 'jamsil' }), mode: 'daily', event_id: null, ...common }; // 시작 시각은 비워 엔진 규칙(21시 전 21:00, 뒤면 지금)
-  const plans = await Promise.allSettled(VARIANTS.map((v) => api.post('/api/plan?k=5', { ...base, ...v })));
+  // 서버가 잠깐 안 받을 때(배포 중 502, 시간 초과) 세 요청이 다 실패하면 2·5·10초 뒤 다시 묻는다. 빈 결과(그 동네에 동선 없음)는 다시 묻지 않는다.
+  let plans = [];
+  for (const wait of [0, 2000, 5000, 10000]) {
+    if (wait) { await new Promise((ok) => setTimeout(ok, wait)); if (alive && !alive()) break; }
+    plans = await Promise.allSettled(VARIANTS.map((v) => api.post('/api/plan?k=5', { ...base, ...v })));
+    if (plans.some((p) => p.status === 'fulfilled')) break;
+  }
   const seen = new Set();
   const routes = [];
   for (const p of plans) {
@@ -551,6 +557,7 @@ export async function loadSampleRoutes(ev, { max = 8, onChange, home: at, alive,
   // 길을 못 받아 아직 직선인 구간이 남은 동선은 저장하지 않는다(직선이 10분 동안 굳는 것을 막는다). 다시 묻기까지 다 끝나 직선이 없어졌을 때만 저장한다(#404).
   const refined = routes.map((r) => refineLegs(r, onChange, { alive }));
   const settle = () => { if (routes.length && !routes.some((r) => r.legs.some((l) => l.rough))) stash(key, { t: Date.now(), routes: [...routes] }); };
+  routes.failed = !plans.some((p) => p.status === 'fulfilled'); // 끝내 못 받음(빈 동네와 구분)
   routes.done = Promise.all(refined).then(settle);
   Promise.all(refined.map((p) => p.all)).then(settle);
   return routes;
