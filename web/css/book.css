@@ -101,3 +101,9 @@
   .bx-hold, .bx-steps, .bx-side, .bx-go { order: 0; }
   .bx-go { gap: 16px; }
 }
+
+/* 폰·태블릿: 요약이 길어도 결제 단추가 탭 바 위에 붙어 있게 한다 */
+@media (max-width: 1023px) {
+  .bx-go { position: sticky; bottom: calc(var(--nc-tabbar-h) + env(safe-area-inset-bottom)); z-index: 5; gap: 8px; margin: 0 calc(-1 * var(--gutter)); padding: 12px var(--gutter) 14px; background: var(--nc-surface); border-top: 1px solid var(--nc-border); }
+  .bx-go .bx-legal { margin: 0; }
+}

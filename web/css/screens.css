@@ -149,3 +149,6 @@
   .shop-list .row-title { font-size: var(--nc-fs-s); }
   .shop-state { font-size: var(--nc-fs-s); }
 }
+
+/* 카드 안 글자 단추: 음수 가로 여백 때문에 카드보다 넓어지지 않게 가운데에 둔다 */
+.stack > .btn-text { margin: 0 auto; justify-self: center; }
