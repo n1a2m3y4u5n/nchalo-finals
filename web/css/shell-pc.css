@@ -34,7 +34,7 @@
   body:not(.wide) .topbar .side-more { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid var(--nc-border); flex: none; }
   body:not(.wide) .side-row {
     display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 0 12px; border: 0; border-radius: 12px; background: none;
-    color: var(--nc-text-sub); font: inherit; font-size: 14px; font-weight: 400; text-align: left; text-decoration: none; cursor: pointer;
+    color: var(--nc-text-sub); font: inherit; font-size: 15px; font-weight: 400; text-align: left; text-decoration: none; cursor: pointer;
   }
   body:not(.wide) .side-row:hover { background: var(--nc-pressed); color: var(--nc-text); }
   body:not(.wide) .side-row[aria-current] { color: var(--nc-accent-ink); font-weight: 600; }
