@@ -15,7 +15,7 @@ import math
 import numbers
 from datetime import timedelta
 
-from . import data, geo
+from . import data, geo, homeplan
 
 LEVELS = [(0.30, "여유"), (0.55, "보통"), (0.75, "약간 붐빔"), (1.01, "붐빔")]
 LEVEL_MSG = {
@@ -132,7 +132,7 @@ def forecast(place_code: str, when: str, events: list[dict] | None = None) -> di
     if site is None:
         raise KeyError(f"알 수 없는 장소/상권 코드: {place_code}")
     t = geo.parse_iso(when)
-    weekend = geo.is_weekend(t)
+    weekend = geo.is_weekend(t) or t.date() in homeplan.KR_HOLIDAYS   # 공휴일은 주말 곡선(#633)
     curve = site["weekend"] if weekend else site["weekday"]
     b = geo.clamp(_interp(curve, t))
     base = site["base_people"]

@@ -167,6 +167,17 @@ def filter_area(rows: Any, area: str | None) -> list:
     return [r for r in rows if isinstance(r, dict) and r.get("area") == area]
 
 
+def _when_fields(start: str) -> dict:
+    """요청 start 의 날짜 정보(#633): 화면이 날짜·시간표 이름·실시간 사용 여부를 한 곳에서 읽는다. 외부 호출 없음."""
+    from engine import plan_when  # 계획 날짜 규칙(#633)
+    try:
+        w = plan_when.describe(start, app_now())
+    except (TypeError, ValueError):
+        return {}
+    return {"date": w["date"], "day_kind": w["day_kind"], "schedule_day": w["schedule_day"], "is_future": w["is_future"],
+            "live_ok": w["live_ok"]}
+
+
 def parse_when(when: str | None) -> str:
     if when is None:
         return app_now().isoformat()
@@ -590,6 +601,11 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
             if row is None:
                 raise ApiError(404, "시연 행사를 찾을 수 없습니다.", {"code": "not_found"})
             req["start"] = row["end_time"]
+        from engine import plan_when  # 계획 날짜 규칙(#633)
+        if req.get("date") and not req.get("start"):  # 코스 날짜(start 가 있으면 start 가 이긴다): 범위 밖은 거절
+            why = plan_when.check_range(req["date"], app_now())
+            if why:
+                raise ApiError(422, why, {"field": "date"})
         if not req.get("start"):
             start = None
             if req.get("mode") == "event" and req.get("event_id"):
@@ -597,7 +613,10 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
                     if isinstance(e, dict) and e.get("id") == req["event_id"] and e.get("end"):
                         start = e["end"]
                         break
+            if not start and req.get("date") and req["date"] != app_now().date().isoformat():
+                start = plan_when.default_start(req["date"])   # 미래 날짜 공연 없이: 그 날 21:00
             req["start"] = start or round_up_10min(app_now()).isoformat()
+        req.update(_when_fields(req["start"]))
         # 시연 행사는 기준 행사로 계산하고 시각을 시연 종료 시각으로 옮긴다(#40). #83: 컨시어지도 같은 함수를 쓴다
         packages, _demo = plan_with_demo(st, booking_store, req, k)
         if req.get("analysis_scope") != "basic":  # 기본 모드는 카카오 실제 상호를 그대로 쓴다(#226)

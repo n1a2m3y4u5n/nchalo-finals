@@ -1581,6 +1581,7 @@ def assign_dispersion(packages: list[dict], n_buyers: int, user: dict | None = N
         home_plan = {"mode": mode, "station": lrj["station"] if lrj else None,
                      "last_train": lrj["last_train"] if lrj else None, "leave_by": lrj["leave_by"] if lrj else None,
                      "schedule": lrj["schedule"] if lrj else None, "direction": lrj["direction"] if lrj else None,
+                     "schedule_day": lrj["schedule_day"] if lrj else None,
                      "walk_min": lrj["walk_min"] if lrj else None, "depart": ride["depart"] if confirmed else last["depart"],
                      "fallback": fb, "detail": lrj}
         after_last = mode in ("taxi_solo", "night_bus")

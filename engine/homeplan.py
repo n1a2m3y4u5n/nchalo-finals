@@ -230,6 +230,14 @@ def forecast_queue_window(area: str, event: dict | None) -> dict | None:
     return out
 
 
+def _schedule_day(last_train: datetime) -> str:
+    """막차가 속한 운행일의 시간표 이름: 평일|토요일|일요일|공휴일(#633). schedule(평일/주말·공휴일)은 그대로 둔다."""
+    sd = service_day(last_train)
+    if sd in KR_HOLIDAYS:
+        return "공휴일"
+    return {5: "토요일", 6: "일요일"}.get(sd.weekday(), "평일")
+
+
 def as_json(lr: dict | None) -> dict | None:
     if not lr:
         return None
@@ -237,6 +245,7 @@ def as_json(lr: dict | None) -> dict | None:
             "last_train": geo.hhmm(lr["last_train"]), "last_train_iso": geo.iso(lr["last_train"]),
             "leave_by": geo.iso(lr["leave_by"]), "walk_min": lr["walk_min"],
             "schedule": "주말·공휴일" if lr["schedule"] == "weekend" else "평일",
+            "schedule_day": _schedule_day(lr["last_train"]),
             "buffer_min": BUFFER_MIN, "transfer_margin_min": lr["margin_min"],
             "lat": lr["lat"], "lng": lr["lng"]}
 

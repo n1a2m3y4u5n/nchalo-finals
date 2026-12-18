@@ -564,6 +564,32 @@ def shift_to_departure(pkg: dict, depart_at: str | None) -> dict:
     return out
 
 
+def course_date_of(pkg: dict) -> str | None:
+    """예약한 코스의 날짜(KST, YYYY-MM-DD, #633). 저장한 값, 예전 예약은 첫 가게 도착 시각의 날짜."""
+    d = pkg.get("course_date")
+    if isinstance(d, str) and re.match(r"^\d{4}-\d{2}-\d{2}$", d):
+        return d
+    for s in pkg.get("stops") or []:
+        t = parse_t(s.get("eta")) if isinstance(s, dict) else None
+        if t:
+            return t.astimezone(KST).date().isoformat()
+    return None
+
+
+def _course_night(t: dt.datetime) -> dt.date:
+    """운행일(04시 전은 전날 밤)."""
+    return (t - dt.timedelta(hours=4)).date()
+
+
+def course_night_of(pkg: dict) -> str | None:
+    """체크인이 열리는 밤의 날짜: 첫 가게 도착의 운행일(자정 넘긴 공연도 그 전날 밤), 없으면 course_date."""
+    for s in pkg.get("stops") or []:
+        t = parse_t(s.get("eta")) if isinstance(s, dict) else None
+        if t:
+            return _course_night(t.astimezone(KST)).isoformat()
+    return course_date_of(pkg)
+
+
 def booking_doc(store: Store, b: sqlite3.Row, base: str) -> dict:
     pkg = json.loads(b["package_json"])
     t = store.one("SELECT * FROM tickets WHERE booking_id=?", (b["id"],))
@@ -574,7 +600,7 @@ def booking_doc(store: Store, b: sqlite3.Row, base: str) -> dict:
     pkg = _repair_stops(store, pkg)
     return {
         "booking_id": b["id"], "code": b["code"], "status": b["status"], "nickname": b["nickname"],
-        "party_size": b["party_size"], "event_id": b["event_id"],
+        "party_size": b["party_size"], "event_id": b["event_id"], "course_date": course_date_of(pkg),
         "package": pkg, "price": json.loads(b["price_json"]), "paid_at": b["paid_at"],
         "qr": ({"url": f"{base}/#/checkin/{t['id']}.{t['sig']}", "ticket_id": t["id"]} if t else None),
         "departure": ({"section_id": d["section_id"], "depart_at": d["depart_at"], "gate": d["gate"],
@@ -929,6 +955,9 @@ def snapshot_package(store: Store, event_id: str, pkg: dict, party: int, req: di
             **{k: pkg[k] for k in ("package_name", "package_name_ko", "package_name_en") if pkg.get(k)}}   # 내 예약에 보일 패키지 이름
     if pkg.get("home_choice"):
         snap["home_choice"] = pkg["home_choice"]
+    first_t = parse_t((req or {}).get("start")) or next((parse_t(s.get("eta")) for s in snap["stops"] if s.get("eta")), None)
+    if first_t:
+        snap["course_date"] = first_t.astimezone(KST).date().isoformat()   # 예약에 코스 날짜를 남긴다(#633)
     home = home_of(pkg, req, home, home_name)
     if home:
         snap["home"] = home
@@ -1212,7 +1241,11 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
             b = None  # 데모 거점은 시연 행사 예약만 본다(다른 행사 예약은 있는지도 알리지 않는다)
         if not b:
             raise err(404, "not_found", "예약을 찾을 수 없습니다.")
-        stops = json.loads(b["package_json"]).get("stops", [])
+        snap = json.loads(b["package_json"])
+        day = course_night_of(snap)
+        if day and day > _course_night(now()).isoformat():   # 아직 오지 않은 날의 예약은 그 날부터 체크인(#633)
+            raise err(409, "not_today", f"{int(day[5:7])}월 {int(day[8:10])}일 예약이라 그 날부터 체크인할 수 있어요.", course_date=day)
+        stops = snap.get("stops", [])
         mine = [s for s in stops if s.get("shop_id") == shop["id"]]
         if not mine:
             raise err(409, "wrong_shop", "이 거점이 들어 있지 않은 예약입니다.", stops=[s.get("name") for s in stops])
