@@ -37,7 +37,8 @@ def new_plan(app):
 
 
 def alley_stops(plan):
-    return [s for p in plan["packages"] for s in p["stops"] if s.get("kind") == "alley"]
+    # 놀거리(#activities)는 카카오 로컬에서 받은 장소라 인허가 대조 대상이 아니다
+    return [s for p in plan["packages"] for s in p["stops"] if s.get("kind") == "alley" and not s.get("activity")]
 
 
 def poi_of(stop):

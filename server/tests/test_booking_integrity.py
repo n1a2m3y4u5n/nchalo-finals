@@ -123,7 +123,8 @@ def test_closed_shop_blocks_new_booking_only(app):
     assert [b["booking_id"] for b in got] == [first["booking_id"]]
 
 
-def test_idempotency_key_returns_same_booking(app):
+def test_idempotency_key_returns_same_booking(app, monkeypatch):
+    monkeypatch.setenv("NCHALO_SHOP_CAPACITY", "0")   # 정원과 무관한 시험: 고른 골목 정원(공식 추정)이 작아도 매진되지 않게
     _, eid = fresh_event(app)
     plan_id, pkg_id = new_plan(app, eid)
     c = TestClient(app)

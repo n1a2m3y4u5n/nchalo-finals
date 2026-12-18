@@ -556,6 +556,7 @@ def compact_package(p: dict) -> dict:
             continue
         item = s.get("item") if isinstance(s.get("item"), dict) else None
         stops.append({"order": s.get("order"), "kind": s.get("kind"), "name": s.get("name"),
+                      "activity": s.get("activity_label"),       # 놀거리면 '코인노래방 1시간' 같은 말(#activities)
                       "alley": s.get("alley_name"), "arrive": _hhmm(s.get("arrive")), "depart": _hhmm(s.get("depart")),
                       "congestion": (s.get("congestion") or {}).get("level") if isinstance(s.get("congestion"), dict) else None,
                       "item": {k: item.get(k) for k in ("name", "list", "package", "funded_by")} if item else None})
@@ -888,8 +889,11 @@ def _t_modes(ctx: ToolCtx, inp: dict) -> Any:
     return _trip_run(ctx, trip_mod.run_compare, inp)
 
 
-TRIP_KIND_PROP = {"type": "string", "enum": ["restaurant", "bar", "cafe", "dessert"],
-                  "description": "restaurant 식당, bar 술집, cafe 카페, dessert 디저트 가게."}
+TRIP_KIND_PROP = {"type": "string", "enum": ["restaurant", "bar", "cafe", "dessert", "karaoke", "boardgame", "escape", "game",
+                                             "bowling", "billiards", "comic", "photo", "cinema"],
+                  "description": "restaurant 식당, bar 술집, cafe 카페, dessert 디저트 가게. 놀거리: karaoke 노래방, "
+                                 "boardgame 보드게임카페, escape 방탈출, game 오락실, bowling 볼링장, billiards 당구장, "
+                                 "comic 만화카페, photo 셀프 사진관, cinema 영화관."}
 TRIP_TOOLS: list[Tool] = [
     Tool("get_my_itinerary",
          "The user's booked itinerary for tonight: stops with times and done/next status, progress, the assigned "

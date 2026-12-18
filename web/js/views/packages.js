@@ -22,6 +22,7 @@ import { venueNowForRequest, fillWhenReady } from '../venue-now.js';
 import { runOnboarding } from './onboard.js';
 import { agesOf, bindParty, hasMinor, partyLabel, partyRowsHTML, totalOf } from '../party.js';
 import { emptyBlock, errorBlock, ICON, modeLabel, toast, pickLang, homePlan, soldOutHTML, kindLabel, openSheet, closeSheet, legLabel } from '../ui.js';
+import { ACT_KO, actWord } from '../activity-kinds.js';
 
 export function requestSummary(req, events = []) {
   if (!req) return '';
@@ -143,7 +144,7 @@ export async function replanWithGender(gender) {
   return packages;
 }
 
-const KIND_KO = { dessert: '디저트', cafe: '카페', bar: '주점', pub: '주점', restaurant: '식당', food: '식당', bakery: '빵집' };
+const KIND_KO = { dessert: '디저트', cafe: '카페', bar: '주점', pub: '주점', restaurant: '식당', food: '식당', bakery: '빵집', ...ACT_KO };
 
 /** The selected package on the map: real walking lines, numbered stops, and the times as labels. */
 export function drawOnMap(map, layer, p) {
@@ -160,7 +161,7 @@ export function drawOnMap(map, layer, p) {
       text = tt(`귀가 ${hm(s.arrive)}`, `home ${hm(s.arrive)}`);
     } else {
       round += 1;
-      text = tt(`${round}차 ${KIND_KO[s.poi_kind] || ''} ${hm(s.arrive)}`.replace(/\s+/g, ' '), `#${round} ${hm(s.arrive)}`);
+      text = tt(`${round}차 ${actWord(s) || KIND_KO[s.poi_kind] || ''} ${hm(s.arrive)}`.replace(/\s+/g, ' '), `#${round} ${hm(s.arrive)}`);
       tone = 'blue';
     }
     const m = chip(map, [s.lat, s.lng], text, { tone, side: i === 0 ? 'b' : (i % 2 ? 'r' : 'l') });

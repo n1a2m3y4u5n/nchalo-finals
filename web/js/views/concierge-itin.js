@@ -9,6 +9,7 @@ import { esc, hm, won, fmtDur, priceHTML, discountPct } from '../format.js';
 import { ICON, homePlan, openSheet, closeSheet, toast } from '../ui.js';
 import { createMap, fit } from '../map.js';
 import { routeOf, drawRoutes, pointsOf, perPerson, listPerPerson } from '../routes-map.js';
+import { ACT_WORD } from '../activity-kinds.js';
 
 const svg = (d) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${d}</svg>`;
 const IC = {
@@ -23,7 +24,7 @@ const IC = {
 const MODE_IC = { walk: 'walk', bike: 'bike', run: 'run', subway: 'train', bus: 'bus', taxi: 'car', taxi_share: 'car', car: 'car' };
 const MODE_KO = { walk: ['걷기', 'Walk'], bike: ['따릉이', 'Bike'], run: ['달리기', 'Run'], subway: ['지하철', 'Subway'], bus: ['버스', 'Bus'], taxi: ['택시', 'Taxi'], taxi_share: ['동승 택시', 'Shared taxi'], car: ['차', 'Car'] };
 const LINE_COLOR = { 1: '#0052a4', 2: '#00a84d', 3: '#ef7c1c', 4: '#00a5de', 5: '#996cac', 6: '#cd7c2f', 7: '#747f00', 8: '#e6186c', 9: '#bdb092' };
-const KIND_KO = { restaurant: ['식당', 'Restaurant'], food: ['식당', 'Restaurant'], bar: ['술집', 'Bar'], pub: ['술집', 'Pub'], izakaya: ['이자카야', 'Izakaya'], cafe: ['카페', 'Cafe'], dessert: ['디저트', 'Dessert'], bakery: ['빵집', 'Bakery'] };
+const KIND_KO = { restaurant: ['식당', 'Restaurant'], food: ['식당', 'Restaurant'], bar: ['술집', 'Bar'], pub: ['술집', 'Pub'], izakaya: ['이자카야', 'Izakaya'], cafe: ['카페', 'Cafe'], dessert: ['디저트', 'Dessert'], bakery: ['빵집', 'Bakery'], ...ACT_WORD };
 
 const noVirtual = (s) => String(s ?? '').replace(/\s*[(（]가상[)）]/g, '').replace(/가상\s*/g, '');
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n);

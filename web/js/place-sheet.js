@@ -7,11 +7,12 @@
 import { tt, getLang } from './i18n.js';
 import { esc, hm, won, fmtDur, priceHTML, discountPct } from './format.js';
 import { ICON, toast } from './ui.js';
+import { ACT_WORD, actWord, actPriceLine, actHoursLine } from './activity-kinds.js';
 
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
 const KM = (km) => (km < 1 ? `${Math.round(km * 1000)}m` : `${km.toFixed(1)}km`);
 const MODE_WORD = { walk: ['걷기', 'Walk'], bike: ['따릉이', 'Bike'], taxi_share: ['동승 택시', 'Shared taxi'], taxi: ['택시', 'Taxi'], bus: ['버스', 'Bus'], subway: ['지하철', 'Subway'] };
-const KIND_WORD = { restaurant: ['식당', 'Restaurant'], food: ['식당', 'Restaurant'], bar: ['술집', 'Bar'], pub: ['술집', 'Pub'], izakaya: ['이자카야', 'Izakaya'], cafe: ['카페', 'Cafe'], dessert: ['디저트', 'Dessert'], bakery: ['빵집', 'Bakery'] };
+const KIND_WORD = { restaurant: ['식당', 'Restaurant'], food: ['식당', 'Restaurant'], bar: ['술집', 'Bar'], pub: ['술집', 'Pub'], izakaya: ['이자카야', 'Izakaya'], cafe: ['카페', 'Cafe'], dessert: ['디저트', 'Dessert'], bakery: ['빵집', 'Bakery'], ...ACT_WORD };
 const kindWord = (s) => { const k = KIND_WORD[s.poi_kind]; return k ? tt(k[0], k[1]) : ''; };
 
 /** 가게 하나의 할인 이유 한 줄: 혼잡도·할인율·누가 깎는지(funded_by)로 짓는다. 할인이 없으면 null. */
@@ -34,7 +35,7 @@ const PICON = {
 };
 const isHttp = (u) => typeof u === 'string' && /^https?:\/\//i.test(u) && u.length <= 500;
 export const stopName = (s) => String((s.name_ko && getLang() !== 'en' ? s.name_ko : s.name) || '').replace(/\s*\(.*\)\s*$/, '').trim();
-const placeKind = (s) => String(s.biz || (s.real_place && s.real_place.category) || kindWord(s) || '').replace(/\//g, '·');
+const placeKind = (s) => String(actWord(s) || s.biz || (s.real_place && s.real_place.category) || kindWord(s) || '').replace(/\//g, '·');
 
 /** 가게 시트: 이름·종류 → 지도/길찾기/공유 → 1인 정가→결제가, 할인 이유 → 도착·머묾, 다음 곳까지, 혼잡 → 카카오맵 리뷰. 서버에 있는 값만 줄로 그린다. */
 export function placeSheetHTML(p, s, idx, party, { pick = true } = {}) {
@@ -46,6 +47,9 @@ export function placeSheetHTML(p, s, idx, party, { pick = true } = {}) {
   const setName = it && it.name ? String(it.name).replace(/\s*[(（].*$/, '').trim() : '';
   const price = it ? `<div class="pp-price"><div class="pp-pr"><span class="pp-set">${esc(setName || tt('1인', 'Per person'))}</span><span class="pp-amt">${priceHTML({ list: was, pay: it.package, big: true, off: false })}</span></div>
     ${was ? `<p class="pp-why"><b>${esc(tt(`${won(was - it.package)} 할인`, `${won(was - it.package)} off`))}</b>${why ? ` · ${esc(why)}` : ''}</p>` : ''}</div>` : '';
+  // 놀거리(#activities): 1인 가격 기준('1인 6,000원 · 1시간 기준')과 영업 시각(업종 기준이면 그렇게 밝힌다)
+  const actPrice = actPriceLine(s);
+  const actHours = actHoursLine(s);
   const stay = Math.round(Number(s.dwell_min) || 0);
   const l = (p.legs || []).find((x) => x.from === s.order);
   const nx = l ? (p.stops || []).find((x) => x.order === l.to && x.kind !== 'home') : null;
@@ -54,9 +58,12 @@ export function placeSheetHTML(p, s, idx, party, { pick = true } = {}) {
   const rows = [
     s.arrive ? ['clock', `<b>${esc(hm(s.arrive))}</b> ${esc(tt(`도착${stay > 0 ? ` · ${fmtDur(stay)} 머물러요` : ''}`, `arrive${stay > 0 ? ` · stay ${fmtDur(stay)}` : ''}`))}`] : null,
     nx && l ? ['walk', esc(tt(`다음 곳 ${stopName(nx)}까지 ${l.mode === 'walk' ? '걸어서' : (MODE_WORD[l.mode] || ['이동'])[0]} ${fmtDur(legMin)}${legKm}`, `To ${stopName(nx)}: ${fmtDur(legMin)}${legKm}`))] : null,
+    actPrice ? ['coin', `<b>${esc(actPrice)}</b>`] : null,
+    actHours ? ['clock', esc(actHours)] : null,
     s.congestion && s.congestion.level ? ['group', esc(tt(`${hm(s.arrive)} 이 골목 혼잡 ${s.congestion.level}`, `Crowd at ${hm(s.arrive)}: ${s.congestion.level}`))] : null,
   ].filter(Boolean);
-  const review = isHttp(s.review_url) ? s.review_url : isHttp(s.real_place && s.real_place.place_url) ? s.real_place.place_url : null;
+  const review = isHttp(s.review_url) ? s.review_url : isHttp(s.real_place && s.real_place.place_url) ? s.real_place.place_url : isHttp(s.source_url) ? s.source_url : null;
+  const official = review && review === s.source_url && !/kakao\.com/.test(review);   // 전시·팝업: 공식 안내 페이지
   const kind = placeKind(s);
   return `<section class="pk-place" id="pk-place" role="dialog" aria-modal="false" aria-labelledby="pp-n">
     <div class="pp-grab" aria-hidden="true"><span></span></div>
@@ -69,7 +76,7 @@ export function placeSheetHTML(p, s, idx, party, { pick = true } = {}) {
     </div>
     ${price}
     ${rows.length ? `<ul class="pp-rows">${rows.map(([ic, html]) => `<li><span class="pp-ic">${ICON[ic]}</span><span>${html}</span></li>`).join('')}</ul>` : ''}
-    ${review ? `<a class="pp-link" href="${esc(review)}" target="_blank" rel="noopener noreferrer">${esc(tt('카카오맵에서 리뷰 보기', 'Reviews on Kakao Map'))}${ICON.chevR}</a>` : ''}
+    ${review ? `<a class="pp-link" href="${esc(review)}" target="_blank" rel="noopener noreferrer">${esc(official ? tt('행사 안내 보기', 'Official event page') : tt('카카오맵에서 리뷰 보기', 'Reviews on Kakao Map'))}${ICON.chevR}</a>` : ''}
     <div class="pp-pcact"><button type="button" class="btn btn-secondary btn-cta" data-role="place-next">${esc(tt('다음 가게', 'Next stop'))}</button>
       ${pick ? `<a class="btn btn-primary btn-cta" href="#/book/${encodeURIComponent(p.id)}">${esc(tt(`${idx + 1}안으로 정하기`, `Pick route ${idx + 1}`))}</a>` : ''}</div>
   </section>`;

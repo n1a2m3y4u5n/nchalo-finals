@@ -14,6 +14,7 @@ import { drawPackage } from '../map.js';
 import { lanesHTML } from '../lanes.js';
 import { genderAskHTML, replanWithGender, shortTitle, timeBarHTML } from './packages.js';
 import { recordView } from '../recent.js';
+import { ACT_KO, actWord } from '../activity-kinds.js';
 
 const SAMPLE_TEXT = '12월 12일 잠실 콘서트 끝나고 둘이서 3시간, 1인 5만원, 마곡 귀가';
 
@@ -27,7 +28,7 @@ async function getPackage(id) {
   return pkg;
 }
 
-const KIND_KO = { dessert: '디저트', cafe: '카페', bar: '주점', pub: '주점', restaurant: '식당', food: '식당', bakery: '빵집', izakaya: '주점' };
+const KIND_KO = { dessert: '디저트', cafe: '카페', bar: '주점', pub: '주점', restaurant: '식당', food: '식당', bakery: '빵집', izakaya: '주점', ...ACT_KO };
 const BRANCH = /\s+\S*(?:점|지점)$/;
 
 /** "에그마카슈 대학로점" -> "에그마카슈": a branch suffix after a space is noise in a title. */
@@ -47,7 +48,7 @@ export function detailTitle(pkg) {
 function kindLine(s, step) {
   if (s.kind === 'home') return tt('귀가 도착', 'Arrive home');
   if (s.kind === 'anchor' || s.order === 1) return tt('출발', 'Start');
-  const kind = getLang() === 'en' ? '' : (KIND_KO[s.poi_kind] || s.biz || '');
+  const kind = getLang() === 'en' ? '' : (actWord(s) || KIND_KO[s.poi_kind] || s.biz || '');
   const dwell = Number(s.dwell_min) || Math.round((new Date(s.depart) - new Date(s.arrive)) / 60000) || 0;
   return [kind, dwell > 0 ? tt(`${fmtDur(Math.round(dwell))} 머묾`, `${fmtDur(Math.round(dwell))} stay`) : ''].filter(Boolean).join(' · ');
 }
@@ -128,7 +129,7 @@ function drawDetailMap(map, layer, pkg) {
       text = tt(`귀가 ${hm(s.arrive)}`, `home ${hm(s.arrive)}`);
     } else {
       round += 1;
-      const kind = getLang() === 'en' ? '' : (KIND_KO[s.poi_kind] || '');
+      const kind = getLang() === 'en' ? '' : (actWord(s) || KIND_KO[s.poi_kind] || '');
       text = tt(`${round}차 ${kind} ${hm(s.arrive)}`.replace(/\s+/g, ' '), `#${round} ${hm(s.arrive)}`);
       tone = 'blue'; group = 'stops';
     }

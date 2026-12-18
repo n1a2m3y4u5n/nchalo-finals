@@ -254,6 +254,11 @@ def _route_home(pkg: dict, q: dict, lg: dict, a: dict, b: dict, res: dict) -> No
         if p.get("source") == "local" and cur and geo.parse_iso(cur) <= geo.parse_iso(new):
             new = cur                                  # 자체 경로(도보 직선 추정)는 동선이 잡은 마감을 늦추지 않는다
         hp.update({"station": lg["station"], "last_train": lg["last_train"], "walk_min": walk, "leave_by": new})
+        det = hp.get("detail")
+        if isinstance(det, dict) and det.get("station") != lg["station"]:   # 세부값도 고른 승차역 기준으로
+            hp["detail"] = {**det, "station": lg["station"], "last_train": lg["last_train"],
+                            "last_train_iso": geo.iso(meta["last_train"]), "walk_min": walk, "leave_by": new,
+                            **({"lat": st["lat"], "lng": st["lng"]} if st and st.get("lat") is not None else {})}
     first = next((s for s in secs if s.get("mode") == "subway"), None)
     if first is not None and hp.get("station") and hp.get("station") == lg.get("station"):
         if first.get("direction"):                     # 방면은 고른 경로의 첫 지하철(#495). 근사 역의 값이 남으면 반대 방향이 보인다
@@ -273,6 +278,7 @@ def _route_home(pkg: dict, q: dict, lg: dict, a: dict, b: dict, res: dict) -> No
     route = {k2: lg[k2] for k2 in ("source", "transfers", "transfer_text", "fare_won", "route_minutes")}
     hp["route"] = dict(route, board_station=lg.get("station"), board_at=geo.iso(meta["board"]),
                        last_train_checked=bool(meta["safe"]), approx=False, sections=route_sections(p))
+    _refresh_guard_line(pkg, hp)                       # 승차역·마감이 바뀌었으면 '막차 가드레일' 설명도 같은 값으로
     opts = home_options.transit_options(ranked, a, b, t_dep, live_transit.ASSUMED_WAIT_MIN)   # 귀가 선택지(같은 응답)
     if opts:
         hp["home_options"] = opts
@@ -281,6 +287,22 @@ def _route_home(pkg: dict, q: dict, lg: dict, a: dict, b: dict, res: dict) -> No
     live_transit._note(pkg, f"귀가: {lg.get('station') or ''}역에서 {lg['transfer_text']}, 약 {fmt_dur(lg['minutes'])}, "
                             f"{lg['fare_won']:,}원({ {'local': '자체 지하철 경로', 'seoul': '서울시 환승경로, 요금 어림', 'kakao': '카카오맵 경로'}.get(lg.get('source'), 'ODsay 경로') })")
     return True
+
+
+def _refresh_guard_line(pkg: dict, hp: dict) -> None:
+    """explain 의 막차 가드레일 줄을 지금 home_plan(역·막차·leave_by)으로 다시 쓴다. 줄이 없으면 그대로."""
+    if hp.get("mode") != "subway" or not hp.get("station") or not hp.get("leave_by"):
+        return
+    ex = list(pkg.get("explain") or [])
+    at = next((i for i, x in enumerate(ex) if str(x).startswith(("막차 가드레일", "Last-train guard"))), None)
+    if at is None:
+        return
+    from . import router                               # router 가 이 모듈을 쓴다(늦게 import)
+    lang = (pkg.get("meta") or {}).get("lang") or "ko"
+    lines = router._home_plan_lines(pkg, hp, pkg.get("ride_home") or {}, lang)
+    if lines and str(lines[0]).startswith(("막차 가드레일", "Last-train guard")):
+        ex[at] = lines[0]
+        pkg["explain"] = ex
 
 
 def _mark_approx(pkg: dict) -> None:

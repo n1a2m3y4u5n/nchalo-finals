@@ -142,6 +142,7 @@ class TasteBody(BaseModel):
     drink: list[str] = Field(default_factory=list, max_length=20)
     mood: list[str] = Field(default_factory=list, max_length=20)
     avoid: list[str] = Field(default_factory=list, max_length=20)
+    play: list[str] = Field(default_factory=list, max_length=20)   # 하고 싶은 것(노래방·보드게임 등)
     note: str = Field("", max_length=1000)
 
 
@@ -508,7 +509,8 @@ def register_preference_routes(app: FastAPI, deps: Any, store: Store, service: P
         survey = {"prefs": list(dict.fromkeys(body.prefs)), "budget_per_person": body.budget_per_person,
                   "indoor": body.indoor, "walk": body.walk, "note": note,
                   "eat": taste_mod.clean_keys("eat", body.eat), "mood": taste_mod.clean_keys("mood", body.mood),
-                  "drink": taste_mod.fix_drink(taste_mod.clean_keys("drink", body.drink)), "avoid": taste_mod.clean_keys("avoid", body.avoid)}
+                  "drink": taste_mod.fix_drink(taste_mod.clean_keys("drink", body.drink)), "avoid": taste_mod.clean_keys("avoid", body.avoid),
+                  "play": taste_mod.clean_keys("play", body.play)}
         user = svc.seed(sid, survey) if svc.available else None
         out = {"session_id": sid, "seeded": user is not None, "survey": survey,
                "reason": None if user is not None else ("model_unavailable" if not svc.available else "model_error"),

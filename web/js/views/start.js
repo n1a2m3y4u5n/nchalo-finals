@@ -22,6 +22,8 @@ import { loadExits, drawExits } from '../venue-exits.js';
 import { myBookings } from '../booking.js';
 import { stagger } from '../motion.js';
 import { trendDetailHTML } from '../home-detail.js';
+import { ACT_KO, ACT_WORD } from '../activity-kinds.js';
+const ACT_EN = Object.fromEntries(Object.entries(ACT_WORD).map(([k, v]) => [k, v[1]]));
 
 const evName = (e) => evTitle(e);
 
@@ -63,8 +65,8 @@ const hhmm = (min) => { const m = ((min % 1440) + 1440) % 1440; return `${String
 const spanText = (min) => (getLang() === 'en' ? `about ${fmtDur(min)}` : fmtDur(min));
 
 // ------------------------------------------------------------------ 지금 뜨는 동선
-const KIND_KO = { restaurant: '식당', food: '식당', meat: '고기', bar: '술집', pub: '술집', izakaya: '이자카야', cafe: '카페', dessert: '디저트', bakery: '디저트', alley: '골목', walk: '산책' };
-const KIND_EN = { restaurant: 'Dinner', food: 'Dinner', meat: 'BBQ', bar: 'Bar', pub: 'Bar', izakaya: 'Izakaya', cafe: 'Café', dessert: 'Dessert', bakery: 'Dessert', alley: 'Alley', walk: 'Walk' };
+const KIND_KO = { restaurant: '식당', food: '식당', meat: '고기', bar: '술집', pub: '술집', izakaya: '이자카야', cafe: '카페', dessert: '디저트', bakery: '디저트', alley: '골목', ...ACT_KO };
+const KIND_EN = { restaurant: 'Dinner', food: 'Dinner', meat: 'BBQ', bar: 'Bar', pub: 'Bar', izakaya: 'Izakaya', cafe: 'Café', dessert: 'Dessert', bakery: 'Dessert', alley: 'Alley', ...ACT_EN };
 function kindLine(kinds) {
   const en = getLang() === 'en';
   const names = kinds.map((k) => (en ? KIND_EN : KIND_KO)[k] || null).filter(Boolean);

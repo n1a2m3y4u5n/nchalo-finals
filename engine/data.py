@@ -259,11 +259,35 @@ def alley(code: str) -> dict | None:
     return hit
 
 
+_SPOT_KINDS = ("walk", "exhibit", "popup")
+
+
+def _activity_rows() -> list[dict]:
+    """data/activities.json(놀거리·문화, #activities). 없으면 []."""
+    doc = load_or("activities", {}) or {}
+    rows = doc.get("places") if isinstance(doc, dict) else doc
+    return [p for p in (rows or []) if isinstance(p, dict) and _has_ll(p)]
+
+
+def activity_spots(area_id: str | None = None) -> list[dict]:
+    """골목에 붙지 않는 무료 정거장(산책·전시·팝업). 지역 bbox(임시 지역 포함) 안만."""
+    rows = [p for p in _activity_rows() if p.get("kind") in _SPOT_KINDS]
+    if area_id is None:
+        return rows
+    b = area(area_id)["bbox"]
+    return [p for p in rows if geo.in_bbox(float(p["lat"]), float(p["lng"]), b)]
+
+
 def pois(area_id: str | None = None) -> list[dict]:
+    """가게(pois.json) + 돈 내는 놀거리(activities.json: 노래방·보드게임 등, LP·재즈바)."""
+    acts = [p for p in _activity_rows() if p.get("kind") not in _SPOT_KINDS]
     t = temp_area(area_id) if area_id is not None else None
     if t is not None:
-        return list(t["pois"])
-    rows = [p for p in load_or("pois", []) if _has_ll(p)]
+        b = t["area"]["bbox"]
+        have = {p.get("id") for p in t["pois"]}
+        return list(t["pois"]) + [p for p in acts if p.get("id") not in have
+                                  and geo.in_bbox(float(p["lat"]), float(p["lng"]), b)]
+    rows = [p for p in load_or("pois", []) if _has_ll(p)] + acts
     if area_id is None:
         return rows
     b = area(area_id)["bbox"]

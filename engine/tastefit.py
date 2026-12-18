@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import re
 
-EAT, DRINK, MOOD, AVOID = "eat", "drink", "mood", "avoid"
+from . import activities
+
+EAT, DRINK, MOOD, AVOID, PLAY = "eat", "drink", "mood", "avoid", "play"
 WALKS = ("little", "lots", "taxi")
 
 _MEAT = ("고기", "삼겹", "갈비", "구이", "곱창", "막창", "족발", "보쌈", "한우", "숯불", "불고기", "닭갈비", "돼지", "육전")
@@ -61,7 +63,9 @@ ALL_KEYS = {
     EAT: ("korean", "meat", "seafood", "japanese", "chinese", "western", "bunsik", "chicken", "pizzaburger", "asian", "dessert", "cafe", "bakery"),
     DRINK: ("none", "light", "full") + DRINK_TYPES,
     MOOD: ("quiet", "talk", "lively", "emotional", "oldschool", "rooftop", "solo"),
-    AVOID: ("spicy", "seafood", "raw", "meat", "pub", "queue"),
+    AVOID: ("spicy", "seafood", "raw", "meat", "pub", "queue", "karaoke", "activity"),
+    # 하고 싶은 것(#activities): 노래방·보드게임·방탈출·오락실·볼링·사진·영화·야경 산책·전시·팝업
+    PLAY: activities.PLAY_KEYS,
 }
 # 먹고 싶은 것 -> 기존 엔진 말(PREF_KINDS): 식당 종류는 맛집, 디저트·베이커리는 디저트, 카페는 카페
 _EAT_PREF = {"korean": "맛집", "meat": "맛집", "seafood": "맛집", "japanese": "맛집", "chinese": "맛집", "western": "맛집", "bunsik": "맛집",
@@ -152,7 +156,31 @@ def _avoided(poi: dict, taste: dict) -> bool:
     d = set(taste.get(DRINK, ()))
     if kind == "bar" and ("pub" in a or "none" in d):
         return True
+    if kind == "karaoke" and "karaoke" in a:
+        return True
+    if activities.is_activity(kind) and "activity" in a and kind not in play_kinds_of(taste):
+        return True                        # 놀거리는 빼 주세요(직접 고른 하고 싶은 것은 남긴다)
     return any(_has(poi, AVOID_GROUP[k]) for k in a if k in AVOID_GROUP)
+
+
+def play_kinds_of(taste: dict | None) -> set[str]:
+    if not taste:
+        return set()
+    out: set[str] = set()
+    for k in taste.get(PLAY, ()):
+        out.update(activities.PLAY_KINDS.get(k, ()))
+    return out
+
+
+def play_kinds(q: dict) -> set[str]:
+    """하고 싶은 것으로 고른 놀거리 종류(karaoke, boardgame, ...)."""
+    return play_kinds_of(q.get("taste"))
+
+
+def no_activity(q: dict) -> bool:
+    """놀거리를 섞지 말라고 했는지(피하고 싶은 것: 놀거리)."""
+    t = q.get("taste")
+    return bool(t) and "activity" in t.get(AVOID, ()) and not play_kinds(q)
 
 
 def drop(q: dict, pois: list[dict]) -> list[dict]:
@@ -165,6 +193,8 @@ def drop(q: dict, pois: list[dict]) -> list[dict]:
 
 def matches_want(q: dict, poi: dict) -> bool:
     t = q.get("taste")
+    if t and (poi.get("poi_kind") or poi.get("kind")) in play_kinds_of(t):
+        return True
     return bool(t) and any(_has(poi, g) for g in _wanted_groups(t))
 
 
@@ -173,7 +203,7 @@ def want_kinds(q: dict) -> set[str]:
     t = q.get("taste")
     if not t:
         return set()
-    kinds: set[str] = set()
+    kinds: set[str] = set(play_kinds_of(t))
     for g in _wanted_groups(t):
         kinds.update(GROUPS[g]["kind"])
         if g in _EAT_PREF and _EAT_PREF[g] == "맛집":
@@ -189,7 +219,7 @@ def util_adjust(q: dict, node: dict) -> float:
     kind = node.get("poi_kind")
     if kind is None:
         return 0.0
-    if any(_has(node, g) for g in _wanted_groups(t) if g not in DRINK_TYPES):
+    if any(_has(node, g) for g in _wanted_groups(t) if g not in DRINK_TYPES) or kind in play_kinds_of(t):
         u += BONUS
     if kind == "bar" and "none" not in t.get(DRINK, ()) and any(_has(node, g) for g in t.get(DRINK, ()) if g in DRINK_TYPES):
         u += LEVEL_BONUS

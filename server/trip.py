@@ -289,7 +289,8 @@ def modes_sentence(res: dict) -> str:
 
 
 KIND_WORDS = (("디저트", "dessert"), ("카페", "cafe"), ("커피", "cafe"), ("술", "bar"), ("바", "bar"), ("식당", "restaurant"),
-              ("밥", "restaurant"))
+              ("밥", "restaurant"), ("노래방", "karaoke"), ("코노", "karaoke"), ("보드게임", "boardgame"), ("방탈출", "escape"),
+              ("오락실", "game"), ("볼링", "bowling"), ("당구", "billiards"), ("사진관", "photo"), ("영화", "cinema"))
 REPLAN_WORDS = ("다시 짜", "다시짜", "줄여", "줄인 안")
 SWAP_WORDS = ("말고", "대신", "바꿔", "바꾸")
 ADD_WORDS = ("한 곳 더", "한곳 더", "더 가", "추가")
