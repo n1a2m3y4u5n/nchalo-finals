@@ -15,7 +15,7 @@ import { errorBlock, ICON, rideSummary, spanText, toast } from '../ui.js';
 import { shortTitle } from './packages.js';
 import { createMap, fit } from '../map.js';
 import { stages, enter } from '../motion.js';
-import { wave } from '../wave.js';
+import { wave, HOLD } from '../wave.js';
 import { traceHTML, onTraceClick } from '../ai-trace.js';
 import { streamConcierge, createLive, liveHTML } from '../ai-live.js';
 import { DEFAULT_FORM, conditionRows, eventArea, evTitle, formFromRequest, homeName, isConfirmPhrase, isNoShow, openConditions, requestFromForm, showIntent } from '../conditions.js';
@@ -580,10 +580,11 @@ export async function render(root) {
       if (canReuse(meta)) {
         packages = meta.packages.map((p) => ({ ...p, plan_id: p.plan_id || meta.plan_id }));
         request = meta.request;
+        await wave(() => Promise.resolve(), 'plan', HOLD); // 이미 받은 동선이라 요청은 없지만, 확정 순간에는 파도를 보여 준다
       } else {
         await eventsReady;
         const req = requestFromForm(meta.form, events, meta.request || {});
-        const res = await wave(() => api.post('/api/plan', req), 'plan');
+        const res = await wave(() => api.post('/api/plan', req), 'plan', HOLD);
         packages = (res && res.packages) || [];
         request = (res && res.request) || req;
       }
