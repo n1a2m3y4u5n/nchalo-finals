@@ -65,6 +65,13 @@ export const demoAdvance = (to) => call('POST', '/api/organizer/demo/advance', {
 export const prefSeed = () => call('POST', '/api/demo/preference-seed', {});
 export const prefParty = (party) => call('POST', '/api/demo/preference-party', { party });
 
+// 데모로 둘러보기: 코드 없이 시연 거점·콘솔을 여는 2시간짜리 세션. 실제 상태를 바꾸는 동작은 서버가 막는다.
+export const demoShops = () => call('GET', '/api/demo/shops');
+export const demoShopLogin = (shopId) => call('POST', '/api/demo/shop', shopId ? { shop_id: shopId } : {});
+export const demoOrgLogin = () => call('POST', '/api/demo/org', {});
+export const demoWhoami = () => call('GET', '/api/demo/whoami');
+export const demoExit = (kind) => call('POST', '/api/demo/exit', { kind });
+
 /** 화면에 보여 줄 상태 이름과 색. */
 export function statusOf(b) {
   switch (b.status) {

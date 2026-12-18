@@ -44,11 +44,16 @@ DEFAULT_SHOP_CAPACITY = 40
 PENDING_HOLD_MIN = 30
 IDEM_KEY_MAX = 80
 DEMO_ALLEY_ITEMS = ["디저트 세트", "음료 1잔", "안주 세트", "식사 1인분"]
+# 데모로 둘러보기: 코드 없이 거점·콘솔을 여는 세션. 역할(role)은 서버 auth 표에 남고 2시간 뒤 끝난다.
+DEMO_SESSION_MIN = 120
+DEMO_RATE_PER_MIN = 30
+SHOP_DEMO, ORG_DEMO = "shop_demo", "org_demo"
+DEMO_READONLY_MSG = "데모에서는 실제로 보내지 않아요"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, nickname TEXT, created_at TEXT, last_seen TEXT);
-CREATE TABLE IF NOT EXISTS auth(token TEXT PRIMARY KEY, kind TEXT, ref TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS auth(token TEXT PRIMARY KEY, kind TEXT, ref TEXT, created_at TEXT, role TEXT, expires_at TEXT);
 CREATE TABLE IF NOT EXISTS plans(id TEXT PRIMARY KEY, session_id TEXT, request_json TEXT, packages_json TEXT,
   created_at TEXT, expires_at TEXT);
 CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, title TEXT, venue_code TEXT, venue_name TEXT, area TEXT,
@@ -110,7 +115,8 @@ class Store:
         for tbl, col, typ in (("shops", "capacity", "INTEGER"), ("shops", "capacity_basis", "TEXT"),
                               ("bookings", "idem_key", "TEXT"),
                               ("bookings", "idem_fp", "TEXT"), ("bookings", "cancelled_at", "TEXT"),
-                              ("departures", "exit_json", "TEXT")):
+                              ("departures", "exit_json", "TEXT"),
+                              ("auth", "role", "TEXT"), ("auth", "expires_at", "TEXT")):
             if col not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({tbl})")}:
                 self.db.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {typ}")
         # 같은 세션이 같은 키로 예약을 두 번 만들 수 없다(재전송 중복 방지의 마지막 방어선)
@@ -204,6 +210,14 @@ class DeparturesBody(BaseModel):
     sections: int = Field(6, ge=2, le=8)
 
 
+class DemoShopBody(BaseModel):
+    shop_id: str | None = Field(None, max_length=80)
+
+
+class DemoExitBody(BaseModel):
+    kind: str = Field(..., pattern="^(shop|org)$")
+
+
 class DemoResetBody(BaseModel):
     end_in_min: int = Field(20, ge=0, le=240)
 
@@ -235,12 +249,27 @@ def set_cookie(resp, name: str, value: str, request: Request) -> None:
                     secure=request.url.scheme == "https", path="/")
 
 
-def auth_ref(store: Store, request: Request, kind: str, cookie: str) -> str | None:
+def auth_row(store: Store, request: Request, kind: str, cookie: str) -> sqlite3.Row | None:
+    """쿠키의 로그인(ref, role). 만료 시각(데모 세션)이 지났으면 없는 것으로 본다. 코드 로그인은 role·만료가 없다."""
     tok = request.cookies.get(cookie)
     if not tok:
         return None
-    r = store.one("SELECT ref FROM auth WHERE token=? AND kind=?", (tok, kind))
+    r = store.one("SELECT ref, role, expires_at FROM auth WHERE token=? AND kind=?", (tok, kind))
+    if r and r["expires_at"]:
+        exp = parse_t(r["expires_at"])
+        if not exp or exp <= now():
+            return None
+    return r
+
+
+def auth_ref(store: Store, request: Request, kind: str, cookie: str) -> str | None:
+    r = auth_row(store, request, kind, cookie)
     return r["ref"] if r else None
+
+
+def is_demo_auth(store: Store, request: Request, kind: str) -> bool:
+    r = auth_row(store, request, kind, SHOP_COOKIE if kind == "shop" else ORG_COOKIE)
+    return bool(r and r["role"] in (SHOP_DEMO, ORG_DEMO))
 
 
 def session_id(store: Store, request: Request) -> str | None:
@@ -275,9 +304,13 @@ def require_shop(store: Store, request: Request) -> sqlite3.Row:
     return shop
 
 
-def require_org(store: Store, request: Request) -> None:
-    if not auth_ref(store, request, "org", ORG_COOKIE):
+def require_org(store: Store, request: Request, write: bool = False) -> None:
+    """write=True 는 실제 상태를 바꾸는 주최사 동작(배정·알림·시연 초기화 등). 데모 콘솔(org_demo)은 거절한다."""
+    r = auth_row(store, request, "org", ORG_COOKIE)
+    if not r:
         raise err(403, "forbidden", "주최사 로그인이 필요합니다.")
+    if write and r["role"] == ORG_DEMO:
+        raise err(403, "demo_readonly", DEMO_READONLY_MSG)
 
 
 def euro(word: str) -> str:
@@ -923,7 +956,8 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         shop = require_shop(store, request)
         items = shop_items(shop)
         return ok({"shop": {"shop_id": shop["id"], "name": shop["name"], "event_id": shop["event_id"],
-                            "alley_name": shop["alley_name"], "closed_at": shop["closed_at"]},
+                            "alley_name": shop["alley_name"], "closed_at": shop["closed_at"],
+                            "demo": is_demo_auth(store, request, "shop")},
                    "items": items,
                    "counts": {"expected": len(items), "checked_in": sum(1 for i in items if i["checked_in_at"])}})
 
@@ -944,6 +978,9 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
             b = store.one("SELECT * FROM bookings WHERE id=?", (t["booking_id"],))
         elif body.code:
             b = store.one("SELECT * FROM bookings WHERE code=?", (body.code.strip().upper(),))
+        if b and is_demo_auth(store, request, "shop") and not store.one(
+                "SELECT 1 FROM events WHERE id=? AND is_demo=1", (b["event_id"],)):
+            b = None  # 데모 거점은 시연 행사 예약만 본다(다른 행사 예약은 있는지도 알리지 않는다)
         if not b:
             raise err(404, "not_found", "예약을 찾을 수 없습니다.")
         stops = json.loads(b["package_json"]).get("stops", [])
@@ -974,6 +1011,8 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
     @app.post("/api/shop/close")
     def shop_close(request: Request):
         shop = require_shop(store, request)
+        if is_demo_auth(store, request, "shop"):
+            raise err(403, "demo_readonly", "데모에서는 실제로 마감하지 않아요")
         t = shop["closed_at"] or iso(now())
         store.x("UPDATE shops SET closed_at=? WHERE id=?", (t, shop["id"]))
         return ok({"closed_at": t})
@@ -991,6 +1030,84 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         store.x("INSERT INTO auth(token, kind, ref, created_at) VALUES(?,?,?,?)", (tok, "org", "org", iso(now())))
         resp = ok({"ok": True})
         set_cookie(resp, ORG_COOKIE, tok, request)
+        return resp
+
+    # ------------------------------------------------ 데모로 둘러보기 (코드 없이, 2시간, 실제 상태는 못 바꾼다)
+    from collections import deque
+    from .guards import client_ip
+    _demo_hits: dict[str, deque] = {}
+    _demo_lock = threading.Lock()
+
+    def demo_rate(request: Request) -> None:
+        """데모 입구는 IP마다 1분에 DEMO_RATE_PER_MIN 번까지."""
+        ip = client_ip(request.scope)
+        t = now().timestamp()
+        with _demo_lock:
+            if len(_demo_hits) > 5000:
+                _demo_hits.clear()
+            q = _demo_hits.setdefault(ip, deque())
+            while q and q[0] <= t - 60:
+                q.popleft()
+            if len(q) >= DEMO_RATE_PER_MIN:
+                raise err(429, "rate_limited", "잠시 뒤 다시 눌러 주세요.")
+            q.append(t)
+
+    def demo_token(kind: str, ref: str, role: str) -> str:
+        tok = secrets.token_urlsafe(24)
+        t = now()
+        store.x("INSERT INTO auth(token, kind, ref, created_at, role, expires_at) VALUES(?,?,?,?,?,?)",
+                (tok, kind, ref, iso(t), role, iso(t + dt.timedelta(minutes=DEMO_SESSION_MIN))))
+        return tok
+
+    def set_demo_cookie(resp, name: str, tok: str, request: Request) -> None:
+        resp.set_cookie(name, tok, max_age=DEMO_SESSION_MIN * 60, httponly=True, samesite="lax",
+                        secure=request.url.scheme == "https", path="/")
+
+    def demo_shop_rows() -> list[sqlite3.Row]:
+        ev = store.one("SELECT id FROM events WHERE is_demo=1 ORDER BY end_time DESC LIMIT 1")
+        rows = store.q("SELECT * FROM shops WHERE event_id=? ORDER BY name", (ev["id"],)) if ev else []
+        return sorted(rows, key=lambda r: -len(shop_items(r)))  # 올 예약이 있는 가게부터(둘러볼 게 있게)
+
+    @app.get("/api/demo/shops")
+    def demo_shops():
+        return ok({"shops": [{"shop_id": r["id"], "event_id": r["event_id"], "name": r["name"],
+                              "alley_name": r["alley_name"]} for r in demo_shop_rows()]})
+
+    @app.post("/api/demo/shop")
+    def demo_shop(request: Request, body: DemoShopBody | None = None):
+        demo_rate(request)
+        rows = demo_shop_rows()
+        if not rows:
+            raise err(404, "not_found", "시연 거점이 아직 없어요.")
+        want = body.shop_id if body else None
+        shop = next((r for r in rows if r["id"] == want), None) if want else rows[0]
+        if not shop:
+            raise err(404, "not_found", "시연 거점이 아니에요.")
+        resp = ok({"shop_id": shop["id"], "name": shop["name"], "event_id": shop["event_id"], "demo": True,
+                   "expires_in_min": DEMO_SESSION_MIN})
+        set_demo_cookie(resp, SHOP_COOKIE, demo_token("shop", shop["id"], SHOP_DEMO), request)
+        return resp
+
+    @app.post("/api/demo/org")
+    def demo_org(request: Request):
+        demo_rate(request)
+        resp = ok({"ok": True, "demo": True, "expires_in_min": DEMO_SESSION_MIN})
+        set_demo_cookie(resp, ORG_COOKIE, demo_token("org", "org", ORG_DEMO), request)
+        return resp
+
+    @app.get("/api/demo/whoami")
+    def demo_whoami(request: Request):
+        return ok({"shop_demo": is_demo_auth(store, request, "shop"), "org_demo": is_demo_auth(store, request, "org")})
+
+    @app.post("/api/demo/exit")
+    def demo_exit(request: Request, body: DemoExitBody):
+        """데모 세션만 끝낸다(코드로 들어온 세션은 건드리지 않는다)."""
+        cookie = SHOP_COOKIE if body.kind == "shop" else ORG_COOKIE
+        tok = request.cookies.get(cookie)
+        ended = bool(tok) and store.x("DELETE FROM auth WHERE token=? AND role IN (?,?)", (tok, SHOP_DEMO, ORG_DEMO)) > 0
+        resp = ok({"ended": ended})
+        if ended:
+            resp.delete_cookie(cookie, path="/")
         return resp
 
     def exit_plan(event: dict, sections: int, concurrent: list[dict] | None = None) -> dict:
@@ -1057,7 +1174,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
 
     @app.post("/api/organizer/departures")
     def departures(body: DeparturesBody, request: Request):
-        require_org(store, request)
+        require_org(store, request, write=True)
         from . import multi_event
         ev = org_event(body.event_id)
         body.event_id = ev["id"]
@@ -1170,6 +1287,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
     @app.get("/api/organizer/live")
     def live(request: Request, event_id: str | None = None):
         require_org(store, request)
+        demo_view = is_demo_auth(store, request, "org")  # 데모 콘솔에는 거점 PIN을 주지 않는다
         from . import multi_event
         ev = org_event(event_id)
         event_id = ev["id"]
@@ -1179,7 +1297,8 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         shops_out = []
         for s in store.q("SELECT * FROM shops WHERE event_id=? ORDER BY name", (event_id,)):
             items = shop_items(s)
-            shops_out.append({"shop_id": s["id"], "name": s["name"], "pin": s["pin"], "expected": len(items),
+            shops_out.append({"shop_id": s["id"], "name": s["name"], "pin": None if demo_view else s["pin"],
+                              "expected": len(items),
                               "checked_in": sum(1 for i in items if i["checked_in_at"]), "closed_at": s["closed_at"]})
         deps_rows = store.q("SELECT d.* FROM departures d JOIN bookings b ON b.id=d.booking_id "
                             "WHERE b.event_id=? AND b.status!='cancelled'", (event_id,))
@@ -1206,7 +1325,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
             "exit_plan": summarize_plan(plan),
             # 배정 전에는 미리보기 계획의 구역을 준다: "퇴장 배정 실행" 전에도 출구가 지도에 보인다(#88)
             "sections": plan_sections(fc_plan), "sections_assigned": bool(plan),
-            "server_time": iso(now()),
+            "server_time": iso(now()), "demo": demo_view,
         })
 
     @app.get("/api/organizer/events")
@@ -1241,7 +1360,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
 
     @app.post("/api/organizer/demo/reset")
     def demo_reset(request: Request, body: DemoResetBody | None = None):
-        require_org(store, request)
+        require_org(store, request, write=True)
         base = base_event()
         end = now() + dt.timedelta(minutes=(body.end_in_min if body else 20))
         eid = "demo-" + end.strftime("%m%d")
@@ -1278,7 +1397,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
 
     @app.post("/api/organizer/demo/advance")
     def demo_advance(request: Request, body: DemoAdvanceBody | None = None):
-        require_org(store, request)
+        require_org(store, request, write=True)
         ev = store.one("SELECT * FROM events WHERE is_demo=1 ORDER BY end_time DESC")
         if not ev:
             raise err(404, "not_found", "시연 행사가 없습니다. 먼저 초기화해 주세요.")

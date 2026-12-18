@@ -171,3 +171,12 @@
 
 /* 카드 안 글자 단추: 음수 가로 여백 때문에 카드보다 넓어지지 않게 가운데에 둔다 */
 .stack > .btn-text { margin: 0 auto; justify-self: center; }
+
+/* 데모로 둘러보기: 거점 로그인 아래 보조 입구, 데모 중 맨 위 한 줄 */
+.sh-demo { display: grid; gap: 8px; margin-top: 24px; }
+.sh-demo .btn { min-height: var(--nc-btn-h); border-radius: var(--nc-radius-m); font-size: var(--nc-fs-s); font-weight: 700; }
+.demo-note { margin: 0; font-size: 15px; line-height: 1.5; color: var(--nc-text-muted); text-align: center; }
+.demo-line { margin: 0 0 12px; font-size: 15px; line-height: 1.5; color: var(--nc-text-sub); }
+.demo-line button { margin: 0; padding: 0; border: 0; background: none; font: inherit; color: var(--nc-accent-ink); font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.demo-why { margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: var(--nc-text-sub); }
+.demo-pick { display: grid; gap: 8px; }

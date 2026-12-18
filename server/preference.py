@@ -582,7 +582,7 @@ def register_preference_routes(app: FastAPI, deps: Any, store: Store, service: P
     @app.post("/api/demo/preference-seed")
     def preference_seed(request: Request, lang: Literal["ko", "en"] = "ko"):
         """가상 일행 3팀(디저트·카페 / 술집·노포 / 기록 없음)의 취향 기록을 선택·후기 경로로 만든다."""
-        require_org(store, request)
+        require_org(store, request, write=True)
         if not svc.available:
             raise err(503, "model_unavailable", "취향 모델(ml.prefer)이 없어 시연 기록을 만들 수 없습니다.")
         ev = demo_event_row()
@@ -602,7 +602,7 @@ def register_preference_routes(app: FastAPI, deps: Any, store: Store, service: P
     @app.post("/api/demo/preference-party")
     def preference_party(body: PartyBody, request: Request, lang: Literal["ko", "en"] = "ko"):
         """시연용으로 이 브라우저를 가상 일행 중 하나로 바꾼다(세션 쿠키 교체). 그 일행의 취향이 /api/plan 순서에 반영된다."""
-        require_org(store, request)
+        require_org(store, request, write=True)
         party = next((p for p in DEMO_PARTIES if p["key"] == body.party), None)
         if not party or not store.one("SELECT 1 FROM sessions WHERE id=?", (demo_sid(party["key"]),)):
             raise err(404, "not_found", "시연 일행이 없습니다. 먼저 /api/demo/preference-seed 를 불러 주세요.")

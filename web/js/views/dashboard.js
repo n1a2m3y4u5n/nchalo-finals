@@ -9,6 +9,7 @@
 // that only knew "#/dashboard": it remembers <x> before the router reads the hash, then puts the full URL back.
 
 import { MOCK, mockHref } from '../api-console.js';
+import { demoWhoami, demoExit } from '../booking.js';
 import { esc, bindTips, legendLine, AREA_NAMES, areaName, hideTip, L, seg, onSeg } from './console/shared.js';
 
 const VIEWS = {
@@ -110,6 +111,7 @@ export async function render(root) {
         <div class="cx-user"><span class="cx-avatar" aria-hidden="true">${esc(L('주', 'O'))}</span><span>${esc(L('주최사', 'Organizer'))}</span></div>
       </aside>
       <div class="cx-main">
+        <p class="demo-line cx-demo-line" data-role="demo-line" hidden>${esc(L('데모로 보는 중', 'Viewing the demo'))} · <button type="button" data-role="demo-exit">${esc(L('나가기', 'Leave'))}</button></p>
         <header class="cx-head">
           <div>
             <h1>${esc(L('정책·상권 콘솔', 'Policy & commerce console'))}</h1>
@@ -148,6 +150,17 @@ export async function render(root) {
   const topSlot = cx.querySelector('[data-role="top-slot"]');
   const topEl = cx.querySelector('[data-role="top"]');
   offs.push(bindTips(cx));
+  // 데모 콘솔(코드 없이 들어온 2시간 세션)이면 맨 위에 한 줄. 게이트에서 데모로 들어오면 nchalo:demo 로 다시 본다.
+  const demoLine = cx.querySelector('[data-role="demo-line"]');
+  const checkDemo = () => { if (!MOCK) demoWhoami().then((w) => { if (alive) demoLine.hidden = !(w && w.org_demo); }).catch(() => {}); };
+  checkDemo();
+  window.addEventListener('nchalo:demo', checkDemo);
+  offs.push(() => window.removeEventListener('nchalo:demo', checkDemo));
+  demoLine.querySelector('[data-role="demo-exit"]').addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true;
+    try { await demoExit('org'); } catch (_) { /* 이미 끝났으면 그대로 */ }
+    location.reload();
+  });
 
   function markNav() {
     const sec = SECTION_OF[view];
