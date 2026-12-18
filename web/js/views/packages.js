@@ -486,7 +486,7 @@ export async function render(root) {
       <h1 class="ps-h cb-title" tabindex="-1" data-role="h1">${esc(tt('코스 고르기', 'Choose a route'))}</h1>
       <p class="pk-sum">${esc(stepSummary(req))}</p>
       ${placeStop ? placeSheetHTML(cur, placeStop, sel, party) : ''}
-      <div class="cb-top">
+      <div class="cb-top" data-tour="packages-card">
         ${courseName(cur) ? `<h2 class="cb-h cb-name">${esc(shortTitle(cur))}</h2>` : ''}
         ${routeLineHTML(cur, choices[cur.id])}
         ${switcherHTML(shown, sel, choices)}

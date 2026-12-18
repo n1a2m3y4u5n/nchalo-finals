@@ -12,6 +12,7 @@ import { tasteSummary } from './taste.js';
 import { getAuth, needsLogin, logout } from './auth.js';
 import { getState } from './state.js';
 import { stepSummary } from './flow.js';
+import * as tour from './tour.js';
 
 const ROUTES = [
   { re: /^\/login$/, load: () => import('./views/login.js'), nav: 'login', css: ['css/login.css'], wide: true }, // 맨 앞 로그인(시연용, 확인 19)
@@ -163,6 +164,7 @@ async function route({ keepFocus = false } = {}) {
     // (a theme or language switch redraws the screen but leaves focus on the control the reader just used)
     if (!firstRender && !keepFocus && !view.contains(document.activeElement)) view.focus({ preventScroll: true });
     firstRender = false;
+    tour.maybeShow(path);
     prewarm();
   }
 }
@@ -205,6 +207,7 @@ function menuBody() {
   return `
     <ul class="rows rows-flush">
       <li><button type="button" class="row row-taste" data-role="taste"><span class="row-ico">${ICON.chat}</span><span class="row-text"><span class="row-title">${esc(en ? 'Change my taste' : '내 취향 바꾸기')}</span></span>${tasteSummary() ? `<span class="row-val">${esc(tasteSummary())}</span>` : ''}${ICON.chevR}</button></li>
+      <li><button type="button" class="row" data-role="tour"><span class="row-ico">${ICON.info}</span><span class="row-text"><span class="row-title">사용법 다시 보기</span></span>${ICON.chevR}</button></li>
       <li class="menu-phone"><a class="row" href="#/dashboard" data-go><span class="row-ico">${ICON.grid}</span><span class="row-text"><span class="row-title">${esc(t('nav.console'))}</span></span>${ICON.chevR}</a></li>
       <li><a class="row" href="#/partners" data-go><span class="row-ico">${ICON.ticket}</span><span class="row-text"><span class="row-title">${esc(en ? 'Partners & perks' : '제휴·혜택')}</span></span>${ICON.chevR}</a></li>
       <li><a class="row" href="#/shop" data-go><span class="row-ico">${ICON.store}</span><span class="row-text"><span class="row-title">${esc(en ? 'Shop check-in' : '거점 체크인')}</span></span>${ICON.chevR}</a></li>
@@ -221,6 +224,7 @@ function renderSide() {
   if (!host) return;
   const en = getLang() === 'en';
   host.innerHTML = sideRow('', ICON.chat, en ? 'Change my taste' : '내 취향 바꾸기', 'data-side="taste"')
+    + sideRow('', ICON.info, '사용법 다시 보기', 'data-side="tour"')
     + sideRow('#/partners', ICON.ticket, en ? 'Partners & perks' : '제휴·혜택')
     + sideRow('#/shop', ICON.store, en ? 'Shop check-in' : '거점 체크인')
     + sideRow('#/sources', ICON.db, t('nav.sources'))
@@ -231,6 +235,7 @@ function renderSide() {
     if (href) a.toggleAttribute('aria-current', location.hash.startsWith(href)) ;
   });
   host.querySelector('[data-side="taste"]')?.addEventListener('click', openTaste);
+  host.querySelector('[data-side="tour"]')?.addEventListener('click', () => tour.replay(curPath));
   host.querySelector('[data-side="logout"]')?.addEventListener('click', () => logout());
 }
 async function openTaste() {
@@ -246,6 +251,11 @@ function wireMenu(dlg) {
   dlg.querySelector('[data-role="taste"]')?.addEventListener('click', async () => {
     dlg._noReturn = true; dlg.close();
     await openTaste();
+  });
+  dlg.querySelector('[data-role="tour"]')?.addEventListener('click', () => {
+    dlg._noReturn = true;
+    dlg.addEventListener('close', () => tour.replay(curPath), { once: true });
+    dlg.close();
   });
 }
 function openMenu() {

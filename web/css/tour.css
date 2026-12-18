@@ -1,0 +1,561 @@
+/* 처음 쓰는 사람을 위한 3장 소개 dialog 및 화면별 단계 안내 말풍선 */
+
+/* ------------------------------------------------------------------ 첫 방문 소개 (3장 dialog) */
+dialog.tour-intro {
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--nc-border);
+  border-radius: var(--nc-radius-lg);
+  background: var(--nc-surface);
+  color: var(--nc-text);
+  box-shadow: var(--nc-shadow-1);
+  overflow: hidden;
+  animation: tour-fade-in 220ms var(--nc-ease-standard) both;
+}
+
+dialog.tour-intro::backdrop {
+  background: var(--nc-scrim);
+  animation: tour-backdrop-in 220ms var(--nc-ease-standard) both;
+}
+
+dialog.tour-intro.is-closing {
+  animation: tour-fade-out 200ms var(--nc-ease-in) both;
+}
+
+.tour-intro-shell {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 34px);
+}
+
+.tour-intro-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px 8px;
+}
+
+.tour-intro-count {
+  font-size: var(--nc-fs-cap);
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--nc-text-sub);
+}
+
+.tour-intro-skip {
+  min-height: 44px;
+  padding: 0 12px;
+  margin: -8px -12px -8px 0;
+  border: 0;
+  border-radius: var(--nc-radius-sm);
+  background: transparent;
+  color: var(--nc-text-sub);
+  font: inherit;
+  font-size: var(--nc-fs-cap);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 200ms var(--nc-ease-standard), color 200ms var(--nc-ease-standard);
+}
+
+.tour-intro-skip:hover {
+  background: var(--nc-surface-2);
+  color: var(--nc-text);
+}
+
+.tour-intro-skip:focus-visible {
+  outline: 3px solid var(--nc-focus);
+  outline-offset: 2px;
+}
+
+.tour-intro-stage {
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.tour-intro-track {
+  display: flex;
+  width: 100%;
+  transition: transform 230ms var(--nc-ease-standard);
+  will-change: transform;
+}
+
+.tour-slide {
+  box-sizing: border-box;
+  flex: 0 0 100%;
+  width: 100%;
+  padding: 12px 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tour-slide-title {
+  margin: 4px 0 0;
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 700;
+  letter-spacing: var(--nc-track-tight);
+  color: var(--nc-text);
+  word-break: keep-all;
+}
+
+.tour-slide-title:focus {
+  outline: none;
+}
+
+.tour-slide-body {
+  margin: 0;
+  font-size: var(--nc-fs-s);
+  line-height: 25px;
+  font-weight: 400;
+  color: var(--nc-text-sub);
+  word-break: keep-all;
+}
+
+/* 그림 영역: 앱의 실제 요소(파란 티켓 로고, 탑승권, 지도 경로선, QR) */
+.tour-vis {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 184px;
+  border-radius: var(--nc-radius-m);
+  overflow: hidden;
+}
+
+/* 1장: 실제 탑승권 모양 */
+.tour-vis-pass {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--nc-surface-2);
+}
+
+.tour-pass-top {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 20px 16px;
+}
+
+.tour-pass-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--nc-fs-cap);
+  line-height: 22px;
+  color: var(--nc-text);
+}
+
+.tour-pass-head img {
+  display: block;
+  flex: none;
+  width: 30px;
+  height: 20px;
+}
+
+.tour-pass-route {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tour-pass-city {
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 700;
+  letter-spacing: var(--nc-track-tight);
+  color: var(--nc-text);
+  white-space: nowrap;
+}
+
+.tour-pass-line {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tour-pass-line i {
+  flex: 1 1 auto;
+  height: 2px;
+  background: var(--nc-accent);
+}
+
+.tour-pass-line img {
+  display: block;
+  flex: none;
+  width: 28px;
+  height: 20px;
+}
+
+.tour-pass-stub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 20px;
+  border-top: 1.5px dashed var(--nc-border-strong);
+  font-size: var(--nc-fs-cap);
+  line-height: 22px;
+  color: var(--nc-text-sub);
+}
+
+.tour-pass-stub strong {
+  color: var(--nc-text);
+  font-weight: 700;
+}
+
+/* 2장: 지도 위 경로선 */
+.tour-vis-map {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--nc-surface-2);
+  padding: 8px;
+}
+
+.tour-route-svg {
+  display: block;
+  width: 100%;
+  height: 176px;
+}
+
+.tour-grid {
+  fill: none;
+  stroke: var(--nc-border);
+  stroke-width: 1.5;
+}
+
+.tour-path-halo {
+  fill: none;
+  stroke: var(--nc-surface);
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tour-path {
+  fill: none;
+  stroke: var(--nc-accent);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tour-pt-start {
+  fill: var(--nc-surface);
+  stroke: var(--nc-text);
+  stroke-width: 3.5;
+}
+
+.tour-pt-stop {
+  fill: var(--nc-accent);
+  stroke: var(--nc-surface);
+  stroke-width: 2.5;
+}
+
+.tour-pt-home {
+  fill: var(--nc-text);
+  stroke: var(--nc-surface);
+  stroke-width: 2.5;
+}
+
+.tour-pt-num {
+  fill: var(--nc-on-accent);
+  font-family: var(--nc-font-num);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.tour-map-lbl {
+  fill: var(--nc-text);
+  font-family: var(--nc-font-sans);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.tour-map-lbl-accent {
+  fill: var(--nc-accent-ink);
+}
+
+/* 3장: QR 탑승권 떼는 칸 */
+.tour-vis-qr {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 22px 20px;
+  background: var(--nc-accent);
+  color: var(--nc-on-accent);
+}
+
+.tour-qr-frame {
+  flex: none;
+  width: 108px;
+  height: 108px;
+  padding: 8px;
+  box-sizing: border-box;
+  border-radius: var(--nc-radius-sm);
+  background: var(--nc-surface);
+}
+
+.tour-qr-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tour-qr-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tour-qr-copy strong {
+  font-size: var(--nc-fs-l);
+  line-height: 26px;
+  font-weight: 700;
+  color: var(--nc-on-accent);
+  word-break: keep-all;
+}
+
+.tour-qr-copy p {
+  margin: 0;
+  font-size: var(--nc-fs-cap);
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--nc-on-accent);
+  word-break: keep-all;
+}
+
+/* 하단: 점 + 이전/다음·시작하기 */
+.tour-intro-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 24px 24px;
+}
+
+.tour-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.tour-dot {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--nc-border);
+  cursor: pointer;
+  transition: width 220ms var(--nc-ease-standard), background-color 220ms var(--nc-ease-standard);
+}
+
+.tour-dot::after {
+  content: "";
+  position: absolute;
+  inset: -12px -6px;
+}
+
+.tour-dot.is-on {
+  width: 24px;
+  background: var(--nc-accent);
+}
+
+.tour-dot:focus-visible {
+  outline: 3px solid var(--nc-focus);
+  outline-offset: 2px;
+}
+
+.tour-intro-btns {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tour-btn-prev {
+  flex: 0 0 auto;
+  min-width: 96px;
+  min-height: 52px;
+  font-size: var(--nc-fs-s);
+  font-weight: 700;
+}
+
+.tour-btn-prev[hidden] {
+  display: none;
+}
+
+.tour-btn-next {
+  flex: 1 1 auto;
+  min-height: 52px;
+  font-size: var(--nc-fs-s);
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------------ 단계별 안내 말풍선 */
+.tour-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  pointer-events: auto;
+  animation: tour-fade-in 220ms var(--nc-ease-standard) both;
+}
+
+.tour-spot {
+  position: fixed;
+  border-radius: var(--nc-radius-m);
+  background: transparent;
+  box-shadow: 0 0 0 2px var(--nc-surface), 0 0 0 9999px rgba(25, 31, 40, 0.56);
+  pointer-events: none;
+  transition: left 220ms var(--nc-ease-standard), top 220ms var(--nc-ease-standard), width 220ms var(--nc-ease-standard), height 220ms var(--nc-ease-standard);
+}
+
+.tour-tip {
+  position: fixed;
+  box-sizing: border-box;
+  width: min(336px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  padding: 18px 20px 16px;
+  border: 1px solid var(--nc-border);
+  border-radius: var(--nc-radius-m);
+  background: var(--nc-surface);
+  color: var(--nc-text);
+  box-shadow: var(--nc-shadow-1);
+  transition: left 220ms var(--nc-ease-standard), top 220ms var(--nc-ease-standard);
+}
+
+.tour-tip:focus {
+  outline: none;
+}
+
+.tour-tip-msg {
+  margin: 0;
+  font-size: var(--nc-fs-s);
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--nc-text);
+  word-break: keep-all;
+}
+
+.tour-tip-acts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.tour-tip-stop {
+  min-height: 44px;
+  padding: 0 12px;
+  margin-left: -12px;
+  border: 0;
+  border-radius: var(--nc-radius-sm);
+  background: transparent;
+  color: var(--nc-text-sub);
+  font: inherit;
+  font-size: var(--nc-fs-cap);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 200ms var(--nc-ease-standard), color 200ms var(--nc-ease-standard);
+}
+
+.tour-tip-stop:hover {
+  background: var(--nc-surface-2);
+  color: var(--nc-text);
+}
+
+.tour-tip-stop:focus-visible {
+  outline: 3px solid var(--nc-focus);
+  outline-offset: 2px;
+}
+
+.tour-tip-next {
+  min-width: 88px;
+  min-height: 44px;
+  padding: 0 20px;
+  font-size: var(--nc-fs-cap);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ 좁은 화면 (390px) */
+@media (max-width: 440px) {
+  dialog.tour-intro {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+  }
+
+  .tour-slide {
+    padding: 8px 18px 16px;
+  }
+
+  .tour-slide-title {
+    font-size: 22px;
+    line-height: 30px;
+  }
+
+  .tour-pass-stub {
+    flex-wrap: wrap;
+    padding: 12px 16px;
+  }
+
+  .tour-vis-qr {
+    gap: 14px;
+    padding: 18px 16px;
+  }
+
+  .tour-qr-frame {
+    width: 92px;
+    height: 92px;
+  }
+
+  .tour-intro-foot {
+    padding: 4px 18px 18px;
+  }
+}
+
+/* ------------------------------------------------------------------ 애니메이션 */
+@keyframes tour-fade-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes tour-fade-out {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(6px); }
+}
+
+@keyframes tour-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.tour-intro,
+  dialog.tour-intro::backdrop,
+  dialog.tour-intro.is-closing,
+  .tour-layer {
+    animation: none;
+  }
+
+  .tour-intro-track,
+  .tour-dot,
+  .tour-spot,
+  .tour-tip,
+  .tour-intro-skip,
+  .tour-tip-stop {
+    transition: none;
+  }
+}

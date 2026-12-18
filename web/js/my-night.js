@@ -327,7 +327,7 @@ export function nightHTML(b, { guide = '', warn = '', now = Date.now(), back = t
   const payBtn = b.status === 'pending_payment' && b.package && b.package.package_id
     ? `<a class="btn btn-primary mn-btn" href="#/book/${encodeURIComponent(b.package.package_id)}/pay/${encodeURIComponent(b.booking_id)}">${esc(tt('결제하기', 'Pay now'))}</a>`
     : '';
-  const qrInline = live && b.qr ? `<button type="button" class="mn-qr-inline" data-mn-qr="${esc(b.booking_id)}" aria-label="${esc(tt('체크인 QR 크게 보기', 'Show large check-in QR'))}">
+  const qrInline = live && b.qr ? `<button type="button" class="mn-qr-inline" data-mn-qr="${esc(b.booking_id)}" data-tour="my-qr" aria-label="${esc(tt('체크인 QR 크게 보기', 'Show large check-in QR'))}">
     <span class="mn-qr-thumb" data-qr="${esc(b.qr.url)}" aria-hidden="true"></span>
     <span class="mn-qr-info">
       <span class="mn-qr-k">${esc(tt('체크인 QR · 예약 번호', 'Check-in QR · Booking no.'))}</span>
@@ -335,7 +335,7 @@ export function nightHTML(b, { guide = '', warn = '', now = Date.now(), back = t
       <span class="mn-qr-cta"><span>${esc(tt('누르면 크게 보여요', 'Tap to enlarge'))}</span>${ICON.chevR}</span>
     </span>
   </button>` : '';
-  const qrBtn = live && b.qr ? `<button type="button" class="btn btn-primary mn-btn mn-btn-qr" data-mn-qr="${esc(b.booking_id)}">${QR_ICON}${esc(tt('QR 보여 주기', 'Show QR'))}</button>` : '';
+  const qrBtn = live && b.qr ? `<button type="button" class="btn btn-primary mn-btn mn-btn-qr" data-mn-qr="${esc(b.booking_id)}" data-tour="my-qr">${QR_ICON}${esc(tt('QR 보여 주기', 'Show QR'))}</button>` : '';
   const guideBtn = live && guide ? `<button type="button" class="btn btn-secondary mn-btn mn-btn-2" ${guide}>${NAV}${esc(tt('길 안내', 'Directions'))}</button>` : '';
   const actInner = `${payBtn}${qrBtn}${guideBtn}`;
   const btns = actInner ? `<div class="mn-btns">${actInner}</div>` : '';
