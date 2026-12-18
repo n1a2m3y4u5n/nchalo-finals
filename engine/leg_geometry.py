@@ -114,12 +114,40 @@ def _walk_piece(area: str, a, b, road: bool) -> dict | None:
     return _piece("walk", _road(area, a, b) if road else None, a, b)
 
 
+DENSE_GAP_M = 250.0      # 버스 노선 점 사이가 이보다 멀면 도로를 따라 메운다
+DENSE_DETOUR = 1.6       # 메운 길이 직선의 이 배(+300m)를 넘으면 버리고 직선 그대로
+
+
+def densify_bus(area: str, pts: list) -> list:
+    """카카오 버스 노선 좌표는 20km 노선도 점 7~8개뿐이라 점 사이가 직선으로 보였다(12-19, 실제 응답 fixture 로 확인).
+    점 사이가 DENSE_GAP_M 보다 멀면 보행망 도로 모양으로 메운다(그래프 밖·크게 돌아가면 그 조각만 직선 그대로). 외부 호출 없음."""
+    if not isinstance(pts, list) or len(pts) < 2:
+        return pts
+    from . import hooks_walknet
+    out = [list(pts[0])]
+    for a, b in zip(pts, pts[1:]):
+        d = _dist_m(a, b)
+        seg = None
+        if d > DENSE_GAP_M:
+            try:
+                r = hooks_walknet.walk_leg(area, {"lat": a[0], "lng": a[1]}, {"lat": b[0], "lng": b[1]})
+            except Exception:  # noqa: BLE001
+                r = None
+            line = (r or {}).get("line")
+            if isinstance(line, list) and len(line) > 2 and (r.get("distance_km") or 0) * 1000.0 <= d * DENSE_DETOUR + 300.0:
+                seg = [list(x) for x in line[1:-1]]
+        if seg:
+            out += seg
+        out.append(list(b))
+    return out
+
+
 def _ride_path(pkg: dict, lg: dict, b: dict) -> list | None:
     """대중교통 탈것 좌표: 귀가면 home_plan.route.sections(#297), 아니면 구간 path(transit_route._summary)."""
     if b.get("kind") == "home":
         hp = pkg.get("home_plan") or (pkg.get("ride_home") or {}).get("home_plan") or {}
         secs = (hp.get("route") or {}).get("sections") or []
-        pts = [p for s in secs if s.get("mode") in ("subway", "bus") for p in (s.get("path") or [])]
+        pts = [p for s in secs if s.get("mode") in ("subway", "bus") for p in (s.get("path") or [])]   # 버스 구간 path 는 apply 에서 먼저 메운다
         if len(pts) >= 2:
             return pts
     # 대중교통 길찾기로 받은 구간(카카오·서울시·자체·ODsay)이면 노선 좌표를 쓴다. 예전에는 ODsay 만 받아서
@@ -176,6 +204,21 @@ def apply(pkg: dict, road: bool | None = None) -> dict:
     """패키지의 구간마다 line·geometry·line_approx(·parts)를 채운다. 패키지를 제자리에서 고치고 돌려준다."""
     if road is None:
         road = _walknet_on()
+    if road:                                       # 버스 노선 좌표를 도로 모양으로(귀갓길 sections·가게 사이 버스 path). 지도·이동 화면이 같이 쓴다
+        area = pkg.get("area") or "jamsil"
+        hp = pkg.get("home_plan") or (pkg.get("ride_home") or {}).get("home_plan") or {}
+        for sec in ((hp.get("route") or {}).get("sections") or []):
+            if sec.get("mode") == "bus" and isinstance(sec.get("path"), list) and not sec.get("dense"):
+                try:
+                    sec["path"] = densify_bus(area, sec["path"]); sec["dense"] = True
+                except Exception:  # noqa: BLE001
+                    pass
+        for lg in pkg.get("legs") or []:
+            if lg.get("mode") == "bus" and lg.get("routed") and isinstance(lg.get("path"), list) and len(lg["path"]) >= 4 and not lg.get("dense"):
+                try:
+                    lg["path"] = lg["path"][:1] + densify_bus(area, lg["path"][1:-1]) + lg["path"][-1:]; lg["dense"] = True
+                except Exception:  # noqa: BLE001
+                    pass
     stops = pkg.get("stops") or []
     by = {s.get("order"): s for s in stops}
     for lg in pkg.get("legs") or []:

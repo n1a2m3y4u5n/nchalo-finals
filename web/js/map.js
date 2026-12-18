@@ -8,7 +8,7 @@ import { esc, hm, won, mins, km } from './format.js';
 import { legLabel, ICON } from './ui.js';
 import { api, goodRoute } from './api.js';
 import { addBasemap } from './basemap.js';
-import { homeRoute, drawHome } from './move-transit.js';
+import { homeRoute, drawHome, roadifyBus } from './move-transit.js';
 import { mark, addMarks } from './mode-marks.js';
 import { lineColor } from './line-color.js';
 import { routeArrows } from './route-arrows.js';
@@ -169,7 +169,7 @@ function subwayStroke(leg, hp) {
   return lineColor({ mode: 'subway', line });
 }
 
-const ROUTE_MODE = { walk: 'night_safe', bike: 'walk', run: 'run', bus: 'walk' };
+const ROUTE_MODE = { walk: 'night_safe', bike: 'walk', run: 'run', bus: 'car' }; // 버스는 자동차 도로 모양(12-19, 보행망 밖도 된다)
 // 버스 구간: 엔진이 대중교통 경로(카카오·ODsay, 계획당 호출 한도)를 못 받으면 두 점 직선만 온다.
 // 직선 대신 도로를 따라 그리도록 보행 경로망의 길 모양만 빌린다(시간·거리는 버스 값 그대로, 근사 표시는 남김).
 const SHAPE_ONLY = new Set(['bus']);
@@ -214,8 +214,10 @@ export function drawPackage(map, pkg, { onRouted } = {}) {
         const ln = namedSub
           ? L.polyline(seg, { color: subwayStroke(leg, hp), weight: part.approx ? 3 : 6.5, opacity: op, lineCap: 'round', lineJoin: 'round' })
           : L.polyline(seg, { className: `leg leg-${part.mode}${lnCls(part.mode)}${part.approx && leg.mode !== 'taxi_share' ? ' leg-approx' : ''}`, weight: 5, opacity: 1 });
-        if (namedSub) L.polyline(seg, { color: '#fff', weight: part.approx ? 5 : 10.5, opacity: op, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(group);
-        else L.polyline(seg, { className: `leg-halo h-${part.mode}${part.approx && leg.mode !== 'taxi_share' ? ' h-approx' : ''}`, weight: 9, opacity: 1, interactive: false }).addTo(group);
+        const hl = namedSub
+          ? L.polyline(seg, { color: '#fff', weight: part.approx ? 5 : 10.5, opacity: op, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(group)
+          : L.polyline(seg, { className: `leg-halo h-${part.mode}${part.approx && leg.mode !== 'taxi_share' ? ' h-approx' : ''}`, weight: 9, opacity: 1, interactive: false }).addTo(group);
+        if (part.mode === 'bus') roadifyBus(seg, pkg.area || 'mapo').then((p) => { if (p && ln._map) { ln.setLatLngs(p); hl.setLatLngs(p); } }); // 버스 노선 점 사이를 도로 모양으로(12-19)
         ln.bindTooltip(`${tip}${part.approx ? tt(' · 직선 근사', ' · straight-line estimate') : ''}`, { sticky: true }).addTo(group);
         arrowSrc.push(ln);
         const pe = ln.getElement && ln.getElement();
