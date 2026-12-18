@@ -322,8 +322,7 @@ export function runOnboarding(need, { single = false } = {}) {
           return `<li><button type="button" class="onb-ev" data-ev="${esc(e.id)}" aria-haspopup="dialog"${selected === e.id ? ' aria-current="true"' : ''}>
             <span class="onb-ev-ico">${ICO(isStreet(e) ? 'mic' : 'music', 24)}</span>
             <span class="onb-ev-txt"><b>${esc(evTitle(e))}</b><span>${esc(evSub(e))}</span></span>
-            ${end || day ? `<span class="onb-ev-end"><b class="num">${esc(end || day)}</b><span>${esc(end ? (day ? tt(`${day} 끝`, `ends ${day}`) : tt('끝', 'ends')) : tt('공연일', 'date'))}</span></span>` : ''}
-            <span class="onb-ev-chev">${ICO('chev')}</span></button></li>`;
+            ${end || day ? `<span class="onb-ev-end"><b class="num">${esc(end || day)}</b><span>${esc(end ? (day ? tt(`${day} 끝`, `ends ${day}`) : tt('오늘 끝', 'ends tonight')) : tt('공연일', 'date'))}</span></span>` : ''}</button></li>`;
         }).join('');
         const empty = dlg.querySelector('[data-role="ev-empty"]');
         empty.hidden = rows.length > 0;
