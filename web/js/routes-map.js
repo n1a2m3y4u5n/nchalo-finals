@@ -167,6 +167,49 @@ function capIcon(pin, stop, color, n = 0) {
     html: `<span class="rcap is-bare" data-cap="${text ? 1 : 0}"><span class="rpin" style="background:${color}">${name ? `<img src="assets/icons/pin-${name}.svg" alt="" width="18" height="18">` : '<i></i>'}${n ? `<em class="rpin-n" style="background:${color}">${n}</em>` : ''}</span>${text ? `<span class="rcap-t">${text}</span>` : ''}</span>`,
   });
 }
+/**
+ * 홈 지도 가게 표시 규칙(Leaflet·카카오 공용). 모든 동선의 가게가 아이콘과 이름으로 보이고, 겹치면 덜 중요한 쪽을 줄인다.
+ *  우선순위 = 고른 동선(없으면 첫 동선), 그다음 순위 순.
+ *  아이콘: 고른 동선은 큰 아이콘(is-bare), 나머지는 15 미만에서 작은 아이콘(is-mini). 더 높은 우선순위 아이콘과 겹치거나 확대 11 이하면 점.
+ *  이름: 고른 동선은 알약(아이콘 + 이름 · 종류), 나머지는 이름만 작은 알약(is-sub). 확대 13 이상, 다른 이름표·아이콘과 겹치면
+ *  반대쪽으로 한 번 뒤집고, 그래도 겹치면 아이콘만 둔다. 확대할수록 화면 거리가 벌어져 더 많은 이름이 보인다.
+ * list: [{ i, cap, c:{x,y}, setZ(n) }], 우선순위 순서로 넘긴다. 반환 없음(cap.className 과 setZ 로 반영).
+ */
+export function layoutCaps(list, { z, size, cur, count, width = (cap) => cap.offsetWidth }) {
+  const R = { 'is-bare': 18, 'is-mini': 13 };
+  const icons = [];
+  list.forEach((x) => {
+    const main = x.i === cur;
+    const want = main || z >= 15 ? 'is-bare' : 'is-mini';
+    const r = R[want];
+    const dot = z <= 11 || icons.some((q) => Math.hypot(q.c.x - x.c.x, q.c.y - x.c.y) < q.r + r - 4);
+    x.icon = dot ? 'is-dot' : want;
+    x.r = dot ? 7 : r;
+    if (!dot) icons.push(x);
+  });
+  const pills = [];
+  const hit = (a, b) => a.x < b.x + b.w + 3 && a.x + a.w + 3 > b.x && a.y < b.y + b.h + 3 && a.y + a.h + 3 > b.y;
+  list.forEach((x) => {
+    let state = x.icon;
+    const main = x.i === cur;
+    if (x.icon !== 'is-dot' && x.cap.dataset.cap === '1' && z >= 13) {
+      const base = main ? '' : 'is-sub';
+      const h = main ? 36 : 28;
+      x.cap.className = `rcap ${base}`.trim(); // 펼쳐서 폭을 잰다
+      const w = width(x.cap);
+      const others = icons.filter((q) => q !== x).map((q) => ({ x: q.c.x - q.r - 2, y: q.c.y - q.r - 2, w: 2 * q.r + 4, h: 2 * q.r + 4 }));
+      for (const flip of [false, true]) {
+        const rect = { x: flip ? x.c.x + h / 2 - w : x.c.x - h / 2, y: x.c.y - h / 2, w, h };
+        const out = rect.x < 4 || rect.x + w > size.x - 56 || rect.y < 4 || rect.y + h > size.y - 10;
+        if (!out && ![...pills, ...others].some((q) => hit(rect, q))) { state = `${base} ${flip ? 'is-flip' : ''}`.trim(); pills.push(rect); break; }
+      }
+    }
+    const cls = `rcap ${state}`.trim();
+    if (x.cap.className !== cls) x.cap.className = cls;
+    const pill = !/is-(dot|bare|mini)/.test(state);
+    x.setZ((main ? 400 : 0) + (state === 'is-dot' ? 50 : pill ? 300 : 150) + (count - x.i));
+  });
+}
 const hhmm = (iso) => { const m = /T(\d\d:\d\d)/.exec(iso || ''); return m ? m[1] : ''; };
 const stnName = (n) => (n ? (/역$/.test(n) ? n : `${n}역`) : '');
 /** 동선의 도착점: 막차역(귀가 지하철이 있으면) 아니면 마지막 가게. 반환 { ll, kind: 'station'|'store', text } */
@@ -264,41 +307,16 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
    */
   function capLayout() {
     if (!labels || !map._loaded) return;
-    const z = Math.round(map.getZoom()); // 타일 단계와 같게(틀 맞춤이 소수 확대를 쓴다)
-    const size = map.getSize();
     const cur = current >= 0 ? current : items.findIndex((it) => it); // 고른 동선이 없으면 첫 동선
     const order = items.map((_, i) => i).filter((i) => items[i]).sort((a, b) => (a === cur ? -1 : b === cur ? 1 : a - b));
     const list = [];
     order.forEach((i) => items[i].pins.forEach((m) => {
       const el = m.getElement();
       const cap = el && el.querySelector('.rcap');
-      if (cap) list.push({ i, m, cap, c: map.latLngToContainerPoint(m.getLatLng()), dot: false });
+      if (cap) list.push({ i, cap, c: map.latLngToContainerPoint(m.getLatLng()), setZ: (n) => m.setZIndexOffset(n) });
     }));
-    const icons = [];
-    list.forEach((x) => {
-      x.dot = z <= 13 || icons.some((q) => Math.hypot(q.c.x - x.c.x, q.c.y - x.c.y) < 36); // 핀 지름(36px)보다 가까우면 겹친다
-      if (!x.dot) icons.push(x);
-    });
-    const pills = [];
-    const hit = (a, b) => a.x < b.x + b.w + 4 && a.x + a.w + 4 > b.x && a.y < b.y + b.h + 4 && a.y + a.h + 4 > b.y;
-    list.forEach((x) => {
-      let state = x.dot ? 'is-dot' : 'is-bare';
-      const allow = !x.dot && x.cap.dataset.cap === '1' && (z >= 16 || (z >= 14 && x.i === cur));
-      if (allow) {
-        x.cap.className = 'rcap'; // 펼쳐서 폭을 잰다
-        const w = x.cap.offsetWidth;
-        const others = icons.filter((q) => q !== x).map((q) => ({ x: q.c.x - 20, y: q.c.y - 20, w: 40, h: 40 }));
-        for (const flip of [false, true]) {
-          const rect = { x: flip ? x.c.x + 18 - w : x.c.x - 18, y: x.c.y - 18, w, h: 36 };
-          const out = rect.x < 4 || rect.x + w > size.x - 56 || rect.y < 4 || rect.y + 36 > size.y - 10;
-          if (!out && ![...pills, ...others].some((q) => hit(rect, q))) { state = flip ? 'is-flip' : ''; pills.push(rect); break; }
-        }
-      }
-      const cls = `rcap ${state}`.trim();
-      if (x.cap.className !== cls) x.cap.className = cls;
-      const on = x.i === cur ? 400 : 0;
-      x.m.setZIndexOffset(on + (state === 'is-dot' ? 50 : state === 'is-bare' ? 150 : 300) + (items.length - x.i));
-    });
+    // 타일 단계와 같게(틀 맞춤이 소수 확대를 쓴다)
+    layoutCaps(list, { z: Math.round(map.getZoom()), size: map.getSize(), cur, count: items.length });
   }
   // ---- 출발·도착 이름표, 진행 방향 화살표
   const epLayer = L.layerGroup().addTo(map);
@@ -421,7 +439,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
       it.line.setStyle({ weight: on ? 8 : mute ? 3 : 6.5, opacity: dim ? fade : 1 });
       it.halo.setStyle({ weight: on ? 12 : mute ? 6 : 10, opacity: dim ? fade : 0.95 });
       it.approx.setStyle({ weight: on ? 3.5 : APPROX_W, opacity: dim ? 0.25 : APPROX_O });
-      it.pins.forEach((p, k) => { p.setZIndexOffset((on ? 700 : 100) + k); const el = p.getElement(); if (el) { el.style.opacity = dim ? '0.45' : ''; el.style.display = mute && !on ? 'none' : ''; } }); // mute: 고르지 않은 코스는 선만(확인 25 B)
+      it.pins.forEach((p, k) => { p.setZIndexOffset((on ? 700 : 100) + k); const el = p.getElement(); if (el) { el.style.opacity = dim ? (labels ? '0.75' : '0.45') : ''; el.style.display = mute && !on ? 'none' : ''; } }); // mute: 고르지 않은 코스는 선만(확인 25 B)
       if (it.bubble) it.bubble.setZIndexOffset(on ? 900 : 800);
     });
     if (sel >= 0 && items[sel]) { items[sel].halo.bringToFront(); items[sel].line.bringToFront(); items[sel].approx.bringToFront(); }
