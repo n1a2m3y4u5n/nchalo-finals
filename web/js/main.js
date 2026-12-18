@@ -293,13 +293,25 @@ if (topbar) {
 }
 
 // In live mode, say early (once, quietly) if the API is not up yet.
+// 운영에서 502·503 은 대개 배포 중 1~2분이다(#744): 손님에게 상태 코드·목 데이터 링크 대신 '잠시 업데이트 중'을 보이고,
+// 5초마다 다시 확인해 서버가 돌아오면 안내를 지우고 지금 화면을 다시 그린다. 로컬 개발에서만 목 데이터 링크를 남긴다.
 if (!MOCK) {
-  api.get('/api/health').catch((err) => {
-    const bar = document.createElement('div');
-    bar.className = 'notice notice-global';
-    bar.setAttribute('role', 'status');
-    bar.innerHTML = `<p>${getLang() === 'en' ? 'The API is not reachable' : 'API에 연결하지 못했어요'} (${err.status || err.kind}). <a href="${mockHref(true)}">${t('common.useMock')}</a></p>`;
-    const slot = document.querySelector('[data-role="global-notice"]');
-    if (slot) slot.appendChild(bar);
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  let bar = null;
+  let tries = 0;
+  const check = () => api.get('/api/health').then(() => {
+    if (bar) { bar.remove(); bar = null; route(); }
+  }, (err) => {
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.className = 'notice notice-global';
+      bar.setAttribute('role', 'status');
+      bar.innerHTML = `<p>${esc(tt('잠시 서버를 업데이트하고 있어요. 곧 저절로 다시 연결돼요.', 'We are updating the server. It will reconnect by itself shortly.'))}${local ? ` (${esc(String(err.status || err.kind))}) <a href="${mockHref(true)}">${t('common.useMock')}</a>` : ''}</p>`;
+      const slot = document.querySelector('[data-role="global-notice"]');
+      if (slot) slot.appendChild(bar);
+    }
+    tries += 1;
+    if (tries < 120) setTimeout(check, 5000); // 최대 10분
   });
+  check();
 }
