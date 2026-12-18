@@ -9,6 +9,8 @@ import { emptyBlock, errorBlock, ICON, spanText, homePlan } from '../ui.js';
 import { createBooking, newIdempotencyKey, payBooking, myBookings, isLocal, localNoteHTML } from '../booking.js';
 import { shortTitle } from './packages.js';
 import { wave } from '../wave.js';
+import { api } from '../api.js';
+import { tasteToast } from '../taste.js';
 import { leafletReady } from '../map.js';
 import { routeOf } from '../routes-map.js';
 
@@ -341,6 +343,16 @@ async function renderPay(root, pkgId, bookingId) {
       const pkg = findPackage(pkgId);
       if (pkg) { store.del(slotOf(pkg)); store.del(`${slotOf(pkg)}_party`); }
       location.replace('#/my'); // 뒤로 가기로 결제 화면에 돌아오지 않게
+      // 고른 코스는 다음 추천 순서에 쓰인다(서버가 결제 확정 때 반영). 취향 모델이 쓰인 목록에서만, 취소할 수 있게(262:1478)
+      const pf = pkg && pkg.preference;
+      if (pf && pf.applied && pkg.plan_id) {
+        tasteToast(tt('다음 추천 순서에 반영할게요', 'We will use this pick for the next order'), {
+          undo: async () => {
+            const r = await api.post(`/api/preference/choice/${encodeURIComponent(pkg.plan_id)}/undo`, {});
+            return r && r.undone ? tt('반영하지 않을게요', 'This pick will not be used') : tt('그 뒤 기록이 있어 취소하지 못했어요', 'Could not undo after newer history');
+          },
+        });
+      }
     } catch (err) {
       btn.disabled = false;
       btn.classList.remove('is-busy');

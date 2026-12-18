@@ -2,6 +2,7 @@
 // ① 공연 고르기 211:203 → 카드 누름 ①-a 자세히 시트 217:941 (PC는 목록+지도 217:1088) → ② 집 고르기 211:292 → ③ 정했어요 211:499 → 홈.
 // 공연 선택은 앱 상태(sessionStorage nchalo.state.v2 의 form: mode·event_id·picked)에, 집은 홈이 쓰던 localStorage nchalo.home.v1 에 둔다.
 // 둘 다 있으면 바로 홈, 하나만 없으면 그 하나만(1/1) 묻는다. 화면은 전체 화면 <dialog>라 홈 화면 위에 떠서 초점이 안에 갇힌다.
+// ④ 취향 설문(확인 14 · 2차, 259:18~259:495): 집 다음 셋째 단계. 메뉴 "내 취향 바꾸기"와 '왜?' 시트의 [취향 바꾸기]는 이 단계만 1/1로 연다.
 // 값이 없는 자리(퇴장 인원 가정치, 출구 자료가 없는 공연장의 출구, 퇴장 흐름이 없는 공연장)는 숫자를 지어내지 않고 그 줄을 숨긴다.
 import { tt, getLang } from '../i18n.js';
 import { api } from '../api.js';
@@ -13,6 +14,7 @@ import { shortTitle } from './packages.js';
 import { loadExits } from '../venue-exits.js';
 import { evTitle, isNoShow, DEFAULT_FORM } from '../conditions.js';
 import { stagger } from '../motion.js';
+import { tasteAsked, savedTaste, surveyHTML, readSurvey, reactionText, conflict, submitTaste, skipTaste, formPatch, rememberRows, icon } from '../taste.js';
 
 const HOME_KEY = 'nchalo.home.v1';
 const ICO = (n, w = 20, h = w) => `<img src="assets/icons/onb-${n}.svg" alt="" width="${w}" height="${h}">`;
@@ -23,7 +25,7 @@ export function saveHome(h) { try { localStorage.setItem(HOME_KEY, JSON.stringif
 /** 무엇을 물어야 하나. 공연은 이번 세션에 직접 고른 적이 있으면(form.picked), 집은 저장돼 있거나 "나중에"를 눌렀으면 묻지 않는다. */
 export function onboardNeeds() {
   const f = getState().form || {};
-  return { event: !f.picked, home: !savedHome() && !f.homeLater };
+  return { event: !f.picked, home: !savedHome() && !f.homeLater, taste: !tasteAsked() };
 }
 function patchForm(patch) {
   const st = getState();
@@ -254,7 +256,7 @@ function headHTML({ n, total, back }) {
  */
 export function runOnboarding(need, { single = false } = {}) {
   return new Promise((resolve) => {
-    const steps = [need.event && 'event', need.home && 'home'].filter(Boolean);
+    const steps = [need.event && 'event', need.home && 'home', need.taste && 'taste'].filter(Boolean);
     if (!steps.length) { resolve({ done: true }); return; }
     const total = steps.length;
     let events = [];
@@ -295,7 +297,9 @@ export function runOnboarding(need, { single = false } = {}) {
     ]);
 
     // 단계 전환(확인 12): 다음은 오른쪽 24px에서, 이전은 왼쪽에서 320ms emphasized로 들어온다(onboard.css .onb-page)
-    const ORDER = ['event', 'home', 'done'];
+    const ORDER = ['event', 'home', 'done', 'taste', 'remember'];
+    /** 지금 단계 다음: 취향 설문이 남았으면 그것, 아니면 끝. */
+    const afterHome = () => { if (steps.includes('taste')) showTaste(); else finish({ done: true }); };
     function stepDir(next) {
       const cur = ORDER.indexOf(dlg.dataset.step);
       dlg.dataset.dir = cur > ORDER.indexOf(next) ? 'back' : 'fwd';
@@ -428,7 +432,7 @@ export function runOnboarding(need, { single = false } = {}) {
       if (ev) patchForm({ mode: 'event', event_id: ev.id, picked: true });
       else patchForm({ mode: 'daily', event_id: null, picked: true });
       if (pcMap) { pcMap.remove(); pcMap = null; pcPin = null; }
-      if (steps.includes('home')) showHome(); else finish({ done: true });
+      if (steps.includes('home')) showHome(); else afterHome();
     }
 
     // -------------------------------------------------------------- ② 집 고르기
@@ -461,7 +465,7 @@ export function runOnboarding(need, { single = false } = {}) {
       const quick = dlg.querySelector('[data-role="quick"]');
       const backBtn = dlg.querySelector('[data-role="back"]');
       if (backBtn) backBtn.addEventListener('click', () => { if (single) finish({ done: false }); else showEvent(); });
-      dlg.querySelector('[data-role="later"]').addEventListener('click', () => { patchForm({ homeLater: true }); finish({ done: true }); });
+      dlg.querySelector('[data-role="later"]').addEventListener('click', () => { patchForm({ homeLater: true }); afterHome(); });
       dlg.querySelector('[data-role="geo"]').addEventListener('click', async (e) => {
         const b = e.currentTarget;
         const msg = dlg.querySelector('[data-role="geo-msg"]');
@@ -519,7 +523,7 @@ export function runOnboarding(need, { single = false } = {}) {
 
     // -------------------------------------------------------------- ③ 정했어요
     async function showDone(where) {
-      const n = total;
+      const n = steps.indexOf('home') + 1 || total;
       const name = chosenHome.name || tt('지금 위치', 'Your location');
       stepDir('done');
       dlg.dataset.step = 'done';
@@ -560,12 +564,12 @@ export function runOnboarding(need, { single = false } = {}) {
             <p class="onb-where">${ICO('pin')}<span>${esc(where || name)}</span><button type="button" class="onb-link" data-role="change">${esc(tt('바꾸기', 'Change'))}</button></p>
           </div>
           <div class="onb-foot">
-            <p class="onb-note" data-role="note">${esc(tt('잠시 뒤 홈으로 넘어가요', 'Taking you home in a moment'))}</p>
-            <button type="button" class="onb-btn1" data-role="go">${esc(tt('바로 홈 보기', 'Go to home now'))}</button>
+            <p class="onb-note" data-role="note">${esc(steps.includes('taste') ? tt('잠시 뒤 취향을 물어볼게요', 'Next, a few quick questions') : tt('잠시 뒤 홈으로 넘어가요', 'Taking you home in a moment'))}</p>
+            <button type="button" class="onb-btn1" data-role="go">${esc(steps.includes('taste') ? tt('다음', 'Next') : tt('바로 홈 보기', 'Go to home now'))}</button>
           </div>
         </div>
       </div>`;
-      dlg.querySelector('[data-role="go"]').addEventListener('click', () => finish({ done: true }));
+      dlg.querySelector('[data-role="go"]').addEventListener('click', () => { clearTimeout(doneTimer); afterHome(); });
       dlg.querySelector('[data-role="change"]').addEventListener('click', () => { clearTimeout(doneTimer); showHome(); });
       focusTitle();
       // 막차: 공연장에서 가까운 역의 오늘 막차(값이 있을 때만)
@@ -581,10 +585,90 @@ export function runOnboarding(need, { single = false } = {}) {
       let hold = false;
       page.addEventListener('pointerenter', () => { hold = true; }, { once: false });
       page.addEventListener('pointerleave', () => { hold = false; });
-      const tick = () => { if (gone || dlg.dataset.step !== 'done') return; if (hold && dlg.querySelector('[data-role="change"]') === document.activeElement) { doneTimer = setTimeout(tick, 800); return; } finish({ done: true }); };
+      const tick = () => { if (gone || dlg.dataset.step !== 'done') return; if (hold && dlg.querySelector('[data-role="change"]') === document.activeElement) { doneTimer = setTimeout(tick, 800); return; } afterHome(); };
       doneTimer = setTimeout(tick, 1500);
     }
 
-    if (steps[0] === 'event') showEvent(); else showHome();
+    // -------------------------------------------------------------- ④ 취향 설문 (259:18, 충돌 259:333, PC 262:1571)
+    function showTaste() {
+      const n = steps.indexOf('taste') + 1;
+      const back = single || n > 1;
+      stepDir('taste');
+      dlg.dataset.step = 'taste';
+      const init = savedTaste() || {};
+      const bars = Array.from({ length: total }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
+      dlg.innerHTML = `<div class="onb-page onb-page-taste">
+        <div class="onb-col">
+          <div class="onb-head tt-head">
+            ${back ? `<button type="button" class="onb-back" data-role="back" aria-label="${esc(tt('뒤로', 'Back'))}">${ICO('back', 24)}</button>` : `<span class="onb-brand"><img src="assets/logo-ticket.svg" alt="" width="36" height="24"><b>${esc(tt('N차로', 'N-charo'))}</b></span>`}
+            <button type="button" class="tt-skip" data-role="skip">${esc(single ? tt('닫기', 'Close') : tt('건너뛰기', 'Skip'))}</button>
+          </div>
+          ${total > 1 ? `<div class="onb-bars" aria-hidden="true">${bars}</div>` : ''}
+          <div class="tt-grid">
+            <div class="tt-intro">
+              <img class="tt-malang" data-role="malang" src="assets/mascot/malang-home.svg" alt="" width="76" height="76">
+              <h1 id="onb-h" class="onb-h" tabindex="-1">${esc(tt('어떤 밤을 좋아하세요?', 'What kind of night do you like?'))}</h1>
+              <p class="tt-lead">${esc(tt('취향은 후보 3개의 순서를, 예산과 걷기는 후보를 찾을 때 써요', 'Tastes order the three options; budget and walking help find them'))}</p>
+              <p class="tt-react" data-role="react" aria-live="polite"></p>
+            </div>
+            <form class="tt-card" data-role="survey">
+              ${surveyHTML(init)}
+              <div class="onb-foot tt-foot"><button type="submit" class="onb-btn1" data-role="submit">${esc(tt('이대로 추천받기', 'Recommend with these'))}</button></div>
+            </form>
+          </div>
+        </div>
+      </div>`;
+      const form = dlg.querySelector('[data-role="survey"]');
+      const react = () => {
+        const t = readSurvey(form);
+        const r = reactionText(t);
+        const el = dlg.querySelector('[data-role="react"]');
+        el.textContent = r.text;
+        el.classList.toggle('warn', r.warn);
+        dlg.querySelector('[data-role="malang"]').src = `assets/mascot/${conflict(t) ? 'malang-oops' : 'malang-home'}.svg`;
+        form.querySelectorAll('.tt-tile').forEach((x) => x.classList.toggle('on', x.querySelector('input').checked));
+      };
+      form.addEventListener('change', react);
+      react();
+      const backBtn = dlg.querySelector('[data-role="back"]');
+      if (backBtn) backBtn.addEventListener('click', () => { if (single) finish({ done: false }); else if (steps.includes('home') && chosenHome) showDone(); else if (steps.includes('home')) showHome(); else showEvent(); });
+      dlg.querySelector('[data-role="skip"]').addEventListener('click', () => { if (!single) skipTaste(); finish({ done: !single }); });
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = dlg.querySelector('[data-role="submit"]');
+        btn.disabled = true; btn.classList.add('is-busy');
+        const t = readSurvey(form);
+        const res = await submitTaste(t);
+        if (gone) return;
+        patchForm(formPatch(res.taste));
+        showRemember(res.taste, res.seeded);
+      });
+      focusTitle();
+    }
+
+    // -------------------------------------------------------------- ④-a 이렇게 기억해 둘게요 (259:495)
+    function showRemember(t, seeded) {
+      stepDir('remember');
+      dlg.dataset.step = 'remember';
+      dlg.innerHTML = `<div class="onb-page onb-page-remember">
+        <div class="onb-col">
+          <div class="tt-done">
+            <img class="tt-malang-l" src="assets/mascot/malang-home.svg" alt="" width="120" height="120">
+            <h1 id="onb-h" class="onb-h" tabindex="-1">${esc(seeded ? tt('취향을 반영했어요', 'Got your taste') : tt('취향을 기억해 둘게요', 'Saved your taste'))}</h1>
+            <p class="onb-lead">${esc(seeded ? tt('다음 추천부터 후보 3개의 순서를 정할 때 써요', 'From the next search it orders the three options') : tt('예산과 걷기는 조건에 넣었어요', 'Budget and walking went into your conditions'))}</p>
+            <section class="tt-mem" aria-labelledby="tt-mem-h">
+              <h2 id="tt-mem-h">${esc(tt('이렇게 기억해 둘게요', 'What we will remember'))}</h2>
+              <dl>${rememberRows(t).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${icon('check', 18)}<span>${esc(v)}</span></dd></div>`).join('')}</dl>
+            </section>
+            <p class="tt-note">${esc(tt('메뉴의 내 취향 바꾸기에서 언제든 고칠 수 있어요', 'Change it any time from 내 취향 바꾸기 in the menu'))}</p>
+          </div>
+          <div class="onb-foot"><button type="button" class="onb-btn1" data-role="go">${esc(single ? tt('확인', 'Done') : tt('추천 보러 가기', 'See recommendations'))}</button></div>
+        </div>
+      </div>`;
+      dlg.querySelector('[data-role="go"]').addEventListener('click', () => finish({ done: true, taste: true }));
+      focusTitle();
+    }
+
+    if (steps[0] === 'event') showEvent(); else if (steps[0] === 'home') showHome(); else showTaste();
   });
 }

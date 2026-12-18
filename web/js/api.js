@@ -3,6 +3,7 @@
 // once from /openapi.json so a missing one is skipped quietly instead of logging 404s.
 import { t } from './i18n.js';
 import { recentViews } from './recent.js';
+import { noteLearned } from './taste.js';
 
 const params = new URLSearchParams(location.search);
 export const MOCK = params.get('mock') === '1';
@@ -235,6 +236,8 @@ async function call(method, path, opts = {}) {
   let p = MOCK ? mockCall(method, path, opts.body) : http(method, path, opts);
   // a booking needs the plan a package came from, so each package carries its plan_id (and the learned-preference note, #164) wherever it is kept
   if (method === 'POST' && key === '/api/plan') p = p.then((res) => { if (res && res.plan_id) (res.packages || []).forEach((x) => { x.plan_id = res.plan_id; x.preference = res.preference || null; }); return res; });
+  // 배운 기록이 있는 일행인지 기억해 둔다: 다음 파도 로딩의 "취향으로 순서 정하는 중" 줄은 이때만(#368)
+  if (method === 'POST' && (key === '/api/plan' || key === '/api/concierge')) p = p.then((res) => { if (res && res.preference) noteLearned(res.preference); return res; });
   if (method === 'GET' && CACHEABLE.has(key)) {
     cache.set(cacheKey, p);
     p.catch(() => cache.delete(cacheKey));
