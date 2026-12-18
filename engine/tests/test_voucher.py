@@ -38,6 +38,7 @@ class InPackage(unittest.TestCase):
     def setUpClass(cls):
         cls.pkgs = router.plan_packages(dict(REQ), 3)
 
+    @unittest.skipUnless(router.VOUCHERS, '금액권을 끈 동안(12-19)')
     def test_food_stops_get_a_voucher_activities_do_not(self):
         n = 0
         for p in self.pkgs:

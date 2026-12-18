@@ -13,11 +13,10 @@ import { countUp, reduced } from '../motion.js';
 const SAMPLE_PRICE = {
   list_total: 65000, package_total: 38500, saving: 26500, saving_rate: 0.408,
   breakdown: [
-    { name: '삼전동 골목 주점 · 금액권 2만 원', list: 20000, package: 16000, funded_by: '가게 20%' },
-    { name: '골목 디저트 카페 · 금액권 5,000원', list: 5000, package: 4000, funded_by: '가게 20%' },
+    { name: '삼전동 골목 주점 · 1인 세트(안주+한 잔)', list: 20000, package: 16000, funded_by: '가게 20%' },
+    { name: '골목 디저트 카페 · 디저트 세트', list: 5000, package: 4000, funded_by: '가게 20%' },
     { name: '따릉이 1시간권', list: 1000, package: 0, funded_by: '제휴·정책 지원' },
-    { name: '귀가 택시 잠실→마곡 (3인 동승)', list: 39000, package: 17000, funded_by: '동승 요금 분담' },
-    { name: '서비스 이용료', list: 0, package: 1500, funded_by: '' },
+        { name: '서비스 이용료', list: 0, package: 1500, funded_by: '' },
   ],
 };
 // The same lines in English (#75: the English page showed the Korean receipt).

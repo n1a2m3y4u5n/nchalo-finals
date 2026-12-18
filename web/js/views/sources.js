@@ -78,15 +78,6 @@ export async function render(root) {
             <li>${esc(tt('가게 평점 자료는 쓰지 않고 지어내지도 않아요. 기준값은 engine/place_tier.json, 자세한 설명은 docs/HIDDEN-HOT.md에 있어요.', 'We use no shop ratings and never make them up. Thresholds: engine/place_tier.json; method: docs/HIDDEN-HOT.md.'))}</li>
           </ul>
         </section>
-        <section class="card" aria-labelledby="vc-h">
-          <div class="card-head"><h2 id="vc-h">${esc(tt('금액권 액면을 정한 근거', 'How voucher amounts are set'))}</h2></div>
-          <ul class="req-lines">
-            <li>${esc(tt('식당·술집·카페·디저트는 메뉴를 정하지 않고 금액권을 드려요. 액면 안에서 메뉴는 가게에서 자유롭게 고르고, 넘는 금액은 가게에서 따로 내요.', 'Restaurants, bars, cafes and dessert shops come with a voucher, not a set menu. Pick any menu at the shop; pay any extra there.'))}</li>
-            <li>${esc(tt('식당 기본 1.5만 원은 한국소비자원 참가격 서울 외식비를 기준으로 했어요: 비빔밥 12,000원, 김밥 3,923원(2026년 9월), 김치찌개 백반 8,577원, 칼국수 9,846원(2025년 11월).', 'The 15,000 KRW restaurant default follows the Korea Consumer Agency (price.go.kr) Seoul dining prices: bibimbap 12,000, gimbap 3,923 (Sep 2026), kimchi stew set 8,577, kalguksu 9,846 (Nov 2025).'))}</li>
-            <li>${esc(tt('참가격에 없는 술집(기본 2만 원)과 카페·디저트(기본 5,000원)는 가정한 값이에요. 1인 예산이 3만 원 아래면 한 단계 낮게, 7만 원 이상이면 한 단계 높게 잡아요.', 'Bars (20,000 default) and cafes/desserts (5,000) are not in the survey, so those are assumptions. Budgets under 30,000 drop one step; 70,000 and up go one step higher.'))}</li>
-            <li>${esc(tt('가게별 메뉴나 가격은 만들지 않아요. 값은 data/dining_prices_seoul.json에 출처와 함께 있어요.', 'We never make up shop menus or prices. Values and sources: data/dining_prices_seoul.json.'))}</li>
-          </ul>
-        </section>
         <section class="card" aria-labelledby="lib-h">
           <div class="card-head"><h2 id="lib-h">${esc(t('src.libs'))}</h2></div>
           <ul class="req-lines">
