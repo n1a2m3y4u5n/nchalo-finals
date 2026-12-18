@@ -117,6 +117,20 @@ def test_waiver_only_after_question(deps):
     assert st.waived == ["party"] and st.waived_now == ["party"] and st.next_slot == "budget"
 
 
+def test_saved_survey_taste_fills_prefs(deps):
+    """저장된 취향 설문의 보기·주관식이 있으면 prefs 를 다시 묻지 않는다. 다른 슬롯은 그대로 묻는다."""
+    survey = {"mood": ["quiet", "talk"], "drink": ["light"], "budget_per_person": 50000}
+    st = slot_state(deps, msgs("오늘 밤 놀 거 추천해줘"), taste=survey)
+    assert "prefs" not in st.missing and st.missing == [s for s in BASE if s != "prefs"]
+    assert "조용한" in st.filled["prefs"]
+    st = slot_state(deps, msgs("공연 없이 둘이서 1인 3만원 8시부터 3시간", "마곡, 지하철"), taste=survey)
+    assert st.missing == [] and st.complete
+    assert slot_state(deps, msgs("매운 건 못 먹어요"), taste={"note": "조용한 곳이 좋아요"}).filled["prefs"] == "조용한 곳이 좋아요"
+    # 취향이 아닌 설문(예산·걷기만, 빈 설문)은 취향을 묻는다
+    assert "prefs" in slot_state(deps, msgs("오늘 밤 놀 거 추천해줘"), taste={"budget_per_person": 50000, "walk": "little"}).missing
+    assert "prefs" in slot_state(deps, msgs("오늘 밤 놀 거 추천해줘"), taste={}).missing
+
+
 # ---------------------------------------------------------------- 규칙 기반 질문 순서
 def test_rule_fallback_six_turns_reach_plan(app):
     outs = talk(app, ["오늘 밤 놀 거 추천해줘", "공연 없이 놀아요", "둘이요", "5만원", "8시부터 3시간", "마곡, 지하철", "고기에 술 한잔"])

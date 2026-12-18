@@ -19,6 +19,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
+from . import taste as taste_mod
 from .demo_event import prefer_demo_event
 
 SLOTS = ("indoor", "show", "party", "budget", "time", "home", "drink", "prefs")
@@ -276,7 +277,8 @@ def weather_alert(w: Any) -> dict | None:
 
 def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, event_id: str | None = None,
                mode: str | None = None, weather: dict | None = None, home: dict | None = None,
-               home_name: str | None = None, party_ages: dict | None = None, app_start: str | None = None) -> SlotState:
+               home_name: str | None = None, party_ages: dict | None = None, app_start: str | None = None,
+               taste: dict | None = None) -> SlotState:
     """대화 전체(사용자 말)를 읽어 슬롯 상태를 만든다. 엔진이 없으면 ApiError 를 그대로 올린다.
     home·home_name: 앱(홈 탑승권)이 이미 아는 귀가지(#275). 있으면 home 슬롯은 묻지 않는다(말로 바꾸면 그 말을 따른다)."""
     users: list[tuple[str, bool]] = []  # (사용자 말, 바로 앞에 AI 질문이 있었나)
@@ -311,6 +313,10 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
         ages = {k: int(party_ages.get(k) or 0) for k in ("adult", "teen", "child")}
         fields["party_size"], fields["party_ages"] = sum(ages.values()), ages
         filled["party"] = sum(ages.values())
+
+    known = taste_mod.known_prefs(taste)
+    if known:   # 설문에서 고른 취향: 취향을 다시 묻지 않는다(대화에서 말하면 그 말이 이어서 더해진다)
+        filled["prefs"] = known
 
     if home or home_name:
         if home:

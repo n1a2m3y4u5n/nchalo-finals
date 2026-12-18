@@ -329,7 +329,7 @@ class AiService:
         gate = self.spend_gate()
         if gate:
             return rule_concierge(ctx, body, gate)
-        state = None if trip is not None else conversation_slots(deps, external, body)
+        state = None if trip is not None else conversation_slots(deps, external, body, ctx.taste)
         tools = available_tools(deps) + (available_trip_tools(deps) if trip is not None else [])
         if trip is not None:   # 이미 예약했다: 계획 도구와 조건 질문은 쓰지 않는다
             tools = [t for t in tools if t.name != "plan_packages"]
@@ -1080,11 +1080,12 @@ def tonight_weather(deps: ServerDeps, external: ExternalService, area: str | Non
         return None
 
 
-def conversation_slots(deps: ServerDeps, external: ExternalService, body: ConciergeRequest) -> SlotState | None:
+def conversation_slots(deps: ServerDeps, external: ExternalService, body: ConciergeRequest,
+                       taste: dict | None = None) -> SlotState | None:
     """대화 전체에서 조건 슬롯을 읽는다(#224). 엔진 파서가 없거나 실패하면 None(슬롯 없이 예전처럼)."""
     try:
         return slot_state(deps, body.messages, area=slot_area(body.area), event_id=body.event_id, mode=body.mode,
-                          weather=tonight_weather(deps, external, body.area), **known_home(body))
+                          weather=tonight_weather(deps, external, body.area), taste=taste, **known_home(body))
     except ApiError:
         return None
 
@@ -1271,7 +1272,7 @@ def rule_concierge(ctx: ToolCtx, body: ConciergeRequest, reason: str, tool_calls
             text = body.messages[-1].content
             sid = live_start(ctx, "parse_request")
             state = slot_state(deps, body.messages, area=slot_area(body.area), event_id=ctx.event_id, mode=body.mode,
-                               weather=tonight_weather(deps, ctx.external, body.area), **known_home(body))
+                               weather=tonight_weather(deps, ctx.external, body.area), taste=ctx.taste, **known_home(body))
             calls.append({"name": "parse_request", "input_summary": summarize_input({"text": text}), "ok": True, "ms": 0})
             live_done(ctx, sid, "parse_request")
             note = waived_clause(state.waived_now, body.lang)
@@ -1287,7 +1288,7 @@ def rule_concierge(ctx: ToolCtx, body: ConciergeRequest, reason: str, tool_calls
                 return {**out, "reply": reply, "packages": None, "request": None, "ask": ask, "tool_calls": calls}
             parsed = state.req
             try:
-                req = plan_request_from(ctx, parsed)
+                req = taste_mod.apply_to_request(plan_request_from(ctx, parsed), ctx.taste)  # 저장된 설문 취향(#471)
             except ToolInputError:
                 req = {**parsed, "lang": "ko" if body.lang == "ko" else "en"}
                 req.setdefault("area", body.area or "jamsil")
