@@ -35,6 +35,7 @@ MIN_WALK_GAIN = 3           # '덜 걷게'는 걷는 시간이 이만큼(분) �
 MIN_CHEAPER = 1000          # '더 싸게'로 줄이는 1인 목표 최소(원)
 BASE_KINDS = ("restaurant", "bar", "cafe", "dessert")
 KIND_KO = {"restaurant": "식당", "bar": "술집", "cafe": "카페", "dessert": "디저트 가게", "spot": "명소"}
+FINISH_SLACK_MIN = 12          # end_by: 마무리 분산 배정이 끝 시각을 미루는 최대 폭(10분) + 여유
 OPS = ("replace_stop", "remove_stop", "add_stop", "budget", "end_by", "less_walking", "home_mode", "keep")
 HOME_MODES = {"subway": "transit", "transit": "transit", "car": "car", "taxi": "taxi"}
 
@@ -410,7 +411,8 @@ def _revise(req: dict, pkg: dict, ops: list[dict], ledger, taken_names) -> dict:
         if has_home:
             stops = pkg["stops"]
             home_min = max(0.0, geo.minutes_between(geo.parse_iso(stops[-2]["depart"]), geo.parse_iso(stops[-1]["arrive"])))
-        q["t_limit"] = min(q["t_limit"], target - timedelta(minutes=home_min))
+        # 마무리의 분산 배정이 끝 시각을 t_limit 뒤 최대 10분까지 미룰 수 있어(router._finish), 그만큼 앞당겨 둔다
+        q["t_limit"] = min(q["t_limit"], target - timedelta(minutes=home_min + FINISH_SLACK_MIN))
         if q["t_limit"] <= q["t0"] + timedelta(minutes=40):
             raise ReviseFail("end_too_early", f"{end_op['time']} 전에 집에 가려면 시간이 너무 빠듯해서 코스를 짤 수 없어요.")
 
