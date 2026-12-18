@@ -23,6 +23,7 @@ from . import alley_score, anywhere, capacity, congestion, data, dispersion, enl
 from . import party, plan_extras, tastefit, weather_pref  # 실내 선호·자차·실시간 지하철(#230)
 from . import activities, bike_live, variety
 from . import place_tier  # 핫플·숨은 핫플 등급과 섞기 규칙(#651)
+from . import voucher  # 정거장마다 금액권(#698)
 from .textutil import fmt_dur
 
 MODES = ("event", "daily", "foreign")
@@ -191,9 +192,11 @@ def _night_close(t0, close_by: str | None):
     return c + timedelta(days=1) if h < 12 else c
 
 
-def _price_of(poi: dict) -> int:
+def _price_of(poi: dict, budget: int | None = None) -> int:
     if activities.is_activity(poi.get("kind")):
         return activities.list_price(poi)
+    if voucher.is_voucher_kind(poi.get("kind")):      # 식당·술집·카페·디저트: 금액권 기본 액면(#698, 참가격 기준)
+        return voucher.default_face(poi.get("kind"), budget)
     base = BASE_PRICE.get(poi.get("kind"), 12000)
     f = 0.85 + 0.35 * (geo.stable_seed(poi.get("id")) % 1000) / 1000.0
     return int(round(base * f / 500.0)) * 500
@@ -406,7 +409,7 @@ def _poi_node_base(q, poi: dict, alley: dict | None, role: str = "poi") -> dict:
     return {"key": str(poi["id"]), "kind": "alley" if role == "poi" else "anchor", "role": role,
             "ref": str(poi["id"]), "name": name, "name_en": textutil.to_english(name), "lat": float(poi["lat"]),
             "lng": float(poi["lng"]), "poi_kind": kind, "biz": poi.get("biz"), "dwell": DWELL.get(kind, 45),
-            "list": _price_of(poi), "alley_code": str(alley["code"]) if alley else poi.get("alley_code"),
+            "list": _price_of(poi, q.get("budget")), "alley_code": str(alley["code"]) if alley else poi.get("alley_code"),
             "alley_name": alley.get("name") if alley else None, "alley_type": alley.get("type") if alley else None,
             "potential": float(alley.get("potential") or 50) if alley else 50.0,
             "res": alley.get("residential_ratio") if alley else None,
@@ -992,13 +995,26 @@ def _items(pkg: dict) -> list[dict]:
         pool_won = (lst - pk) - shop_won
         funded = " · ".join(x for x in (f"가게 {int(round(shop * 100))}%" if shop_won else "",
                                          f"제휴·정책 지원 {int(round((d - shop) * 100))}%" if pool_won else "") if x)
-        nm = activities.item_name(s, lang) if s.get("activity") else \
-            (ITEM_NAME_EN if lang == "en" else ITEM_NAME).get(s.get("poi_kind"), "1인 세트")
+        vc = None
+        if s.get("activity"):
+            nm = activities.item_name(s, lang)
+        elif voucher.is_voucher_kind(s.get("poi_kind")):
+            # 금액권(#698): 액면 안에서 메뉴는 가게에서 자유롭게, 넘는 금액은 가게에서 따로. 할인은 액면에 붙는다.
+            nm = voucher.label(lst, lang)
+            vc = {"face": lst, "options": voucher.options(s.get("poi_kind")), "kind": s.get("poi_kind"),
+                  "line": voucher.LINE_EN if lang == "en" else voucher.LINE_KO}
+        else:
+            nm = (ITEM_NAME_EN if lang == "en" else ITEM_NAME).get(s.get("poi_kind"), "1인 세트")
         it = {"name": nm, "list": lst, "package": pk, "funded_by": funded, "discount_rate": d,
               "shop_rate": shop, "tier": s.get("tier"), "split": {"shop": shop_won, "partner": pool_won}}
+        if vc:
+            it["voucher"] = vc
         s["item"] = it
-        items.append({"name": f"{s['name']} · {nm}", "list": lst, "package": pk, "funded_by": funded,
-                      "split": it["split"], "tier": s.get("tier")})
+        row = {"name": f"{s['name']} · {nm}", "list": lst, "package": pk, "funded_by": funded,
+               "split": it["split"], "tier": s.get("tier"), "order": s.get("order")}
+        if vc:
+            row["voucher"] = vc
+        items.append(row)
     if any(lg.get("mode") == "bike" for lg in pkg["legs"]):
         items.append({"name": "따릉이 1시간권", "list": 1000, "package": 0, "funded_by": "제휴·정책 지원"})
     items.append({"name": "서비스 이용료", "list": 0, "package": SERVICE_FEE.get(pkg["mode"], 1500), "funded_by": ""})

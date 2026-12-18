@@ -194,6 +194,8 @@ class BookingBody(BaseModel):
     home_option: int | None = Field(None, ge=0, le=9)
     # 고른 귀가 수단. 번호가 가리키는 선택지와 다르면 이 수단의 선택지를 찾는다(자차·택시는 home_plan.car·taxi 로 만든다).
     home_kind: Literal["transit", "taxi", "car"] | None = None
+    # 정거장 번호 → 고른 금액권 액면(#698). 선택지에 없는 값은 무시하고 엔진 기본 액면을 쓴다.
+    vouchers: dict[str, int] | None = Field(None, max_length=8)
 
 
 class PayBody(BaseModel):
@@ -482,6 +484,8 @@ def request_fingerprint(body: "BookingBody") -> str:
         parts.append(body.home_option)
     if body.home_kind is not None:
         parts.append(body.home_kind)
+    if body.vouchers:
+        parts.append(sorted((str(k), int(v)) for k, v in body.vouchers.items()))
     raw = json.dumps(parts, ensure_ascii=False)
     return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
@@ -943,7 +947,10 @@ def snapshot_package(store: Store, event_id: str, pkg: dict, party: int, req: di
         stops.append({"index": i, "shop_id": shop["id"], "name": (s.get("name") or shop["name"]) if en else real_stop_name(s),
                       "category": _kind_en(s) if en else stop_category(s), "alley_name": s.get("alley_name"),
                       "tier": s.get("tier"),   # 핫플·숨은 핫플(#651), 내 예약 종류 줄에 글자로
-                      "item": item.get("name"), "eta": s.get("arrive"), "lat": s.get("lat"), "lng": s.get("lng"),
+                      "item": item.get("name"), "poi_kind": s.get("poi_kind"),
+                      **({"voucher_face": int(item["voucher"].get("face") or item.get("list") or 0),
+                          "paid_won": int(item.get("package") or 0)} if item.get("voucher") else {}),
+                      "eta": s.get("arrive"), "lat": s.get("lat"), "lng": s.get("lng"),
                       "discount_won": max(0, int(item.get("list", 0)) - int(item.get("package", 0))) * party})
     p = pkg.get("price") or {}
     per = bool(p.get("per_person", True))
@@ -1095,6 +1102,9 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         from .home_upgrade import upgrade_package   # 귀가 구간이 아직 자체 라우터면 예약 전에 실제 경로로(저장본이 예약 스냅샷이 된다)
         pkg = upgrade_package(store, body.plan_id, body.package_id) or pkg
         pkg = apply_home_option(pkg, body.home_option, body.home_kind)
+        if body.vouchers:                       # 상세에서 고른 금액권 액면(#698): 서버가 같은 규칙으로 값을 다시 센다
+            from engine import voucher as _voucher
+            pkg = _voucher.apply_faces(pkg, body.vouchers)
         req = json.loads(p["request_json"])
         event_id = req.get("event_id") or f"free-{req.get('area')}-{(req.get('start') or '')[:10]}"
         key = request.headers.get("Idempotency-Key")
