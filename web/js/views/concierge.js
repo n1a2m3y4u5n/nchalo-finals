@@ -18,6 +18,7 @@ import { wave } from '../wave.js';
 import { traceHTML, onTraceClick } from '../ai-trace.js';
 import { streamConcierge, createLive, liveHTML } from '../ai-live.js';
 import { DEFAULT_FORM, conditionRows, eventArea, evTitle, formFromRequest, homeName, isConfirmPhrase, isNoShow, openConditions, requestFromForm, showIntent } from '../conditions.js';
+import { agesOf, hasMinor } from '../party.js';
 import { savedHome } from './onboard.js';
 
 // 말랑이(마스코트) 40px 원형 아바타. 모자가 원 위로 살짝 나온다. 장식이라 alt를 비운다. 답을 만드는 동안에는 생각 중 얼굴로 바꾼다.
@@ -247,6 +248,8 @@ function ticketContext(f) {
       if (name) out.home_name = name;
     }
   }
+  // 청소년·어린이가 있으면 연령 구성을 알려 준다(#379): 서버가 인원을 다시 묻지 않고 술집·늦은 귀가를 피한다. 어른만이면 지금처럼 묻는다
+  if (f && f.party_ages && hasMinor(f.party_ages)) out.party_ages = agesOf(f);
   const ab = (f && (f.arrive_by || f.arriveBy)) || getState().arrive_by;
   if (typeof ab === 'string' && ab) out.arrive_by = ab;
   return out;

@@ -13,6 +13,7 @@ import { wave } from '../wave.js';
 import { prefLineHTML, origToggleHTML, noneHTML, bindPref, playReorder, reorderTo, rectsOf, flipFrom } from '../pref.js';
 import { renderVenueNow } from '../venue-now.js';
 import { runOnboarding } from './onboard.js';
+import { agesOf, bindParty, hasMinor, partyLabel, partyRowsHTML, totalOf } from '../party.js';
 import { emptyBlock, errorBlock, ICON, modeLabel, toast, pickLang, homePlan, soldOutHTML, kindLabel, openSheet, closeSheet, legLabel } from '../ui.js';
 
 const SAMPLE_TEXT = '12월 12일 잠실 콘서트 끝나고 둘이서 3시간, 1인 5만원, 마곡 귀가';
@@ -24,7 +25,7 @@ export function requestSummary(req, events = []) {
   const homeName = h ? (en ? h.en : h.ko).replace(/\s*\(.*\)$/, '') : (req.home_name || (req.home && req.home.name) || null);
   return [
     req.start ? `${dateLabel(req.start)} ${hm(req.start)}` : null,
-    req.party_size ? people(req.party_size) : null,
+    req.party_size ? partyLabel(agesOf(req)) : null,
     req.budget_per_person ? `${t('common.person')} ${won(req.budget_per_person)}` : null,
     homeName ? tt(`${homeName} 귀가`, `home: ${homeName}`) : null,
   ].filter(Boolean).join(' · ');
@@ -278,20 +279,27 @@ function pickRow(p, i, party) {
   </button>`;
 }
 
-/** 인원 바꾸기 시트: 인원만 고쳐 같은 요청으로 다시 계산한다. */
-function openParty(party, onApply) {
+/** 청소년·어린이가 함께일 때 결과가 어떻게 달라졌는지 한 줄(#379). 엔진 규칙과 같다: 술 중심 가게 제외, 어린이는 22:30 귀가 목표(가정). */
+function ageNoteHTML(ages) {
+  if (!hasMinor(ages)) return '';
+  const ko = `청소년·어린이가 함께라서 술 중심 가게(호프·주점·바)는 빼고 짰어요.${ages.child ? ' 귀가는 22시 30분을 목표로 일찍 끝나게 맞췄어요(서비스 가정치).' : ''}`;
+  const en = `With teens or children along, bars and pubs are left out.${ages.child ? ' The plan aims to be home by 10:30 pm (our assumption).' : ''}`;
+  return `<p class="ps-agenote">${esc(tt(ko, en))}</p>`;
+}
+
+/** 인원 바꾸기 시트: 성인·청소년·어린이를 고쳐 같은 요청으로 다시 계산한다(#379). */
+function openParty(ages, onApply) {
   const dlg = openSheet({
     title: tt('인원 바꾸기', 'Change party size'), key: 'party',
-    body: `<div class="stepper" role="group" aria-label="${esc(tt('인원', 'Party size'))}"><button type="button" data-step="-1" aria-label="${esc(tt('한 명 줄이기', 'One fewer'))}">−</button><output aria-live="polite" class="num" data-role="n">${esc(people(party))}</output><button type="button" data-step="1" aria-label="${esc(tt('한 명 늘리기', 'One more'))}">+</button></div><div data-role="err"></div>`,
+    body: `<span class="label" id="pp-l">${esc(tt('인원', 'Party size'))}</span>${partyRowsHTML(ages, 'pp-l')}<div data-role="err"></div>`,
     foot: `<button type="button" class="btn btn-primary btn-cta" data-role="apply">${esc(tt('이 인원으로 다시 계산', 'Recalculate'))}</button>`,
   });
-  let n = party;
-  const out = dlg.querySelector('[data-role="n"]');
-  dlg.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => { n = Math.max(1, Math.min(8, n + Number(b.dataset.step))); out.textContent = people(n); }));
+  const next = { ...ages };
+  bindParty(dlg, next);
   dlg.querySelector('[data-role="apply"]').addEventListener('click', async (e) => {
-    if (n === party) { closeSheet('party'); return; }
+    if (['adult', 'teen', 'child'].every((k) => next[k] === ages[k])) { closeSheet('party'); return; }
     e.currentTarget.disabled = true;
-    try { await onApply(n); closeSheet('party'); } catch (err) { e.currentTarget.disabled = false; errorBlock(dlg.querySelector('[data-role="err"]'), err, () => dlg.querySelector('[data-role="apply"]').click()); }
+    try { await onApply(next); closeSheet('party'); } catch (err) { e.currentTarget.disabled = false; errorBlock(dlg.querySelector('[data-role="err"]'), err, () => dlg.querySelector('[data-role="apply"]').click()); }
   });
 }
 
@@ -379,6 +387,7 @@ export async function render(root) {
     const req = getState().request || {};
     const offerEn = req.lang === 'en' && !en;
     const party = Math.max(1, Number(req.party_size) || 1);
+    const ages = agesOf(req);
     const shown = packages.slice(0, 3);
     if (sel >= shown.length) sel = 0;
     const cur = packages[sel];
@@ -393,11 +402,12 @@ export async function render(root) {
       <ul class="ps-list" aria-label="${esc(tt('동선 목록', 'Routes'))}">${shown.map((p, i) => `<li data-pid="${esc(String(p.id))}">${i === sel ? selCard(p, party) : pickRow(p, i, party)}</li>`).join('')}</ul>
       ${origToggleHTML(packages)}
       <div class="ps-more">${shown.length > 1 ? `<button type="button" class="hs-more" data-role="compare">${esc(tt('모두 비교', 'Compare'))}</button>` : '<span></span>'}<a class="hs-more" href="#/package/${encodeURIComponent(cur.id)}">${esc(tt('동선과 가격 자세히 보기', 'Route and price details'))}</a></div>
+      ${ageNoteHTML(ages)}
       ${noneHTML(packages)}
       ${needsGender(packages) ? genderAskHTML('pk-g', { card: true }) : ''}
       </div>
       <div class="ps-foot">
-        <button type="button" class="ps-party" data-role="party"><span class="ps-pico" aria-hidden="true">${ICON.group}</span><b>${esc(tt(`${people(party)}이 함께 가요`, `${people(party)} going together`))}</b><span class="ps-pc">${esc(tt('인원 바꾸기', 'Change'))}</span><span class="ps-chev" aria-hidden="true">${ICON.chevR}</span></button>
+        <button type="button" class="ps-party" data-role="party"><span class="ps-pico" aria-hidden="true">${ICON.group}</span><b>${esc(tt(`${partyLabel(ages)}이 함께 가요`, `${partyLabel(ages)} going together`))}</b><span class="ps-pc">${esc(tt('인원 바꾸기', 'Change'))}</span><span class="ps-chev" aria-hidden="true">${ICON.chevR}</span></button>
         <div class="ps-cta"><a class="btn btn-primary btn-cta btn-block" data-role="book" href="#/book/${encodeURIComponent(cur.id)}">${esc(total != null ? tt(`${people(party)} ${won(total)} 예약하기`, `Book for ${people(party)} · ${won(total)}`) : tt('이 동선 예약', 'Book this route'))}</a></div>
       </div>`;
     if (firstList) { firstList = false; stagger(body.querySelectorAll('.ps-list > li')); } // 처음 한 번만 차례로(고를 때마다 다시 움직이지 않는다)
@@ -409,7 +419,7 @@ export async function render(root) {
       body.querySelector('.ps-card')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }));
     body.querySelector('[data-role="compare"]')?.addEventListener('click', () => openCompare(shown, party, (i) => { sel = i; setState({ pick: sel }); draw(getState().packages); drawMap(getState().packages); }));
-    body.querySelector('[data-role="party"]').addEventListener('click', () => openParty(party, replanWithParty));
+    body.querySelector('[data-role="party"]').addEventListener('click', () => openParty(ages, replanWithParty));
     bindPref(body, packages, { onOrder: reorder, onRetaste: retaste });
     fillVenueNow(body.querySelector('[data-role="venue-now"]'), req);
     playReorder(body, packages); // 새 목록 처음 한 번: 엔진 순서 자리 → 취향 순서 자리(확인 14 · 2차)
@@ -470,13 +480,14 @@ export async function render(root) {
   const onTaste = () => { replanSame(); };
   window.addEventListener('nchalo:taste', onTaste);
   /** 인원만 바꿔 같은 요청을 다시 계산한다(성별 다시 묻기와 같은 길). */
-  async function replanWithParty(n) {
+  async function replanWithParty(a) {
     const cur = getState();
-    const req = { ...(cur.request || {}), party_size: n };
+    const n = totalOf(a);
+    const req = { ...(cur.request || {}), party_size: n, party_ages: { ...a } };
     delete req.parsed;
     const res = await wave(() => api.post('/api/plan', req), 'plan');
     const pkgs = (res && res.packages) || [];
-    setState({ request: res.request || req, packages: pkgs, form: { ...(cur.form || {}), party_size: n } });
+    setState({ request: res.request || req, packages: pkgs, form: { ...(cur.form || {}), party_size: n, party_ages: { ...a } } });
     draw(pkgs);
     drawMap(pkgs);
     root.querySelector('[data-role="h1"]')?.focus({ preventScroll: true });
