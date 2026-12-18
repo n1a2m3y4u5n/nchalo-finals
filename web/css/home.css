@@ -470,3 +470,12 @@ body[data-route="packages"].staged .canvas { padding-bottom: 0; }
 .hm-d { margin: 2px 0 0; font-size: 15px; font-weight: 400; line-height: 1.5; color: var(--nc-text); overflow-wrap: anywhere; }
 .hm-lm { margin: 4px 0 0; padding-top: 12px; border-top: 1px solid var(--nc-border); font-size: 15px; line-height: 1.5; color: var(--nc-text); }
 .hm-src { margin: 4px 0 0; font-size: 15px; line-height: 1.5; color: var(--nc-text); }
+/* 대중교통 길 순서(#459) */
+.hm-steps { margin: 10px 0 0; border-top: 1px solid var(--nc-border); padding-top: 8px; }
+.hm-steps > summary { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; cursor: pointer; list-style: none; font-size: 15px; min-height: 44px; align-content: center; }
+.hm-steps > summary::-webkit-details-marker { display: none; }
+.hm-steps > summary b { color: var(--nc-text); }
+.hm-steps > summary span { color: var(--nc-text-muted); }
+.hm-steps > summary::after { content: '▾'; margin-left: auto; color: var(--nc-text-muted); }
+.hm-steps[open] > summary::after { content: '▴'; }
+.hm-steps .tr-legs { margin-top: 4px; }

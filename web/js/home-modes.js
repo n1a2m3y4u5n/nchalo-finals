@@ -5,6 +5,7 @@
 import { tt } from './i18n.js';
 import { esc } from './format.js';
 import { extMapsHTML, estimateNote } from './ext-maps.js';
+import { homeRoute, legsHTML } from './move-transit.js';
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const m0 = (v) => Math.round(v);
@@ -69,7 +70,16 @@ function extLinksHTML(pkg, hp) {
   return extMapsHTML({ name: from.name, lat: from.lat, lng: from.lng }, { name: tt('집', 'Home'), lat: home.lat, lng: home.lng }, approx ? estimateNote('approx') : (secs.some((x) => x && x.mode === 'bus') ? estimateNote(r.source) : ''));
 }
 
-export function homeModesHTML(pkg) {
+/** 대중교통 길 순서(#459): 서버 route.sections 가 있으면 이동 화면과 같은 세로 구간 목록(도보 → 9호선 → 환승 → 버스 …). */
+function stepsHTML(pkg, hp, open) {
+  const hr = homeRoute({ package: pkg }, hp);
+  if (!hr || !hr.real) return '';
+  const r = hp.route || {};
+  const sum = r.transfer_text || tt('길 순서', 'Steps');
+  return `<details class="hm-steps"${open ? ' open' : ''}><summary><b>${esc(tt('대중교통 길 순서', 'Transit steps'))}</b><span>${esc(sum)}</span></summary>${legsHTML({ ...hr, ext: null })}</details>`;
+}
+
+export function homeModesHTML(pkg, { open = true } = {}) {
   const hp = homePlanOf(pkg);
   const modes = homeModes(hp);
   if (modes.length < 2) return '';
@@ -81,6 +91,7 @@ export function homeModesHTML(pkg) {
   return `<section class="hm" aria-label="${esc(tt('집까지 가는 방법', 'Ways home'))}">
     <h3 class="hm-h">${esc(tt('집까지 가는 방법', 'Ways home'))}</h3>
     <ul class="hm-list">${modes.map(row).join('')}</ul>
+    ${stepsHTML(pkg, hp, open)}
     ${lmText ? `<p class="hm-lm">${esc(lmText)}${lm.note ? ` ${esc(lm.note)}` : ''}</p>` : ''}
     ${carSrc ? `<p class="hm-src">${esc(carSrc)}</p>` : ''}
     ${extLinksHTML(pkg, hp)}

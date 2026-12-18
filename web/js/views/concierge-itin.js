@@ -169,7 +169,7 @@ export function itinHTML(pkg, i, { more = '', party = null, sources = 0 } = {}) 
         <ol class="ci-list">${rows.join('')}</ol>
         <div class="ci-sum">${sources > 0 ? `<span class="ci-src-n">${ico('doc')}${esc(tt(`자료 ${sources}곳`, `${sources} sources`))}</span>` : '<span></span>'}
           <button type="button" class="ci-more" data-itin-route="${i}" aria-haspopup="dialog">${esc(tt('길 단계 보기', 'Route steps'))}${ico('chevR')}</button></div>
-        ${homeModesHTML(pkg)}
+        ${homeModesHTML(pkg, { open: false })}
       </div>
     </div>
     <a class="ci-go" href="#/package/${encodeURIComponent(pkg.id)}" data-open="${esc(pkg.id)}" data-msg="${i}">${esc(tt('이 코스로 정하기', 'Choose this plan'))}</a>
