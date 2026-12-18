@@ -594,12 +594,22 @@ def _home_station(ll: tuple[float, float]) -> tuple[dict | None, float | None]:
     return st, round(_geo.walk_minutes((st["lat"], st["lng"]), ll))
 
 
+def _geo_dist(a: tuple[float, float], b: tuple[float, float]) -> float:
+    from engine import geo as _geo
+    return _geo.dist_km(a, b)
+
+
+def _geo_route_factor() -> float:
+    from engine import geo as _geo
+    return _geo.ROUTE_FACTOR
+
+
 def home_of(pkg: dict, req: dict | None = None, given: dict | None = None, given_name: str | None = None) -> dict | None:
     """탑승권 도착지(집) {name, label:'집', lat, lng, arrive(HH:MM), arrive_iso, station?, walk_min?} (확인 10).
 
     어디서: 예약 요청의 home/home_name → plan 요청(req)의 home/home_name → 계획의 'home' 정거장. 좌표도 이름도 없으면 None
-    (막차 역을 도착지로 지어내지 않는다). 도착 시각 = 막차 시각 + 지하철 이동(직선×1.3, 시속 30km) + 내린 역에서 집까지 걸음.
-    막차로 가지 않는 귀가(택시 등)는 계획의 집 정거장 도착 시각을 쓴다."""
+    (막차 역을 도착지로 지어내지 않는다). 도착 시각 = 계획의 집 정거장 도착 시각(plan 한 곳).
+    계획의 집 정거장 도착 시각이 있으면 그대로 쓴다(화면마다 같은 값). 없을 때만 막차 기준 추정."""
     req = req or {}
     en = (pkg.get("meta") or {}).get("lang") == "en"
     stop = next((s for s in reversed(pkg.get("stops") or []) if isinstance(s, dict) and s.get("kind") == "home"), None)
@@ -624,16 +634,26 @@ def home_of(pkg: dict, req: dict | None = None, given: dict | None = None, given
             if not name:  # 이름을 모르면 가까운 역 동네 이름으로 부른다(마곡나루 → 마곡나루)
                 out["name"] = out["station"]
     out["name"] = out.get("name") or ("Home" if en else "집")
+    # 집 도착 시각의 값은 하나다: 계획(plan)이 집 정거장에 적은 도착 시각. 비교표·탑승권·결제 완료·내 예약이 모두 이 값을 쓴다.
+    # (예전에는 "막차를 탄다"고 가정해 막차 시각 + 이동으로 다시 셈해서 22:32가 01:10으로 바뀌었다.)
+    # 계획의 집과 예약한 집이 다른 곳일 때만(집 정거장이 없거나 1.5km 넘게 떨어짐) 막차 기준으로 추정한다.
     t = None
-    hp = pkg.get("home_plan") or (pkg.get("ride_home") or {}).get("home_plan") or {}
-    d = hp.get("detail") or {}
-    if hp.get("mode") == "subway" and ll and d.get("last_train_iso") and _ll_of(d):
+    stop_ll = _ll_of(stop)
+    same_home = stop is not None and (not ll or not stop_ll or _geo_dist(ll, stop_ll) <= 1.5)
+    if same_home:
         try:
-            from engine import geo as _geo
-            ride = _geo.dist_km(_ll_of(d), ll) * _geo.ROUTE_FACTOR / 30.0 * 60.0
-            t = parse_t(d["last_train_iso"]) + dt.timedelta(minutes=round(ride + (out.get("walk_min") or 10)))
+            t = parse_t(stop.get("arrive"))
         except (TypeError, ValueError):
             t = None
+    if t is None:
+        hp = pkg.get("home_plan") or (pkg.get("ride_home") or {}).get("home_plan") or {}
+        d = hp.get("detail") or {}
+        if hp.get("mode") == "subway" and ll and d.get("last_train_iso") and _ll_of(d):
+            try:
+                ride = _geo_dist(_ll_of(d), ll) * _geo_route_factor() / 30.0 * 60.0
+                t = parse_t(d["last_train_iso"]) + dt.timedelta(minutes=round(ride + (out.get("walk_min") or 10)))
+            except (TypeError, ValueError):
+                t = None
     if t is None and stop:
         try:
             t = parse_t(stop.get("arrive"))
@@ -1419,6 +1439,14 @@ def _sync_home_plan(hp: dict) -> tuple[dict, str | None]:
         hp["detail"] = {**det, "last_train": hm}
         if hp.get("last_train") is not None:
             hp["last_train"] = hm
+    bd = hp.get("binding")  # 막차 바인딩(#318)도 같은 ISO에서: "23:59"가 남아 탑승권마다 막차 시각이 달라지지 않게
+    bhm = _hm(bd.get("last_train_iso")) if isinstance(bd, dict) else None
+    if bhm:
+        chain = bd.get("chain")
+        if isinstance(chain, list) and len(chain) == 1 and isinstance(chain[0], dict):
+            chain = [{**chain[0], "last_train": bhm}]
+        hp["binding"] = {**bd, "last_train": bhm, **({"chain": chain} if isinstance(chain, list) else {})}
+        hm = hm or bhm
     fb = hp.get("fallback")
     fhm = _hm(fb.get("last_train_iso")) if isinstance(fb, dict) else None
     if fhm:

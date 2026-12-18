@@ -7,7 +7,8 @@ import { ICON, openSheet } from './ui.js';
 import { qrSvg } from './qr.js';
 import { api } from './api.js';
 import { stageMap, frame } from './stage.js';
-import { lastTrainBlock, leftText, dayText, ordinal } from './my-ticket.js';
+import { lastTrainBlock, leftText, dayText } from './my-ticket.js';
+import { ordinal, departOf } from './trip.js';
 
 const okT = (iso) => !!iso && !Number.isNaN(new Date(iso).getTime());
 const gateText = (g) => (/출구$/.test(g) ? g : tt(`${g} 출구`, `Exit ${g}`));
@@ -25,11 +26,23 @@ export function headText(iso) {
   return l === tt('지금 출발', 'Leave now') ? tt('지금 출발해요', 'Time to leave') : tt(`출발까지 ${l} 남았어요`, `Leaves in ${l}`);
 }
 
-function titleText(b) {
-  const d = b.departure;
-  if (!d) return tt('공연이 끝나기 전에 주최 측이 출발 시각과 출구를 정해 여기에 띄워요.', 'Before the show ends, the organiser sets your time and exit here.');
-  return headText(d.depart_at) || d.message || '';
+/** 제목 아래 회색 한 줄: "12월 18일 금 · 2명". */
+function subText(b) {
+  const p = b.package;
+  const first = (p.stops || [])[0];
+  const day = departOf(b) || (first && okT(first.eta) ? first.eta : null);
+  return [day ? dayText(day) : '', b.party_size ? people(b.party_size) : ''].filter(Boolean).join(' · ');
 }
+
+/** 탑승권 아래 회색 한 줄: 출발 배정 전에는 안내, 배정 뒤에는 출발까지 남은 시간. */
+function noteText(b) {
+  const d = b.departure;
+  if (!d) return tt('출발 시각과 출구는 공연 끝나기 전에 알려 드려요', 'We will tell you the time and exit before the show ends');
+  return headText(d.depart_at) || fixJosa(d.message || '');
+}
+
+/** 진행선 이름은 한 줄, 최대 6자(넘으면 …). 전체 이름은 아래 일정 목록에 있다. */
+const clip = (n) => { const a = Array.from(String(n || '')); return a.length > 6 ? `${a.slice(0, 6).join('')}…` : a.join(''); };
 
 /** 탑승권 한 줄 일정: 출발 · 가게마다 · 막차. 시각이 없는 칸은 뺀다. */
 function colsOf(b, t0) {
@@ -58,7 +71,7 @@ function blueTicketHTML(b) {
       <p class="pz-brand">${LOGO}<b>${esc(tt('N차로 탑승권', 'N-charo boarding pass'))}</b><span class="pz-date">${esc([day ? dayText(day) : '', b.party_size ? people(b.party_size) : ''].filter(Boolean).join(' · '))}</span></p>
       ${t0 ? `<p class="pz-big num"><b>${esc(hm(t0))}</b><span>${esc(tt('출발', 'Leave'))}</span></p>` : ''}
       ${meet ? `<p class="pz-meet">${esc(meet)}</p>` : ''}
-      ${cols.length > 1 ? `<ol class="pz-cols">${cols.map((c) => `<li><i aria-hidden="true"></i><b class="num">${esc(c.t)}</b><span>${esc(c.n)}</span></li>`).join('')}</ol>` : ''}
+      ${cols.length > 1 ? `<ol class="pz-cols">${cols.map((c) => `<li><i aria-hidden="true"></i><b class="num">${esc(c.t)}</b><span title="${esc(c.n)}">${esc(clip(c.n))}</span></li>`).join('')}</ol>` : ''}
     </div>
     ${live && b.qr ? `<div class="pz-low"><div class="pz-qr" data-qr="${esc(b.qr.url)}"></div><p class="pz-code num">${esc(b.code)}</p><p class="pz-note">${esc(tt('가게에서 이 QR을 보여 주세요', 'Show this QR at the shop'))}</p></div>` : ''}
   </article>`;
@@ -94,7 +107,6 @@ function payHTML(b) {
 
 const fold = (label, value, inner, cls = '') => `<details class="pz-fold ${cls}"><summary><span class="pz-fl">${esc(label)}</span>${value ? `<span class="pz-fv num">${esc(value)}</span>` : ''}<span class="pz-chev">${ICON.chevR}</span></summary><div class="pz-fb">${inner}</div></details>`;
 const cancelBtn = (b) => (b.status === 'confirmed' && !(b.checkins || []).length ? `<button type="button" class="btn-text pz-cancel" data-cancel="${esc(b.booking_id)}">${esc(tt('예약 취소', 'Cancel booking'))}</button>` : '');
-const cancelRow = (b) => (cancelBtn(b) ? fold(tt('예약 취소', 'Cancel booking'), '', `<p class="pz-txt">${esc(tt('취소하면 QR을 더 쓸 수 없어요.', 'The QR stops working.'))}</p>${cancelBtn(b)}`) : '');
 const setHome = (b) => (!(b.package.home && b.package.home.name) && (b.status === 'confirmed' || b.status === 'in_progress')
   ? `<a class="pz-fold pz-link" data-sethome href="#/start"><span class="pz-fl">${esc(tt('집을 정하면 막차를 알려 드려요', 'Set your home to see the last train'))}</span><span class="pz-chev">${ICON.chevR}</span></a>` : '');
 
@@ -103,12 +115,14 @@ export function passHTML(b, { guide = '', warn = '' } = {}) {
   const pr = b.price || {};
   const total = pr.package_total != null ? won(pr.package_total) : '';
   const sched = schedHTML(b);
-  const mobile = fold(sched || !cancelBtn(b) ? tt('일정·결제', 'Schedule and payment') + (cancelBtn(b) ? tt('·예약 취소', ' and cancel') : '') : tt('결제·예약 취소', 'Payment and cancel'), total, `${sched}${payHTML(b)}${cancelBtn(b)}`, 'pz-m');
-  const desk = `${fold(tt('결제와 예약 번호', 'Payment and booking no.'), total, payHTML(b))}${cancelRow(b)}`;
+  const mobile = fold(sched ? tt('일정·결제', 'Schedule and payment') : tt('결제', 'Payment'), total, `${sched}${payHTML(b)}`, 'pz-m');
+  const desk = fold(tt('결제와 예약 번호', 'Payment and booking no.'), total, payHTML(b));
   return `<div class="tk-wrap pz" data-id="${esc(b.booking_id)}">
     <div class="pz-l">
-      <h1 class="pz-title"${b.departure && headText(b.departure.depart_at) ? ` data-left="${esc(b.departure.depart_at)}" data-left-head="1"` : ''}>${esc(fixJosa(titleText(b)))}</h1>
+      <h1 class="pz-title">${esc(tt('오늘 밤 예약', 'Tonight'))}</h1>
+      ${subText(b) ? `<p class="pz-sub">${esc(subText(b))}</p>` : ''}
       ${blueTicketHTML(b)}
+      <p class="pz-note-l"${b.departure && headText(b.departure.depart_at) ? ` data-left="${esc(b.departure.depart_at)}" data-left-head="1"` : ''}>${esc(noteText(b))}</p>
       ${guide}
       ${warn}
     </div>
@@ -117,6 +131,7 @@ export function passHTML(b, { guide = '', warn = '' } = {}) {
       ${sched ? `<div class="pz-card pz-d">${sched}</div>` : ''}
       <div class="pz-card pz-d pz-folds">${desk}</div>
       <div class="pz-card pz-folds pz-mo">${mobile}${setHome(b)}</div>
+      ${cancelBtn(b)}
     </div>
   </div>`;
 }

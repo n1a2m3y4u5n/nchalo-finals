@@ -43,7 +43,7 @@ body.my-ticket { background: var(--tk-bg, #f2f4f6); }
 .tk-sub { font-size: 15px; line-height: 21px; font-weight: 500; color: var(--tk-sub); overflow-wrap: anywhere; }
 .tk-mid { flex: 1 1 0; min-width: 48px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 14px; }
 .tk-line { display: flex; align-items: center; gap: 6px; width: 100%; }
-.tk-line i { flex: 1 1 0; height: 0; border-top: 2px dashed #a9bdf5; }
+.tk-line i { flex: 1 1 0; height: 0; border-top: 2px solid #c9d7ff; }
 .tk-line.prog i:first-child { flex: none; width: 24px; border-top-style: solid; border-color: var(--tk-blue); }
 .tk-dur { font-size: 15px; line-height: 21px; font-weight: 500; color: var(--tk-sub); white-space: nowrap; }
 .tk-sethome {
@@ -59,13 +59,12 @@ body.my-ticket { background: var(--tk-bg, #f2f4f6); }
 .tk-facts > div { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .tk-facts dt { font-size: 15px; line-height: 21px; font-weight: 500; color: var(--tk-sub); }
 .tk-facts dd { margin: 0; font-size: 17px; line-height: 24px; font-weight: 700; white-space: nowrap; }
-.tk-last { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border: 1px solid #dfe7ff; border-radius: 14px; background: #f5f8ff; }
-.tk-last > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.tk-last.plain > div { gap: 6px; }
-.tk-last-h { font-size: 17px; line-height: 24px; font-weight: 700; overflow-wrap: anywhere; }
-.tk-last-s { font-size: 15px; line-height: 21px; font-weight: 500; color: var(--tk-sub); overflow-wrap: anywhere; }
-.tk-last-s b { font-weight: 700; color: var(--tk-blue); }
-.tk-last-t { flex: none; font-size: 30px; line-height: 38px; font-weight: 700; color: var(--tk-blue); }
+.tk-span { margin: 0; font-size: 15px; line-height: 21px; font-weight: 500; color: var(--tk-sub); }
+/* 막차: 상자 없이 구분선 아래 한 줄, 시각만 파랑 */
+.tk-last { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-top: 14px; border-top: 1px solid var(--tk-rule); }
+.tk-last-h { margin: 0; min-width: 0; font-size: 15px; line-height: 21px; font-weight: 500; color: var(--tk-sub); overflow-wrap: anywhere; }
+.tk-last-t { flex: none; font-size: 20px; line-height: 28px; font-weight: 700; color: var(--tk-blue); }
+.tk-flag { font-size: 15px; line-height: 21px; font-weight: 600; color: var(--nc-bad); white-space: nowrap; }
 .tk-order { list-style: none; margin: 0; padding: 0; }
 .tk-order li { position: relative; display: grid; grid-template-columns: 46px 14px minmax(0, 1fr); column-gap: 12px; }
 .tk-order li:not(:last-child)::after { content: ""; position: absolute; left: 64px; top: 16px; bottom: 0; width: 2px; background: var(--tk-rule); }
@@ -76,13 +75,15 @@ body.my-ticket { background: var(--tk-bg, #f2f4f6); }
 .tk-nm b { font-size: 17px; line-height: 22px; font-weight: 700; overflow-wrap: anywhere; }
 .tk-nm span { font-size: 15px; line-height: 21px; font-weight: 500; color: var(--tk-sub); overflow-wrap: anywhere; }
 .tk-order li.end .tk-dot { border-color: var(--tk-ink); }
+.tk-order li.bad .tk-t, .tk-order li.bad .tk-nm span { color: var(--nc-bad); }
+.tk-order li.bad .tk-dot { border-color: var(--nc-bad); }
 .tk-order li.done .tk-dot { border-color: var(--tk-blue); background: var(--tk-blue); }
 .tk-order li.now .tk-t, .tk-order li.now .tk-nm span { color: var(--tk-blue); }
 .tk-order li.now .tk-dot { width: 14px; height: 14px; margin-top: 4px; border: 0; background: var(--tk-blue); box-shadow: 0 0 0 3px #c9d7ff; }
 
 /* 떼는 칸: 파란 바탕, 위쪽 안에 흰 점선, 양쪽 홈은 화면 바탕색 */
 .tk-stub { position: relative; display: flex; align-items: center; gap: 16px; padding: 18px 24px; background: var(--tk-blue); color: #fff; }
-.tk-stub::before { content: ""; position: absolute; left: 24px; right: 24px; top: 8px; border-top: 2px dashed rgba(255, 255, 255, 0.75); }
+.tk-stub::before { content: ""; position: absolute; left: 24px; right: 24px; top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.45); }
 .tk-stub::after { content: ""; position: absolute; inset: -12px -12px auto; height: 24px; background:
   radial-gradient(circle at 12px 12px, var(--tk-page) 11.5px, transparent 12px) left / 24px 24px no-repeat,
   radial-gradient(circle at 12px 12px, var(--tk-page) 11.5px, transparent 12px) right / 24px 24px no-repeat; pointer-events: none; }
@@ -101,9 +102,10 @@ body.my-ticket { background: var(--tk-bg, #f2f4f6); }
 .tk-off .tk-order li .tk-dot { border-color: #b4bac3; }
 .tk-stub-off { flex-direction: column; align-items: stretch; gap: 10px; background: #e9ecf1; color: #4b5563; }
 .tk-stub-off::before { top: 0; border-color: #c3c8d0; }
-.tk-stamp { display: flex; align-items: center; gap: 12px; }
-.tk-stamp i { flex: 1 1 0; height: 2px; background: #d64545; }
-.tk-stamp b { font-size: 22px; line-height: 30px; font-weight: 700; letter-spacing: 6px; color: #d64545; margin-right: -6px; }
+/* 결제 전 탑승권 아래 칸: QR 자리 대신 한 줄 안내 */
+.tk-stub-pre { justify-content: center; padding: 16px 24px; background: #fff; color: #6b7684; border-top: 1px solid var(--tk-rule); }
+.tk-stub-pre::before, .tk-stub-pre::after { content: none; }
+.tk-stub-pre p { margin: 0; font-size: 15px; line-height: 21px; font-weight: 500; text-align: center; }
 .tk-off-note { font-size: 15px; line-height: 21px; font-weight: 500; }
 .tk-off-code { font-size: 15px; line-height: 21px; font-weight: 500; letter-spacing: 1px; }
 .tk-sec { font-size: 20px; line-height: 28px; font-weight: 700; color: #111827; }
@@ -121,7 +123,7 @@ body.my-ticket { background: var(--tk-bg, #f2f4f6); }
   .tk-last-t { font-size: 32px; line-height: 40px; }
   .tk-nm { padding-bottom: 12px; }
   .tk-stub { flex: none; width: 300px; flex-direction: column; justify-content: center; gap: 8px; padding: 28px; text-align: center; }
-  .tk-stub::before { left: 8px; right: auto; top: 24px; bottom: 24px; border-top: 0; border-left: 2px dashed rgba(255, 255, 255, 0.75); }
+  .tk-stub::before { left: 8px; right: auto; top: 24px; bottom: 24px; border-top: 0; border-left: 1px solid rgba(255, 255, 255, 0.45); }
   .tk-stub::after { inset: -12px auto -12px -12px; width: 24px; height: auto; background:
     radial-gradient(circle at 12px 12px, var(--tk-page) 11.5px, transparent 12px) top / 24px 24px no-repeat,
     radial-gradient(circle at 12px 12px, var(--tk-page) 11.5px, transparent 12px) bottom / 24px 24px no-repeat; }
@@ -130,6 +132,8 @@ body.my-ticket { background: var(--tk-bg, #f2f4f6); }
   .tk-code { align-items: center; gap: 8px; }
   .tk-code-v { font-size: 30px; line-height: 38px; letter-spacing: 4px; }
   .tk-stub-off { align-items: stretch; }
+  .tk:has(.tk-stub-pre) { flex-direction: column; }
+  .tk-stub-pre { width: auto; flex-direction: row; padding: 16px 28px; }
   .tk-stub-off::before { left: -1px; border-color: #c3c8d0; }
   .my .tk-col { max-width: 1104px; }
   .my .tk-col > :not([data-role="hero"]):not([data-role="list"]), .my .tk-lead, .my .tk-cards, .my .tk-leg, .my .rv, .my .tk-wrap > .ht-warn, .my .bk { max-width: 720px; }
@@ -225,3 +229,9 @@ body.my-walk .canvas { padding-bottom: 0; }
 .rv-err { margin: 0; font-size: var(--nc-fs-cap); line-height: 1.5; color: var(--nc-bad); }
 .rv-err[hidden] { display: none; }
 .wk-sheet .rv { gap: 8px; padding: 16px 0 0; border-radius: 0; border-top: 1px solid var(--nc-border); background: none; box-shadow: none; }
+
+/* 취소: 위험한 행동은 빨강. 확인 시트의 실행 버튼은 평평한 빨강 */
+.btn-text[data-cancel] { color: var(--nc-bad); }
+.btn-bad { background: var(--nc-bad); color: #fff; box-shadow: none; }
+.btn-bad:hover:not(:disabled) { filter: brightness(0.94); }
+.cx-p { margin: 0; font-size: var(--nc-fs-s); line-height: 1.6; }

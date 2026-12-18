@@ -126,6 +126,10 @@ def test_sync_last_train_unit():
     out = _sync_last_train([pkg])[0]
     assert out["home_plan"]["last_train"] == out["home_plan"]["detail"]["last_train"] == "19:06"
     assert out["ride_home"]["last_train"]["time"] == "19:06" and out["legs"][0]["last_train"] == "19:06"
+    bd = {"home_plan": {"last_train": "23:59", "detail": {"last_train": "23:59", "last_train_iso": "2026-12-16T19:06:05+09:00"},
+                        "binding": {"last_train": "23:59", "last_train_iso": "2026-12-16T19:06:05+09:00", "chain": [{"station": "a", "last_train": "23:59"}]}}}
+    ob = _sync_last_train(bd)["home_plan"]["binding"]
+    assert ob["last_train"] == "19:06" and ob["chain"][0]["last_train"] == "19:06"
     none = {"home_plan": {"last_train": None, "detail": None}}
     assert _sync_last_train(none)["home_plan"]["last_train"] is None
 

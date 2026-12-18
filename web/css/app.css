@@ -1150,5 +1150,6 @@ main:has(.bk-depart:not(.wait)) .bk-alert { position: absolute; width: 1px; heig
 .party-imp-row .ico { width: 22px; height: 22px; color: var(--nc-accent-ink); }
 .party-imp-row > span { flex: 1; min-width: 0; }
 .party-imp-row > b { flex: none; font-weight: 700; }
-.party-imp-sub { margin: 0 0 0 34px; font-size: var(--nc-fs-cap); line-height: 1.5; color: var(--nc-text-muted); }
+.party-imp-fare { margin: 0; padding-top: 4px; font-size: var(--nc-fs-cap); line-height: 1.5; color: var(--nc-text-muted); }
+.party-imp-sub { margin: 0; font-size: var(--nc-fs-cap); line-height: 1.5; color: var(--nc-text-muted); }
 .ps-agenote { margin: 12px 0 0; font-size: var(--nc-fs-s); line-height: 1.55; color: var(--nc-text-sub); }

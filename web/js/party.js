@@ -57,22 +57,24 @@ const GLASS = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable
 const KEY_KO = { adult: '성인', teen: '청소년', child: '어린이' };
 const KEY_EN = { adult: 'adult', teen: 'teen', child: 'child' };
 
-/** "이 인원이면" 상자(확인 20 · A안): 숫자를 고르는 자리에서 요금과 영향이 같이 바뀐다. */
+/**
+ * 인원 아래 안내(확인 20 · A안). 지하철 요금은 결제에 들어가지 않으므로 오른쪽 굵은 금액이 아니라 회색 한 줄로 따로 쓴다.
+ * 청소년·어린이가 함께면 바뀌는 점(술 중심 가게 제외, 어린이 22시 귀가)을 줄로 먼저 보여 준다.
+ */
 export function impactHTML(a) {
   const en = getLang() === 'en';
-  const row = (ico, text, right) => `<li class="party-imp-row">${ico}<span>${esc(text)}</span>${right ? `<b class="num">${esc(right)}</b>` : ''}</li>`;
+  const row = (ico, text) => `<li class="party-imp-row">${ico}<span>${esc(text)}</span></li>`;
   const used = AGE_KEYS.filter((k) => a[k]);
   const rows = [];
   if (hasMinor(a)) {
     rows.push(row(GLASS, tt('술 중심 가게(호프·주점·바)는 빼요', 'Bars and pubs are left out')));
     if (a.child) rows.push(row(ICON.clock, tt('어린이가 있어 22시까지 끝나요', 'Children along: done by 10 pm')));
-    rows.push(row(ICON.train, tt('지하철 한 번 · 나이별 요금', 'One subway ride, by age'), won(fareOf(a))));
-  } else {
-    rows.push(row(ICON.train, tt(`지하철 한 번 · 성인 ${won(FARE.adult)} × ${a.adult}`, `One subway ride, ${won(FARE.adult)} × ${a.adult}`), won(fareOf(a))));
-    rows.push(row(ICON.clock, tt('막차 시각까지 놀 수 있어요', 'You can stay out until the last train')));
   }
+  const fare = hasMinor(a)
+    ? tt(`귀가 지하철은 따로 내요 · 나이별 합계 ${won(fareOf(a))}`, `Subway home is paid separately · ${won(fareOf(a))} in all`)
+    : tt(`귀가 지하철은 따로 내요 · 1인 ${won(FARE.adult)}`, `Subway home is paid separately · ${won(FARE.adult)} each`);
   const sub = hasMinor(a) ? `<p class="party-imp-sub num">${esc(used.map((k) => (en ? `${KEY_EN[k]} ${FARE[k].toLocaleString('en-US')} × ${a[k]}` : (a[k] > 1 ? `${KEY_KO[k]} ${FARE[k].toLocaleString('ko-KR')} × ${a[k]}` : `${KEY_KO[k]} ${FARE[k].toLocaleString('ko-KR')}`))).join(' · '))}</p>` : '';
-  return `<h3 class="party-imp-h">${esc(hasMinor(a) ? tt('이 인원이면 이렇게 바뀌어요', 'What changes with this party') : tt('이 인원이면', 'With this party'))}</h3><ul class="party-imp">${rows.join('')}</ul>${sub}`;
+  return `${rows.length ? `<h3 class="party-imp-h">${esc(tt('이 인원이면 이렇게 바뀌어요', 'What changes with this party'))}</h3><ul class="party-imp">${rows.join('')}</ul>` : ''}<p class="party-imp-fare">${esc(fare)}</p>${sub}`;
 }
 
 /** 나이대 표(확인 20 · A안): 한 장에 세 줄, 줄마다 스테퍼, 동반 규칙은 표 바로 아래, 그 아래 "이 인원이면". root 안의 [data-age] 줄을 bindParty 가 움직인다. */
@@ -86,7 +88,7 @@ export function partyRowsHTML(a, labelId = 'party-l', { impact = true } = {}) {
         <button type="button" data-delta="1" aria-label="${esc(tt(`${ROWS[k][0][0]} 한 명 늘리기`, `One more ${ROWS[k][0][1].toLowerCase()}`))}">${'<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 12h12M12 6v12"/></svg>'}</button>
       </div>
     </div>`).join('')}</div>
-  <p class="party-rule">${ICON.info}<span>${esc(tt('어린이는 성인이나 청소년과 함께 가요. 모두 합쳐 8명까지.', 'Children come with an adult or teen. Up to 8 in all.'))}</span></p>
+  <p class="party-rule">${ICON.info}<span>${esc(tt('어린이는 성인·청소년과 함께 가요. 최대 8명', 'Children come with an adult or teen. Up to 8'))}</span></p>
   ${impact ? `<div class="party-impact" data-party-impact>${impactHTML(a)}</div>` : ''}`;
 }
 

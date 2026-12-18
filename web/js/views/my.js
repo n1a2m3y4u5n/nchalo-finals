@@ -1,7 +1,7 @@
 // 내 예약(#/my, #/my/find): 상태, 출발 안내, QR과 예약 번호, 거점 체크인, 귀가, 예약 번호로 찾기.
 // 15초마다 GET /api/bookings/me를 다시 부르고, 예약의 updated_at이 바뀌면 알림을 띄운다.
 import { t, tt } from '../i18n.js';
-import { esc, wonHTML, hm, dateLabel, people, fmtDur } from '../format.js';
+import { esc, wonHTML, won, hm, dateLabel, people, fmtDur } from '../format.js';
 import { errorBlock, ICON, toast, openSheet, closeSheet, homePlan, homePlanHTML } from '../ui.js';
 import { fixJosa } from '../format.js';
 import { myBookings, lookupBooking, cancelBooking, statusOf, localNoteHTML } from '../booking.js';
@@ -44,7 +44,7 @@ function stopsHTML(b) {
   return `<ol class="bk-stops">${(b.package.stops || []).map((s) => {
     const c = done.get(s.index);
     return `<li class="${c ? 'done' : ''}"><span class="bk-dot" aria-hidden="true">${c ? ICON.check : ''}</span>
-      <span class="bk-stop"><b>${esc(ordinal(s.index + 1))} · ${esc(s.name)}</b><span class="row-sub">${esc([s.alley_name, s.eta ? tt(`${hm(s.eta)} 예정`, `around ${hm(s.eta)}`) : null].filter(Boolean).join(' · '))}</span></span>
+      <span class="bk-stop"><b>${esc(ordinal(s.index))} · ${esc(s.name)}</b><span class="row-sub">${esc([s.alley_name, s.eta ? tt(`${hm(s.eta)} 예정`, `around ${hm(s.eta)}`) : null].filter(Boolean).join(' · '))}</span></span>
       <span class="bk-check num">${c ? `${esc(tt('체크인', 'In'))} ${esc(hm(c.at))}${c.discount_won ? ` · −${wonHTML(c.discount_won)}` : ''}` : esc(tt('체크인 전', 'Not yet'))}</span></li>`;
   }).join('')}</ol>`;
 }
@@ -61,7 +61,7 @@ function cardHTML(b) {
     ${live && b.package.late_for_last_train ? `<p class="ht-warn">${ICON.alert}<span>${esc(lastTrainWarn(b))}</span></p>` : ''}
     ${b.status === 'pending_payment' ? `<a class="btn btn-primary btn-cta btn-block" href="#/book/${encodeURIComponent(b.package.package_id)}/pay/${encodeURIComponent(b.booking_id)}">${esc(tt('결제하기', 'Pay now'))}</a>` : ''}
     ${departHTML(b)}
-    ${live && b.qr ? `<div class="bk-qr"><div data-qr="${esc(b.qr.url)}"></div><p class="bk-code-k">${esc(tt('예약 번호', 'Booking no.'))}</p><p class="bk-code num" aria-hidden="true">${esc(b.code)}</p><p class="bk-qr-note">${esc(tt('거점에서 이 QR을 보여 주세요. 스캔이 안 되면 예약 번호를 알려 주세요.', 'Show this QR at the shop. If it will not scan, read out the booking number.'))}</p></div>` : ''}
+    ${live && b.qr ? `<div class="bk-qr"><div data-qr="${esc(b.qr.url)}"></div><p class="bk-code-k">${esc(tt('예약 번호', 'Booking no.'))}</p><p class="bk-code num" aria-hidden="true">${esc(b.code)}</p><p class="bk-qr-note">${esc(tt('가게에서 이 QR을 보여 주세요. 스캔이 안 되면 예약 번호를 알려 주세요.', 'Show this QR at the shop. If it will not scan, read out the booking number.'))}</p></div>` : ''}
     ${b.status !== 'pending_payment' && (b.package.stops || []).length ? stopsHTML(b) : ''}
     ${reviewsOn ? reviewsHTML(b) : ''}
     ${live || b.status === 'completed' ? homePlanHTML({ ride_home: ride, home_plan: b.package.home_plan || (ride && ride.home_plan), after_last_train: b.package.after_last_train }) : ''}
@@ -74,7 +74,7 @@ const isLive = (b) => b.status === 'confirmed' || b.status === 'in_progress';
 function lastTrainWarn(b) {
   const hp = b.package.home_plan || {};
   const by = hp.leave_by ? hm(hp.leave_by) : null;
-  return by ? tt(`출발이 늦어져 막차를 타려면 ${by}에는 마지막 가게를 나서야 해요. 3차는 짧게 머물러 주세요.`, `Your departure moved; leave the last shop by ${by} for the last train.`)
+  return by ? tt(`출발이 늦어져 막차를 타려면 ${by}에는 마지막 가게를 나서야 해요. 마지막 가게는 짧게 머물러 주세요.`, `Your departure moved; leave the last shop by ${by} for the last train.`)
     : tt('출발이 늦어져 막차 시간이 빠듯해요. 마지막 가게는 짧게 머물러 주세요.', 'Your departure moved; the last train is tight.');
 }
 
@@ -115,7 +115,7 @@ function heroHTML(b) {
 function pastHTML(b, first) {
   return `<div class="tk-wrap" data-id="${esc(b.booking_id)}">
     ${first ? `<h1 class="sr-only">${esc(tt('내 예약', 'My booking'))}</h1>` : ''}
-    <h2 class="tk-sec">${esc(tt('지난 예약', 'Past bookings'))}</h2>
+    <h2 class="tk-sec">${esc(tt('취소한 예약', 'Cancelled bookings'))}</h2>
     ${ticketHTML(b)}
     ${first ? `<a class="btn btn-primary btn-cta btn-block tk-again" href="#/start">${esc(tt('같은 코스로 다시 찾기', 'Find the same course again'))}</a>` : ''}
   </div>`;
@@ -245,10 +245,12 @@ export async function render(root, { params }) {
   }
 
   function askCancel(id) {
+    const bk = known && known.get(id);
+    const paid = bk && bk.price && bk.price.package_total != null ? bk.price.package_total : null;
     const dlg = openSheet({
       title: tt('예약을 취소할까요?', 'Cancel this booking?'),
-      body: `<p>${esc(tt('취소하면 QR을 더 쓸 수 없어요.', 'The QR stops working.'))}</p><div data-role="c-err"></div>`,
-      foot: `<button type="button" class="btn btn-secondary" data-close>${esc(tt('그대로 두기', 'Keep it'))}</button><button type="button" class="btn btn-primary" data-role="do">${esc(tt('예약 취소', 'Cancel booking'))}</button>`,
+      body: `<p class="cx-p">${esc(paid != null ? tt(`${won(paid)}을 모두 돌려 드려요. QR은 더 쓸 수 없어요.`, `You get all ${won(paid)} back. The QR stops working.`) : tt('QR은 더 쓸 수 없어요.', 'The QR stops working.'))}</p><div data-role="c-err"></div>`,
+      foot: `<button type="button" class="btn btn-secondary" data-close>${esc(tt('그대로 두기', 'Keep it'))}</button><button type="button" class="btn btn-bad" data-role="do">${esc(tt('취소하기', 'Cancel it'))}</button>`,
     });
     dlg.querySelector('[data-role="do"]').addEventListener('click', async (e) => {
       e.currentTarget.disabled = true;
