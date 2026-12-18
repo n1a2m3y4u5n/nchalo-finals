@@ -36,6 +36,7 @@ from .errors import ApiError, EngineUnavailable, install_handlers  # noqa: E402
 from .guards import GuardMiddleware, HeadersMiddleware, RateLimitConfig, TokenBucketLimiter  # noqa: E402
 from .ai import register_ai_routes  # noqa: E402  (O8, SPEC-v2)
 from . import anyvenue  # noqa: E402  (#309 서울 어디서나 공연 동선)
+from . import taste as taste_mod  # noqa: E402  (취향 설문 #471)
 from . import geo_search  # noqa: E402  (#375 전국 장소 검색)
 from .external import ServerDeps, register_external_routes  # noqa: E402  (O9, SPEC-v2)
 from .dissolve import register_dissolve_routes  # noqa: E402  (콘솔 해산 시뮬레이션 #283)
@@ -511,6 +512,8 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
     @app.post("/api/plan")
     def plan(body: PlanRequest, request: Request, k: int = Query(3, ge=1, le=5)):
         req = anyvenue.prepare_plan(st, getattr(app.state, "external", None), body.model_dump())  # 서울 공연: 끝 시각·공연장 좌표(#309)
+        sid_for_taste = session_id(booking_store, request)
+        req = taste_mod.apply_to_request(req, preference.get_survey(sid_for_taste))  # 설문의 고른 보기·주관식 키워드를 엔진에(#471)
         if body.area == "auto":  # 서울 어디서나(#226): 3개 지역 안이면 그 지역, 밖이면 임시 지역 기본 모드
             req = st.engine.call("anywhere", "resolve", req)
         else:
