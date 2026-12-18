@@ -68,7 +68,7 @@
    "water_lines": 14
   },
   "script": "pipeline/build_walknet.py",
-  "engine": "engine/walknet.py (A* shortest_path, loop_course), engine/hooks_walknet.py"
+  "engine": "engine/walknet.py (A* shortest_path), engine/hooks_walknet.py"
  },
  {
   "file": "walknet_mapo.json",
@@ -139,7 +139,7 @@
    "water_lines": 16
   },
   "script": "pipeline/build_walknet.py",
-  "engine": "engine/walknet.py (A* shortest_path, loop_course), engine/hooks_walknet.py"
+  "engine": "engine/walknet.py (A* shortest_path), engine/hooks_walknet.py"
  },
  {
   "file": "walknet_yeouido.json",
@@ -210,6 +210,6 @@
    "water_lines": 36
   },
   "script": "pipeline/build_walknet.py",
-  "engine": "engine/walknet.py (A* shortest_path, loop_course), engine/hooks_walknet.py"
+  "engine": "engine/walknet.py (A* shortest_path), engine/hooks_walknet.py"
  }
 ]

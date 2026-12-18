@@ -152,7 +152,7 @@ def form_groups(buyers: list[dict], max_size: int = 4) -> list[dict]
 
 # engine/router.py
 def plan_packages(req: dict, k: int = 3) -> list[dict]
-    # req: {"area","mode":"event|daily|running|foreign","event_id"|None,"start":iso,"duration_min",
+    # req: {"area","mode":"event|daily|foreign","event_id"|None,"start":iso,"duration_min",
     #       "party_size","budget_per_person","prefs":[str],"home":{"lat","lng"}|None,"gender"|None,"lang":"ko|en"}
     # -> Package 목록 (아래 API 스키마 그대로)
 def assign_dispersion(packages: list[dict], n_buyers: int) -> list[dict]   # 슬롯별 순서·출발시각 배정
@@ -164,14 +164,7 @@ def simulate(area: str, event_id: str | None, n_users: int = 500, seed: int = 7)
     #           "alley_gini": float, "ride_match_rate": float, "avg_saving_won": int,
     #           "timeline": [{"t": iso, "anchor": n, "alleys": n, "station": n}]}
 
-# engine/running.py
-def run_course(area: str, start: dict, distance_km: float = 5.0, plogging: bool = True, when: str | None = None) -> dict
-    # {"line": [[lat,lng]], "distance_km", "safety_score" 0~100, "lit_ratio", "bins_near", "toilets", "water",
-    #  "drop_points": [{"poi_id","name","lat","lng","reward_won"}], "notes": [str], "approximate": true}
-
-# engine/plogging.py
-def verify(image_bytes: bytes, meta: dict) -> dict
-    # meta: {"lat","lng","ts","bag_qr","course_id"} -> {"accepted","fill_ratio","reward_won","reasons":[str],"model":"heuristic-v0"}
+# engine/trash.py
 def trash_hotspots(area: str) -> list[dict]   # [{"lat","lng","risk" 0~1,"why":[str]}]
 
 # engine/nlp.py
@@ -197,8 +190,6 @@ FastAPI. `/` 와 정적 파일은 `web/` 을 서빙한다. 모든 응답 JSON, �
 | POST | /api/plan | router req | {"request": req, "packages": [Package]} |
 | POST | /api/simulate | {"area","event_id","n_users"} | simulate 결과 |
 | POST | /api/groups | {"buyers": [...]} | {"groups": [...]} |
-| POST | /api/run-course | {"area","start","distance_km","plogging"} | run_course 결과 |
-| POST | /api/plogging/verify | multipart: photo, meta(JSON 문자열) | verify 결과 |
 | GET | /api/trash-hotspots?area= | | [...] |
 | GET | /api/realtime/{code} | | 실시간 도시데이터 요약. SEOUL_API_KEY 환경변수 있으면 실제 호출, 없으면 POI009만 샘플키 실제 호출, 나머지는 congestion.forecast 결과에 "simulated": true |
 | GET | /api/models | | registry.models() |
@@ -207,10 +198,10 @@ FastAPI. `/` 와 정적 파일은 `web/` 을 서빙한다. 모든 응답 JSON, �
 **Package 스키마**
 ```json
 {"id": "pkg-...", "title": "공연 끝, 송리단길 2차", "mode": "event", "area": "jamsil",
- "stops": [{"order": 1, "kind": "anchor|alley|run|home", "ref": "POI109|3110xxx|poi id", "name": "...", "lat": 0, "lng": 0,
+ "stops": [{"order": 1, "kind": "anchor|alley|home", "ref": "POI109|3110xxx|poi id", "name": "...", "lat": 0, "lng": 0,
             "arrive": "iso", "depart": "iso", "congestion": {"level": "...", "index": 0.0},
             "item": {"name": "1인 세트", "list": 22000, "package": 17600, "funded_by": "가게 20%"} }],
- "legs": [{"from": 1, "to": 2, "mode": "walk|bike|run|bus|taxi_share", "minutes": 12, "distance_km": 0.9, "line": [[0,0]]}],
+ "legs": [{"from": 1, "to": 2, "mode": "walk|bike|bus|taxi_share", "minutes": 12, "distance_km": 0.9, "line": [[0,0]]}],
  "price": {"list_total": 69000, "package_total": 41700, "saving": 27300, "saving_rate": 0.4, "breakdown": []},
  "ride_home": {"group_size": 3, "vehicle": "중형", "depart": "iso", "fare_solo": 39000, "fare_each": 17000, "end_alley": "..."},
  "dispersion": {"slot": "B→A→C", "start_offset_min": 15, "why": "..."},
@@ -221,7 +212,7 @@ FastAPI. `/` 와 정적 파일은 `web/` 을 서빙한다. 모든 응답 JSON, �
 
 - 빌드 도구 없음. `index.html` + ES 모듈 JS + CSS. 외부 라이브러리는 CDN(cdnjs/unpkg/jsdelivr, 버전 고정): Leaflet 1.9.4, Chart.js 4.4.x. 지도 타일은 OpenStreetMap 또는 CARTO(출처 표기).
 - API 베이스는 같은 출처(`/api/...`). `?mock=1` 이면 `web/mock/*.json` 으로 동작(D가 SPEC 스키마대로 목 데이터 작성).
-- 모바일 우선(360px~), 한국어. 화면: ① 시작(자연어 입력 + 모드 칩: 공연·경기 / 러닝·플로깅 / 데일리 / 외국인, 인원, 예산, 귀가 동네) ② 패키지 3개 카드(단품 합계 vs 패키지, 절감액, 혼잡 배지, 귀가 동승) ③ 상세(지도 동선, 시간표, 귀가 그룹, 분산 슬롯, 데이터 출처) ④ 러닝·플로깅(코스 지도, 안전 점수, 반납 가게, 사진 인증 업로드) ⑤ 정책·상권 대시보드(골목 잠재력 지도, 분산 시뮬레이션 기존 vs N차로 차트, 쓰레기 위험 지도, 모델 목록) ⑥ 데이터 출처.
+- 모바일 우선(360px~), 한국어. 화면: ① 시작(자연어 입력 + 모드 칩: 공연·경기 / 데일리 / 외국인, 인원, 예산, 귀가 동네) ② 패키지 3개 카드(단품 합계 vs 패키지, 절감액, 혼잡 배지, 귀가 동승) ③ 상세(지도 동선, 시간표, 귀가 그룹, 분산 슬롯, 데이터 출처) ④ 정책·상권 대시보드(골목 잠재력 지도, 분산 시뮬레이션 기존 vs N차로 차트, 쓰레기 위험 지도, 모델 목록) ⑤ 데이터 출처.
 - "시뮬레이션", "샘플 데이터", "가정치"인 값은 화면에 그렇게 표시한다.
 
 ## 7. 배포 (C 소유)

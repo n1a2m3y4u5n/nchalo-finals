@@ -4,7 +4,7 @@
 
 ## 0. 원칙
 
-- **기존 파일 수정 금지 기간:** 1단계 엔진 담당(B)이 `engine/` 테스트를 마무리하는 동안에는 `engine/`의 기존 파일을 고치지 않는다. 새 파일만 만든다. 기존 라우터·가격·러닝에 연결하는 코드는 각자 **`engine/hooks_<이름>.py`** 같은 새 파일에 "연결 함수"로 써 두고, 오케스트레이터가 B 완료 후 통합한다(또는 통합 지시를 따로 보낸다).
+- **기존 파일 수정 금지 기간:** 1단계 엔진 담당(B)이 `engine/` 테스트를 마무리하는 동안에는 `engine/`의 기존 파일을 고치지 않는다. 새 파일만 만든다. 기존 라우터·가격에 연결하는 코드는 각자 **`engine/hooks_<이름>.py`** 같은 새 파일에 "연결 함수"로 써 두고, 오케스트레이터가 B 완료 후 통합한다(또는 통합 지시를 따로 보낸다).
 - 환경 제약은 SPEC §0 그대로(venv 금지, `python -P`, 웹 검색 불가, 다운로드는 `pipeline/raw/` 또는 자기 raw 폴더).
 - 모든 새 기능은 **외부 키가 없어도 동작**해야 한다(규칙 기반·저장 데이터로 대체하고 응답에 `"fallback": true`).
 - 결과는 테스트와 함께. 화면에 보일 숫자는 출처 데이터 ID를 같이 돌려준다.
@@ -20,7 +20,7 @@
 | O5 | 귀가 그룹 우선 역산 경로(GFBR) 벤치마크 | 자체 알고리즘 검증 | H | 구현 |
 | O6 | 퇴장 파동 스케줄러: 역 처리용량 기반 구역별 퇴장 시각 최적화 | 자체 알고리즘 | H | 구현 |
 | O7 | 실제 보행 네트워크(OSM) + 밝은 길 최단경로 | 외부 데이터 + 알고리즘 | I | 구현 |
-| O8 | Claude AI 컨시어지(도구 호출) + 비전 플로깅 인증 + 다국어 | 외부 AI API | J | 구현(키 없으면 대체) |
+| O8 | Claude AI 컨시어지(도구 호출) + 다국어 | 외부 AI API | J | 구현(키 없으면 대체) |
 | O9 | 외부 데이터 어댑터: KOPIS, 기상청 단기예보, 관광공사 집중률, 네이버 데이터랩 | 외부 데이터 | J | 어댑터 구현(키 필요) |
 | O10 | 업리프트·밴딧 할인 학습 | 자체 ML | 문서 | 기획(로드맵) |
 
@@ -43,13 +43,12 @@
 ### O7 (I): `pipeline/build_walknet.py`, `engine/walknet.py`, `data/walknet_<area>.json`
 - Overpass API(`https://overpass-api.de/api/interpreter`)로 세 지역 bbox(SPEC §2)의 보행 가능 도로(highway=footway, path, pedestrian, residential, living_street, service, tertiary, secondary, primary, unclassified, steps, cycleway(보행 허용)) 노드·간선을 받는다. 요청은 지역당 1회, 실패 시 bbox를 나눠 재시도, 1초 이상 간격. 원본은 `pipeline/raw/osm/`.
 - 간선에 길이, 가로등 밀도(safety.streetlights 격자), 안심귀갓길 근접, 공원·하천 여부를 붙인다. 지역당 파일 5MB 이하(좌표 반올림, 단순화, 차수 2 노드 축약).
-- 함수: `shortest_path(area, a, b, mode='walk'|'run'|'night_safe') -> dict` (line, distance_km, minutes, lit_ratio), `loop_course(area, start, distance_km, prefer='lit') -> dict` (실제 도로 위 루프). A* + 비용 = 길이 × (1 + 어두움 벌점 + 차도 벌점).
-- 연결 함수(`engine/hooks_walknet.py`): router의 도보 구간, running.run_course를 실제 경로로 교체하는 래퍼. B 완료 후 통합. OSM 출처 표기 "© OpenStreetMap contributors (ODbL)"을 `data/sources.json` 추가분(`data/sources_v2.json`)에 적는다.
+- 함수: `shortest_path(area, a, b, mode='walk'|'night_safe') -> dict` (line, distance_km, minutes, lit_ratio). A* + 비용 = 길이 × (1 + 어두움 벌점 + 차도 벌점).
+- 연결 함수(`engine/hooks_walknet.py`): router의 도보 구간을 실제 경로로 교체하는 래퍼. B 완료 후 통합. OSM 출처 표기 "© OpenStreetMap contributors (ODbL)"을 `data/sources.json` 추가분(`data/sources_v2.json`)에 적는다.
 
 ### O8·O9 (J): `server/ai.py`, `server/external.py`, 새 엔드포인트
 - **먼저 `claude-api` 스킬을 Skill 도구로 불러 읽고** 그대로 따른다. 모델은 환경변수 `NCHALO_MODEL`(기본 `claude-sonnet-5-5`), 가벼운 작업은 `claude-haiku-5-5`. 키는 `ANTHROPIC_API_KEY`. 키가 없으면 모든 AI 기능은 규칙 기반으로 대체하고 `"fallback": true`.
-- **O8 컨시어지:** `POST /api/concierge` `{messages:[{role,content}], area?, lang?}` → Claude 도구 호출로 `engine.nlp.parse_request`, `engine.router.plan_packages`, `engine.congestion.forecast`, `engine.running.run_course` 등을 실행하고, 패키지 + 자연어 설명을 돌려준다. 도구 정의는 엔진 함수 시그니처(SPEC §4)에서 만든다. 응답 `{reply, packages?, tool_calls:[...], model, fallback}`. 다국어(ko/en/ja/zh) 지원.
-- **비전 플로깅:** `POST /api/plogging/verify-ai` multipart(photo, meta) → Claude 비전으로 "쓰레기 봉투인지, 채움 정도, 의심 요소" 판별 + 기존 `engine.plogging.verify` 규칙 결과와 결합. 키 없으면 기존 결과만.
+- **O8 컨시어지:** `POST /api/concierge` `{messages:[{role,content}], area?, lang?}` → Claude 도구 호출로 `engine.nlp.parse_request`, `engine.router.plan_packages`, `engine.congestion.forecast` 등을 실행하고, 패키지 + 자연어 설명을 돌려준다. 도구 정의는 엔진 함수 시그니처(SPEC §4)에서 만든다. 응답 `{reply, packages?, tool_calls:[...], model, fallback}`. 다국어(ko/en/ja/zh) 지원.
 - **가게 소개·리뷰 요약:** `POST /api/ai/describe-alley` `{code}` → 골목 데이터(업종 구성, 야간 비중, 이유)로 짧은 소개 문구(한·영). 키 없으면 템플릿 문장.
 - **O9 어댑터(`server/external.py`):** 환경변수 키가 있으면 호출, 없으면 저장 데이터·샘플로 대체. ① KOPIS 공연목록·예매상황판(`KOPIS_API_KEY`) → 행사 목록 보강 ② 기상청 단기예보(`DATA_GO_KR_KEY`, 공공데이터포털 15084084) → 강수·기온으로 우천·한파 대안 플래그 ③ 한국관광공사 집중률 예측(`DATA_GO_KR_KEY`) ④ 네이버 데이터랩 검색어 트렌드(`NAVER_CLIENT_ID/SECRET`) → 골목 이름 검색 추세로 "버즈-매출 괴리 지수"(검색은 오르는데 야간 매출 비중은 낮은 골목 = 다음에 뜰 골목). 엔드포인트 `GET /api/external/status`(어떤 키가 설정됐는지), `GET /api/external/weather?area=`, `GET /api/external/buzz?area=`.
 - 서버 테스트(`server/tests/test_ai.py`, `test_external.py`)는 네트워크 없이 모킹으로. 기존 54개 테스트가 계속 통과해야 한다.

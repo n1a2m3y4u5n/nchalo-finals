@@ -17,7 +17,7 @@
 - `POST /api/plan`: 조건 → 패키지 3안(동선, 가격, 귀가). 오리엔티어링 휴리스틱 + 실데이터, 실동작. 새 흐름의 중심.
 - `POST /api/groups`: 귀가 동승 조 편성. 제약 기반 군집, 실동작.
 - `POST /api/route`: 걷기 경로. walknet(잠실·마포·여의도) 기반, 실동작. 첫 호출이 느리다(walknet 미예열).
-- `POST /api/concierge`, `/api/plogging/verify-ai`: Claude 컨시어지·사진 인증. (`/api/ai/describe-alley`는 서버에만 있고 화면이 부르지 않는다.) 키가 있으면 실동작, 없으면 규칙 기반으로 대신한다.
+- `POST /api/concierge`: Claude 컨시어지. (`/api/ai/describe-alley`는 서버에만 있고 화면이 부르지 않는다.) 키가 있으면 실동작, 없으면 규칙 기반으로 대신한다.
 - `GET /api/alleys`, `/api/areas`, `/api/events`, `/api/places`: 기준 데이터 조회.
 
 주최사 화면에 쓰이는 것
@@ -29,12 +29,11 @@
 - `GET /api/models`, `/api/sources`, `/api/health`: 모델·출처·상태.
 
 새 흐름과 관계가 적은 것
-- `POST /api/run-course`, `/api/plogging/verify`: 러닝·플로깅 부가 기능. 정리 후보. `GET /api/trash-hotspots`는 콘솔 overview·live도 부르므로 남긴다.
 
 ## 3. 엔진 모델 12개 상태
 
 - 실동작(implemented) 7개: 골목 야간 잠재력(GBM, CV R² 0.54), 택시 요금, 동승 그룹, 패키지 동선, 귀가 역산 분산, 분산 시뮬레이터, 자연어 파서. 퇴장 파동은 모델 목록에는 없지만 v2 API로 실동작한다.
-- 휴리스틱 5개: 앵커 혼잡 예측, 동적 할인, 러닝 코스, 플로깅 사진 인증, 쓰레기 위험 지도
+- 휴리스틱 3개: 앵커 혼잡 예측, 동적 할인, 쓰레기 위험 지도
 - 앵커 혼잡 예측(`engine/congestion.py`)은 규칙 기반이다. #4 ML 베이스라인이 이것을 대체하거나 보강할 자리다.
 
 ## 4. 새 기준에 비해 없는 것
@@ -85,7 +84,7 @@ API 초안
 ## 7. web 점검(#13)과 맞춰 볼 것
 
 - 화면 쪽에서 필요한 API 목록과 5절 초안의 차이
-- 러닝·플로깅, 컨시어지를 새 흐름에 남길지
+- 컨시어지를 새 흐름에 남길지
 - 주최사 콘솔 8개 뷰 중 본선 시연에 남길 것
 
 ## 8. #13 검토 반영 (12-15)

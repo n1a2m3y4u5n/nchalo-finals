@@ -756,7 +756,7 @@ def write_sources(results: dict) -> None:
             "built_at": obj.get("built_at"),
             "stats": obj.get("stats"),
             "script": "pipeline/build_walknet.py",
-            "engine": "engine/walknet.py (A* shortest_path, loop_course), engine/hooks_walknet.py",
+            "engine": "engine/walknet.py (A* shortest_path), engine/hooks_walknet.py",
         })
     f.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
     log(f"wrote {f.relative_to(APP)}")
