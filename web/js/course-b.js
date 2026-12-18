@@ -7,6 +7,7 @@ import { esc, won, hm, fmtDur, priceHTML, euro } from './format.js';
 import { lineColor } from './line-color.js';
 import { stopKind } from './routes-map.js';
 import { stopName } from './place-sheet.js';
+import { GLYPH } from './mode-marks.js';
 
 const GREY = '#C2C7D1';
 const TAXI = '#DB990D';
@@ -115,7 +116,7 @@ function homeRows(o, lastShop) {
     if (s.mode === 'walk' || s.mode === 'bike') {
       const d = dist(s.distance_m);
       const m = Math.max(1, Math.round(Number(s.minutes) || 0));
-      rows.push({ type: 'move', seg: segOf(s), body: `<p class="cb-mv">${esc(s.mode === 'bike' ? tt(`따릉이 ${fmtDur(m)}`, `Bike ${fmtDur(m)}`) : tt(`걸어서 ${fmtDur(m)}`, `Walk ${fmtDur(m)}`))}${d ? ` · ${esc(d)}` : ''}</p>` });
+      rows.push({ type: 'move', mode: s.mode, seg: segOf(s), body: `<p class="cb-mv">${esc(s.mode === 'bike' ? tt(`따릉이 ${fmtDur(m)}`, `Bike ${fmtDur(m)}`) : tt(`걷기 ${fmtDur(m)}`, `Walk ${fmtDur(m)}`))}${d ? ` · ${esc(d)}` : ''}</p>` });
       return;
     }
     if (!RIDE.has(s.mode)) return;
@@ -128,22 +129,22 @@ function homeRows(o, lastShop) {
     else if (!(prev && prev.merged)) {
       const place = s.mode === 'subway' ? stn(s.from_name) : (s.from_name || '');
       const verb = s.mode === 'taxi' ? tt('택시 타요', 'take a taxi') : tt(`${name} 타요`, `board ${name}`);
-      rows.push({ type: 'stop', mk: 'stn', color, t: iso(at[i]), seg: segOf(s), body: `<p class="cb-nm">${place ? `<b>${esc(place)}</b> · ` : ''}${esc(verb)}</p>` });
+      rows.push({ type: 'stop', mk: 'stn', color, t: iso(at[i]), seg: segOf(s), right: firstRide && o.last_departure && s.mode !== 'taxi' ? tt(`막차 ${o.last_departure}`, `last ${o.last_departure}`) : '', body: `<p class="cb-nm">${place ? `<b>${esc(place)}</b> · ` : ''}${esc(verb)}</p>` });
     } else prev.seg = segOf(s);
     // 탄 구간
     const lines = [];
     if (s.mode === 'taxi') {
       const m = Math.round(Number(s.minutes) || 0);
       const fare = isNum(o.fare_won) ? `${o.fare_approx || o.source === 'estimate' ? tt('약 ', 'about ') : ''}${won(o.fare_won)}` : '';
-      lines.push(`<p class="cb-ln"><b style="color:${ink(color)}">${esc(name)}</b> ${esc([m ? tt(`약 ${fmtDur(m)}`, `about ${fmtDur(m)}`) : '', fare].filter(Boolean).join(' · '))}</p>`);
+      lines.push(`<p class="cb-ln"><b style="color:${ink(color)}">${esc(name)}</b> · ${esc([m ? tt(`약 ${fmtDur(m)}`, `about ${fmtDur(m)}`) : '', fare].filter(Boolean).join(' · '))}</p>`);
     } else {
       const dir = s.direction ? tt(`${bare(s.direction)} 방면`, `towards ${bare(s.direction)}`) : '';
-      lines.push(`<p class="cb-ln"><b style="color:${ink(color)}">${esc(name)}</b>${dir ? ` ${esc(dir)}` : ''}</p>`);
-      if (s.from_name && s.to_name) lines.push(`<p class="cb-sub">${esc(s.mode === 'subway' ? bare(s.from_name) : s.from_name)} → ${esc(s.mode === 'subway' ? bare(s.to_name) : s.to_name)}</p>`);
+      lines.push(`<p class="cb-ln"><b style="color:${ink(color)}">${esc(name)}</b>${dir ? ` · ${esc(dir)}` : ''}</p>`);
+      const fromTo = s.from_name && s.to_name ? `${s.mode === 'subway' ? bare(s.from_name) : s.from_name} → ${s.mode === 'subway' ? bare(s.to_name) : s.to_name}` : '';
       const facts = [
+        fromTo,
         isNum(s.stops) && s.stops > 0 ? tt(`${s.stops}정거장`, `${s.stops} stops`) : '',
         isNum(s.minutes) && s.minutes > 0 ? fmtDur(Math.max(1, Math.round(s.minutes))) : '',
-        firstRide && o.last_departure ? tt(`막차 ${o.last_departure}`, `last ${o.last_departure}`) : '',
       ].filter(Boolean);
       if (facts.length) lines.push(`<p class="cb-sub">${esc(facts.join(' · '))}</p>`);
       if (s.exit_no) lines.push(`<p class="cb-sub">${esc(tt(`${s.exit_no}번 출구로 나가요`, `Use exit ${s.exit_no}`))}</p>`);
@@ -168,9 +169,9 @@ function legRow(p, a, b) {
   const mode = (l && l.mode) || 'walk';
   const m = Math.max(1, Math.round(l && isNum(l.minutes) ? l.minutes : (msOf(b.arrive) - msOf(a.depart || a.arrive)) / 60000));
   const d = l && isNum(l.distance_km) ? dist(l.distance_km * 1000) : '';
-  const word = mode === 'walk' ? tt(`걸어서 ${fmtDur(m)}`, `Walk ${fmtDur(m)}`) : mode === 'bike' ? tt(`따릉이 ${fmtDur(m)}`, `Bike ${fmtDur(m)}`) : /taxi/.test(mode) ? tt(`택시 ${fmtDur(m)}`, `Taxi ${fmtDur(m)}`) : tt(`이동 ${fmtDur(m)}`, `${fmtDur(m)}`);
+  const word = mode === 'walk' ? tt(`걷기 ${fmtDur(m)}`, `Walk ${fmtDur(m)}`) : mode === 'bike' ? tt(`따릉이 ${fmtDur(m)}`, `Bike ${fmtDur(m)}`) : /taxi/.test(mode) ? tt(`택시 ${fmtDur(m)}`, `Taxi ${fmtDur(m)}`) : tt(`이동 ${fmtDur(m)}`, `${fmtDur(m)}`);
   const seg = /taxi/.test(mode) ? { c: TAXI, w: 6 } : { c: GREY, w: 3 };
-  return { type: 'move', seg, body: `<p class="cb-mv">${esc(word)}${d ? ` · ${esc(d)}` : ''}</p>` };
+  return { type: 'move', mode: /taxi/.test(mode) ? 'taxi' : mode === 'bike' ? 'bike' : 'walk', seg, body: `<p class="cb-mv">${esc(word)}${d ? ` · ${esc(d)}` : ''}</p>` };
 }
 
 /** 고른 코스의 모든 줄(자세히 기준). compact 는 정류장 줄만 남긴다. */
@@ -215,7 +216,8 @@ export function timelineHTML(p, choice, { compact = false } = {}) {
   const html = rows.map((r) => {
     const dn = r.seg;
     const half = (s) => (s ? `<i style="background:${s.c};width:${s.w}px"></i>` : '<i class="cb-none"></i>');
-    const mk = r.type === 'stop' ? `<span class="cb-mk mk-${r.mk}"${r.color ? ` style="--c:${r.color}"` : ''}></span>` : '';
+    const mk = r.type === 'stop' ? `<span class="cb-mk mk-${r.mk}"${r.color ? ` style="--c:${r.color}"` : ''}></span>`
+      : !r.ride && GLYPH[r.mode] ? `<span class="cb-mi mi-${r.mode}">${GLYPH[r.mode]}</span>` : '';
     const out = `<li class="cb-r ${r.type === 'stop' ? 'is-stop' : 'is-move'}${r.ride ? ' is-ride' : ''}"${r.place != null ? ` data-place="${esc(String(r.place))}"` : ''}>
       <span class="cb-t num">${r.t ? esc(hm(r.t)) : ''}</span>
       <span class="cb-rail" aria-hidden="true">${half(r.type === 'move' ? dn : up)}${mk}${half(dn)}</span>
@@ -239,13 +241,18 @@ export function homeChooserHTML(p, choice) {
   const opts = homeOptions(p);
   if (!opts.length) return '';
   const on = pickedIndex(p, choice);
+  // 비교 말: 도착이 가장 이른 길, 요금이 가장 싼 길(같은 값이 둘이면 붙이지 않는다)
+  const isTaxi = (o) => o.kind === 'taxi' || (o.sections || []).every((x) => x.mode === 'taxi');
+  const arr = opts.map((o) => (isTaxi(o) ? NaN : msOf(o.arrive_at))); // 택시는 '가장 빠른 길' 비교에서 뺀다
+  const fares = opts.map((o) => (isNum(o.fare_won) ? o.fare_won : NaN));
+  const only = (xs, i) => Number.isFinite(xs[i]) && xs.filter((x) => Number.isFinite(x)).length > 1 && xs.every((x, j) => j === i || !Number.isFinite(x) || x > xs[i]);
   const rows = opts.map((o, i) => {
     const taxi = o.kind === 'taxi' || (o.sections || []).every((s) => s.mode === 'taxi');
     const approx = o.fare_approx || o.source === 'estimate';
-    const label = o.label || (OPT_LABEL[o.kind] ? tt(...OPT_LABEL[o.kind]) : '');
-    const fare = isNum(o.fare_won) ? `${approx ? tt('약 ', 'about ') : ''}${won(o.fare_won)}` : '';
+    const fare = isNum(o.fare_won) ? `${approx || taxi ? tt('약 ', 'about ') : ''}${won(o.fare_won)}` : '';
     const dur = isNum(o.total_min) ? `${taxi ? tt('약 ', 'about ') : ''}${fmtDur(Math.round(o.total_min))}` : '';
-    const l2 = [label, dur, fare].filter(Boolean).join(' · ');
+    const cmp = [only(arr, i) ? tt('가장 빠른 길', 'fastest') : '', only(fares, i) ? tt('가장 싼 길', 'cheapest') : ''].filter(Boolean);
+    const l2 = [dur, fare, ...cmp].filter(Boolean).join(' · ');
     let l3 = '';
     if (taxi) {
       const t = (o.sections || []).find((s) => s.mode === 'taxi');
@@ -262,11 +269,12 @@ export function homeChooserHTML(p, choice) {
     }
     const at = hm(o.arrive_at);
     return `<button type="button" role="radio" class="cb-opt${i === on ? ' on' : ''}" data-home="${i}" aria-checked="${i === on}" tabindex="${i === on ? 0 : -1}">
+      <span class="cb-radio" aria-hidden="true"></span><span class="cb-opt-c">
       <span class="cb-opt-top"><span class="cb-seq">${seqHTML(o)}</span><span class="cb-opt-at num"><b>${esc(at)}</b> ${esc(tt('도착', 'arrive'))}</span></span>
-      ${l2 ? `<span class="cb-opt-l2 num">${esc(l2)}</span>` : ''}${l3 ? `<span class="cb-opt-l3 num">${esc(l3)}</span>` : ''}</button>`;
+      ${l2 ? `<span class="cb-opt-l2 num">${esc(l2)}</span>` : ''}${l3 ? `<span class="cb-opt-l3 num">${esc(l3)}</span>` : ''}</span></button>`;
   }).join('');
-  return `<section class="cb-sec cb-home" aria-labelledby="cb-home-h"><h2 class="cb-h" id="cb-home-h">${esc(tt('집에 가는 방법', 'Getting home'))}</h2>
-    <div class="cb-opts" role="radiogroup" aria-labelledby="cb-home-h">${rows}</div></section>`;
+  return `<section class="cb-sec cb-home" aria-labelledby="cb-home-h"><h2 class="cb-h" id="cb-home-h">${esc(tt('집에 가는 방법', 'Getting home'))}</h2><p class="cb-hint" id="cb-home-d">${esc(tt('골라서 바꿀 수 있어요', 'Pick one to switch'))}</p>
+    <div class="cb-opts" role="radiogroup" aria-labelledby="cb-home-h" aria-describedby="cb-home-d">${rows}</div></section>`;
 }
 
 /** 가격 요약: "1인 27,150원" + "정가 31,650원보다 4,500원 아껴요". */

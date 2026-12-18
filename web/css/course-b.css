@@ -57,7 +57,7 @@
 .cb-r.is-move .cb-b { padding: 0; }
 .cb-r.is-ride .cb-b { padding: 10px 0; }
 .cb-ln { margin: 0; font-size: 16px; line-height: 24px; color: #111827; }
-.cb-ln b { font-weight: 600; margin-right: 4px; }
+.cb-ln b { font-weight: 600; }
 .cb-sub { margin: 2px 0 0; font-size: 15px; line-height: 23px; color: #374151; }
 
 /* 가게 가격 한 줄(확인 25 C): "6,500원 → 5,200원 20% 할인" */
@@ -162,3 +162,33 @@
 /* 집이 먼 날: 지도 왼쪽 아래(시트·출처 위) 글 단추 하나(흰 바탕) */
 .cb-far { position: absolute; left: 12px; z-index: 900; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: #fff; color: #111827; font: 600 15px/44px Pretendard, sans-serif; box-shadow: 0 2px 8px rgba(25, 31, 40, 0.18); cursor: pointer; }
 .cb-far:hover { color: var(--nc-accent); }
+
+/* 귀가 선택지: 고를 수 있는 라디오 카드(12-18 사장님 지적 "선택 가능한 버튼 같지 않다") */
+.cb-hint { margin: -4px 0 12px; font-size: 15px; line-height: 23px; color: #6b7280; }
+.cb-opts { gap: 8px; }
+.cb-opt { grid-template-columns: 20px 1fr; align-items: start; column-gap: 12px; min-height: 56px; padding: 14px 16px; border: 1px solid #E5E8EB; border-radius: 12px; background: #fff; transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease; }
+.cb-opt.on { padding: 13px 15px; border: 2px solid #1F5BFF; }
+.cb-opt:hover:not(.on) { background: #F8F9FB; border-color: #C9CED6; }
+.cb-opt:active { background: #F2F4F6; }
+.cb-radio { box-sizing: border-box; width: 20px; height: 20px; margin-top: 2px; border: 2px solid #C2C7D1; border-radius: 50%; background: #fff; transition: border-color .15s ease, border-width .15s ease; }
+.cb-opt.on .cb-radio { border: 6px solid #1F5BFF; }
+.cb-opt-c { display: grid; gap: 2px; min-width: 0; }
+.cb-opt-l3 { color: #6b7280; }
+
+/* 타임라인 구분(12-18 사장님 지적 "정보끼리 구분이 안 돼"): 정류장 덩어리 · 이동 줄 · 탄 구간 */
+.cb-tl:not(.is-compact) .cb-nm { font-size: 17px; line-height: 26px; color: #6b7280; }
+.cb-tl:not(.is-compact) .cb-nm b { color: #111827; }
+.cb-tl:not(.is-compact) .cb-r.is-stop .cb-rail > i:first-child { flex-basis: 12px; }
+.cb-pr { margin: 4px 0 0; }
+.cb-tl:not(.is-compact) .cb-r.is-stop .cb-b { padding: 6px 0 10px; }
+.cb-tl:not(.is-compact) .cb-r.is-stop + .cb-r.is-stop > .cb-t,
+.cb-tl:not(.is-compact) .cb-r.is-stop + .cb-r.is-stop > .cb-b,
+.cb-tl:not(.is-compact) .cb-r.is-stop + .cb-r.is-stop > .cb-v { padding-top: 18px; }
+.cb-tl:not(.is-compact) .cb-r.is-stop + .cb-r.is-stop .cb-rail > i:first-child { flex-basis: 24px; }
+.cb-mv { display: flex; align-items: center; min-height: 23px; padding: 12px 0; font-weight: 500; color: #3B5BDB; }
+.cb-r.is-move:not(.is-ride) .cb-rail { position: relative; }
+.cb-mi { position: absolute; top: 50%; left: 50%; display: grid; place-items: center; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: #fff; color: #3B5BDB; }
+.cb-mi svg { width: 16px; height: 16px; stroke: currentColor; }
+.cb-mi.mi-taxi { color: #111827; }
+.cb-r.is-ride .cb-b { padding: 12px 0; }
+.cb-r.is-ride .cb-sub { color: #4b5563; }

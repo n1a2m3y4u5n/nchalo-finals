@@ -8,7 +8,7 @@ import { esc, fmtDur } from './format.js';
 import { WALK_BLUE, INK, GRAY, lineColor } from './line-color.js';
 
 const TAXI = ICON.car.replace('</svg>', '<path d="M9.5 7V4.5h5V7"/></svg>');
-const GLYPH = { walk: ICON.walk, subway: ICON.train, train: ICON.train, bus: ICON.bus, taxi: TAXI, bike: ICON.bike, home: ICON.home };
+export const GLYPH = { walk: ICON.walk, subway: ICON.train, train: ICON.train, bus: ICON.bus, taxi: TAXI, bike: ICON.bike, home: ICON.home };
 const BIKE_GREEN = '#16935A';
 const stn = (s) => (s ? (/역$/.test(s) ? s : `${s}역`) : '');
 
