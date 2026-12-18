@@ -31,6 +31,7 @@ from typing import Any
 log = logging.getLogger("nchalo.server")
 
 DIRECTIONS_URL = "https://apis-navi.kakaomobility.com/v1/directions"
+FUTURE_URL = "https://apis-navi.kakaomobility.com/v1/future/directions"
 SEOUL_URL = "http://openapi.seoul.go.kr:8088/{key}/json/{service}/{start}/{end}/"
 PARK_INFO_SERVICE = "GetParkInfo"
 PARK_LIVE_SERVICE = "GetParkingInfo"
@@ -157,13 +158,34 @@ def _db_put(path: str, key: str, now: float, val: dict) -> None:
         pass
 
 
-def directions(origin: tuple[float, float], dest: tuple[float, float]) -> dict | None:
-    """{distance_m, duration_s, taxi_won, toll_won, path?}. 실패·키 없음은 None(호출한 쪽이 근사로 돌아간다)."""
+def _depart_dt(depart) -> datetime | None:
+    if depart in (None, ""):
+        return None
+    try:
+        dt = depart if isinstance(depart, datetime) else datetime.fromisoformat(str(depart).strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt.astimezone(KST) if dt.tzinfo else dt.replace(tzinfo=KST)
+
+
+def _night_cap_s(origin, dest) -> float:
+    """출발이 먼 미래일 때 현재 교통의 소요 시간을 눌러 둘 상한: 직선×1.3(도로) 밤 근사(engine.homecar.estimate) × 1.3."""
+    from engine import homecar
+    return homecar.estimate(origin, dest)["minutes"] * 1.3 * 60.0
+
+
+def directions(origin: tuple[float, float], dest: tuple[float, float], depart=None) -> dict | None:
+    """{distance_m, duration_s, taxi_won, toll_won, path?}. 실패·키 없음은 None(호출한 쪽이 근사로 돌아간다).
+    depart(ISO)가 지금보다 5분 넘게 뒤면 미래 길찾기(/v1/future/directions, departure_time=KST YYYYMMDDHHMM)를 먼저 묻는다.
+    그게 안 되면 현재 교통 길찾기로 가되, 출발이 30분 넘게 뒤면 소요 시간을 밤 근사×1.3 으로 눌러 둔다."""
     api_key = (os.environ.get("KAKAO_REST_API_KEY") or "").strip()
     if not api_key:
         return None
     g = lambda v: round(round(v / GRID_DEG) * GRID_DEG, 4)   # noqa: E731
-    hour = datetime.now(KST).strftime("%Y%m%d%H")
+    now_dt = datetime.now(KST)
+    dep = _depart_dt(depart)
+    future = dep is not None and dep > now_dt + timedelta(minutes=5)
+    hour = (dep if future else now_dt).strftime("%Y%m%d%H")
     ck = ("directions", g(origin[0]), g(origin[1]), g(dest[0]), g(dest[1]), hour)
     now = time.time()
     with _lock:
@@ -176,14 +198,31 @@ def directions(origin: tuple[float, float], dest: tuple[float, float]) -> dict |
         with _lock:
             _cache[ck] = (time.monotonic() + DIRECTIONS_TTL_S, val)
         return val
+    base = {"origin": f"{round(origin[1], 6)},{round(origin[0], 6)}",
+            "destination": f"{round(dest[1], 6)},{round(dest[0], 6)}", "priority": "RECOMMEND"}
+    headers = {"Authorization": f"KakaoAK {api_key}"}
+    fell_back = False
 
     def call():
-        qs = urllib.parse.urlencode({"origin": f"{round(origin[1], 6)},{round(origin[0], 6)}",
-                                     "destination": f"{round(dest[1], 6)},{round(dest[0], 6)}", "priority": "RECOMMEND"})
-        j = _http_get(f"{DIRECTIONS_URL}?{qs}", {"Authorization": f"KakaoAK {api_key}"}, DIRECTIONS_TIMEOUT_S)
-        return parse_directions(j)
+        nonlocal fell_back
+        if future:
+            try:
+                qs = urllib.parse.urlencode(dict(base, departure_time=dep.strftime("%Y%m%d%H%M")))
+                got = parse_directions(_http_get(f"{FUTURE_URL}?{qs}", headers, DIRECTIONS_TIMEOUT_S))
+                if got:
+                    return got
+            except Exception as e:  # noqa: BLE001 - 미래 길찾기 미승인·실패는 현재 교통으로
+                log.warning("mobility: 미래 길찾기 실패 (%s)", type(e).__name__)
+            fell_back = True
+        got = parse_directions(_http_get(f"{DIRECTIONS_URL}?{urllib.parse.urlencode(base)}", headers, DIRECTIONS_TIMEOUT_S))
+        if got and fell_back and dep > now_dt + timedelta(minutes=30):
+            got["duration_s"] = min(got["duration_s"], _night_cap_s(origin, dest))
+        return got
     val = _cached(ck, DIRECTIONS_TTL_S, call)
-    if val and dbp:
+    if fell_back and val:                                # 근사로 만든 값은 오래 두지 않는다(미래 길찾기가 풀리면 바로 쓴다)
+        with _lock:
+            _cache[ck] = (time.monotonic() + 600, val)
+    elif val and dbp:
         _db_put(dbp, skey, now, val)
     return val
 

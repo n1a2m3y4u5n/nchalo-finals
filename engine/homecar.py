@@ -39,21 +39,21 @@ def estimate(a, b) -> dict:
 _memo: dict = {}
 
 
-def _kakao(a, b) -> dict | None:
+def _kakao(a, b, depart: str | None = None) -> dict | None:
     if carplan._directions is None:
         return None
-    k = tuple(round(x, 3) for x in geo.latlng(a) + geo.latlng(b))
+    k = tuple(round(x, 3) for x in geo.latlng(a) + geo.latlng(b)) + ((str(depart)[:13],) if depart else ())   # 출발 시(時)까지
     if k in _memo:                                      # 같은 출발·집은 한 번만 묻는다(패키지 여럿)
         return dict(_memo[k]) if _memo[k] else None
     if len(_memo) > 512:
         _memo.clear()
-    _memo[k] = got = _kakao_call(a, b)
+    _memo[k] = got = _kakao_call(a, b, depart)
     return dict(got) if got else None
 
 
-def _kakao_call(a, b) -> dict | None:
+def _kakao_call(a, b, depart: str | None = None) -> dict | None:
     try:
-        got = carplan._directions(geo.latlng(a), geo.latlng(b))
+        got = carplan.call_directions(geo.latlng(a), geo.latlng(b), depart)
     except Exception:  # noqa: BLE001 - 실패는 근사로
         return None
     if not got or got.get("distance_m") is None or got.get("duration_s") is None:
@@ -75,7 +75,8 @@ def apply(pkg: dict, q: dict) -> dict:
     if not stops:
         return pkg
     a = stops[-1]
-    car = _kakao(a, home) or estimate(a, home)
+    depart = (hp.get("taxi") or {}).get("depart") or hp.get("depart") or a.get("depart")   # 택시 선택지와 같은 출발 시각
+    car = _kakao(a, home, depart) or estimate(a, home)
     path = car.pop("path", None)                        # 도로 선은 응답을 키우지 않게 car 에 두지 않고 택시 선택지로만 넘긴다
     if path:
         hp["_taxi_path"] = path

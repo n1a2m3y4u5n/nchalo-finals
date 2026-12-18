@@ -11,6 +11,7 @@ home_mode=taxi : 막차 가드레일 없음. 마지막 가게 → 집 택시, �
 """
 from __future__ import annotations
 
+import inspect
 import math
 from datetime import timedelta
 from typing import Callable
@@ -70,13 +71,22 @@ def designated_won(km: float) -> int:
     return int(math.ceil(won / DESIGNATED_ROUND_WON) * DESIGNATED_ROUND_WON)
 
 
+def call_directions(la, lb, depart_iso: str | None = None):
+    """주입된 길찾기 호출. 출발 시각(3번째 인자)을 받는 함수에만 넘긴다(테스트의 2인자 가짜도 그대로 동작)."""
+    try:
+        takes_depart = len(inspect.signature(_directions).parameters) >= 3
+    except (TypeError, ValueError):
+        takes_depart = False
+    return _directions(la, lb, depart_iso) if takes_depart and depart_iso else _directions(la, lb)
+
+
 def drive(a, b, depart_iso: str | None = None) -> dict:
     """{"minutes","distance_km","toll_won","fare_taxi_won","approx"}."""
     la, lb = geo.latlng(a), geo.latlng(b)
     got = None
     if _directions is not None:
         try:
-            got = _directions(la, lb)
+            got = call_directions(la, lb, depart_iso)
         except Exception:  # noqa: BLE001 - 길찾기 실패는 근사로
             got = None
     if got and got.get("distance_m") is not None and got.get("duration_s") is not None:
