@@ -1,6 +1,7 @@
 // 패키지 상세 (A안): the route on a real map up top; the sheet: title, big price, time bar -> steps (1차 · 2차 · 귀가) -> the way home
 // (last-train plan, shared ride, inline gender choice) -> folded details (price breakdown with who funds it
 // and the off-peak reward, crowd spreading, reasons, data) -> sticky "N명 X원 예약하기" -> booking (views/book.js).
+import { homeModesHTML } from '../home-modes.js';
 import { t, tt, getLang } from '../i18n.js';
 import { api, MOCK } from '../api.js';
 import { getState, setState, findPackage } from '../state.js';
@@ -190,7 +191,7 @@ export async function render(root, { params }) {
         </section>
         <section class="dt-sec ride-card" aria-labelledby="ride-h">
           <div class="dt-sec-h"><h2 id="ride-h">${esc(rideTitle)}</h2></div>
-          <div data-role="ride">${rideHTML(pkg)}</div>
+          <div data-role="ride">${rideHTML(pkg)}${homeModesHTML(pkg)}</div>
         </section>
         <div class="dt-folds">
           ${foldHTML('price', t('detail.price'), esc(tt(`따로 사면 ${won(price.list_total)} · 할인 ${won(disc)}`, `Separately ${won(price.list_total)} · ${won(disc)} off`)),
