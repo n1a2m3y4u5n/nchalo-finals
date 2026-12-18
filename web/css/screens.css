@@ -253,7 +253,8 @@
 .timeline .tl-leg.tl-step.m-ride .tl-bar::before, .timeline .tl-leg.tl-step.m-taxi .tl-bar::before { top: -7px; }
 .timeline .tl-leg.tl-step.m-ride .tl-bar::after { bottom: -7px; }
 
-/* 도보는 희미하게(12-19 사장님): 탈것(버스·지하철·택시)과 한눈에 구분. 상세 일정 선 */
-.timeline { --walk-rail: #b7c8ff; }
-.timeline .tl-stop.nx-walk, .timeline .tl-leg.m-walk { --rail: var(--walk-rail); }
-.timeline .tl-leg.tl-step.m-xfer .tl-bar { opacity: 0.5; }
+/* 도보 = 파란 점선, 환승 = 회색 점선(12-19 사장님). 탈것(버스·지하철·택시)은 진한 실선 그대로 */
+.timeline { --dot-walk: radial-gradient(circle at 50% 50%, #1f5bff 2.6px, transparent 3px) center 2px / 6px 9px repeat-y;
+  --dot-xfer: radial-gradient(circle at 50% 50%, #9aa1ab 2.6px, transparent 3px) center 2px / 6px 9px repeat-y; }
+.timeline .tl-stop.nx-walk::after, .timeline .tl-leg.m-walk .tl-bar { width: 6px; background: var(--dot-walk) !important; }
+.timeline .tl-leg.tl-step.m-xfer .tl-bar { width: 6px; background: var(--dot-xfer) !important; opacity: 1; }

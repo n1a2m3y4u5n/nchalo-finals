@@ -69,7 +69,7 @@ export function stepItems(hr) {
     if (s.mode === 'walk') {
       const prev = secs.slice(0, i).reverse().find((x) => x.mode !== 'walk');
       const next = secs.slice(i + 1).find((x) => x.mode !== 'walk');
-      if (prev && next) out.push({ kind: 'xfer', title: tt('환승', 'Transfer'), sub: tt(`${lineText(next)} 타는 곳으로`, `to ${lineText(next)}`), minutes: m, color: WALK_BLUE });
+      if (prev && next) out.push({ kind: 'xfer', title: tt('환승', 'Transfer'), sub: tt(`${lineText(next)} 타는 곳으로`, `to ${lineText(next)}`), minutes: m, color: GRAY });
       else if (next) out.push({ kind: 'walk', title: tt('도보', 'Walk'), sub: next.mode === 'subway' ? tt(`${stn(next.start)}까지`, `to ${next.start}`) : tt(`${next.start} 정류장까지`, `to ${next.start} stop`), minutes: m, color: WALK_BLUE });
       else if (prev) out.push({ kind: 'walk', title: tt('도보', 'Walk'), sub: prev.mode === 'subway' ? tt(`${stn(prev.end)}에서 집까지`, `from ${prev.end} to home`) : tt('내린 곳에서 집까지', 'from the stop to home'), minutes: m, color: WALK_BLUE });
       return;
@@ -309,8 +309,10 @@ export function drawHome(L, layer, hr, map, { home = true, avoid = [], labels = 
       const z = i === secs.length - 1 ? hr.to : (ends[i + 1] || [])[0];
       if (a && z) {
         const solidWalk = { ...pane, opacity: 1, lineCap: 'round', lineJoin: 'round' };
-        const cas = add(L.polyline([a, z], { ...solidWalk, color: '#fff', weight: 8, opacity: 0.6 }));
-        const ln = add(L.polyline([a, z], { ...solidWalk, color: WALK_BLUE, weight: 4.5, opacity: 0.42 })); // 도보는 희미하게: 탈것과 구분(12-19)
+        // 도보 = 파란 점선, 환승(탈것 사이 걷기) = 회색 점선(12-19 사장님)
+        const xfer = i > 0 && i < secs.length - 1;
+        const cas = add(L.polyline([a, z], { ...solidWalk, color: '#fff', weight: 8, opacity: 0.9, dashArray: '1 10' }));
+        const ln = add(L.polyline([a, z], { ...solidWalk, color: xfer ? GRAY : WALK_BLUE, weight: 5, opacity: 1, dashArray: '1 10' }));
         follow([cas, ln], a, z, 'walk');
       }
       return;
