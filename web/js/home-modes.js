@@ -75,7 +75,7 @@ function stepsHTML(pkg, hp, open) {
   const hr = homeRoute({ package: pkg }, hp);
   if (!hr || !hr.real) return '';
   const r = hp.route || {};
-  const sum = r.transfer_text || tt('길 순서', 'Steps');
+  const sum = r.transfer_text ? r.transfer_text.replace(/\((급행|일반|직행)\)/g, ' $1') : tt('길 순서', 'Steps');   // '9호선(급행)' → '9호선 급행'(#497)
   return `<details class="hm-steps"${open ? ' open' : ''}><summary><b>${esc(tt('대중교통 길 순서', 'Transit steps'))}</b><span>${esc(sum)}</span></summary>${legsHTML({ ...hr, ext: null })}</details>`;
 }
 
