@@ -15,6 +15,7 @@ import { shortTitle } from './packages.js';
 import { loadExits } from '../venue-exits.js';
 import { evTitle, isNoShow, DEFAULT_FORM } from '../conditions.js';
 import { stagger } from '../motion.js';
+import { celebrate } from '../celebrate.js';
 import { pickerHTML, sideHTML, wirePicker } from '../place-picker.js';
 import { josaEul, josaRo, placeLabel, homeLabel, fitBig } from '../place-label.js';
 import { tasteAsked, savedTaste, surveyHTML, readSurvey, settleSurvey, formatMoneyInput, reactionText, submitTaste, skipTaste, formPatch, rememberRows, icon, NOTE_MAX } from '../taste.js';
@@ -780,6 +781,7 @@ export function runOnboarding(need, { single = false } = {}) {
       dlg.innerHTML = `<div class="onb-page onb-page-remember">
         <div class="onb-col">
           <div class="tt-done">
+            <img class="tt-yay" src="assets/mascot/malang-yay.svg" alt="" width="112" height="112" aria-hidden="true">
             <h1 id="onb-h" class="onb-h" tabindex="-1">${esc(seeded ? tt('취향을 반영했어요', 'Got your taste') : tt('취향을 기억해 둘게요', 'Saved your taste'))}</h1>
             <p class="onb-lead">${esc(seeded ? tt('다음 추천부터 후보를 고르고 순서를 정할 때 써요', 'From the next search it shapes the options and their order') : tt('예산과 이동은 조건에 넣었어요', 'Budget and getting around went into your conditions'))}</p>
             <section class="tt-mem" aria-labelledby="tt-mem-h">
@@ -791,7 +793,8 @@ export function runOnboarding(need, { single = false } = {}) {
           <div class="onb-foot"><button type="button" class="onb-btn1" data-role="go">${esc(single ? tt('확인', 'Done') : tt('추천 보러 가기', 'See recommendations'))}</button></div>
         </div>
       </div>`;
-      dlg.querySelector('[data-role="go"]').addEventListener('click', () => finish({ done: true, taste: true }));
+      const stopYay = celebrate(dlg.querySelector('.tt-yay'));
+      dlg.querySelector('[data-role="go"]').addEventListener('click', () => { stopYay(); finish({ done: true, taste: true }); });
       focusTitle();
     }
 
