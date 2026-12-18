@@ -152,6 +152,10 @@ def _pieces(pkg: dict, lg: dict, a: dict, b: dict, road: bool) -> list[dict]:
                                 _walk_piece(area, ride[-1], pb, road)) if x]
         if mode == "subway" and len(line) == 3:      # [마지막 가게, 역, 집]: 역까지는 도보 경로, 그 뒤는 직선
             return [x for x in (_walk_piece(area, pa, line[1], road), _piece(mode, None, line[1], pb)) if x]
+        if mode == "bus" and road:                   # 노선을 못 받은 버스(12-19): 직선 대신 도로를 따라 그린 근사선(근사 표시는 그대로)
+            shape = _road(area, pa, pb)
+            if shape and len(shape) > 2:
+                return [_piece(mode, shape, pa, pb, approx=True)]
     return [_piece(mode, None, pa, pb)]              # 택시·자차·버스 근사: 차도 그래프가 없어 직선
 
 
