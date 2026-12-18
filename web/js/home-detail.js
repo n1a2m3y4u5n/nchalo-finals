@@ -2,7 +2,7 @@
 // 가게 사이 이동 분, 귀가. 값은 모두 /api/plan 패키지의 실제 필드(stops[].arrive·name·poi_kind·item, legs[].minutes, home_plan)다.
 // 줄 모양은 코스 비교(packages.js)의 순서 목록(.st)과 같다.
 import { tt, getLang } from './i18n.js';
-import { esc, hm, won, fmtDur } from './format.js';
+import { esc, hm, won, fmtDur, priceHTML } from './format.js';
 import { perPerson } from './routes-map.js';
 import { homeLine } from './views/packages.js';
 
@@ -60,7 +60,7 @@ export function trendDetailHTML(route) {
     const first = i === 0;
     const it = s.item;
     const price = !first && it && typeof it.package === 'number'
-      ? `<span class="st-val st-pr num">${typeof it.list === 'number' && it.list > it.package ? `<s>${esc(won(it.list))}</s>` : ''}<b>${esc(won(it.package))}</b></span>` : '';
+      ? `<span class="st-val st-pr">${priceHTML({ list: it.list, pay: it.package, off: false })}</span>` : '';
     rows.push(`<li class="st st-stop"><b class="st-t num">${esc(hm(first ? (s.depart || s.arrive) : s.arrive))}</b>
       <span class="st-mk"><img src="assets/icons/${first ? 'step-start' : 'step-stop'}.svg" alt="" width="${first ? 22 : 24}" height="${first ? 22 : 24}"></span>
       <span class="st-nm"><b class="st-name">${esc(nameOf(s))}</b><span class="st-kind">${esc(first ? tt('출발', 'Start') : kindOf(s))}</span></span>${price}</li>`);

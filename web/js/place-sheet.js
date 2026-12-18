@@ -5,7 +5,7 @@
 //     anchor: 시트를 넣을 요소(안을 바꿔 채운다). pkg: 그 가게가 든 패키지(다음 곳 걷기·정하기 링크에 쓴다).
 //   placeSheetHTML(pkg, stop, idx, party) + bindPlaceSheet(root, stop, { onClose, onNext }) 는 이미 그리는 화면 안에 끼워 넣을 때.
 import { tt, getLang } from './i18n.js';
-import { esc, hm, won, fmtDur } from './format.js';
+import { esc, hm, won, fmtDur, priceHTML } from './format.js';
 import { ICON, toast } from './ui.js';
 
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
@@ -44,7 +44,7 @@ export function placeSheetHTML(p, s, idx, party, { pick = true } = {}) {
   const was = it && isNum(it.list) && it.list > it.package ? it.list : null;
   const why = stopReason(s);
   const setName = it && it.name ? String(it.name).replace(/\s*[(（].*$/, '').trim() : '';
-  const price = it ? `<div class="pp-price"><div class="pp-pr"><span class="pp-set">${esc(setName || tt('1인', 'Per person'))}</span><span class="pp-amt num">${was ? `<s>${esc(won(was))}</s>` : ''}<b>${esc(won(it.package))}</b></span></div>
+  const price = it ? `<div class="pp-price"><div class="pp-pr"><span class="pp-set">${esc(setName || tt('1인', 'Per person'))}</span><span class="pp-amt">${priceHTML({ list: was, pay: it.package, big: true, off: false })}</span></div>
     ${was ? `<p class="pp-why"><b>${esc(tt(`${won(was - it.package)} 할인`, `${won(was - it.package)} off`))}</b>${why ? ` · ${esc(why)}` : ''}</p>` : ''}</div>` : '';
   const stay = Math.round(Number(s.dwell_min) || 0);
   const l = (p.legs || []).find((x) => x.from === s.order);

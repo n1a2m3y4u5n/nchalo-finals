@@ -5,7 +5,7 @@
 import { tt, getLang } from '../i18n.js';
 import { api, MOCK, isDemoEvent } from '../api.js';
 import { getState, setState, HOMES, nearestHome } from '../state.js';
-import { esc, hm, dayKey, dateLabel, fmtDur } from '../format.js';
+import { esc, hm, dayKey, dateLabel, fmtDur, priceHTML } from '../format.js';
 import { stageMap, frame, distM, KSPO, STATIONS } from '../stage.js';
 import { venuePin, drawRoutes, loadSampleRoutes, pointsOf } from '../routes-map.js';
 import { openPlaceSheet } from '../place-sheet.js';
@@ -111,7 +111,7 @@ function trendItems(routes, buzz) {
       const wob = k && k < 6 ? (((h >> (k * 3)) % 7) - 3) * 0.35 : 0;
       return start + (score - start) * t ** 1.6 + wob;
     });
-    items.push({ route: i, name: r.alley || shortTitle(r.names), kinds: kindLine(r.kinds || []), price: r.price, score, delta, series, teams: Math.max(3, Math.round(score * 0.42) - (h % 5)) });
+    items.push({ route: i, name: r.alley || shortTitle(r.names), kinds: kindLine(r.kinds || []), price: r.price, list: r.listPrice, score, delta, series, teams: Math.max(3, Math.round(score * 0.42) - (h % 5)) });
   });
   return items.sort((a, b) => b.score - a.score).slice(0, 3);
 }
@@ -132,15 +132,15 @@ function sparkHTML(series) {
 const PEOPLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.8c1.6.6 2.7 2 3 4.2"/></svg>';
 function trendHTML(it, i) {
   const team = '';   // 예약 팀 수는 실제 값이 아닌 추정치라 보여 주지 않는다
-  const price = wonShort(it.price);
+  const price = priceHTML({ list: it.list, pay: it.price, per: tt('1인', 'each') });
   return `<li data-li="${it.route}"><button type="button" class="trd" data-trend="${it.route}" aria-expanded="false" aria-controls="trd-more-${it.route}">
     <b class="trd-rank num">${i + 1}</b>
     <span class="trd-name"><span class="trd-t">${esc(it.name)}</span>${it.kinds ? `<span class="trd-k"> ${esc(it.kinds)}</span>` : ''}</span>
-    <span class="trd-sub trd-sub-p">${esc([it.kinds, price].filter(Boolean).join(' · '))}</span>
-    <span class="trd-sub trd-sub-d">${esc([team, price].filter(Boolean).join(' · '))}</span>
+    <span class="trd-sub trd-sub-p">${esc(it.kinds)}</span>
+    <span class="trd-sub trd-sub-d">${price}</span>
     <span class="trd-hype"><span class="trd-hl">${esc(tt('HYPE', 'HYPE'))}</span><b class="trd-score num">${it.score}</b><span class="trd-up num" aria-label="${esc(tt(`${it.delta} 올라감`, `up ${it.delta}`))}">▲${it.delta}</span></span>
     ${sparkHTML(it.series)}
-    <span class="trd-foot">${team ? `<span class="trd-team">${PEOPLE}${esc(team)}</span>` : '<span></span>'}<b class="trd-price num">${esc(price)}</b></span>
+    <span class="trd-foot">${price}</span>
   </button><div class="trd-more" id="trd-more-${it.route}" data-more="${it.route}" hidden></div></li>`;
 }
 

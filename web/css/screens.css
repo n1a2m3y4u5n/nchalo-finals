@@ -11,6 +11,9 @@
 .dt-price { display: grid; gap: 4px; }
 .dt-now { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; font-size: var(--nc-fs-3xl); line-height: 1.05; font-weight: 800; letter-spacing: -0.035em; }
 .dt-unit { font-size: var(--nc-fs-cap); font-weight: 500; letter-spacing: 0; color: var(--nc-text-muted); }
+/* 상세 머리 가격: format.js priceHTML(big) 을 크게 */
+.dt-pv { font-size: var(--nc-fs-xl); line-height: 34px; }
+.dt-pv .pv-pay, .dt-pv .pv-rate { font-size: var(--nc-fs-2xl); letter-spacing: -0.02em; }
 .dt-save { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; font-size: var(--nc-fs-l); font-weight: 800; letter-spacing: -0.02em; color: var(--nc-accent-ink); }
 .dt-save s { font-size: var(--nc-fs-s); font-weight: 500; letter-spacing: 0; color: var(--nc-text-muted); }
 .scr-dt .timebar { margin-top: 22px; }
