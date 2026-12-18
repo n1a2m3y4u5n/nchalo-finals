@@ -13,3 +13,4 @@
 /* 줌 13 이하: 택시·지하철 타는 곳만 */
 .mm-lo .mm:not(.mm-key) { display: none; }
 .mm-lo .mm-cap, .mm-lo .mm-tag { display: none; }
+.mm.mm-merged .mm-cap { display: none !important; } /* 도착·출발 알약이 같은 역 이름을 담으면 흰 이름표는 뺀다 */

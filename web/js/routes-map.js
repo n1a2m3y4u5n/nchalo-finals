@@ -160,14 +160,14 @@ const stnName = (n) => (n ? (/역$/.test(n) ? n : `${n}역`) : '');
 function endOf(r) {
   const hp = r.homePlan;
   const d = hp && hp.mode === 'subway' && hp.detail ? hp.detail : null;
-  if (d && typeof d.lat === 'number' && typeof d.lng === 'number' && hp.last_train) return { ll: [d.lat, d.lng], kind: 'station', text: `${stnName(hp.station)} · ${getLang() === 'en' ? 'last train' : '막차'} ${hp.last_train}` };
+  if (d && typeof d.lat === 'number' && typeof d.lng === 'number' && hp.last_train) return { ll: [d.lat, d.lng], kind: 'station', name: stnName(hp.station), time: hp.last_train, text: `${stnName(hp.station)} · ${getLang() === 'en' ? 'last train' : '막차'} ${hp.last_train}` };
   const p = r.pins[r.pins.length - 1];
   return p ? { ll: [p.lat, p.lng], kind: 'store', text: getLang() === 'en' ? 'End' : '끝' } : null;
 }
 /** 출발점 이름표 글: "출발 · 이름 21:20". */
 function startText(r, name) {
   const s0 = r.pkg && (r.pkg.stops || [])[0];
-  const nm = name ? shortName(name) : (s0 ? shortName((s0.name_ko && getLang() !== 'en' ? s0.name_ko : s0.name) || '') : '');
+  const nm = name ? (name.length > 14 ? shortName(name) : name) : (s0 ? shortName((s0.name_ko && getLang() !== 'en' ? s0.name_ko : s0.name) || '') : '');
   const t = s0 ? hhmm(s0.depart || s0.arrive) : '';
   return [getLang() === 'en' ? 'Start' : '출발', [nm, t].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
 }
@@ -304,6 +304,16 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
     const size = map.getSize();
     const taken = [];
     items.forEach((it) => it && it.pins.forEach((m) => { const c = map.latLngToContainerPoint(m.getLatLng()); taken.push({ x: c.x - 22, y: c.y - 22, w: 44, h: 44 }); const cp = m.getElement() && m.getElement().querySelector('.rcap'); if (cp) { const q = cp.getBoundingClientRect(); if (q.width > 60) taken.push({ x: q.left - box.left, y: q.top - box.top, w: q.width, h: q.height }); } }));
+    // 이동수단 표지(mode-marks)의 점과 이름표도 피할 자리로 센다. 같은 자리 역 이름표는 아래에서 하나로 합친다.
+    const rel = (el) => { const q = el.getBoundingClientRect(); return { x: q.left - box.left, y: q.top - box.top, w: q.width, h: q.height }; };
+    const cont = map.getContainer();
+    cont.querySelectorAll('[data-ep-hid]').forEach((e) => { e.style.visibility = ''; delete e.dataset.epHid; });
+    const others = [...cont.querySelectorAll('.plab, .rtag')].filter((e) => e.offsetParent !== null).map((e) => ({ e, rect: rel(e) })); // 다른 코드가 놓은 가게 이름표·코스 꼬리표
+    others.forEach((o) => taken.push(o.rect));
+    const marks = [...cont.querySelectorAll('.mm')];
+    marks.forEach((m) => m.classList.remove('mm-merged'));
+    const near = (ll, px, kind) => marks.find((m) => { if (kind && !m.classList.contains(kind)) return false; const a = (m.dataset.ll || '').split(',').map(Number); if (a.length < 2 || a.some(Number.isNaN)) return false; const c = map.latLngToContainerPoint(ll); const d = map.latLngToContainerPoint(a); return Math.hypot(c.x - d.x, c.y - d.y) < px; });
+    const capOf = (m) => { const c = m && m.querySelector('.mm-cap'); return c ? c.textContent.trim() : ''; };
     const hit = (a, b) => a.x < b.x + b.w + 4 && a.x + a.w + 4 > b.x && a.y < b.y + b.h + 4 && a.y + a.h + 4 > b.y;
     /** 이름표 하나: 오른쪽·왼쪽·위·아래 순으로 비는 자리에 놓는다. force 가 아니면 자리가 없을 때 그리지 않는다(낮은 우선순위는 숨김). */
     const label = (ll, html, color, force) => {
@@ -325,16 +335,39 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
       if (best.n && !force) { epLayer.removeLayer(m); return; }
       el.style.transform = `translate(${best.dx}px, ${best.dy}px)`;
       taken.push(best.rect);
+      others.forEach((o) => { if (hit(best.rect, o.rect)) { o.e.style.visibility = 'hidden'; o.e.dataset.epHid = '1'; } }); // 우선순위: 도착·출발 이름표가 가게 이름표보다 위, 겹치면 낮은 쪽을 숨긴다
     };
+    // 우선순위: 도착(막차) > 출발 > 역 이름표 > 가게 핀 > 그 밖. 같은 역의 이름표는 검은 알약 하나로 합친다.
+    const ends = items.map((it) => (it ? endOf(it.r) : null));
+    const curEnd = cur >= 0 ? ends[cur] : null;
+    if (curEnd) {
+      const on = items[cur];
+      const m = curEnd.kind === 'station' ? near(curEnd.ll, 40, 'mm-subway') : null;
+      let html;
+      if (m) {
+        const cap = capOf(m) || curEnd.name;
+        m.classList.add('mm-merged');
+        html = `<i class="rlbl-bar" style="background:${m.style.getPropertyValue('--c') || on.color}"></i>${esc(`${cap} · ${getLang() === 'en' ? 'last train' : '막차'} ${curEnd.time}`)}`;
+      } else html = curEnd.kind === 'station' ? `<span class="rlbl-i">${ICON.train}</span>${esc(curEnd.text)}` : esc(curEnd.text);
+      label(curEnd.ll, html, on.color, true);
+    }
+    marks.forEach((m) => { const c = m.querySelector('.mm-cap'); if (c && c.offsetParent && !m.classList.contains('mm-merged')) taken.push(rel(c)); const d = m.querySelector('.mm-dot'); if (d) taken.push(rel(d)); });
     const so = start && start.ll ? start.ll : base.r.origin ? [base.r.origin.lat, base.r.origin.lng] : null;
-    if (so) label(so, esc(startText(base.r, start && start.name)), '#111827', true);
+    const sc = so && map.latLngToContainerPoint(so);
+    const dupStart = sc && others.some((o) => /^출발|^Start/.test(o.e.textContent.trim()) && Math.hypot(o.rect.x + o.rect.w / 2 - sc.x, o.rect.y + o.rect.h / 2 - sc.y) < 120); // 다른 코드가 이미 출발 이름표를 놓았으면 하나만
+    if (so && !dupStart) {
+      const sm = near(so, 40, 'mm-subway');
+      const free = sm && !sm.classList.contains('mm-merged');
+      if (free) sm.classList.add('mm-merged');
+      label(so, esc(startText(base.r, free ? capOf(sm) || null : start && start.name)), '#111827', true);
+    }
     items.forEach((it, i) => {
       if (!it) return;
-      const e = endOf(it.r);
+      const e = ends[i];
       if (!e) return;
       const on = i === cur;
-      if (on) label(e.ll, e.kind === 'station' ? `<span class="rlbl-i">${ICON.train}</span>${esc(e.text)}` : esc(e.text), it.color, false);
-      else if (e.kind === 'station' || cur < 0) {
+      if (on) return;
+      if (e.kind === 'station' || cur < 0) {
         L.marker(e.ll, { icon: L.divIcon({ className: 'rend-wrap', iconSize: [0, 0], html: `<span class="rend-dot" style="background:${it.color};opacity:${cur >= 0 ? 0.4 : 1}"></span>` }), interactive: false, keyboard: false, zIndexOffset: 120 }).addTo(epLayer);
       }
     });
@@ -420,6 +453,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
   if (labels) map.on('moveend', capSoon);
   if (bubbles) { map.on('moveend', layout); layout(); }
   select(selected);
+  setTimeout(endpoints, 600); // 이동수단 표지가 이 뒤에 놓여도 같은 역 이름표를 합친다
   /** 등장: 동선을 순위 순으로 120ms 간격으로 그어 나가고, 핀은 선이 닿을 즈음 나타난다. 확대가 시작되면 바로 끝 모습. */
   const skipIntro = () => items.forEach((it) => it && (it.anims || []).forEach((a) => a.skip()));
   if (intro && !reduced()) {
