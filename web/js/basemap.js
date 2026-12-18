@@ -1,5 +1,6 @@
-// 지도 바탕 한 곳: 기본은 OSM 래스터 타일(지금과 같음). 주소에 ?basemap=liberty|positron|bright 를 붙이면
-// OpenFreeMap 벡터 스타일(키 없음, 무료)로 바꾼다. 고른 값은 localStorage에 기억하고, ?basemap=osm 으로 되돌린다.
+// 지도 바탕 한 곳: 기본은 OpenFreeMap positron 벡터 스타일(밝은 회색, 키 없음, 무료).
+// 주소에 ?basemap=liberty|positron|bright|osm 을 붙이면 바꾸고, 고른 값은 localStorage에 기억한다.
+// 벡터를 못 불러오면 OSM 래스터가 그대로 남는다.
 // 벡터는 maplibre-gl + maplibre-gl-leaflet 을 그때서야 불러오고, 실패하면 OSM이 그대로 남는다.
 // 선·핀은 Leaflet 창(pane)이라 벡터 지도(tilePane 안) 위에 그대로 올라온다.
 const KEY = 'nc.basemap';
@@ -18,15 +19,15 @@ export function basemapName() {
     q = q.toLowerCase();
     const ok = q === 'osm' || STYLES.includes(q);
     if (ok) {
-      try { if (q === 'osm') localStorage.removeItem(KEY); else localStorage.setItem(KEY, q); } catch (_) { /* private mode */ }
+      try { localStorage.setItem(KEY, q); } catch (_) { /* private mode */ }
       return q;
     }
   }
   try {
     const s = localStorage.getItem(KEY);
-    if (s && STYLES.includes(s)) return s;
+    if (s && (s === 'osm' || STYLES.includes(s))) return s;
   } catch (_) { /* blocked storage */ }
-  return 'osm';
+  return 'positron';
 }
 
 const loaded = {};
