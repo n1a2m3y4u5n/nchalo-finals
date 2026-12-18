@@ -211,6 +211,15 @@ def route(req: dict) -> dict:
     local = []
     if area.startswith("g_"):                    # 임시 지역: 받아 둔 로컬 보행망(없으면 _net 이 백그라운드 빌드를 예약한다)
         local = [area]
+        # 이 지역 보행망을 아직 못 받았으면(Overpass 실패 등) 두 점을 모두 담는 이웃 임시 지역 보행망을 쓴다(#710).
+        # 없으면 외부 라우터에 기대는데, 그것마저 실패하면 직선 근사가 나간다.
+        near = localwalk.find_ready(la, lb)
+        if near and near != area:
+            local.append(near)
+    elif area != "auto" and known:               # 핵심 지역 밖 두 점(예: 잠실 예약의 종로 구간)도 받아 둔 로컬 보행망이 있으면 그것으로
+        near = localwalk.find_ready(la, lb)
+        if near:
+            local = [near]
     elif area == "auto":                         # 두 점이 모두 들어가는 로컬 보행망이 있으면 그것, 없으면 중간 지점 둘레로 예약
         got = localwalk.find_ready(la, lb)
         if got:

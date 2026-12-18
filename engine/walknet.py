@@ -57,10 +57,213 @@ MODES: dict[str, dict] = {
                             "cycleway": 0.15}},
 }
 PUBLIC_MODES = ("walk", "night_safe")
+# 밤길 가중(밝기·큰길·공원) 때문에 가장 짧은 길보다 눈에 띄게 돌아가면 가장 짧은 길을 쓴다(#710):
+# 가중 경로가 최단 경로의 DETOUR_CAP_RATIO 배와 +DETOUR_CAP_M 을 **모두** 넘을 때만. 400 m 구간이면 +150 m(1.38배)까지,
+# 1.5 km 구간이면 +300 m(1.2배)까지 밝은 길을 고른다.
+SHORTEST = "_shortest"
+MODES[SHORTEST] = {"dark": 0.0, "park": 0.0, "river": 0.0, "safe": 0.0, "road": {}}
+DETOUR_CAP_RATIO = 1.2
+DETOUR_CAP_M = 150.0
 
 
 class WalknetUnavailable(LookupError):
     """지역 보행 네트워크 파일이 없거나 비활성화됨."""
+
+
+# =========================================================================== 끊긴 길 끝 잇기(#710)
+# OSM 에는 실제로는 이어진 길이 몇 m 떨어져 따로 그려진 곳이 많다(건물 앞 보도 끝과 큰길 보도, 주차장 길과 골목).
+# 그대로 두면 A* 가 수백 m 돌아간다(세종문화회관 → 내수동: 직선 360 m 를 690 m 로). 적재할 때 이어진 간선이 하나뿐인
+# 길 끝을 BRIDGE_M 안의 다른 길에 짧은 보행 간선으로 잇는다. 이미 가까이 이어져 있으면(그래프로 BRIDGE_SAVE_M 안) 잇지 않고,
+# 큰길(primary·secondary·trunk)에 붙이거나 큰길을 가로지르는 잇기는 하지 않는다(횡단보도 없는 무단횡단을 만들지 않게).
+BRIDGE_M = 12.0
+BRIDGE_SAVE_M = 40.0
+BRIDGE_END_M = 3.0          # 투영점이 간선 끝에서 이만큼 안이면 새 점 대신 그 끝점에 잇는다
+
+
+def _hav_m(a, b) -> float:
+    return geo.haversine_km(a[0], a[1], b[0], b[1]) * 1000.0
+
+
+def _seg_cross(p, q, r, s) -> bool:
+    """평면 선분 pq 와 rs 가 끝점이 아닌 곳에서 엇갈리는가."""
+    def orient(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    d1, d2, d3, d4 = orient(r, s, p), orient(r, s, q), orient(p, q, r), orient(p, q, s)
+    return d1 * d2 < 0 and d3 * d4 < 0
+
+
+def bridge_gaps(obj: dict, max_m: float = BRIDGE_M) -> tuple[dict, int]:
+    """보행망 파일 dict 의 끊긴 길 끝을 잇는다 -> (새 dict, 이은 수). 원본은 바꾸지 않는다."""
+    from scipy.spatial import cKDTree
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import dijkstra
+    nodes = [list(map(float, p)) for p in obj["nodes"]]
+    E = {k: list(v) for k, v in obj["edges"].items()}
+    m = len(E["u"])
+    if not nodes or m == 0 or max_m <= 0:
+        return obj, 0
+    E.setdefault("name", [0] * m)
+    hw_names = list(obj["hw"])
+    major_i = {i for i, h in enumerate(hw_names) if h in MAJOR}
+    foot_i = hw_names.index("footway") if "footway" in hw_names else 0
+    lat0 = sum(p[0] for p in nodes) / len(nodes)
+    kx, ky = M_PER_DEG * math.cos(math.radians(lat0)), M_PER_DEG
+
+    def xy(p):
+        return (p[1] * kx, p[0] * ky)
+
+    def pts_of(e):
+        u, v = E["u"][e], E["v"][e]
+        out = [tuple(nodes[u])]
+        g = E["geom"][e] or []
+        la, ln = round(nodes[u][0] * 1e6), round(nodes[u][1] * 1e6)
+        for i in range(0, len(g), 2):
+            la += g[i]
+            ln += g[i + 1]
+            out.append((la / 1e6, ln / 1e6))
+        out.append(tuple(nodes[v]))
+        return out
+
+    deg = [0] * len(nodes)
+    for u, v in zip(E["u"], E["v"]):
+        if u != v:
+            deg[u] += 1
+            deg[v] += 1
+    ends = [i for i, d in enumerate(deg) if d == 1]
+    if not ends:
+        return obj, 0
+    # 간선 표본(4 m 간격) 색인: 가까운 간선 후보 찾기
+    sx, se = [], []
+    geoms = [pts_of(e) for e in range(m)]
+    for e, pts in enumerate(geoms):
+        for i in range(len(pts) - 1):
+            a, b = xy(pts[i]), xy(pts[i + 1])
+            L = math.hypot(b[0] - a[0], b[1] - a[1])
+            k = max(1, int(L // 4.0) + 1)
+            for j in range(k + 1):
+                t = j / k
+                sx.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+                se.append(e)
+    tree = cKDTree(np.asarray(sx))
+    se = np.asarray(se)
+    # 길이 그래프(이미 가까이 이어져 있는지 보려고)
+    G = csr_matrix((np.concatenate([E["len"], E["len"]]), (np.concatenate([E["u"], E["v"]]), np.concatenate([E["v"], E["u"]]))),
+                   shape=(len(nodes), len(nodes)))
+
+    def project(e, p):
+        """-> (거리 m, 간선 앞에서부터 실제 길이 오프셋, 투영점 (lat,lng), 조각 번호)."""
+        pts = geoms[e]
+        P = xy(p)
+        best = (INF, 0.0, pts[0], 0)
+        acc = 0.0
+        for i in range(len(pts) - 1):
+            a, b = xy(pts[i]), xy(pts[i + 1])
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            L2 = dx * dx + dy * dy
+            L = math.sqrt(L2)
+            t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((P[0] - a[0]) * dx + (P[1] - a[1]) * dy) / L2))
+            d = math.hypot(P[0] - (a[0] + t * dx), P[1] - (a[1] + t * dy))
+            if d < best[0]:
+                q = (pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t)
+                best = (d, acc + L * t, q, i)
+            acc += L
+        scale = E["len"][e] / (acc or 1.0)
+        return best[0], best[1] * scale, best[2], best[3]
+
+    def crosses_major(p, q):
+        P, Q = xy(p), xy(q)
+        mid = ((P[0] + Q[0]) / 2, (P[1] + Q[1]) / 2)
+        for e in set(se[tree.query_ball_point(mid, max_m / 2 + 8.0)].tolist()):
+            if E["hw"][e] not in major_i:
+                continue
+            pts = geoms[e]
+            for i in range(len(pts) - 1):
+                if _seg_cross(P, Q, xy(pts[i]), xy(pts[i + 1])):
+                    return True
+        return False
+
+    plans = []                                            # (끝점, 간선, 오프셋, 투영점, 거리)
+    near = dijkstra(G, directed=False, indices=ends, limit=BRIDGE_SAVE_M + max_m)
+    for row, d in enumerate(ends):
+        p = nodes[d]
+        cand = set(se[tree.query_ball_point(xy(p), max_m + 3.0)].tolist())
+        best = None
+        for e in cand:
+            u, v = E["u"][e], E["v"][e]
+            if d in (u, v) or E["hw"][e] in major_i:     # 큰길 차도에 붙이면 아무 데서나 길을 건너게 된다
+                continue
+            gap, off, q, _ = project(e, p)
+            if gap > max_m or gap < 0.5:
+                continue
+            via = min(near[row][u] + off, near[row][v] + (E["len"][e] - off))
+            if via <= BRIDGE_SAVE_M:                       # 이미 가까이 이어져 있다
+                continue
+            if crosses_major(p, q):
+                continue
+            if best is None or gap < best[4]:
+                best = (d, e, off, q, gap)
+        if best:
+            plans.append(best)
+    if not plans:
+        return obj, 0
+    # 간선별로 투영점에서 쪼갠다(끝 가까이면 끝점을 쓴다)
+    by_edge: dict[int, list] = {}
+    for d, e, off, q, gap in plans:
+        by_edge.setdefault(e, []).append((off, q, d, gap))
+    links = []                                            # (끝점, 대상 점, 길이, 밝기)
+    for e, items in by_edge.items():
+        items.sort()
+        L = E["len"][e]
+        cuts = []                                         # (오프셋, 점 번호)
+        for off, q, d, gap in items:
+            if off <= BRIDGE_END_M:
+                links.append((d, E["u"][e], gap, E["lit"][e]))
+            elif L - off <= BRIDGE_END_M:
+                links.append((d, E["v"][e], gap, E["lit"][e]))
+            else:
+                if cuts and abs(cuts[-1][0] - off) < 1.0:
+                    links.append((d, cuts[-1][1], gap, E["lit"][e]))
+                    continue
+                nodes.append([round(q[0], 6), round(q[1], 6)])
+                cuts.append((off, len(nodes) - 1))
+                links.append((d, len(nodes) - 1, gap, E["lit"][e]))
+        if not cuts:
+            continue
+        # 간선 e 를 cuts 로 나눈다: 원래 자리는 첫 조각, 나머지는 뒤에 붙인다
+        pts = geoms[e]
+        cum = [0.0]
+        for i in range(len(pts) - 1):
+            cum.append(cum[-1] + math.hypot(xy(pts[i + 1])[0] - xy(pts[i])[0], xy(pts[i + 1])[1] - xy(pts[i])[1]))
+        scale = (cum[-1] or 1.0) / (L or 1.0)
+        bounds = [(0.0, E["u"][e])] + cuts + [(L, E["v"][e])]
+        attrs = {k: E[k][e] for k in E if k not in ("u", "v", "len", "geom")}
+        for j, ((o0, n0), (o1, n1)) in enumerate(zip(bounds, bounds[1:])):
+            inner = [pts[i] for i in range(1, len(pts) - 1) if o0 * scale < cum[i] < o1 * scale]
+            g, pla, pln = [], round(nodes[n0][0] * 1e6), round(nodes[n0][1] * 1e6)
+            for la, ln in inner:
+                ila, iln = round(la * 1e6), round(ln * 1e6)
+                g += [ila - pla, iln - pln]
+                pla, pln = ila, iln
+            seg = {"u": n0, "v": n1, "len": round(o1 - o0, 1), "geom": g, **attrs}
+            if j == 0:
+                for k, val in seg.items():
+                    E[k][e] = val
+            else:
+                for k, val in seg.items():
+                    E[k].append(val)
+    for d, t, gap, lit in links:
+        if d == t:
+            continue
+        for k, val in (("u", d), ("v", t), ("len", round(max(gap, 0.5), 1)), ("geom", []), ("hw", foot_i),
+                       ("kind", 0), ("lit", lit), ("safe", 0), ("park", 0), ("river", 0), ("name", 0)):
+            E[k].append(val)
+        for k in E:
+            if len(E[k]) < len(E["u"]):
+                E[k].append(0)
+    out = dict(obj)
+    out["nodes"] = nodes
+    out["edges"] = E
+    return out, len(links)
 
 
 # =========================================================================== 네트워크 적재
@@ -300,7 +503,10 @@ def _net(area: str) -> _Net:
         if hit and hit[0] == mtime:
             return hit[1]
         with p.open(encoding="utf-8") as f:
-            net = _Net(json.load(f))
+            obj = json.load(f)
+        obj, nb = bridge_gaps(obj)
+        net = _Net(obj)
+        net.meta["bridged_gaps"] = nb
         _nets[area] = (mtime, net)
         _trees.clear()
         return net
@@ -514,7 +720,28 @@ def shortest_path(area: str, a, b, mode: str = "walk") -> dict:
     cost, seq, expanded = _astar(net, mode, sa, sb)
     if cost == INF:
         raise ValueError("두 지점을 잇는 보행 경로가 없습니다")
-    return _assemble(net, mode, sa, sb, seq, cost, {"algorithm": "astar", "expanded": expanded})
+    return _cap_detour(net, mode, sa, sb, _assemble(net, mode, sa, sb, seq, cost, {"algorithm": "astar", "expanded": expanded}))
+
+
+def _too_long(km: float, short_km: float) -> bool:
+    return km > short_km * DETOUR_CAP_RATIO and (km - short_km) * 1000.0 > DETOUR_CAP_M
+
+
+def _cap_detour(net: _Net, mode: str, sa: dict, sb: dict, res: dict) -> dict:
+    """가중 경로가 가장 짧은 길보다 지나치게 길면 가장 짧은 길로 바꾼다(mode 는 그대로, detour_capped 표시)."""
+    if mode == SHORTEST:
+        return res
+    km, straight = res["distance_km"], res["straight_km"]
+    if not _too_long(km, straight):                 # 최단 경로는 직선보다 짧을 수 없다: 여기서 걸러지면 묻지 않는다
+        return res
+    cost, seq, _ = _astar(net, SHORTEST, sa, sb)
+    if cost == INF:
+        return res
+    short = _assemble(net, SHORTEST, sa, sb, seq, cost, {"algorithm": res.get("algorithm", "astar")})
+    if not _too_long(km, short["distance_km"]):
+        return res
+    short.update(mode=mode, detour_capped=True, preferred_km=km)
+    return short
 
 
 # =========================================================================== Dijkstra 트리 (다대일 재사용)
@@ -610,5 +837,5 @@ def route_many(area: str, a, targets: list, mode: str = "walk") -> list:
         if cost == INF or seq is False:
             out.append(None)
             continue
-        out.append(_assemble(net, mode, sa, sb, seq, cost, {"algorithm": "dijkstra-tree"}))
+        out.append(_cap_detour(net, mode, sa, sb, _assemble(net, mode, sa, sb, seq, cost, {"algorithm": "dijkstra-tree"})))
     return out
