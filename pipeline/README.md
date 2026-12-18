@@ -96,7 +96,7 @@ Total `app/data/` ≈ 3.5 MB.
   (`location_precision: "station"`, banks counted). OA-22731 is API-only.
 * **trails**: the sheet export of OA-11994/11986/12000 drops the SHAPE column (`[B@…`), and the ITRF2000
   twins and OA-22992 (images, 공공누리 4유형) don't help. So each trail is a single representative point
-  (`geometry: "point_only"`). The engine should use safe_routes and streetlights for running courses.
+  (`geometry: "point_only"`). The engine should use safe_routes and streetlights for night walking routes.
 * **pois**: ≤1,500 per area. POIs inside an alleys.json polygon come first (골목상권 wins when polygons overlap),
   then round-robin over (alley, kind) so all alleys get some POIs. Kinds: bar = 호프/통닭, 정종/대포집/소주방,
   감성주점, 라이브카페; cafe = 까페, 커피숍, 다방, 전통찻집, 기타 휴게음식점; dessert = 과자점, 아이스크림, 떡카페;

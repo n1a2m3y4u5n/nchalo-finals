@@ -24,7 +24,6 @@
 | 패키지 목록 | `#/packages` | 패키지 3개 카드, 성별 선택 후 재계산 | 실동작 |
 | 패키지 상세 | `#/package/<id>` | 지도, 동선, 귀가, 가격 내역, 예약 버튼 | 조회는 실동작, **예약은 시늉** |
 | AI 상담 | `#/concierge` | 대화로 패키지 추천(`/api/concierge`) | 실동작 |
-| 러닝 | `#/run` | 코스 생성(`/api/run-course`), 봉투 사진 인증(`/api/plogging/verify`, `verify-ai`) | 실동작 |
 | 데이터 출처 | `#/sources` | 데이터셋 목록(`/api/sources`) | 실동작 |
 
 예약이 시늉인 이유: `detail.js`의 예약 버튼은 확인 시트를 띄우고, 확정을 누르면 알림 문구만 띄운 뒤 닫습니다. 서버 호출도 저장도 없습니다(`detail.js` 238행).
@@ -52,9 +51,9 @@
 
 ### 화면 공통
 
-- 지역이 잠실로 고정돼 있습니다. 관객 화면의 API 호출에 `area: 'jamsil'`이 박혀 있습니다(`start.js`, `run.js`, `concierge.js`). 콘솔만 잠실·마포·여의도를 고를 수 있습니다.
+- 지역이 잠실로 고정돼 있습니다. 관객 화면의 API 호출에 `area: 'jamsil'`이 박혀 있습니다(`start.js`, `concierge.js`). 콘솔만 잠실·마포·여의도를 고를 수 있습니다.
 - 한국어·영어 전환, 밝은·어두운 테마, 휴대폰 하단 탭이 있습니다.
-- 설치형 앱(PWA) 설정, 푸시 알림, QR 생성·스캔 코드는 없습니다. 카메라는 러닝 사진 인증의 파일 선택에서만 씁니다.
+- 설치형 앱(PWA) 설정, 푸시 알림, QR 생성·스캔 코드는 없습니다. 카메라를 쓰는 화면도 없습니다.
 
 ## 2. 예약 → QR → 출발 알림 → 체크인에서 빠진 것
 
@@ -113,9 +112,8 @@
 | 화면 | 제안 | 이유 |
 |---|---|---|
 | 패키지 상세의 예약 시트 | **고쳐 씀**: 예약 확정 화면으로 | 흐름의 시작점 |
-| 하단 탭 4개(홈·패키지·AI 상담·러닝) | **바꿈**: 홈·패키지·내 예약 + 메뉴 | 내 예약이 들어갈 자리가 필요 |
+| 하단 탭 4개(홈·패키지·AI 상담·메뉴) | **바꿈**: 홈·패키지·내 예약 + 메뉴 | 내 예약이 들어갈 자리가 필요 |
 | AI 상담 | **홈에 합침** 또는 메뉴로 내림 | 홈의 문장 입력과 하는 일이 겹침 |
-| 러닝 | **메뉴로 내림**, 1차 범위에서 제외 | 예약 → 체크인 흐름과 무관. 코드는 남겨 둠 |
 | 설명, 데이터 출처 | **그대로** (메뉴) | 손댈 것 없음 |
 | 콘솔 8개 뷰 | **'분석' 한 묶음으로 내리고**, 첫 화면을 '오늘 운영'(새 화면)으로 | 주최사가 당일에 볼 것은 예약·체크인·역 대기 |
 | 콘솔 exit(퇴장 파동) | **운영 화면에 일부 올림** | 역 앞 대기 줄 그래프가 주최사 화면의 핵심 |
@@ -153,13 +151,13 @@
 ### 서버 문서에서 사실이 다른 것
 
 - 콘솔 뷰는 10개가 아니라 8개입니다(1절).
-- `GET /api/trash-hotspots`는 러닝 전용이 아닙니다. 콘솔의 overview와 live가 부릅니다. 정리하면 두 뷰를 함께 고쳐야 합니다.
+- `GET /api/trash-hotspots`는 콘솔의 overview와 live가 부릅니다. 정리하면 두 뷰를 함께 고쳐야 합니다.
 - `POST /api/ai/describe-alley`는 화면이 부르지 않습니다.
 
 ## 부록: 화면이 지금 부르는 API
 
 모두 `server/`에 선언돼 있습니다.
 
-- 관객: `/api/health`, `/api/parse`, `/api/plan`, `/api/events`, `/api/external/events`, `/api/places`, `/api/external/subway`, `/api/external/weather`, `/api/sources`, `/api/concierge`, `/api/run-course`, `/api/plogging/verify`, `/api/plogging/verify-ai`, `/api/route`
+- 관객: `/api/health`, `/api/parse`, `/api/plan`, `/api/events`, `/api/external/events`, `/api/places`, `/api/external/subway`, `/api/external/weather`, `/api/sources`, `/api/concierge`, `/api/route`
 - 콘솔: `/api/simulate`, `/api/bench`, `/api/externality`, `/api/exit-waves`, `/api/frontier`, `/api/alleys`, `/api/external/buzz`, `/api/linger`, `/api/linger/{venue}`, `/api/places`, `/api/realtime/{code}`, `/api/external/weather`, `/api/external/crowd`, `/api/external/subway`, `/api/trash-hotspots`, `/api/models`, `/api/sources`, `/api/external/status`, `/api/events`
 - 서버에는 있는데 화면이 안 쓰는 것: `/api/areas`, `/api/groups`, `/api/ai/describe-alley`, `/api/history`, `/api/forecast-score`, `/api/collection`

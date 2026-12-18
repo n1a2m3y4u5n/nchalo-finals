@@ -48,7 +48,7 @@
 
 ## 3. Claude가 안 되거나 AI 예산을 다 썼을 때
 
-증상: 컨시어지·골목 소개·비전 인증 응답에 `"fallback": true`. 이유는 `fallback_reason`:
+증상: 컨시어지·골목 소개 응답에 `"fallback": true`. 이유는 `fallback_reason`:
 
 | fallback_reason | 뜻 | 조치 |
 |---|---|---|
