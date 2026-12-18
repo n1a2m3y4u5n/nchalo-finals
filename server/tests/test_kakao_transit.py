@@ -124,3 +124,29 @@ def test_real_route_gets_first_and_last_walk():
 
 def test_parse_without_points_keeps_old_shape():
     assert [s["mode"] for s in kt.parse(OK)["paths"][0]["sections"]] == ["walk", "subway", "bus", "walk"]
+
+
+def _curve():
+    """긴 직선 → 급한 모서리 → 긴 직선, 점 3000개. 모서리 꼭짓점이 번호 간격에 걸리지 않게 잡았다(선로의 급한 굽이)."""
+    pts = [[37.5 + i * 1e-4, 127.0] for i in range(1511)]
+    ey, ex = pts[-1]
+    pts += [[ey - i * 0.6e-4, ex + i * 1e-4] for i in range(1, 1490)]
+    return pts
+
+
+def test_thin_keeps_shape_not_index():
+    """번호 간격 솎기는 굽이를 건너뛰었다(신촌에서 148m 벗어남). 모양 기준으로 줄이면 어느 점도 15m 넘게 벗어나지 않는다."""
+    pts = _curve()
+    out = kt._thin(pts)
+    assert len(out) <= kt.MAX_POINTS and out[0] == pts[0] and out[-1] == pts[-1]
+    worst = max(min(kt._perp_m(p, a, b) for a, b in zip(out, out[1:])) for p in pts)
+    assert worst < 5
+    step = (len(pts) - 1) / (kt.MAX_POINTS - 1)
+    old = [pts[round(i * step)] for i in range(kt.MAX_POINTS)]
+    old_worst = max(min(kt._perp_m(p, a, b) for a, b in zip(old, old[1:])) for p in pts)
+    assert old_worst > worst
+
+
+def test_thin_short_path_untouched():
+    pts = [[37.5, 127.0], [37.51, 127.01], [37.52, 127.03]]
+    assert kt._thin(pts) == pts

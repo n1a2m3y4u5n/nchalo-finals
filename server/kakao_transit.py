@@ -31,7 +31,7 @@ DENIED_S = 3600
 FAIL_BREAK_S = 600
 FAIL_TRIPS = 3
 MAX_PATHS = 3
-MAX_POINTS = 80
+MAX_POINTS = 240
 KST = timezone(timedelta(hours=9))
 BUS_TYPE = {"간선": 11, "지선": 12, "순환": 13, "광역": 14, "급행": 15, "마을": 3, "직행": 4, "공항": 5}
 
@@ -74,11 +74,48 @@ def _num(v) -> float | None:
         return None
 
 
+def _perp_m(p, a, b) -> float:
+    """점 p 에서 선분 ab 까지 m(작은 구역 평면 근사)."""
+    import math
+    kx = 111320.0 * math.cos(math.radians(a[0]))
+    ky = 110574.0
+    ax, ay, bx, by = a[1] * kx, a[0] * ky, b[1] * kx, b[0] * ky
+    px, py = p[1] * kx, p[0] * ky
+    dx, dy = bx - ax, by - ay
+    n = dx * dx + dy * dy
+    t = 0.0 if n == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / n))
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def _rdp(pts: list, eps: float) -> list:
+    """Douglas-Peucker: 선에서 eps m 넘게 벗어나는 꼭짓점만 남긴다(반복형이라 긴 선도 재귀 한도 없음)."""
+    keep = [False] * len(pts)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(pts) - 1)]
+    while stack:
+        i, j = stack.pop()
+        far, at = 0.0, -1
+        for k in range(i + 1, j):
+            d = _perp_m(pts[k], pts[i], pts[j])
+            if d > far:
+                far, at = d, k
+        if at >= 0 and far > eps:
+            keep[at] = True
+            stack += [(i, at), (at, j)]
+    return [p for p, k in zip(pts, keep) if k]
+
+
 def _thin(pts: list) -> list:
+    """점이 MAX_POINTS 를 넘으면 모양을 지키며 줄인다. 번호 간격으로 솎으면 급한 굽이를 건너뛰어 선로가 역에서 100m 넘게
+    벗어나 보였다(2호선 신촌 148m). 허용 오차를 2m부터 1.5배씩 키워 점 수가 한도 안에 들어오는 가장 작은 값으로 맞춘다."""
     if len(pts) <= MAX_POINTS:
         return pts
-    step = (len(pts) - 1) / (MAX_POINTS - 1)
-    return [pts[round(i * step)] for i in range(MAX_POINTS)]
+    eps = 2.0
+    out = _rdp(pts, eps)
+    while len(out) > MAX_POINTS and eps < 2000:
+        eps *= 1.5
+        out = _rdp(pts, eps)
+    return out
 
 
 WALK_KMH = 4.8
