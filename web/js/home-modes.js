@@ -115,7 +115,7 @@ export function homeModesHTML(pkg, { open = true } = {}) {
   const lm = hp.last_mile && num(hp.last_mile.minutes) ? hp.last_mile : null;
   const lmText = lm ? tt(`${lm.from || '내린 곳'}에서 집 문 앞까지 ${lm.mode === 'taxi' ? '택시' : '걸어서'} ${dur(lm.minutes)}${num(lm.fare_won) ? ` · ${won(lm.fare_won)}` : ''}`,
     `${lm.from || 'Stop'} to your door: ${lm.mode === 'taxi' ? 'taxi' : 'walk'} ${dur(lm.minutes)}`) : '';
-  const carSrc = hp.car && hp.car.source === 'kakao' ? tt('자차는 카카오모빌리티 기준', 'Car: Kakao Mobility') : hp.car ? tt('자차는 거리 기준 어림', 'Car: estimated from distance') : '';
+  const carSrc = hp.car && hp.car.source === 'kakao' ? tt('자차 시간과 통행료는 카카오모빌리티 길찾기 기준이고, 기름값은 거리로 어림했어요.', 'Driving time and tolls come from Kakao Mobility directions; fuel is estimated from distance.') : hp.car ? tt('자차 시간과 비용은 거리로 어림한 값이에요. 기름값은 휘발유 기준이에요.', 'Driving time and cost are estimated from distance, with fuel priced as gasoline.') : '';
   const steps = curMode === 'transit' ? stepsHTML(pkg, hp, open) : '';   // 길 순서는 대중교통을 골랐을 때만
   const row = (m) => {
     const i = indexFor(opts, m.key, cur);
@@ -126,7 +126,6 @@ export function homeModesHTML(pkg, { open = true } = {}) {
   };
   return `<section class="hm" aria-label="${esc(tt('집까지 가는 방법', 'Ways home'))}">
     <h3 class="hm-h" id="hm-h-${esc(String(pkg.id))}">${esc(tt('집까지 가는 방법', 'Ways home'))}</h3>
-    <p class="hm-hint">${esc(tt('골라서 바꿀 수 있어요', 'Pick one to switch'))}</p>
     <ul class="hm-list" role="radiogroup" aria-labelledby="hm-h-${esc(String(pkg.id))}">${modes.map(row).join('')}</ul>
     ${steps}
     ${curMode === 'transit' && lmText && !(steps && lm.mode === 'walk') ? `<p class="hm-lm">${esc(lmText)}${lm.note ? ` ${esc(lm.note)}` : ''}</p>` : ''}
