@@ -1,0 +1,238 @@
+// 가는 길 제휴 (#686): 내 예약 상세의 "가는 길 혜택" 칸.
+//  1) 오래 걷는 구간(15분 이상): 지쿠 킥보드로 가면 몇 분인지 + 잠금 해제 무료(시연 예시).
+//  2) 집 가는 길 픽업: 마지막 가게 근처 배스킨라빈스를 장소 검색(/api/geo/search, 카카오)으로 찾아, 마지막 가게에서 나서는 시각 +
+//     매장까지 걷는 시간에 "포장돼 있어요" 시각을 잡는다. 늦게 나서면(예정 시각이 지났는데 아직 '집으로 출발'을 안 눌렀으면) 준비 시각도 같이 미룬다.
+// 제휴 전이라 실제 주문은 매장으로 가지 않는다. 모든 줄에 '광고 · 시연 예시'를 붙이고 결제는 매장에서라고 적는다.
+// 픽업 예약은 이 기기에만 남긴다(localStorage nchalo.pickup.v1). ?ads=0 이면 칸을 숨긴다.
+import { tt } from './i18n.js';
+import { esc, hm } from './format.js';
+import { api } from './api.js';
+import { distM } from './stage.js';
+import { toast, openSheet, closeSheet } from './ui.js';
+import { nightOf, legMin } from './my-night.js';
+import { loadMove } from './my-move.js';
+import { PARTNERS } from './partner-ads.js';
+
+const MIN = 60000;
+export const LONG_WALK_MIN = 15;       // 이만큼 걸으면 킥보드를 권한다
+const SCOOTER_M_PER_MIN = 250;         // 킥보드 어림 속도(시속 15km)
+const PICKUP_MAX_M = 900;              // 마지막 가게에서 이보다 먼 매장은 '가는 길'이 아니다
+const WALK_M_PER_MIN = 70;             // 걷기(legMin 과 같은 어림: 직선 × 1.3 ÷ 분당 70m)
+const KEY = 'nchalo.pickup.v1';
+export const MENU = [
+  { id: 'pint', ko: '파인트 (3가지 맛)', en: 'Pint (3 flavors)' },
+  { id: 'quarter', ko: '쿼터 (4가지 맛)', en: 'Quarter (4 flavors)' },
+  { id: 'family', ko: '패밀리 (5가지 맛)', en: 'Family (5 flavors)' },
+];
+
+const adsOff = () => typeof location !== 'undefined' && /[?&]ads=0\b/.test(location.search || '');
+const walkMinOf = (a, z) => Math.max(1, Math.round((distM(a, z) * 1.3) / WALK_M_PER_MIN));
+/** 밤 11시~새벽 6시: 매장 영업시간을 모르니 확인하라고 적는다. */
+const lateHour = (t) => { const h = new Date(t).getHours(); return h >= 23 || h < 6; };
+const llOk = (p) => p && typeof p.lat === 'number' && typeof p.lng === 'number';
+
+/** 오래 걷는 구간 [{k, from, to, walk, ride}] (가게까지 가는 길만). */
+export function longWalks(b, leg = legMin) {
+  const p = (b && b.package) || {};
+  const s = p.stops || [];
+  const out = [];
+  s.forEach((st, k) => {
+    if (!st || !st.shop_id) return;
+    const walk = leg(b, k);
+    if (!(walk >= LONG_WALK_MIN)) return;
+    const from = k === 0 ? (p.origin && p.origin.name) || tt('공연장', 'the venue') : (s[k - 1] && s[k - 1].name) || '';
+    const a = k === 0 ? p.origin : s[k - 1];
+    const ride = llOk(a) && llOk(st) ? Math.max(2, Math.round((distM(a, st) * 1.3) / SCOOTER_M_PER_MIN) + 2) : Math.max(2, Math.round(walk / 3));
+    out.push({ k, from, to: st.name || '', walk, ride });
+  });
+  return out;
+}
+
+/** 마지막 가게(집 가기 전). 없으면 null. */
+export function lastShopOf(b) {
+  const s = ((b && b.package && b.package.stops) || []).filter((x) => x && x.shop_id && llOk(x));
+  return s.length ? s[s.length - 1] : null;
+}
+
+/** 검색 결과 중 마지막 가게에서 가장 가까운 매장(PICKUP_MAX_M 안). */
+export function nearestStore(rows, shop) {
+  if (!shop) return null;
+  let best = null;
+  for (const r of rows || []) {
+    if (!llOk(r) || !/배스킨|baskin/i.test(r.name || '')) continue;
+    const d = distM(shop, r);
+    if (d <= PICKUP_MAX_M && (!best || d < best.d)) best = { name: r.name, addr: r.addr || '', lat: r.lat, lng: r.lng, d };
+  }
+  return best ? { ...best, walk: walkMinOf(shop, best) } : null;
+}
+
+// ---------------------------------------------------------------- 픽업 예약(이 기기)
+function loadAll() { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) { return {}; } }
+export function loadPickup(id) { return loadAll()[id] || null; }
+export function savePickup(id, v) {
+  const all = loadAll();
+  if (v) all[id] = v; else delete all[id];
+  try { localStorage.setItem(KEY, JSON.stringify(all)); } catch (_) { /* 저장소가 막혀도 이번 화면에서는 보인다 */ }
+}
+
+/**
+ * 포장 준비 시각(ms). 마지막 가게에서 나서는 시각 + 매장까지 걷는 분.
+ * 나서는 시각: '집으로 출발'을 눌렀으면 그때(처음 본 시각을 leftAt 으로 고정), 아니면 예정 시각, 예정이 지났으면 지금(자동으로 미룸).
+ */
+export function readyAt(b, pk, now = Date.now(), night = nightOf) {
+  const m = night(b, now);
+  const shop = lastShopOf(b);
+  const x = shop ? m.stops.find((y) => y.s === shop || (y.s && y.s.index === shop.index)) : null;
+  const planned = x && Number.isFinite(x.out) ? x.out : NaN;
+  let leave = planned;
+  if (pk && Number.isFinite(pk.leftAt)) leave = pk.leftAt;
+  else if (!Number.isFinite(planned) || now > planned) leave = now;
+  return { at: leave + (pk && pk.store ? pk.store.walk : 0) * MIN, planned, shifted: !(pk && Number.isFinite(pk.leftAt)) && Number.isFinite(planned) && now > planned };
+}
+
+/** '집으로 출발'을 눌렀으면(이동 기록 left 에 마지막 가게) 그 순간을 leftAt 으로 한 번만 남긴다. */
+function noteLeft(b, pk, now = Date.now()) {
+  if (!pk || Number.isFinite(pk.leftAt)) return pk;
+  const shop = lastShopOf(b);
+  if (!shop || !loadMove(b.booking_id).left.includes(shop.index)) return pk;
+  const v = { ...pk, leftAt: now };
+  savePickup(b.booking_id, v);
+  return v;
+}
+
+// ---------------------------------------------------------------- 화면
+const STYLE_ID = 'rp-css';
+const CSS = `
+.rp{margin:16px 0 0;padding:16px;border-radius:16px;background:var(--nc-surface);box-shadow:inset 0 0 0 1px var(--nc-border)}
+.rp-h{margin:0;font-size:17px;font-weight:800;display:flex;gap:8px;align-items:baseline}
+.rp-h small{font-size:14px;font-weight:600;color:#6b7684}
+.rp-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}
+.rp-row{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;align-items:center;padding:12px;border-radius:14px;background:var(--rp-bg,#f2f4f6)}
+.rp-row img{width:52px;height:39px;object-fit:contain}
+.rp-t{display:grid;gap:2px;min-width:0}
+.rp-t b{font-size:16px;line-height:1.35;word-break:keep-all}
+.rp-t span{font-size:15px;color:#4e5968;word-break:keep-all}
+.rp-row .btn{grid-column:1/-1;min-height:44px}
+.rp-ready{font-size:19px;font-weight:800;color:#8a1c4f}
+.rp-note{margin:10px 0 0;font-size:14px;color:#6b7684}
+.rp-form{display:grid;gap:14px}
+.rp-form fieldset{border:0;margin:0;padding:0}
+.rp-form legend{font-size:15px;font-weight:700;margin-bottom:8px}
+`;
+function ensureStyle() {
+  if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return;
+  const s = document.createElement('style');
+  s.id = STYLE_ID;
+  s.textContent = CSS;
+  document.head.appendChild(s);
+}
+const imgUrl = (n) => { try { return new URL(`../assets/partners/${n}`, import.meta.url).href; } catch (_) { return `assets/partners/${n}`; } };
+
+export function scooterRowHTML(w) {
+  const th = PARTNERS.scooter.theme;
+  return `<li class="rp-row" style="--rp-bg:${esc(th.bg)}"><img src="${esc(imgUrl(PARTNERS.scooter.img))}" alt="" width="52" height="39">
+    <span class="rp-t"><b>${esc(tt(`${w.to}까지 걸어서 ${w.walk}분 → 킥보드로 약 ${w.ride}분`, `${w.walk}-min walk to ${w.to} → about ${w.ride} min by scooter`))}</b>
+    <span>${esc(tt(`${w.from}에서 출발 · 지쿠 잠금 해제 무료`, `From ${w.from} · free GCOO unlock`))}</span></span>
+    <a class="btn btn-secondary" href="https://gcoo.io" target="_blank" rel="noopener noreferrer sponsored">${esc(tt('지쿠 앱 열기', 'Open GCOO'))}</a></li>`;
+}
+
+export function pickupRowHTML(b, store, pk, now = Date.now(), { compact = false } = {}) {
+  const th = PARTNERS.franchise.theme;
+  const head = `<li class="rp-row" style="--rp-bg:${esc(th.bg)}"><img src="${esc(imgUrl(PARTNERS.franchise.img))}" alt="" width="52" height="39">`;
+  if (pk) {
+    const r = readyAt(b, pk, now);
+    const item = MENU.find((x) => x.id === pk.item) || MENU[0];
+    return `${head}<span class="rp-t"><span>${esc(tt(`${pk.store.name} 픽업 · ${item.ko}`, `Pickup at ${pk.store.name} · ${item.en}`))}</span>
+      <b class="rp-ready num">${esc(tt(`${hm(new Date(r.at).toISOString())}에 포장돼 있어요`, `Ready at ${hm(new Date(r.at).toISOString())}`))}</b>
+      <span>${esc(r.shifted ? tt('아직 마지막 가게에 계셔서 준비 시각을 같이 미뤘어요', 'You are still at the last stop, so pickup moved later too') : tt(`마지막 가게에서 나와 걸어서 ${pk.store.walk}분 · 결제는 매장에서`, `${pk.store.walk}-min walk from the last stop · pay in store`))}</span>
+      ${lateHour(r.at) ? `<span>${esc(tt('늦은 시각이라 매장 영업 여부를 꼭 확인하세요', 'It is late: check the store is still open'))}</span>` : ''}</span>
+      ${compact ? '' : `<button type="button" class="btn btn-secondary" data-rp-cancel>${esc(tt('픽업 취소', 'Cancel pickup'))}</button>`}</li>`;
+  }
+  return `${head}<span class="rp-t"><b>${esc(tt('집 가는 길에 아이스크림 픽업', 'Pick up ice cream on the way home'))}</b>
+    <span>${esc(tt(`${store.name} · 마지막 가게에서 걸어서 ${store.walk}분 · 나서는 시각에 맞춰 포장`, `${store.name} · ${store.walk}-min walk · packed when you leave`))}</span></span>
+    <button type="button" class="btn btn-primary" data-rp-order>${esc(tt('픽업 예약하기', 'Book a pickup'))}</button></li>`;
+}
+
+export function perksHTML(b, { walks = [], store = null, pk = null, now = Date.now() } = {}) {
+  ensureStyle();
+  const rows = [...walks.map(scooterRowHTML), ...(store || pk ? [pickupRowHTML(b, store, pk, now)] : [])];
+  if (!rows.length) return '';
+  return `<section class="rp" aria-labelledby="rp-h-${esc(b.booking_id)}">
+    <h2 class="rp-h" id="rp-h-${esc(b.booking_id)}">${esc(tt('가는 길 혜택', 'Perks on the way'))}<small>${esc(tt('광고', 'Ad'))}</small></h2>
+    <ul class="rp-list">${rows.join('')}</ul>
+    <p class="rp-note">${esc(tt('시연 예시(제휴 전) · 실제 주문·할인은 매장으로 가지 않아요', 'Demo example (no partnership yet) · no real order is sent'))}</p>
+  </section>`;
+}
+
+async function findStore(b) {
+  const shop = lastShopOf(b);
+  if (!shop) return null;
+  const hp = (b.package && (b.package.home_plan || (b.package.ride_home && b.package.ride_home.home_plan))) || {};
+  const qs = [];
+  if (hp.station) qs.push(`${String(hp.station).replace(/역$/, '')}역 배스킨라빈스`);
+  if (shop.name) qs.push(`${shop.name} 근처 배스킨라빈스`);
+  for (const q of qs) {
+    try {
+      const d = await api.get(`/api/geo/search?q=${encodeURIComponent(q)}`);
+      const hit = nearestStore((d && (d.results || d.items || d.places)) || (Array.isArray(d) ? d : []), shop);
+      if (hit) return hit;
+    } catch (_) { /* 검색이 안 되면 픽업 줄 없이 */ }
+  }
+  return null;
+}
+
+/**
+ * 이동 중 화면(my-walk) 시트에 넣을 줄. 지금 15분 넘게 걷는 중이면 킥보드, 마지막 가게(다음 가게 없음)에서 픽업을 잡아 뒀으면 준비 시각.
+ * walkCur = 지금 걷는 구간의 남은 분, atLast = 마지막 가게에 있음.
+ */
+export function walkSheetPerksHTML(b, { walking = false, walkCur = null, next = null, atLast = false, now = Date.now() } = {}) {
+  if (adsOff() || !b) return '';
+  ensureStyle();
+  const rows = [];
+  if (walking && next && next.shop_id && walkCur >= LONG_WALK_MIN) {
+    rows.push(scooterRowHTML({ to: next.name || '', from: tt('지금 위치', 'where you are'), walk: Math.round(walkCur), ride: Math.max(2, Math.round((walkCur * WALK_M_PER_MIN) / SCOOTER_M_PER_MIN) + 2) }));
+  }
+  const pk = atLast ? noteLeft(b, loadPickup(b.booking_id), now) : null;
+  if (pk) rows.push(pickupRowHTML(b, null, pk, now, { compact: true }));
+  return rows.length ? `<ul class="rp-list">${rows.join('')}</ul>` : '';
+}
+
+/** 내 예약 상세에 칸을 붙인다. 반환: 떼는 함수. */
+export function mountRoutePerks(box, b) {
+  if (!box || !b || adsOff() || !['confirmed', 'in_progress'].includes(b.status)) return () => {};
+  let alive = true;
+  let store = null;
+  const paint = () => {
+    if (!alive || !box.isConnected) return;
+    const pk = noteLeft(b, loadPickup(b.booking_id));
+    box.innerHTML = perksHTML(b, { walks: longWalks(b), store, pk });
+  };
+  const openForm = () => {
+    const dlg = openSheet({
+      key: 'rp', title: tt('아이스크림 픽업', 'Ice cream pickup'),
+      sub: tt(`${store.name} · 마지막 가게에서 나서는 시각에 맞춰 포장해 둬요`, `${store.name} · packed for when you leave the last stop`),
+      body: `<form class="rp-form"><fieldset><legend>${esc(tt('무엇을 포장할까요?', 'What should we pack?'))}</legend><div class="chip-wrap">
+        ${MENU.map((x, i) => `<label class="chip chip-check"><input type="radio" name="rp-item" value="${x.id}"${i === 0 ? ' checked' : ''}>${esc(tt(x.ko, x.en))}</label>`).join('')}</div></fieldset>
+        <p class="rp-note">${esc(tt('맛은 매장에서 고르고 결제도 매장에서 해요. 시연 예시라 실제 주문은 가지 않아요.', 'Pick flavors and pay in store. Demo only: no real order is sent.'))}</p></form>`,
+      foot: `<button type="button" class="btn btn-secondary" data-close>${esc(tt('닫기', 'Close'))}</button><button type="button" class="btn btn-primary" data-rp-save>${esc(tt('픽업 예약', 'Book pickup'))}</button>`,
+    });
+    dlg.querySelector('[data-rp-save]').addEventListener('click', () => {
+      const it = dlg.querySelector('input[name="rp-item"]:checked');
+      savePickup(b.booking_id, { store: { name: store.name, addr: store.addr, lat: store.lat, lng: store.lng, walk: store.walk }, item: it ? it.value : 'pint', at: Date.now() });
+      closeSheet('rp');
+      toast(tt('픽업을 잡았어요. 나서는 시각에 맞춰 준비 시각이 바뀌어요.', 'Pickup booked. The ready time follows when you leave.'));
+      paint();
+    });
+  };
+  const onClick = (e) => {
+    if (e.target.closest('[data-rp-order]') && store) openForm();
+    else if (e.target.closest('[data-rp-cancel]')) { savePickup(b.booking_id, null); toast(tt('픽업을 취소했어요', 'Pickup cancelled')); paint(); }
+  };
+  box.addEventListener('click', onClick);
+  const onMove = () => paint();
+  window.addEventListener('nchalo:move', onMove);
+  const tick = setInterval(paint, 60000); // 예정 시각이 지나면 준비 시각을 1분마다 다시 센다
+  paint();
+  findStore(b).then((s) => { store = s; paint(); });
+  return () => { alive = false; clearInterval(tick); window.removeEventListener('nchalo:move', onMove); box.removeEventListener('click', onClick); };
+}
