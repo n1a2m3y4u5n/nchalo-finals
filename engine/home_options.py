@@ -5,6 +5,8 @@
 - 종류(kind)와 이름(label): fastest 가장 빠른 길 · fewest_transfers 환승 적은 길 · subway_only 지하철만 · bus_only 버스만 ·
   night_bus 심야버스(출발이 23:30~05:00 이고 N버스를 타는 경로) · taxi 택시. 기본 경로(home_plan.route 와 같은 경로)가
   어느 종류에도 들지 않으면 recommended 추천 길 로 넣는다. 같은 경로는 한 번만(타는 구간의 노선·승하차역으로 비교).
+- 택시 선택지는 카카오모빌리티 길찾기(source "kakao_navi")를 받았으면 요금·시간과 함께 도로를 따라 그린 선 path([[lat,lng],…] ≤300점, sections[0].path 도 같은 값)를
+  준다. 못 받으면 근사(source "estimate")이고 path 키는 없다(지도는 직선).
 - 대중교통은 최대 4개, 택시까지 최대 5개. default=true 인 선택지가 지금의 home_plan.route 와 같은 경로다.
 - 모르는 값은 넣지 않는다(지어내지 않음). 출처별로 채워지는 필드는 contracts/api.md 참고.
 """
@@ -210,8 +212,9 @@ def taxi_option(pkg: dict, hp: dict) -> dict | None:
     dep = tx.get("depart") or hp.get("depart") or last.get("depart")
     if not dep:
         return None
+    path = hp.get("_taxi_path") if isinstance(hp.get("_taxi_path"), list) else None
     if car.get("source") == "kakao" and car.get("taxi_won") and car.get("minutes") is not None:
-        mins, fare, km, src = float(car["minutes"]), int(car["taxi_won"]) + int(car.get("toll_won") or 0), car.get("distance_km"), "kakao"
+        mins, fare, km, src = float(car["minutes"]), int(car["taxi_won"]) + int(car.get("toll_won") or 0), car.get("distance_km"), "kakao_navi"
     elif tx.get("fare_won") and tx.get("minutes") is not None:
         mins, fare, km, src = float(tx["minutes"]), int(tx["fare_won"]), tx.get("distance_km"), "estimate"
     else:
@@ -228,16 +231,22 @@ def taxi_option(pkg: dict, hp: dict) -> dict | None:
          "walk_min": 0.0, "transfers": 0, "source": src, "sections": [sec]}
     if src == "estimate":
         o["fare_approx"] = True
+    elif path and len(path) >= 2:                       # 카카오모빌리티 도로 선(≤300점). 없으면 키를 두지 않는다(지도는 직선)
+        o["path"] = sec["path"] = path
     return o
 
 
 def finish(pkg: dict, q: dict) -> dict:
     """대중교통 선택지(transit_route 가 붙임) 뒤에 택시를 붙인다. 대중교통 귀가를 시도한 패키지(home_plan.route 있음)만."""
     hp = _hp(pkg)
-    if hp is None or not hp.get("route") or hp.get("home_region") in ("intercity", "long_haul"):
+    if hp is None:
+        return pkg
+    if not hp.get("route") or hp.get("home_region") in ("intercity", "long_haul"):
+        hp.pop("_taxi_path", None)
         return pkg
     opts = list(hp.get("home_options") or [])[:MAX_TRANSIT]
     tx = taxi_option(pkg, hp)
+    hp.pop("_taxi_path", None)                          # homecar 가 넘긴 임시 값: 응답에 남기지 않는다
     if tx:
         opts.append(tx)
     if opts:

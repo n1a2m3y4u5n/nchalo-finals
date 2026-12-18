@@ -7,18 +7,25 @@
   `GetParkingInfo`(시영주차장 실시간 주차대수)를 받아 주차장 코드로 합친다. 5분 캐시, 호출당 2초 제한.
   두 서비스의 필드 이름이 판에 따라 달라(PKLT_NM/PARKING_NAME, LAT/LOT/LNG 등) 방어적으로 읽는다.
 - 키는 환경변수에서만 읽고 로그·응답·예외 메시지에 남기지 않는다(키가 URL 경로에 들어가는 서울 API 는 URL 을 남기지 않음).
-- 메모리 캐시만 쓴다. 테스트는 `_http_get` 을 바꿔 끼운다.
+- 길찾기 결과(거리·시간·요금과 도로 따라 그린 선 path)는 출발·도착을 약 50m 격자로, 시각은 시(KST) 단위로 묶어 24시간 캐시한다.
+  메모리 + sqlite(data/ 의 directions_cache.db, NCHALO_DB_PATH 가 :memory: 이면 디스크 없이 메모리만). 호출은 2.5초 제한, 실패하면 None.
+- 메모리 캐시만 쓴다(주차장). 테스트는 `_http_get` 을 바꿔 끼운다.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
+import math
 import os
+import sqlite3
 import threading
 import time
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 log = logging.getLogger("nchalo.server")
@@ -28,7 +35,11 @@ SEOUL_URL = "http://openapi.seoul.go.kr:8088/{key}/json/{service}/{start}/{end}/
 PARK_INFO_SERVICE = "GetParkInfo"
 PARK_LIVE_SERVICE = "GetParkingInfo"
 TIMEOUT_S = 2.0
-DIRECTIONS_TTL_S = 600
+DIRECTIONS_TIMEOUT_S = 2.5
+DIRECTIONS_TTL_S = 24 * 3600
+GRID_DEG = 0.0005            # 약 50m
+PATH_MAX = 300
+KST = timezone(timedelta(hours=9))
 PARKING_TTL_S = 300
 FAIL_TTL_S = 60
 PAGE = 1000
@@ -66,18 +77,115 @@ def _http_get(url: str, headers: dict | None = None, timeout: float = TIMEOUT_S)
 
 
 # --------------------------------------------------------------------------- 길찾기
-def directions(origin: tuple[float, float], dest: tuple[float, float]) -> dict | None:
-    key = (os.environ.get("KAKAO_REST_API_KEY") or "").strip()
-    if not key:
+def _simplify(pts: list[list[float]], max_pts: int = PATH_MAX) -> list[list[float]]:
+    """Douglas-Peucker. 허용 오차를 2m 부터 두 배씩 키워 max_pts 이하가 될 때까지(끝점은 항상 남김)."""
+    if len(pts) <= max_pts:
+        return pts
+    lat0 = math.radians(pts[0][0])
+    xy = [((p[1]) * 111320.0 * math.cos(lat0), p[0] * 110540.0) for p in pts]
+
+    def dp(tol: float) -> list[int]:
+        keep = {0, len(pts) - 1}
+        stack = [(0, len(pts) - 1)]
+        while stack:
+            i, j = stack.pop()
+            (x1, y1), (x2, y2) = xy[i], xy[j]
+            dx, dy = x2 - x1, y2 - y1
+            norm = math.hypot(dx, dy)
+            far, far_d = -1, tol
+            for k in range(i + 1, j):
+                x, y = xy[k]
+                d = abs(dy * (x - x1) - dx * (y - y1)) / norm if norm else math.hypot(x - x1, y - y1)
+                if d > far_d:
+                    far, far_d = k, d
+            if far >= 0:
+                keep.add(far)
+                stack += [(i, far), (far, j)]
+        return sorted(keep)
+    tol = 2.0
+    idx = dp(tol)
+    while len(idx) > max_pts:
+        tol *= 2
+        idx = dp(tol)
+    return [pts[i] for i in idx]
+
+
+def _road_path(route: dict) -> list[list[float]]:
+    """routes[0].sections[].roads[].vertexes([x1,y1,x2,y2,…] 경도·위도) → [[lat,lng],…] (연속 중복 제거, 5자리)."""
+    out: list[list[float]] = []
+    for sec in route.get("sections") or []:
+        for road in sec.get("roads") or []:
+            v = road.get("vertexes") or []
+            for i in range(0, len(v) - 1, 2):
+                try:
+                    pt = [round(float(v[i + 1]), 5), round(float(v[i]), 5)]
+                except (TypeError, ValueError):
+                    continue
+                if not out or out[-1] != pt:
+                    out.append(pt)
+    return out
+
+
+def _db_path() -> str | None:
+    base = os.environ.get("NCHALO_DB_PATH") or str(Path(__file__).resolve().parent.parent / "data" / "nchalo.db")
+    if base == ":memory:" or os.environ.get("NCHALO_DIRECTIONS_CACHE", "").lower() in ("off", "0"):
         return None
-    o, d = (round(origin[0], 4), round(origin[1], 4)), (round(dest[0], 4), round(dest[1], 4))
+    return str(Path(base).with_name("directions_cache.db"))
+
+
+def _db_get(path: str, key: str, now: float):
+    try:
+        with contextlib.closing(sqlite3.connect(path, timeout=1.0)) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS dirs(k TEXT PRIMARY KEY, ts REAL, v TEXT)")
+            db.commit()
+            row = db.execute("SELECT ts, v FROM dirs WHERE k=?", (key,)).fetchone()
+        if row and now - row[0] < DIRECTIONS_TTL_S:
+            return json.loads(row[1])
+    except Exception:  # noqa: BLE001 - 디스크 캐시는 없어도 된다
+        pass
+    return None
+
+
+def _db_put(path: str, key: str, now: float, val: dict) -> None:
+    try:
+        with contextlib.closing(sqlite3.connect(path, timeout=1.0)) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS dirs(k TEXT PRIMARY KEY, ts REAL, v TEXT)")
+            db.execute("DELETE FROM dirs WHERE ts < ?", (now - DIRECTIONS_TTL_S,))
+            db.execute("INSERT OR REPLACE INTO dirs VALUES (?,?,?)", (key, now, json.dumps(val, ensure_ascii=False)))
+            db.commit()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def directions(origin: tuple[float, float], dest: tuple[float, float]) -> dict | None:
+    """{distance_m, duration_s, taxi_won, toll_won, path?}. 실패·키 없음은 None(호출한 쪽이 근사로 돌아간다)."""
+    api_key = (os.environ.get("KAKAO_REST_API_KEY") or "").strip()
+    if not api_key:
+        return None
+    g = lambda v: round(round(v / GRID_DEG) * GRID_DEG, 4)   # noqa: E731
+    hour = datetime.now(KST).strftime("%Y%m%d%H")
+    ck = ("directions", g(origin[0]), g(origin[1]), g(dest[0]), g(dest[1]), hour)
+    now = time.time()
+    with _lock:
+        hit = _cache.get(ck)
+        if hit and hit[0] > time.monotonic():
+            return hit[1]
+    dbp = _db_path()
+    skey = "|".join(str(x) for x in ck[1:])
+    if dbp and (val := _db_get(dbp, skey, now)):
+        with _lock:
+            _cache[ck] = (time.monotonic() + DIRECTIONS_TTL_S, val)
+        return val
 
     def call():
-        qs = urllib.parse.urlencode({"origin": f"{o[1]},{o[0]}", "destination": f"{d[1]},{d[0]}",
-                                     "priority": "RECOMMEND"})
-        j = _http_get(f"{DIRECTIONS_URL}?{qs}", {"Authorization": f"KakaoAK {key}"})
+        qs = urllib.parse.urlencode({"origin": f"{round(origin[1], 6)},{round(origin[0], 6)}",
+                                     "destination": f"{round(dest[1], 6)},{round(dest[0], 6)}", "priority": "RECOMMEND"})
+        j = _http_get(f"{DIRECTIONS_URL}?{qs}", {"Authorization": f"KakaoAK {api_key}"}, DIRECTIONS_TIMEOUT_S)
         return parse_directions(j)
-    return _cached(("directions", o, d), DIRECTIONS_TTL_S, call)
+    val = _cached(ck, DIRECTIONS_TTL_S, call)
+    if val and dbp:
+        _db_put(dbp, skey, now, val)
+    return val
 
 
 def parse_directions(j: dict) -> dict | None:
@@ -88,8 +196,12 @@ def parse_directions(j: dict) -> dict | None:
     fare = s.get("fare") or {}
     if s.get("distance") is None or s.get("duration") is None:
         return None
-    return {"distance_m": float(s["distance"]), "duration_s": float(s["duration"]),
-            "taxi_won": int(fare.get("taxi") or 0) or None, "toll_won": int(fare.get("toll") or 0)}
+    out = {"distance_m": float(s["distance"]), "duration_s": float(s["duration"]),
+           "taxi_won": int(fare.get("taxi") or 0) or None, "toll_won": int(fare.get("toll") or 0)}
+    path = _simplify(_road_path(routes[0]))
+    if len(path) >= 2:
+        out["path"] = path
+    return out
 
 
 # --------------------------------------------------------------------------- 주차장
