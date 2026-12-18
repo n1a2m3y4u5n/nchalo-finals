@@ -17,7 +17,7 @@ import { homeRoute, legsHTML, drawHome, busLive } from './move-transit.js';
 import { loadExits, drawExits } from './venue-exits.js';
 import { openQrSheet } from './my-pass.js';
 import { ACT_PIN, isActivity } from './activity-kinds.js';
-import { partnerSlotHTML } from './partner-ads.js';
+import { partnerSlotHTML, partnerPinHTML, dismissPin } from './partner-ads.js';
 
 const MIN = 60000;
 const ms = (iso) => (iso ? new Date(iso).getTime() : NaN);
@@ -430,7 +430,7 @@ export function mountWalk(el, b) {
   const ro = 'ResizeObserver' in window ? new ResizeObserver(() => { const be = body.querySelector('[data-role="wk-bar"]'); if (be && be.clientWidth && Math.abs(be.clientWidth - bar.W) > 2) paint(); }) : null;
   if (ro) ro.observe(body);
   // 내 실시간 위치(누른 뒤에만): 파란 점 + 정확도 원, "내 위치로". 근처 판정이 바뀔 때만 시트를 다시 그린다.
-  const dot = attachDot(map);
+  const dot = attachDot(map, { pin: () => partnerPinHTML(b.package), onPinClose: dismissPin }); // 점 위 작은 제휴 광고(#645)
   const locCtl = mountLocCtl(el.querySelector('[data-walk-loc]'), map);
   let nearKey = '';
   const offLoc = onLoc(() => {

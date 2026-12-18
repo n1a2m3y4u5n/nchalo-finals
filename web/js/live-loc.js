@@ -52,11 +52,36 @@ export const metersTo = (p) => { const f = locFix(); return f && p && typeof p.l
 export const NEAR_M = 80;
 export const isNear = (p) => { const f = locFix(); const d = metersTo(p); return Number.isFinite(d) && f.acc <= 150 && d <= NEAR_M; };
 
-/** 지도에 파란 점(흰 테두리) + 옅은 정확도 원. 반환: 떼는 함수. */
-export function attachDot(map) {
+/**
+ * 지도에 파란 점(흰 테두리) + 옅은 정확도 원. 반환: 떼는 함수.
+ * opts.pin = () => HTML: 점 바로 위에 작은 말풍선(제휴 광고, #645)을 함께 띄운다. '' 이면 띄우지 않는다.
+ * 말풍선 안의 [data-pin-x] 를 누르면 opts.onPinClose() 를 부르고 말풍선만 지운다.
+ */
+export function attachDot(map, opts = {}) {
   const L = window.L;
   if (!map || !L) return () => {};
   let mk = null;
+  let pin = null;
+  let pinGone = false;
+  const dropPin = () => { if (pin) { try { pin.remove(); } catch (_) { /* 이미 지워짐 */ } pin = null; } };
+  const updPin = (f) => {
+    if (!f || pinGone || typeof opts.pin !== 'function') { dropPin(); return; }
+    if (pin) { pin.setLatLng([f.lat, f.lng]); return; }
+    const html = opts.pin();
+    if (!html) return;
+    pin = L.marker([f.lat, f.lng], { icon: L.divIcon({ className: 'me-pin', html, iconSize: [0, 0], iconAnchor: [0, 0] }), interactive: true, keyboard: false, zIndexOffset: 3100 }).addTo(map);
+    const el = pin.getElement ? pin.getElement() : null;
+    if (el) {
+      if (L.DomEvent && L.DomEvent.disableClickPropagation) L.DomEvent.disableClickPropagation(el);
+      el.addEventListener('click', (e) => {
+        if (!e.target.closest('[data-pin-x]')) return;
+        e.preventDefault();
+        pinGone = true;
+        dropPin();
+        if (typeof opts.onPinClose === 'function') opts.onPinClose();
+      });
+    }
+  };
   const size = () => {
     const f = S.fix;
     const el = mk && mk.getElement ? mk.getElement() : null;
@@ -69,6 +94,7 @@ export function attachDot(map) {
   };
   const upd = () => {
     const f = S.on ? S.fix : null;
+    updPin(f);
     if (!f) { if (mk) { try { mk.remove(); } catch (_) { /* 이미 지워짐 */ } mk = null; } return; }
     if (!mk) {
       mk = L.marker([f.lat, f.lng], { icon: L.divIcon({ className: 'me-loc', html: '<i class="me-acc"></i><span class="me-dot"></span>', iconSize: [0, 0], iconAnchor: [0, 0] }), interactive: false, keyboard: false, zIndexOffset: 3000 }).addTo(map);
@@ -78,7 +104,7 @@ export function attachDot(map) {
   map.on('zoomend', size);
   const off = onLoc(upd);
   upd();
-  return () => { off(); try { map.off('zoomend', size); } catch (_) { /* 지도 없음 */ } if (mk) { try { mk.remove(); } catch (_) { /* 이미 지워짐 */ } } mk = null; };
+  return () => { off(); try { map.off('zoomend', size); } catch (_) { /* 지도 없음 */ } dropPin(); if (mk) { try { mk.remove(); } catch (_) { /* 이미 지워짐 */ } } mk = null; };
 }
 
 /** 지도 옆 글자 단추: 꺼짐 "내 위치 보기" → 켜짐 "내 위치로"(가운데로). 거절·불가면 한 줄 안내만. 반환: 떼는 함수. */
