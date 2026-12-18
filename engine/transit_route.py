@@ -84,12 +84,15 @@ def _last_train(area: str, st: dict, home, t_ref):
 def pick_home_path(res: dict, area: str, t_dep, home) -> tuple[dict, dict] | None:
     """(경로, {"station", "board": 승차 시각, "last_train": 막차|None, "safe": 막차 30분 전 승차}) 또는 None.
 
-    순위: 환승 사슬 막차(farhome.chain_binding)를 지킬 수 있는 경로 먼저 → 막차 BUFFER_MIN 전 승차(safe) →
+    순위(#406): 지하철이 있는 경로 먼저, 버스만 있는 경로(막차 모름)는 그 다음. 그 안에서 환승 사슬 막차(farhome.chain_binding)를 지킬 수 있는 경로 먼저 → 막차 BUFFER_MIN 전 승차(safe) →
     막차 직전·막차 모름 → 각각 빠른 순. 첫 승차가 막차 뒤인 경로는 버린다. meta["binding"] = 사슬 막차(없으면 None)."""
     ranked = []
     for i, p in enumerate((res or {}).get("paths") or []):
         secs = p.get("sections") or []
         k = next((j for j, s in enumerate(secs) if s.get("mode") == "subway"), None)
+        bus_only = k is None
+        if k is None:                                  # 버스만 있는 경로(수원 광역버스 등, #406): 막차는 모름
+            k = next((j for j, s in enumerate(secs) if s.get("mode") == "bus"), None)
         if k is None:
             continue
         board = t_dep + timedelta(minutes=sum(float(s.get("minutes") or 0) for s in secs[:k]))
@@ -100,7 +103,7 @@ def pick_home_path(res: dict, area: str, t_dep, home) -> tuple[dict, dict] | Non
         safe = last is not None and board <= last - timedelta(minutes=homeplan.BUFFER_MIN)
         chain = farhome.chain_binding(secs, t_dep)      # 환승역까지 본 막차(#318)
         bad = bool(chain and not chain["feasible"])
-        ranked.append(((1 if bad else 0, 0 if safe else 1, float(p["total_min"]), i), p,
+        ranked.append(((1 if bus_only else 0, 1 if bad else 0, 0 if safe else 1, float(p["total_min"]), i), p,
                        {"station": st, "board": board, "last_train": last, "safe": safe, "binding": chain}))
     if not ranked:
         return None
@@ -136,6 +139,8 @@ def route_sections(p: dict) -> list[dict]:
             sec.update({"line": line_name(s), "lines": list(s.get("lines") or []), "start": s.get("start"),
                         "end": s.get("end"), "stations": int(s.get("stations") or 0),
                         "path": [[round(float(a), 5), round(float(b), 5)] for a, b in (s.get("path") or [])]})
+            if m == "bus":
+                sec["bus_no"] = str((s.get("lines") or [""])[0] or "") or None   # #406: 버스 번호(첫 노선)
             if s.get("bus_type") is not None:
                 sec["bus_type"] = s.get("bus_type")
             for k in ("bus_route_id", "ars_id", "station_id", "bus_city"):   # 버스 실시간 도착 조회용(#321)
@@ -214,7 +219,9 @@ def _route_home(pkg: dict, q: dict, lg: dict, a: dict, b: dict, res: dict) -> No
         return False
     p, meta = got
     secs = p["sections"]
-    k = next(j for j, s in enumerate(secs) if s["mode"] == "subway")
+    k = next((j for j, s in enumerate(secs) if s["mode"] == "subway"), None)
+    if k is None:
+        k = next(j for j, s in enumerate(secs) if s["mode"] == "bus")
     walk = round(sum(float(s.get("minutes") or 0) for s in secs[:k] if s["mode"] == "walk"), 1)
     lg.update(_summary(p, a, b))
     lg["minutes"] = round(float(p["total_min"]) + live_transit.ASSUMED_WAIT_MIN, 1)
