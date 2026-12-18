@@ -2,10 +2,10 @@
  * 누르면 3px 내려가 띠가 1px만 남는다. 그러데이션·반짝이·유리 효과 없음. app.css의 .btn 뒤에 읽는다. */
 :root {
   --nc-btn-ledge: #1240c4;
-  --nc-btn2-bg: #edf2ff;
-  --nc-btn2-bg-pressed: #e2eaff;
-  --nc-btn2-ink: #1f4fe0;
-  --nc-btn2-line: #c7d6ff;
+  --nc-btn2-bg: #ffffff;         /* 보조 버튼: 흰 바탕 + 회색 테두리·받침 (확인 9 211:196, 사장님 12-18) */
+  --nc-btn2-bg-pressed: #f4f6f9;
+  --nc-btn2-ink: #1b2333;
+  --nc-btn2-line: #e1e5ec;
 }
 
 .btn-primary {
@@ -18,7 +18,7 @@
 
 .btn-secondary {
   background: var(--nc-btn2-bg); color: var(--nc-btn2-ink);
-  box-shadow: inset 0 0 0 1px var(--nc-btn2-line), 0 3px 0 var(--nc-btn2-line);
+  box-shadow: inset 0 0 0 1px var(--nc-btn2-line), 0 3px 0 var(--nc-btn2-line), 0 2px 6px rgba(18, 26, 51, 0.06);
   transition: background-color var(--nc-dur-1), transform var(--nc-dur-1) var(--nc-ease-out), box-shadow var(--nc-dur-1) var(--nc-ease-out), opacity var(--nc-dur-1);
 }
 .btn-secondary:hover:not(:disabled) { background: var(--nc-btn2-bg-pressed); }
