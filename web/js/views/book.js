@@ -10,7 +10,6 @@ import { emptyBlock, errorBlock, ICON, toast } from '../ui.js';
 import { createBooking, newIdempotencyKey, payBooking, myBookings, planSeats, isLocal, localNoteHTML } from '../booking.js';
 import { wave, HOLD } from '../wave.js';
 import { api } from '../api.js';
-import { mountRoutePerks, adoptPerks } from '../route-perks.js';
 import { tasteToast } from '../taste.js';
 import { agesOf, bindParty, hasMinor, partyLabel, partyRowsHTML, totalOf, MAX_PARTY } from '../party.js';
 import { lastTrainBlock, dayText } from '../my-ticket.js';
@@ -222,7 +221,6 @@ async function renderBook(root, pkgId, bookingId) {
             <p class="bx-hint" id="bk-nick-h" data-hint="${esc(tt('가게에서 이 이름으로 불러 드려요', 'The shop calls you by this name'))}">${esc(tt('가게에서 이 이름으로 불러 드려요', 'The shop calls you by this name'))}</p>
           </div>
         </section>
-        <div data-role="perks"></div>
         <section class="bx-sec" aria-labelledby="bx-h-pay">
           <h2 id="bx-h-pay">${esc(tt('결제 수단', 'Payment method'))}</h2>
           <div class="bx-pms">
@@ -305,16 +303,7 @@ async function renderBook(root, pkgId, bookingId) {
     } catch (_) { /* 확인이 안 되면 예전처럼 목록으로 */ }
     location.hash = '#/packages';
   });
-  // 가는 길 혜택(#715): 예약 확정 전에도 지쿠 킥보드·배라 픽업을 보고 고른다. 결제하면 예약으로 옮긴다.
-  const perkId = resumed ? resumed.booking_id : `pkg:${src.id || pkgId}`;
-  let perks = () => {};
-  const paintPerks = () => {
-    perks();
-    const pkg = (resumed ? resumed.package : src) || null;
-    perks = pkg ? mountRoutePerks($('[data-role="perks"]'), { booking_id: perkId, status: 'confirmed', party_size: totalOf(ages), package: pkg }) : () => {};
-  };
-  paintPerks();
-  bindParty($('[data-role="party"]'), ages, () => { failStop = null; $('[data-role="err"]').innerHTML = ''; paint(); tick(); paintPerks(); });
+  bindParty($('[data-role="party"]'), ages, () => { failStop = null; $('[data-role="err"]').innerHTML = ''; paint(); tick(); });
   paint();
   tick();
   const timer = setInterval(tick, 20000);
@@ -357,7 +346,6 @@ async function renderBook(root, pkgId, bookingId) {
         return (mine.bookings || []).find((x) => x.booking_id === bk.booking_id) || r;
       }, 'pay', HOLD);
       try { localStorage.setItem(NICK_KEY, nick); } catch (_) { /* 무시 */ }
-      adoptPerks(perkId, paid && paid.booking_id); // 예약 전에 고른 킥보드·픽업을 이 예약으로(#715)
       store.del(KEY_SLOT);
       store.del(PARTY_SLOT);
       clearInterval(timer);
@@ -385,7 +373,7 @@ async function renderBook(root, pkgId, bookingId) {
       } else errorBlock($('[data-role="err"]'), err, () => btn.click());
     }
   });
-  return () => { clearInterval(timer); perks(); document.body.classList.remove('has-buybar'); };
+  return () => { clearInterval(timer); document.body.classList.remove('has-buybar'); };
 }
 
 // ------------------------------------------------------------------ 완료: QR이 붙은 탑승권(확인 17 · B3)

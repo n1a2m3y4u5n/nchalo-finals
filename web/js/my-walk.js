@@ -18,7 +18,7 @@ import { loadExits, drawExits } from './venue-exits.js';
 import { openQrSheet } from './my-pass.js';
 import { ACT_PIN, isActivity } from './activity-kinds.js';
 import { partnerSlotHTML, partnerPinHTML, dismissPin } from './partner-ads.js';
-import { walkSheetPerksHTML } from './route-perks.js';
+import { walkSheetPerksHTML, mountPerkPins } from './route-perks.js';
 import { isCourseNight } from './date-pick.js';
 import { courseDateOf } from './trip.js';
 
@@ -435,6 +435,7 @@ export function mountWalk(el, b) {
   const ro = 'ResizeObserver' in window ? new ResizeObserver(() => { const be = body.querySelector('[data-role="wk-bar"]'); if (be && be.clientWidth && Math.abs(be.clientWidth - bar.W) > 2) paint(); }) : null;
   if (ro) ro.observe(body);
   // 내 실시간 위치(누른 뒤에만): 파란 점 + 정확도 원, "내 위치로". 근처 판정이 바뀔 때만 시트를 다시 그린다.
+  const perkPins = mountPerkPins(map, b); // 지쿠·배라 말풍선(#720)
   const dot = attachDot(map, { pin: () => partnerPinHTML(b.package), onPinClose: dismissPin }); // 점 위 작은 제휴 광고(#645)
   const locCtl = mountLocCtl(el.querySelector('[data-walk-loc]'), map);
   let nearKey = '';
@@ -445,5 +446,5 @@ export function mountWalk(el, b) {
     if (k !== nearKey) { nearKey = k; paint(); }
   });
   el.classList.toggle('has-live', !!locFix());
-  return { refresh: paint, model: () => nightModel(b, ph, walkCur, legs, clock()), preview, watch: () => isWalking(b), dispose: () => { alive = false; offLoc(); dot(); locCtl(); bus.dispose(); if (ro) ro.disconnect(); if (map) map.remove(); } };
+  return { refresh: paint, model: () => nightModel(b, ph, walkCur, legs, clock()), preview, watch: () => isWalking(b), dispose: () => { alive = false; offLoc(); dot(); perkPins(); locCtl(); bus.dispose(); if (ro) ro.disconnect(); if (map) map.remove(); } };
 }
