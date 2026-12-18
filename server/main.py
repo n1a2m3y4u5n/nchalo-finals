@@ -43,6 +43,7 @@ from .external import ServerDeps, register_external_routes  # noqa: E402  (O9, S
 from .dissolve import register_dissolve_routes  # noqa: E402  (콘솔 해산 시뮬레이션 #283)
 from .history import register_history_routes  # noqa: E402  (수집 이력·예측 성적, collector/)
 from .booking import DEMO_EVENT_BASE, demo_events, register_booking_routes, remember_plan, session_id, shift_demo_times, virtualize_names  # noqa: E402  (본선 예약 흐름)
+from . import home_routes  # noqa: E402  (홈 인기 동선 미리 계산)
 from . import multi_event  # noqa: E402  (행사 여러 개: 오늘 밤 목록·같은 밤 합산 #95)
 from .places import attach_real_places  # noqa: E402  (실제 가게 참고 정보, 상세 응답 전용)
 from .live_hooks import install as install_live_hooks  # noqa: E402  (#230)
@@ -382,13 +383,17 @@ def web_build_id(web_dir: Path) -> str:
 def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
                fixtures_dir: Path | None = None, web_dir: Path | None = None,
                rate_limit: RateLimitConfig | None = None, realtime: RealtimeService | None = None,
-               warm: bool = True) -> FastAPI:
+               warm: bool = True, home_cache: bool | None = None) -> FastAPI:
     engine = engine or EngineBridge()
     data_dir = Path(data_dir) if data_dir else APP_DIR / "data"
     fixtures_dir = Path(fixtures_dir) if fixtures_dir else APP_DIR / "engine" / "fixtures"
     web_dir = Path(web_dir) if web_dir else APP_DIR / "web"
     st = AppState(engine, DataStore(engine, data_dir, fixtures_dir), realtime or RealtimeService())
     limiter = TokenBucketLimiter(rate_limit or RateLimitConfig.from_env())
+    # 홈 "이 날 인기 동선" 미리 계산(home_routes). 시험 중에는 기본으로 끈다
+    use_home_cache = home_routes.enabled_by_default() if home_cache is None else home_cache
+    home_cache = home_routes.HomeRouteCache(data_dir / "home_routes_cache", app_now) if use_home_cache else None
+    home_warmer: home_routes.HomeRouteWarmer | None = None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -398,7 +403,11 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
             # O7: 요청을 받기 전에 router 의 도보 구간을 OSM 실제 경로 래퍼로 바꾼다(빠름)
             st.walknet = install_walknet(st)
             threading.Thread(target=warm_up, args=(st,), name="nchalo-warmup", daemon=True).start()
+            if home_warmer is not None:
+                home_warmer.start()
         yield
+        if home_warmer is not None:
+            home_warmer.stop()
 
     app = FastAPI(title="N차로 API", version=VERSION, lifespan=lifespan,
                   default_response_class=KoreanJSONResponse,
@@ -588,22 +597,22 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
         out = st.engine.call("nlp", "parse_request", body.text, body.defaults)
         return ok(prefer_demo_event(st, booking_store, out, body.text))
 
-    @app.post("/api/plan")
-    def plan(body: PlanRequest, request: Request, k: int = Query(3, ge=1, le=5)):
-        req = anyvenue.prepare_plan(st, getattr(app.state, "external", None), body.model_dump())  # 서울 공연: 끝 시각·공연장 좌표(#309)
-        sid_for_taste = session_id(booking_store, request)
-        req = taste_mod.apply_to_request(req, preference.get_survey(sid_for_taste))  # 설문의 고른 보기·주관식 키워드를 엔진에(#471)
-        temp_area = bool(body.area) and TEMP_AREA_RE.match(body.area) is not None
-        if body.area == "auto" or temp_area:  # 서울 어디서나(#226): 3개 지역 안이면 그 지역, 밖이면 임시 지역 기본 모드
+    def prepare_plan_req(raw: dict, survey: dict | None) -> dict:
+        """/api/plan 본문(dict) -> 엔진에 넘길 req. 홈 동선 데우기(home_routes)도 같은 함수를 쓴다."""
+        req = anyvenue.prepare_plan(st, getattr(app.state, "external", None), raw)  # 서울 공연: 끝 시각·공연장 좌표(#309)
+        req = taste_mod.apply_to_request(req, survey)  # 설문의 고른 보기·주관식 키워드를 엔진에(#471)
+        area_in = raw.get("area")
+        temp_area = bool(area_in) and TEMP_AREA_RE.match(area_in) is not None
+        if area_in == "auto" or temp_area:  # 서울 어디서나(#226): 3개 지역 안이면 그 지역, 밖이면 임시 지역 기본 모드
             if temp_area:  # 앞 응답의 request 가 돌려준 임시 지역(g_…)을 그대로 다시 보낸 것(인원·성별·취향 다시 계산): center 로 같은 지역을 다시 만든다
                 c = req.get("center") if isinstance(req.get("center"), dict) else None
                 if not c or c.get("lat") is None or c.get("lng") is None:
-                    _, la, ln = body.area.split("_")
+                    _, la, ln = area_in.split("_")
                     c = {"lat": int(la) / 1000.0, "lng": int(ln) / 1000.0}
                 req = {**req, "area": "auto", "center": c}
             req = st.engine.call("anywhere", "resolve", req)
         else:
-            ensure_area(st, body.area)
+            ensure_area(st, area_in)
         if (req.get("event_id") or "").startswith("demo-") and not req.get("start"):  # 시연 행사: 시연 시각을 쓴다
             row = booking_store.one("SELECT end_time FROM events WHERE id=?", (req["event_id"],))
             if row is None:
@@ -625,8 +634,29 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
                 start = plan_when.default_start(req["date"])   # 미래 날짜 공연 없이: 그 날 21:00
             req["start"] = start or round_up_10min(app_now()).isoformat()
         req.update(_when_fields(req["start"]))
+        return req
+
+    def compute_packages(req: dict, k: int) -> Any:
         # 시연 행사는 기준 행사로 계산하고 시각을 시연 종료 시각으로 옮긴다(#40). #83: 컨시어지도 같은 함수를 쓴다
-        packages, _demo = plan_with_demo(st, booking_store, req, k)
+        return plan_with_demo(st, booking_store, req, k)[0]
+
+    @app.post("/api/plan")
+    def plan(body: PlanRequest, request: Request, k: int = Query(3, ge=1, le=5)):
+        raw = body.model_dump()
+        req = prepare_plan_req(raw, preference.get_survey(session_id(booking_store, request)))
+        # 홈 동선 캐시(home_routes): 같은 req 의 엔진 결과가 있으면 바로, 오래됐으면 먼저 내주고 뒤에서 다시 계산
+        hkey = home_routes.key_of(req, k) if home_cache is not None else None
+        hit = home_cache.get(hkey) if hkey else None
+        if hit is not None:
+            packages = hit[0]
+            if not hit[1] and home_warmer is not None:
+                home_warmer.refresh_later(req)
+        else:
+            packages = compute_packages(req, k)
+            if hkey:
+                home_cache.put(hkey, req, packages)
+        if home_warmer is not None:
+            home_warmer.saw_home(raw.get("home"))
         if req.get("analysis_scope") != "basic":  # 기본 모드는 카카오 실제 상호를 그대로 쓴다(#226)
             packages = virtualize_names(packages, body.lang)  # 정거장 이름 다듬기: 실제 상호 그대로, 표식 없음(#51 → #225)
         # 취향 모델(ml.prefer)이 있으면 엔진이 만든 후보 안에서 순서만 바꾼다. 없으면 preference=null, 순서 그대로(#127)
@@ -687,6 +717,19 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
     register_console_ai_routes(app, deps, booking_store)  # 운영자 콘솔 AI 상담: POST /api/console/ask (확인 29)
     from .revise import register_revise_routes
     register_revise_routes(app, deps, booking_store)  # 코스 한 곳씩 고치기: POST /api/plan/revise (#641)
+
+    if home_cache is not None:
+        def home_events() -> list[dict]:
+            local = st.store.get("events", []) or []
+            ext = getattr(app.state, "external", None)
+            rows = (ext.events(None, local, places=st.store.get("places", None) or []) or {}).get("events") if ext else None
+            return active_demos(booking_store, local) + (rows if isinstance(rows, list) else local)
+
+        home_warmer = home_routes.HomeRouteWarmer(
+            home_cache, list_events=home_events, prepare=lambda raw: prepare_plan_req(PlanRequest(**raw).model_dump(), None),
+            compute=compute_packages, route_fn=lambda r: st.engine.call("hooks_walknet", "route", r), now=app_now)
+        app.state.home_warmer = home_warmer
+    app.state.home_cache = home_cache
 
     # ---------------------------------------------------------------- 그 밖
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"],

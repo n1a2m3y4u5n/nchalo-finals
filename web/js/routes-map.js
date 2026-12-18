@@ -528,57 +528,113 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
 }
 
 // ------------------------------------------------------------------ 홈 ① 예시 동선: 이 공연으로 실제 /api/plan을 돌려 받은 동선들
+// 받은 동선은 이 브라우저(localStorage)에 남긴다. 다시 들어오면 남긴 것을 바로 그리고, 10분이 지났으면 뒤에서 새로 받아 바꾼다.
+// 서버도 같은 요청의 결과를 미리 계산해 두므로(server/home_routes.py) 새로 받는 것도 보통 1초 안이다.
 const TTL = 10 * 60 * 1000;
-const VARIANTS = [{ prefs: [], budget_per_person: 50000 }, { prefs: ['디저트'], budget_per_person: 30000 }, { prefs: ['야경'], budget_per_person: 80000 }];
-const stash = (k, v) => { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* full or blocked */ } };
-const unstash = (k) => { try { return JSON.parse(sessionStorage.getItem(k)); } catch (_) { return null; } };
+const KEEP = 24 * 60 * 60 * 1000; // 하루 넘은 것은 쓰지 않는다
+const KEEP_N = 8; // 공연·날짜 몇 개까지 남길지(용량)
+const PREFIX = 'nchalo.home.routes.v4:';
+const VARIANTS = [{ prefs: [], budget_per_person: 50000 }, { prefs: ['디저트'], budget_per_person: 30000 }, { prefs: ['야경'], budget_per_person: 80000 }]; // server/home_routes.py VARIANTS 와 같게
+const store = () => { try { return window.localStorage; } catch (_) { return null; } };
+function stash(k, v) {
+  const ls = store();
+  if (!ls) return;
+  try {
+    ls.setItem(k, JSON.stringify(v));
+    const mine = [];
+    for (let i = 0; i < ls.length; i += 1) { const x = ls.key(i); if (x && x.startsWith(PREFIX)) mine.push(x); }
+    if (mine.length > KEEP_N) mine.map((x) => [x, (unstash(x) || { t: 0 }).t]).sort((p, q) => p[1] - q[1]).slice(0, mine.length - KEEP_N).forEach(([x]) => ls.removeItem(x));
+  } catch (_) { try { ls.removeItem(k); } catch (__) { /* blocked */ } }
+}
+function unstash(k) { try { const ls = store(); return ls ? JSON.parse(ls.getItem(k)) : null; } catch (_) { return null; } }
+const inflight = new Map();
 
-/**
- * 이 공연이 끝난 뒤(공연 없이면 start 출발지·잠실에서) 갈 수 있는 동선 최대 `max`개. 일행 2명·마곡 귀가로 플랜을 세 번(기본, 디저트 저예산, 야경) 돌려
- * 서로 다른 골목 조합만 모은다. 결과는 10분간 이 브라우저 세션에 저장한다. 하나도 못 받으면 [].
- * onChange(route)는 길 따라 다시 그린 구간이 생길 때마다 불린다.
- */
-export async function loadSampleRoutes(ev, { max = 8, onChange, home: at, alive, start: sp, when: whenAt } = {}) {  // whenAt: 공연 없이 고른 날짜·시각(ISO, #633)
+function sampleArgs(ev, { home: at, start: sp, when: whenAt } = {}) {
   // 공연 없이(ev 없음): 고른 출발지(sp, 전국 #375)면 area:'auto'+좌표, 없으면 잠실에서 daily로 돌린다(코스 고르기 requestFromForm 과 같은 규칙)
   const from = !ev && sp && typeof sp.lat === 'number' && typeof sp.lng === 'number' ? sp : null;
   // 귀가지: 홈이 정한 집(저장·현재 위치), 없으면 마곡 기준 예시
   const home = at && typeof at.lat === 'number' ? at : HOMES.find((h) => h.id === 'magok');
   const who = ev ? ev.id : `daily@${from ? `${from.lat.toFixed(3)},${from.lng.toFixed(3)}` : 'jamsil'}${whenAt ? `@${whenAt}` : ''}`;
-  const key = `nchalo.home.routes.v3:${who}:${home ? `${home.lat.toFixed(3)},${home.lng.toFixed(3)}` : '-'}:${getLang()}`;
-  const hit = unstash(key);
-  if (hit && Date.now() - hit.t < TTL && Array.isArray(hit.routes)) return hit.routes;
+  const mine = at && typeof at.lat === 'number'; // 정한 집(귀갓길이 담긴다) — 새로 들어오면 fresh-visit.js 가 지운다. 마곡 예시는 남긴다
+  const key = `${PREFIX}${mine ? `${home.lat.toFixed(3)},${home.lng.toFixed(3)}` : 'magok'}:${who}:${getLang()}`;
   const common = { duration_min: 180, party_size: 2, home: home ? { lat: home.lat, lng: home.lng } : null, gender: null, lang: getLang() };
   const evArea = ev && eventArea(ev); // 3개 지역 밖 공연은 area:'auto' + 공연장 좌표(서버 #309)
   const base = ev
     ? { ...(evArea || { area: ev.area || 'jamsil' }), mode: 'event', event_id: ev.id, start: ev.end || undefined, ...common }
     : { ...(from ? { area: 'auto', center: { lat: from.lat, lng: from.lng, ...(from.name ? { name: from.name } : {}) } } : { area: 'jamsil' }), mode: 'daily', event_id: null, ...(whenAt ? { start: whenAt } : {}), ...common }; // 시작 시각은 비워 엔진 규칙(21시 전 21:00, 뒤면 지금)
-  // 서버가 잠깐 안 받을 때(배포 중 502, 시간 초과) 세 요청이 다 실패하면 2·5·10초 뒤 다시 묻는다. 빈 결과(그 동네에 동선 없음)는 다시 묻지 않는다.
-  let plans = [];
-  for (const wait of [0, 2000, 5000, 10000]) {
-    if (wait) { await new Promise((ok) => setTimeout(ok, wait)); if (alive && !alive()) break; }
-    plans = await Promise.allSettled(VARIANTS.map((v) => api.post('/api/plan?k=5', { ...base, ...v })));
-    if (plans.some((p) => p.status === 'fulfilled')) break;
-  }
-  const seen = new Set();
-  const routes = [];
-  for (const p of plans) {
-    if (p.status !== 'fulfilled') continue;
-    for (const pkg of (p.value && p.value.packages) || []) {
-      const k = (pkg.stops || []).filter((s, i) => i > 0 && s.kind !== 'home').map((s) => s.ref || s.name).join('|');
-      if (!k || seen.has(k) || routes.length >= max) continue;
-      seen.add(k);
-      const r = routeOf(pkg);
-      r.req = p.value.request || null; // 이 동선 자세히 보기로 넘어갈 때 상세·예약 화면이 쓰는 요청
-      routes.push(r);
+  return { key, base };
+}
+
+/** 서버에 세 가지(기본, 디저트 저예산, 야경)를 한꺼번에 묻는다. 같은 열쇠로 이미 묻는 중이면 그 약속을 같이 쓴다. */
+function fetchSample(key, base, { max = 8, onChange, alive } = {}) {
+  if (inflight.has(key)) return inflight.get(key); // 미리 받기와 겹치면 같은 약속을 쓴다
+  const p = (async () => {
+    // 서버가 잠깐 안 받을 때(배포 중 502, 시간 초과) 세 요청이 다 실패하면 2·5·10초 뒤 다시 묻는다. 빈 결과(그 동네에 동선 없음)는 다시 묻지 않는다.
+    let plans = [];
+    for (const wait of [0, 2000, 5000, 10000]) {
+      if (wait) { await new Promise((ok) => setTimeout(ok, wait)); if (alive && !alive()) break; }
+      plans = await Promise.allSettled(VARIANTS.map((v) => api.post('/api/plan?k=5', { ...base, ...v })));
+      if (plans.some((x) => x.status === 'fulfilled')) break;
     }
+    const seen = new Set();
+    const routes = [];
+    for (const x of plans) {
+      if (x.status !== 'fulfilled') continue;
+      for (const pkg of (x.value && x.value.packages) || []) {
+        const k = (pkg.stops || []).filter((st, i) => i > 0 && st.kind !== 'home').map((st) => st.ref || st.name).join('|');
+        if (!k || seen.has(k) || routes.length >= max) continue;
+        seen.add(k);
+        const r = routeOf(pkg);
+        r.req = x.value.request || null; // 이 동선 자세히 보기로 넘어갈 때 상세·예약 화면이 쓰는 요청
+        routes.push(r);
+      }
+    }
+    // 길을 못 받아 아직 직선인 구간이 남은 동선은 저장하지 않는다(직선이 굳는 것을 막는다). 다시 묻기까지 다 끝나 직선이 없어졌을 때만 저장한다(#404).
+    const refined = routes.map((r) => refineLegs(r, onChange, { alive }));
+    const settle = () => { if (routes.length && !routes.some((r) => r.legs.some((l) => l.rough))) stash(key, { t: Date.now(), routes: [...routes] }); };
+    routes.failed = !plans.some((x) => x.status === 'fulfilled'); // 끝내 못 받음(빈 동네와 구분)
+    routes.done = Promise.all(refined).then(settle);
+    Promise.all(refined.map((x) => x.all)).then(settle);
+    return routes;
+  })();
+  inflight.set(key, p);
+  p.finally(() => inflight.delete(key));
+  return p;
+}
+
+/** 같은 동선 모음인지(가게 순서와 선 점 개수). 새로 받은 것이 같으면 다시 그리지 않는다. */
+export function routesSig(rs) {
+  return (rs || []).map((r) => `${(r.pins || []).map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).join(';')}#${(r.legs || []).map((l) => (l.line || []).length).join(',')}`).join('|');
+}
+
+/**
+ * 이 공연이 끝난 뒤(공연 없이면 start 출발지·잠실에서) 갈 수 있는 동선 최대 `max`개. 일행 2명·마곡 귀가로 플랜을 세 번(기본, 디저트 저예산, 야경) 돌려
+ * 서로 다른 골목 조합만 모은다. 하나도 못 받으면 [].
+ * 이 브라우저에 남긴 결과가 있으면 그것을 바로 돌려준다(routes.cached = true). 10분이 지났으면 routes.refresh 가 새로 받은 모음(또는 null)으로 끝난다.
+ * onChange(route)는 길 따라 다시 그린 구간이 생길 때마다 불린다.
+ */
+export async function loadSampleRoutes(ev, { max = 8, onChange, home, alive, start, when } = {}) { // when: 공연 없이 고른 날짜·시각(ISO, #633)
+  const { key, base } = sampleArgs(ev, { home, start, when });
+  const hit = unstash(key);
+  const age = hit && Array.isArray(hit.routes) && hit.routes.length ? Date.now() - hit.t : Infinity;
+  if (age < KEEP) {
+    const routes = hit.routes;
+    routes.cached = true;
+    routes.failed = false;
+    if (age >= TTL) routes.refresh = fetchSample(key, base, { max, alive }).then((n) => (n && n.length && !n.failed ? n : null)).catch(() => null);
+    return routes;
   }
-  // 길을 못 받아 아직 직선인 구간이 남은 동선은 저장하지 않는다(직선이 10분 동안 굳는 것을 막는다). 다시 묻기까지 다 끝나 직선이 없어졌을 때만 저장한다(#404).
-  const refined = routes.map((r) => refineLegs(r, onChange, { alive }));
-  const settle = () => { if (routes.length && !routes.some((r) => r.legs.some((l) => l.rough))) stash(key, { t: Date.now(), routes: [...routes] }); };
-  routes.failed = !plans.some((p) => p.status === 'fulfilled'); // 끝내 못 받음(빈 동네와 구분)
-  routes.done = Promise.all(refined).then(settle);
-  Promise.all(refined.map((p) => p.all)).then(settle);
-  return routes;
+  return fetchSample(key, base, { max, onChange, alive });
+}
+
+/** 드롭다운에 보이는 공연 몇 개를 미리 받아 둔다(남긴 것이 없을 때만, 한 번에 하나씩). 바꾸는 즉시 그릴 수 있다. */
+export async function prefetchSampleRoutes(evs, { home, limit = 2 } = {}) {
+  for (const ev of (evs || []).slice(0, limit)) {
+    const { key, base } = sampleArgs(ev, { home });
+    const hit = unstash(key);
+    if (hit && Date.now() - hit.t < TTL) continue;
+    try { const rs = await fetchSample(key, base); await rs.done; } catch (_) { /* 미리 받기는 덤 */ }
+  }
 }
 
 // 카카오 홈 지도(kakao-map.js, ?map=kakao)가 같은 모양·같은 글을 쓰도록 내보낸다. Leaflet 쪽 동작은 그대로다.

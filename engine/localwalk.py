@@ -45,7 +45,8 @@ ENDPOINTS = [
 USER_AGENT = "nchalo-finals/1.0 (post-concert night walking network, one query per area; https://github.com/n1a2m3y4u5n/nchalo-finals)"
 HALF_LAT = 0.018
 HALF_LNG = 0.023
-TIMEOUT_S = 100.0
+TIMEOUT_S = 45.0              # 미러 하나가 붙들고 있으면(desk 에서 overpass-api.de 읽기 시간 초과) 다음 미러로 빨리 넘어간다
+MIRROR_SKIP_S = 1800.0        # 실패한 미러는 30분 동안 맨 뒤로(인증서 오류·시간 초과를 매번 다시 기다리지 않는다)
 GAP_S = 2.0                   # Overpass 질의 사이 최소 간격
 FAIL_COOLDOWN_S = 600.0
 MAX_BYTES = 80_000_000
@@ -71,6 +72,7 @@ _state: dict = {}             # area_id -> "queued" | "building" | ("failed", un
 _queue: "queue.Queue[str]" = queue.Queue()
 _worker: threading.Thread | None = None
 _last_post = [0.0]
+_mirror_failed: dict[str, float] = {}   # 미러 주소 -> 마지막 실패 시각(monotonic)
 _ready_cache: dict = {}       # area_id -> bool (파일 확인은 몇 초 동안만 기억)
 _index_cache: list = [0.0, []]
 
@@ -233,7 +235,9 @@ def fetch_ways(bbox) -> tuple[list[dict], str | None]:
     """미러를 차례로 한 번씩만 묻는다. -> (elements, osm_base). 전부 실패하면 RuntimeError."""
     q = query_ways(bbox)
     last = "no endpoint"
-    for k, ep in enumerate(ENDPOINTS):
+    now = time.monotonic()
+    order = sorted(ENDPOINTS, key=lambda ep: 1 if _mirror_failed.get(ep, -1e9) > now - MIRROR_SKIP_S else 0)  # 최근 실패한 미러는 뒤로
+    for k, ep in enumerate(order):
         gap = GAP_S - (time.monotonic() - _last_post[0])
         if gap > 0:
             time.sleep(gap)
@@ -243,6 +247,7 @@ def fetch_ways(bbox) -> tuple[list[dict], str | None]:
         except Exception as e:  # noqa: BLE001
             last = f"{ep.split('/')[2]}: {type(e).__name__} {str(e)[:60]}"
             log.info("Overpass 실패 %s", last)
+            _mirror_failed[ep] = time.monotonic()
             continue
         finally:
             _last_post[0] = time.monotonic()
@@ -252,6 +257,7 @@ def fetch_ways(bbox) -> tuple[list[dict], str | None]:
             last = f"{ep.split('/')[2]}: {remark[:60]}"
             continue
         if els:
+            _mirror_failed.pop(ep, None)
             return els, ((doc.get("osm3s") or {}).get("timestamp_osm_base"))
         last = f"{ep.split('/')[2]}: 빈 응답"
     raise RuntimeError(f"Overpass 모든 서버 실패 ({last})")

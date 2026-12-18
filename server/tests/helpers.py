@@ -32,7 +32,8 @@ class Env:
     """임시 data/·web/ 디렉터리와 가짜 엔진으로 앱을 만든다."""
 
     def __init__(self, drop: tuple[str, ...] = (), rate: RateLimitConfig | None = None,
-                 realtime: RealtimeService | None = None, alley_scores=None, with_web: bool = True):
+                 realtime: RealtimeService | None = None, alley_scores=None, with_web: bool = True,
+                 home_cache: bool | None = None):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
         self.data_dir = root / "data"
@@ -52,7 +53,8 @@ class Env:
         self.realtime = realtime or RealtimeService()
         self.app = create_app(engine=self.engine, data_dir=self.data_dir, fixtures_dir=root / "nofixtures",
                               web_dir=self.web_dir, realtime=self.realtime, warm=False,
-                              rate_limit=rate or RateLimitConfig(capacity=10_000, refill_per_sec=1000))
+                              rate_limit=rate or RateLimitConfig(capacity=10_000, refill_per_sec=1000),
+                              home_cache=home_cache)
         self.client = TestClient(self.app, raise_server_exceptions=False)
 
     def close(self):
