@@ -10,6 +10,7 @@ import { ICON, homePlan, openSheet, closeSheet, toast } from '../ui.js';
 import { createMap, fit } from '../map.js';
 import { routeOf, drawRoutes, pointsOf, perPerson, listPerPerson } from '../routes-map.js';
 import { ACT_WORD } from '../activity-kinds.js';
+import { courseName } from '../course-name.js';
 
 const svg = (d) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${d}</svg>`;
 const IC = {
@@ -110,7 +111,7 @@ const lineNo = (line) => String(line || '').replace(/\D/g, '') || 'M';
 function headline(pkg, r) {
   if (r.margin != null && r.last) return tt(`막차 ${r.last} 전에 끝나요`, `Done before the last train at ${r.last}`);
   if (r.home && r.home.arrive) return tt(`${homeLabel(r)} ${hm(r.home.arrive)} 도착`, `Home in ${homeLabel(r)} by ${hm(r.home.arrive)}`);
-  return noVirtual(pkg.title || '');
+  return courseName(pkg) || noVirtual(pkg.title || '');
 }
 
 /** 큰 숫자 한 줄(블록마다 숫자). cells = [[라벨, 값, 강조 클래스]]. */

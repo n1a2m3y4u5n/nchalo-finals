@@ -564,7 +564,7 @@ def compact_package(p: dict) -> dict:
     rh = p.get("ride_home") if isinstance(p.get("ride_home"), dict) else None
     disp = p.get("dispersion") if isinstance(p.get("dispersion"), dict) else {}
     return {
-        "id": p.get("id"), "title": p.get("title"), "title_en": p.get("title_en"), "theme": p.get("theme"),
+        "id": p.get("id"), "title": p.get("title"), "title_en": p.get("title_en"), "package_name": p.get("package_name"), "theme": p.get("theme"),
         "stops": stops,
         "legs": [{k: lg.get(k) for k in ("from", "to", "mode", "minutes")} for lg in (p.get("legs") or [])
                  if isinstance(lg, dict)],
@@ -1155,7 +1155,7 @@ def template_reply(deps: ServerDeps, lang: str, req: dict, packages: list) -> st
         if not isinstance(p, dict):
             continue
         price = p.get("price") if isinstance(p.get("price"), dict) else {}
-        title = p.get("title") if lang == "ko" else (p.get("title_en") or p.get("title"))
+        title = (p.get("package_name_ko") or p.get("title")) if lang == "ko" else (p.get("package_name_en") or p.get("title_en") or p.get("title"))
         line = t["pkg"].format(i=i, title=title, pkg=_int0(price.get("package_total")),
                                lst=_int0(price.get("list_total")), save=_int0(price.get("saving")))
         rh = p.get("ride_home") if isinstance(p.get("ride_home"), dict) else None

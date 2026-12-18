@@ -9,6 +9,7 @@ import { api } from '../api.js';
 import { getState, setState, HOMES, nearestHome } from '../state.js';
 import { esc, hm, dateLabel, dayKey, fmtDur } from '../format.js';
 import { stageMap, distM } from '../stage.js';
+import { courseName } from '../course-name.js';
 import { loadSampleRoutes } from '../routes-map.js';
 import { shortTitle } from './packages.js';
 import { loadExits } from '../venue-exits.js';
@@ -237,7 +238,7 @@ async function fillDetail(box, ev, alive) {
   if (!rs.length) { sec.hidden = true; return; }
   sec.querySelector('[data-role="od-route-list"]').innerHTML = rs.map((r, i) => {
     const kinds = kindsText(r.kinds);
-    const name = r.alley ? `${r.alley}${kinds ? ` ${kinds}` : ''}` : shortTitle(r.names);
+    const name = courseName(r.pkg) || (r.alley ? `${r.alley}${kinds ? ` ${kinds}` : ''}` : shortTitle(r.names));
     const price = wonShort(r.price);
     return `<li class="od-route"><b class="od-rank r${i + 1} num">${i + 1}</b><span class="od-route-t"><b>${esc(name)}</b>${price ? `<span>${esc(tt(`1인 ${price}`, `${price} per person`))}</span>` : ''}</span></li>`;
   }).join('');

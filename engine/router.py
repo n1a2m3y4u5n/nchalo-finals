@@ -21,7 +21,7 @@ from datetime import timedelta
 
 from . import alley_score, anywhere, capacity, congestion, data, dispersion, enlocal, evidence, farhome, geo, grouping, homeplan, pricing, textutil
 from . import party, plan_extras, tastefit, weather_pref  # 실내 선호·자차·실시간 지하철(#230)
-from . import activities, bike_live
+from . import activities, bike_live, variety
 from .textutil import fmt_dur
 
 MODES = ("event", "daily", "foreign")
@@ -475,6 +475,7 @@ def _candidates(ctx: _Ctx, start: dict, theme: dict, used: dict, radius_km: floa
                 n["util"] *= SCOPE_OUT_FACTOR
                 n["out_of_scope"] = True
             out.append(n)
+    out += _reach_acts(ctx, ref, theme, alleys, pois_idx, used, {c["ref"] for c in out})
     out += _spot_acts(ctx, start, ref, radius_km, theme)
     if q["mode"] in ("daily", "foreign") or "야경" in q["prefs"] or "산책" in q["prefs"]:
         for p in data.places(ctx.area):
@@ -487,6 +488,27 @@ def _candidates(ctx: _Ctx, start: dict, theme: dict, used: dict, radius_km: floa
             n = _place_node(q, p, "spot")
             n["util"] = _util(q, n, theme)
             out.append(n)
+    return out
+
+
+def _reach_acts(ctx: _Ctx, ref, theme: dict, alleys: list, pois_idx: dict, used: dict, have: set) -> list[dict]:
+    """이 안에 놀거리(또는 고른 놀거리)를 꼭 보여 줘야 하는데(variety.begin) 상위 8골목에 없으면, 반경 안 다른 골목의 가장 가까운 곳 3곳을 더한다."""
+    d = getattr(ctx, "div", None)
+    if not d or not (d["need_act"] or d["need_want"]):
+        return []
+    q = ctx.q
+    kinds = d["want"] if d["need_want"] else activities.PAID
+    rows = []
+    for a in alleys:
+        for p in tastefit.drop(q, party.drop_bars(q, pois_idx.get(str(a["code"])) or [])):
+            if p.get("kind") in kinds and str(p.get("id")) not in have and p.get("id") not in used.get("_pois", set()):
+                rows.append((geo.dist_km(ref, p), str(p["id"]), p, a))
+    out = []
+    for _d, _i, p, a in sorted(rows, key=lambda r: r[:2])[:3]:
+        n = _poi_node(q, p, a)
+        n["util"] = _util(q, n, theme)
+        n["district"] = a.get("district")
+        out.append(n)
     return out
 
 
@@ -593,6 +615,7 @@ def _evaluate(ctx: _Ctx, route: list[dict], theme: dict, used: dict, depart0):
     if len(acts) > (2 if len(tastefit.play_kinds(q)) >= 2 else 1):
         return None                       # 놀거리는 한 코스에 하나(두 가지 이상 고른 일행은 둘까지)
     v += _act_bonus(q, theme, route)
+    v += variety.score(ctx, route)     # 앞 안과 다른 뼈대·첫 종류, 놀거리 고루(거르는 조건은 아래 그대로)
     for n, (arr, dep) in zip(route[1:], times[1:]):
         if n.get("close") is not None and dep > n["close"]:
             return None
@@ -797,6 +820,8 @@ def _materialize(ctx: _Ctx, route, times, legs, theme, idx: int) -> dict:
                         "도보 구간은 OpenStreetMap 실제 보행 경로 기준(시속 4.5km), 그 밖의 이동은 직선거리×1.3 근사"
                         if any(lg.get("routed") for lg in leg_rows) else "이동 시간은 직선거리×1.3 근사"],
     }
+    names = variety.pick_name(ctx, route)   # 정거장 종류로 지은 패키지 이름(이번 추천 안에서 겹치지 않게)
+    pkg.update(names, package_name=names["package_name_en"] if lang == "en" else names["package_name_ko"])
     return pkg
 
 
@@ -1113,6 +1138,7 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
         ctx.ride_est = int(tf["fare"] / max(2.5, q["party_size"]))
     used: dict = {"_pois": set()}
     packages = []
+    variety.init(ctx, req)
     anchors = _daily_anchors(ctx) if q["mode"] in ("daily", "foreign") else []
     # 늦은 귀가 모드: 이용자가 고른 경우(late_ok) 또는 시작 시점에 이미 막차 가드레일을 지킬 수 없는 경우
     if q["mode"] == "event" and q["event"]:
@@ -1150,6 +1176,7 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
                     "lat": data.area_center(q["area"])[0], "lng": data.area_center(q["area"])[1]}, "spot")
             start["arrive"] = q["t0"]
             depart0 = q["t0"] + timedelta(minutes=start["dwell"])
+        variety.begin(ctx, i, k)
         cands = _candidates(ctx, start, theme, used, radius_km=SEARCH_KM if q["mode"] == "event" else 2.5)
         sold_out = (ctx.cap_excluded > 0 and not any(c.get("role") == "poi" for c in cands))
         route, v = _orienteer(ctx, start, depart0, cands, theme, used)
@@ -1195,6 +1222,7 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
                                       if q["lang"] == "ko" else
                                       "Alley seats near the venue are sold out for this time (incl. neighbouring districts)")
         packages.append(pkg)
+        variety.note(ctx, route)
         for n in route:
             if n.get("role") == "poi":
                 used[str(n["alley_code"])] = used.get(str(n["alley_code"]), 0) + 1

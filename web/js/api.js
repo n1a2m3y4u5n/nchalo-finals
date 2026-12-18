@@ -189,7 +189,7 @@ async function mockConcierge(body, data) {
   const req = mockParse(last, await getMock('parse-examples.json'));
   const plan = await mockPlan(req);
   const en = body && body.lang === 'en';
-  const lines = plan.packages.slice(0, 3).map((p, i) => `${i + 1}) ${p.title} — ${en ? 'per person' : '1인'} ${p.price.package_total.toLocaleString('ko-KR')}${en ? ' KRW' : '원'} (${en ? 'list' : '단품 합계'} ${p.price.list_total.toLocaleString('ko-KR')}${en ? ' KRW' : '원'})`);
+  const lines = plan.packages.slice(0, 3).map((p, i) => `${i + 1}) ${p.package_name || p.title} — ${en ? 'per person' : '1인'} ${p.price.package_total.toLocaleString('ko-KR')}${en ? ' KRW' : '원'} (${en ? 'list' : '단품 합계'} ${p.price.list_total.toLocaleString('ko-KR')}${en ? ' KRW' : '원'})`);
   return {
     ...data,
     reply: `${en ? 'Here is what I found for that request.' : '말씀하신 조건으로 찾아봤어요.'}\n${lines.join('\n')}`,

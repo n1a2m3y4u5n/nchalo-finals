@@ -1,6 +1,7 @@
 // 내 예약 확인 27 B "오늘 밤 진행형" (Figma 350:2 · B1 353:41 목록 · B2 353:135 타임라인 · PC 354:198 · A3 352:230 QR 크게 · B4 353:303 빈 상태).
 // 맨 위: 지금 어디에 언제까지(남은 시간 막대) · 다음 가게 · 막차. 아래: 끊기지 않는 세로 코스(확인 25 B 타임라인), 결제와 관리.
 // 시각은 예약(서버 값)과 지금 시각으로만 셈한다. 가게 사이 걷는 시간은 /api/route 값이 오면 그 값, 오기 전에는 직선 거리로 어림한다.
+import { courseName } from './course-name.js';
 import { tt } from './i18n.js';
 import { esc, hm, won, fmtDur, priceHTML, people, fixJosa, dayKey, euro } from './format.js';
 import { ICON } from './ui.js';
@@ -344,7 +345,7 @@ export function rowsHTML(title, list, { now = Date.now() } = {}) {
       b.status === 'pending_payment' ? `<a class="btn btn-primary mn-btn" href="#/book/${encodeURIComponent(b.package.package_id)}/pay/${encodeURIComponent(b.booking_id)}">${esc(tt('결제하기', 'Pay now'))}</a>` : '',
       live && b.qr ? `<button type="button" class="btn btn-secondary mn-btn" data-mn-qr="${esc(b.booking_id)}">${QR_ICON}${esc(tt('QR 보여 주기', 'Show QR'))}</button>` : '',
     ].filter(Boolean).join('');
-    return `<details class="mn-item"><summary class="mn-li"><span class="mn-d num">${esc(day)}</span><span class="mn-w">${esc([startName(b), what].filter(Boolean).join(' · '))}</span><span class="mn-li-r num">${esc(money)}</span>${ICON.chevR}</summary>
+    return `<details class="mn-item"><summary class="mn-li"><span class="mn-d num">${esc(day)}</span><span class="mn-w">${esc([courseName(b.package) || startName(b), what].filter(Boolean).join(' · '))}</span><span class="mn-li-r num">${esc(money)}</span>${ICON.chevR}</summary>
       <div class="mn-more">${m.stops.length ? `<div class="mn-course">${courseHTML(b, m, { compact: true })}</div>` : ''}${acts ? `<div class="mn-btns mn-btns-in">${acts}</div>` : ''}${payHTML(b)}</div></details>`;
   };
   const id = title === 'up' ? 'mn-up-h' : 'mn-past-h';

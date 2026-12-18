@@ -14,7 +14,7 @@ class TestBasicPlan(_Base):
             self.assertEqual(p["analysis_scope"], "basic")
             self.assertIn("last_train_known", p)
             self.assertTrue(all("approx" in lg for lg in p["legs"]))
-            pois = [s for s in p["stops"] if s.get("role") == "poi"]
+            pois = [s for s in p["stops"] if s.get("role") == "poi" and not s.get("activity") and s.get("biz") != "LP·재즈바"]   # 놀거리는 activities.json 실제 장소
             self.assertTrue(pois)
             for s in pois:
                 self.assertEqual(s["real_place"]["source"], "kakao")
@@ -30,7 +30,7 @@ class TestBasicPlan(_Base):
         self.assertTrue(pk[0]["last_train_known"])
         self.assertEqual(pk[0]["home_plan"]["station"], "강남")
         # 강남역 도시데이터 장소(1.5km 안) → 혼잡 표시가 붙는다
-        st = [s for s in pk[0]["stops"] if s.get("role") == "poi"][0]
+        st = [s for s in pk[0]["stops"] if s.get("role") == "poi" and not s.get("activity") and s.get("biz") != "LP·재즈바"][0]
         self.assertIsNotNone(st["congestion"])
         self.assertTrue(st["cong_code"])
 

@@ -123,10 +123,12 @@ def plan(q: dict, req: dict, k: int = 3) -> list[dict]:
     pois_by_id = {p["id"]: p for p in data.pois(q["area"])}
     used: dict = {"_pois": set()}
     out = []
+    router.variety.init(ctx, req)
     for i in range(k):
         theme = router.THEMES[i % len(router.THEMES)]
         start = dict(start0, arrive=q["t0"])
         depart0 = q["t0"]
+        router.variety.begin(ctx, i, k)
         cands = router._candidates(ctx, start, theme, used, radius_km=1.6)
         for n in cands:                   # 혼잡은 점수에 넣지 않는다(표시는 _display_congestion)
             n["cong_code"] = None
@@ -143,6 +145,7 @@ def plan(q: dict, req: dict, k: int = 3) -> list[dict]:
             raise PlanUnavailable("no_candidates", "예산·시간 안에 들어가는 가게 동선이 없어요. 예산이나 시간을 늘려 보세요.")
         ev = router._evaluate(ctx, route, theme, used, depart0) or (v,) + router._schedule(ctx, route, depart0)
         pkg = router._materialize(ctx, route, ev[1], ev[2], theme, i)
+        router.variety.note(ctx, route)
         names = [n["name"] for n in route if n.get("role") == "poi"]
         pkg["title"] = pkg["title_ko"] = f"{cname} 근처: " + " → ".join(names)
         pkg["title_en"] = f"Near {enlocal_name(cname)}: " + " → ".join(names)
