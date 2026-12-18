@@ -234,7 +234,7 @@ ol.ac-md-l { list-style: decimal outside; }
 .ci { display: flex; flex-direction: column; gap: 14px; color: var(--nc-text); }
 .ci .ico { width: 18px; height: 18px; flex: none; }
 .ci-card { background: #fff; border-radius: 20px; overflow: hidden; box-shadow: 0 1px 2px rgba(25, 31, 40, 0.06); }
-.ci-cmap { height: 124px; background: #eef1f3; }
+.ci-cmap { height: 220px; background: #eef1f3; }
 .ci-cin { display: flex; flex-direction: column; gap: 14px; padding: 18px 16px 6px; }
 .ci-h { margin: 0; font-size: 22px; line-height: 30px; font-weight: 700; letter-spacing: -0.01em; word-break: keep-all; }
 .ci-stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: center; margin: 0; padding: 0 0 14px; border-bottom: 1px solid var(--nc-border); }
@@ -281,7 +281,7 @@ dialog.sheet.ci-panel .ci-round { width: 40px; height: 40px; min-width: 40px; fl
 dialog.sheet.ci-panel .ci-round svg { width: 20px; height: 20px; }
 dialog.sheet.ci-panel .sheet-body { gap: 14px; padding: 4px 20px 16px; }
 dialog.sheet.ci-panel .ico { width: 20px; height: 20px; flex: none; }
-.ci-map { flex: none; height: 180px; background: #eef1f3; }
+.ci-map { flex: none; height: 240px; background: #eef1f3; }
 dialog.sheet.ci-panel .ci-map + .sheet-grip { margin-top: -24px; padding-top: 10px; height: 24px; width: 100%; border-radius: 24px 24px 0 0; background: #fff; position: relative; z-index: 500; }
 dialog.sheet.ci-panel .ci-map + .sheet-grip::after { content: ""; display: block; width: 36px; height: 4px; margin: 0 auto; border-radius: 2px; background: #d1d6db; }
 /* 탭 */

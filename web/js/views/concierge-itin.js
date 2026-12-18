@@ -199,13 +199,11 @@ function drawMiniMap(el, pkg) {
   if (!window.L || (!pts.length && !visits.length)) { el.remove(); return null; }
   const map = createMap(el, { center: (visits[0] && [visits[0].lat, visits[0].lng]) || pts[0], zoom: 15, interactive: false, label: tt('길 지도', 'Route map') });
   if (!map) { el.remove(); return null; }
-  const L = window.L;
-  try { drawRoutes(map, [route], { selected: 0, intro: false }); } catch (e) { console.warn('route draw', e); }
-  visits.forEach((s, k) => L.marker([s.lat, s.lng], { icon: L.divIcon({ className: 'ci-mk', html: `<span>${k + 1}</span>`, iconSize: [28, 28], iconAnchor: [14, 14] }), interactive: false, keyboard: false, zIndexOffset: 900 }).addTo(map));
+  // 핀(종류 그림 + 번호)·가게 이름·출발·막차 이름표는 drawRoutes 가 한 번만 그린다. 따로 얹던 번호 원·출발 점은 겹쳐 숫자가 둘씩 보여 뺐다.
+  try { drawRoutes(map, [route], { selected: 0, intro: false, labels: true }); } catch (e) { console.warn('route draw', e); }
   const o = stopsOf(pkg)[0];
-  if (o && isNum(o.lat) && isNum(o.lng)) L.marker([o.lat, o.lng], { icon: L.divIcon({ className: 'ci-mk-o', html: `<i></i><b>${esc(placeName(o))}</b>`, iconSize: [16, 16], iconAnchor: [8, 8] }), interactive: false, keyboard: false, zIndexOffset: 880 }).addTo(map);
   const all = [...pts, ...visits.map((s) => [s.lat, s.lng]), ...(o && isNum(o.lat) ? [[o.lat, o.lng]] : [])];
-  if (all.length > 1) fit(map, L.latLngBounds(all), { padding: [28, 28], maxZoom: 16 });
+  if (all.length > 1) fit(map, window.L.latLngBounds(all), { padding: [28, 28], maxZoom: 16 });
   return map;
 }
 
