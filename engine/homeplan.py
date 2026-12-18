@@ -103,8 +103,11 @@ def station_departures(st: dict, t_ref: datetime) -> tuple[list[tuple[str | None
                 mm -= WEEKEND_SHIFT_DEFAULT
         out.append((to, _to_dt(t_ref, mm)))
     if weekend and st.get("last_trains_weekend"):
+        sd = service_day(t_ref)
+        # 토요일(공휴일 아님)이고 토요일 방향별 값(OA-109)이 있으면 그것, 아니면 휴일 값
+        wl = st.get("last_trains_saturday") if sd.weekday() == 5 and sd not in KR_HOLIDAYS else None
         out = [(d.get("to"), _to_dt(t_ref, _night_minutes(_hm(d.get("time")))))
-               for d in st["last_trains_weekend"] if _hm(d.get("time")) is not None]
+               for d in (wl or st["last_trains_weekend"]) if _hm(d.get("time")) is not None]
     return out, ("weekend" if weekend else "weekday")
 
 
