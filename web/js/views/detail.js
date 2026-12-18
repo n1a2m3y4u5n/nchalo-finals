@@ -6,7 +6,7 @@ import { extMapsHTML, estimateNote } from '../ext-maps.js';
 import { t, tt, getLang } from '../i18n.js';
 import { api, MOCK } from '../api.js';
 import { getState, setState, findPackage } from '../state.js';
-import { esc, won, wonHTML, hm, dateLabel, mins, km, pct, people, matchChance, fmtDur, priceHTML, matchChance } from '../format.js';
+import { esc, won, wonHTML, hm, dateLabel, mins, km, pct, people, matchChance, fmtDur, priceHTML } from '../format.js';
 import { levelFromIndex, levelLabel, tag, emptyBlock, errorBlock, skeleton, toast, ICON, MODE_ICON, legLabel, tipHTML, homePlan, homePlanHTML, spanText, soldOutHTML, seatsLeftText, closeSheet } from '../ui.js';
 import { receiptHTML, fundBarHTML, offPeak, OFFPEAK_TIP, offPeakNone, OFFPEAK_NONE, funderText } from '../price.js';
 import { stageMap, chip, frame } from '../stage.js';
