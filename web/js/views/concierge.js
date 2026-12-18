@@ -3,7 +3,7 @@
 // - 빈 대화로 들어오면 서버를 부르지 않고 말랑이가 먼저 말을 건다(고른 공연·집으로 맞춘 첫 말 + 제안 줄). 홈에서 보낸 말(pendingAsk)이 있으면 그 말로 시작.
 // - cards: tonight · places · sources · last_train · weather · plan 만 그리고, 모르는 type 은 조용히 건너뛴다(빠진 카드는 그리지 않는다).
 // - 질문(ask)에는 알약 빠른 답을 단다. 서버가 options 를 주면 그것을, 없으면 조건별 기본 답을 쓴다. 추천 하나는 연한 파랑.
-// - 조건이 다 모여 request·packages 가 오면 확인 카드("이 조건으로 확정")를 띄우고, 확정하면 #/packages 로 간다.
+// - 조건이 다 모여 request·packages 가 오면 확인 카드("이대로 코스 보기")를 띄우고, 누르면 #/packages 로 간다(예약 확정이 아니다).
 // - /api/concierge 자체가 실패하면(네트워크·25초 초과) 지금까지의 말을 /api/parse 로 읽어 같은 질문을 이어 간다.
 // 홈의 "AI와 오늘 밤 정하기"는 location.hash = '#/concierge'(또는 '#/chat')로 연다. 첫 말을 넘기려면 setState({ pendingAsk: '…' }).
 import { t, tt, getLang } from '../i18n.js';
@@ -336,10 +336,10 @@ export async function render(root) {
     const meta = m.meta;
     const rows = conditionRows(meta.form, meta.request, { events, packages: canReuse(meta) ? meta.packages : null });
     return `<li class="ac-turn ac-confirm"><section class="ac-card" aria-labelledby="cf-h-${i}">
-      <h3 class="ac-cf-h" id="cf-h-${i}">${esc(tt('이 조건으로 동선을 만들까요?', 'Plan with these details?'))}</h3>
+      <h3 class="ac-cf-h" id="cf-h-${i}">${esc(tt('말씀하신 조건을 이렇게 읽었어요', 'Here is what I understood'))}</h3>
       <dl class="ac-cf-rows">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(noVirtual(v))}</dd></div>`).join('')}</dl>
       <div class="ac-cf-acts">
-        <button type="button" class="ac-btn ac-btn-primary" data-confirm="${i}">${esc(tt('이 조건으로 확정', 'Confirm these details'))}</button>
+        <button type="button" class="ac-btn ac-btn-primary" data-confirm="${i}">${esc(tt('이대로 코스 보기', 'See courses'))}</button>
         <button type="button" class="ac-btn ac-btn-gray" data-edit="${i}" aria-haspopup="dialog">${esc(tt('조건 고치기', 'Edit details'))}</button>
       </div>
       <p class="ac-cf-status" role="status" aria-live="polite" data-cf-status="${i}"></p>
@@ -545,7 +545,7 @@ export async function render(root) {
         const ask = localAsk(parsed);
         msg = ask ? { role: 'assistant', content: ask.question, meta: { packages: null, tool_calls: [], model: null, fallback: true, request: null, ask, form: null, cards: [] } }
           : { role: 'assistant',
-            content: tt('AI 답이 늦어 말씀을 바로 읽었어요. 아래 조건이 맞으면 확정해 주세요.', 'The AI was slow, so I read your message directly. Confirm below if it looks right.'),
+            content: tt('말씀하신 내용을 바로 읽었어요. 맞으면 코스를 보여 드릴게요.', 'I read your message directly. If it looks right, I will show courses.'),
             meta: { packages: null, tool_calls: [], model: null, fallback: true, request: parsed || {}, form: resolveForm(parsed || {}), cards: [] } };
       }
       return msg;
