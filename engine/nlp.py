@@ -186,6 +186,16 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
     if scores:
         area = max(sorted(scores), key=lambda k: scores[k])
         matched["area"] = area
+    # 3개 지역 밖 지명(광화문·성수·종로구 …, #575): 그 자리를 중심으로 '서울 어디서나' 동선(area=auto + center, #226).
+    # 귀가지로 읽은 지명은 빼고, 공연을 고르면 공연 지역이 우선이다(아래).
+    center = None
+    if area is None:
+        for (_a, _b, name) in places:
+            if name != home_name and name in GAZ:
+                la, ln = GAZ[name]
+                center = {"lat": la, "lng": ln, "name": name}
+                matched["place"] = name
+                break
 
     # ---- 모드
     mode = None
@@ -286,6 +296,9 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
         matched["prefs"] = prefs
     # ---- 하고 싶은 것(놀거리, #activities): 취향 설문 play 키로 넘긴다
     play = [k for k, pat in PLAY_WORDS if re.search(pat, low)]
+    # '놀거리'·'즐길 거리'처럼 종류를 말하지 않으면 걷기 빼고 놀거리 전부(#575): 코스마다 놀거리 하나가 들어가게 한다
+    if not play and re.search(r"놀\s*거리|놀\s*만한|놀\s*곳|즐길\s*거리|things to do", low):
+        play = [k for k, _ in PLAY_WORDS if k != "walk"]
     if play:
         matched["play"] = play
 
@@ -333,11 +346,15 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
             matched["event_id"] = event_id
         else:
             mode = "daily"
-    area = area or d.get("area") or "jamsil"
-    try:
-        data.area(area)
-    except KeyError:
-        area = "jamsil"
+    if area is None and center is not None and not event_id:
+        area = "auto"
+    else:
+        center = None
+        area = area or d.get("area") or "jamsil"
+        try:
+            data.area(area)
+        except KeyError:
+            area = "jamsil"
     mode = mode or d.get("mode") or "daily"
 
     if mode == "event" and event_id:
@@ -358,13 +375,15 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
            "gender": gender or d.get("gender"), "lang": lang}
     if play:
         req["taste"] = {"play": play}
+    if center:
+        req["center"] = center
     # 늦은 귀가를 직접 고른 경우만 막차 가드레일을 끈다
     if re.search(r"막차\s*(?:상관\s*없|신경\s*안|놓쳐도|끊겨도|무시)|첫차|밤새|택시\s*타고\s*갈|late is ok|after the last train", low):
         req["late_ok"] = True
         matched["late_ok"] = True
     elif d.get("late_ok"):
         req["late_ok"] = True
-    matched_area_src = "text" if "area" in matched else ("event" if event_id else ("default" if d.get("area") else "fallback"))
+    matched_area_src = "text" if ("area" in matched or "place" in matched) else ("event" if event_id else ("default" if d.get("area") else "fallback"))
     req["home_name"] = home_name or (req["home"] or {}).get("name")
     req["parsed"] = {"matched": matched, "confidence": round(min(1.0, 0.2 + 0.1 * len(matched)), 2),
                      "parser": "rule-ko-v1", "llm": False, "area_source": matched_area_src}

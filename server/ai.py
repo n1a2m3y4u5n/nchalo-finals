@@ -598,6 +598,10 @@ def plan_request_from(ctx: ToolCtx, raw: dict) -> dict:
         raw["area"] = ctx.area
     if ctx.area == AUTO_AREA:  # 앱이 핵심 지역 밖 공연을 골랐다: 문장에서 읽은 동네(야경→한강 등)가 지역을 바꾸지 않게(#309)
         raw["area"] = AUTO_AREA
+    slot = ctx.slot_req or {}
+    if slot.get("area") == AUTO_AREA and isinstance(slot.get("center"), dict) and not raw.get("center"):
+        # 사용자가 3개 지역 밖 동네(광화문 등)를 말했다(#575). 도구 area 는 3개 지역만 고를 수 있어 모델 값보다 말한 곳이 우선
+        raw["area"], raw["center"] = AUTO_AREA, slot["center"]
     raw["lang"] = "ko" if ctx.lang == "ko" else "en"  # router 는 ko|en. ja·zh 사용자는 영어 제목을 쓴다
     if raw.get("home") is not None and not isinstance(raw.get("home"), dict):
         raw.pop("home")
