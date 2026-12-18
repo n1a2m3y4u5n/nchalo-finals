@@ -1,0 +1,40 @@
+/* 로그인 왼쪽 잠실 지도 위 "돌아다니는 동선" 애니메이션 전용 스타일.
+ * login.css와 분리해 다른 작업자의 라벨 수정과 충돌하지 않게 둔다. */
+.lga-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* 기존 지도 위 라벨·탑승권·출처는 애니메이션보다 항상 위 */
+.lg-art > .lg-cap,
+.lg-art > .lg-tk,
+.lg-art > .lg-attr {
+  z-index: 1;
+}
+
+.lga-body {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lga-head {
+  stroke: var(--nc-surface, #ffffff);
+  stroke-width: 2.5;
+}
+
+.lga-pin-bg {
+  stroke: var(--nc-surface, #ffffff);
+  stroke-width: 2.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lga-svg {
+    display: none;
+  }
+}

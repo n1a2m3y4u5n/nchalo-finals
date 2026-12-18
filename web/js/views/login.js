@@ -5,6 +5,7 @@ import { tt } from '../i18n.js';
 import { openSheet, closeSheet } from '../ui.js';
 import { getAuth, startFreshDemo } from '../auth.js';
 import { qrSvg } from '../qr.js';
+import { mountLoginAnim } from '../login-anim.js';
 
 const KAKAO = '<svg class="lg-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#000" fill-opacity=".9" d="M12 3C6.48 3 2 6.58 2 11c0 2.84 1.87 5.33 4.69 6.75l-.95 3.5c-.08.3.26.54.52.37L10.9 19.2c.36.04.73.06 1.1.06 5.52 0 10-3.58 10-8S17.52 3 12 3z"/></svg>';
 const NAVER = '<svg class="lg-ico" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path fill="#fff" d="M13.56 10.7 6.2 0H0v20h6.44V9.3L13.8 20H20V0h-6.44z"/></svg>';
@@ -73,6 +74,8 @@ export async function render(root) {
     }).catch(() => {});
   }
 
+  const stopAnim = mountLoginAnim(root.querySelector('.lg-art'));
+
   root.querySelector('[data-demo]').addEventListener('click', enter);
   root.querySelectorAll('[data-sns]').forEach((b) => b.addEventListener('click', () => {
     const dlg = openSheet({
@@ -83,5 +86,5 @@ export async function render(root) {
     });
     dlg.querySelector('[data-enter]').addEventListener('click', enter);
   }));
-  return () => { alive = false; closeSheet('login', { go: true }); };
+  return () => { alive = false; stopAnim(); closeSheet('login', { go: true }); };
 }
