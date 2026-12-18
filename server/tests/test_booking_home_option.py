@@ -62,7 +62,8 @@ def app():
     return create_app()
 
 
-def test_booking_with_taxi_option_end_to_end(app):
+def test_booking_with_taxi_option_end_to_end(app, monkeypatch):
+    monkeypatch.setenv("NCHALO_SHOP_CAPACITY", "0")   # 귀가 선택 시험: 같은 코스를 네 번 예약해도 정원에 막히지 않게(#698)
     c = TestClient(app)
     c.post("/api/session", json={})
     plan = c.post("/api/plan?k=2", json=PLAN).json()

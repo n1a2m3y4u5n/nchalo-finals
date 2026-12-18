@@ -62,6 +62,8 @@ class Trip:
 
 
 def _kind_of(stop: dict) -> str:
+    if stop.get("poi_kind") in KIND_KO:      # 금액권 예약(#698)은 종류를 따로 남긴다
+        return stop["poi_kind"]
     item = str(stop.get("item") or "")
     for word, kind in KIND_BY_WORD:
         if word in item:

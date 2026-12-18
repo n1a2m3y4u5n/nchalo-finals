@@ -95,6 +95,9 @@ def price_package(items: list[dict], ride: dict | None) -> dict:
             row["split"] = dict(it["split"])
         if it.get("tier"):
             row["tier"] = it["tier"]
+        if it.get("voucher"):            # 금액권(#698): 정거장 번호로 액면 바꾸기(voucher.apply_faces)
+            row["voucher"] = dict(it["voucher"])
+            row["order"] = it.get("order")
         breakdown.append(row)
     if ride and (ride.get("fare_solo") or ride.get("fare_each")):
         solo = int(ride.get("fare_solo") or ride.get("fare_each") or 0)
