@@ -650,6 +650,8 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
     deps.booking_store = booking_store  # 컨시어지가 /api/parse 와 같은 시연 행사 규칙을 쓴다(#83)
     preference = register_preference_routes(app, deps, booking_store)  # 취향 모델 연결·가상 일행 시연 (#127)
     deps.preference = preference  # 컨시어지 동선도 같은 취향 순서·노출 기록
+    from .console_ai import register_console_ai_routes
+    register_console_ai_routes(app, deps, booking_store)  # 운영자 콘솔 AI 상담: POST /api/console/ask (확인 29)
 
     # ---------------------------------------------------------------- 그 밖
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
