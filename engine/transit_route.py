@@ -9,6 +9,8 @@
   막차를 모르는 역의 경로는 그다음, 막차 뒤 승차 경로는 버린다. 고를 경로가 없거나 실패하면 근사 그대로(approx).
   minutes = ODsay totalTime + 승강장 대기(live_transit.ASSUMED_WAIT_MIN) — 실시간 도착이 있으면 live_transit 이
   이 대기를 실제 대기로 바꾼다. 요금(payment)은 가격의 '귀가 지하철' 항목에 넣는다.
+- 환승 사슬 막차(#318): 고른 경로의 지하철 구간마다 그 승차역 막차 − 그 역까지 시간 중 가장 이른 것(farhome.chain_binding)을
+  home_plan.binding 에 두고, 그것으로 잡은 leave_by 가 더 이르면 home_plan.leave_by 를 당긴다(시간표 없는 역은 추정 estimated).
 - 버스 구간(ROUTE_MIN_KM 넘는 가게 사이): 가장 빠른 경로, minutes = totalTime + BUS_WAIT_MIN. 다음 정류장 도착만 옮기고
   출발은 그대로 둔다(머무는 시간이 늘거나 준다). 도착이 출발을 넘으면 뒤 정류장을 모두 미룬다.
 - 호출 예산: 한 번의 plan 요청에 서로 다른 구간 CALL_BUDGET 번까지(귀가 먼저, 그다음 먼 버스 구간). 같은 구간은 한 번만.
@@ -19,7 +21,7 @@ import re
 from datetime import timedelta
 from typing import Callable
 
-from . import carplan, data, geo, homeplan
+from . import carplan, data, farhome, geo, homeplan
 
 CALL_BUDGET = 3
 ROUTE_MIN_KM = 1.5
@@ -71,7 +73,8 @@ def _last_train(area: str, st: dict, home, t_ref):
 def pick_home_path(res: dict, area: str, t_dep, home) -> tuple[dict, dict] | None:
     """(경로, {"station", "board": 승차 시각, "last_train": 막차|None, "safe": 막차 30분 전 승차}) 또는 None.
 
-    순위: 막차 BUFFER_MIN 전 승차(safe) → 막차 직전·막차 모름 → 각각 빠른 순. 막차 뒤 승차는 버린다."""
+    순위: 환승 사슬 막차(farhome.chain_binding)를 지킬 수 있는 경로 먼저 → 막차 BUFFER_MIN 전 승차(safe) →
+    막차 직전·막차 모름 → 각각 빠른 순. 첫 승차가 막차 뒤인 경로는 버린다. meta["binding"] = 사슬 막차(없으면 None)."""
     ranked = []
     for i, p in enumerate((res or {}).get("paths") or []):
         secs = p.get("sections") or []
@@ -84,8 +87,10 @@ def pick_home_path(res: dict, area: str, t_dep, home) -> tuple[dict, dict] | Non
         if last is not None and board > last:
             continue                                   # 막차 뒤 승차
         safe = last is not None and board <= last - timedelta(minutes=homeplan.BUFFER_MIN)
-        ranked.append(((0 if safe else 1, float(p["total_min"]), i), p,
-                       {"station": st, "board": board, "last_train": last, "safe": safe}))
+        chain = farhome.chain_binding(secs, t_dep)      # 환승역까지 본 막차(#318)
+        bad = bool(chain and not chain["feasible"])
+        ranked.append(((1 if bad else 0, 0 if safe else 1, float(p["total_min"]), i), p,
+                       {"station": st, "board": board, "last_train": last, "safe": safe, "binding": chain}))
     if not ranked:
         return None
     _, p, meta = min(ranked, key=lambda x: x[0])
@@ -203,6 +208,16 @@ def _route_home(pkg: dict, q: dict, lg: dict, a: dict, b: dict, res: dict) -> No
         leave = meta["last_train"] - timedelta(minutes=homeplan.BUFFER_MIN + margin + walk)
         hp.update({"station": lg["station"], "last_train": lg["last_train"], "walk_min": walk,
                    "leave_by": geo.iso(leave.replace(second=0, microsecond=0))})
+    bind = meta.get("binding")
+    if bind:                                           # 환승역 막차까지 본 마감: 더 이르면 leave_by 를 당긴다(#318)
+        hp["binding"] = bind
+        cur = hp.get("leave_by")
+        if bind["feasible"] and (not cur or geo.parse_iso(bind["leave_by"]) < geo.parse_iso(cur)):
+            hp["leave_by"] = bind["leave_by"]
+        elif not bind["feasible"]:
+            est = "(추정)" if bind["estimated"] else ""
+            live_transit._note(pkg, f"귀가 주의: {bind['station']}역 {bind['line']} 막차{est} {bind['last_train']}에 "
+                                    f"닿기 빠듯해요. 늦어지면 택시로 귀가하세요.")
     route = {k2: lg[k2] for k2 in ("source", "transfers", "transfer_text", "fare_won", "route_minutes")}
     hp["route"] = dict(route, board_station=lg.get("station"), board_at=geo.iso(meta["board"]),
                        last_train_checked=bool(meta["safe"]), approx=False, sections=route_sections(p))

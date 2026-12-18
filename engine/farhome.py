@@ -1,0 +1,315 @@
+"""서울 밖 집 귀가 (#318): 수도권 환승 사슬 막차, 택시 대안, 지방 집은 터미널까지(intercity).
+
+region(home): "seoul" | "capital"(수도권) | "intercity"(그 밖). 경계는 손으로 그린 대략 다각형이다(행정 경계 아님).
+
+수도권 집 — chain_binding(sections, t_dep):
+  ODsay 경로의 지하철 구간마다 '그 승차역의 그 방향 막차 − 그 역까지 걸리는 시간(앞 구간 + 환승 대기)'을 구하고,
+  가장 이른 것이 이 귀가 경로를 묶는 막차(binding)다. 여유는 첫 승차역 BUFFER_MIN(30분, 기존 가드와 같음),
+  환승역 TRANSFER_BUFFER_MIN(10분). leave_by = min(막차 − 그 역까지 시간 − 여유).
+  - 막차: 우리 시간표(transit.json·stations_seoul.json = 서울교통공사 1~8호선 역)에 그 역이 있으면 그 값
+    (homeplan.station_departures: 주말 보정 포함), 방향은 그 구간 끝 좌표 쪽 종착만 본다(모르면 가장 이른 막차).
+  - 시간표에 없는 역(경기·인천 역, 1호선 경인·경부 지선, 수인분당, 신분당, 경의중앙, 공항철도 등)은
+    LINE_LAST_EST 노선별 보수적 추정(평일, 주말·공휴일은 WEEKEND_EST_SHIFT 분 당김) → estimated=True.
+  - feasible=False(지금 출발로는 어느 환승역 막차를 놓침)면 home_plan.leave_by 는 그대로 두고(화면의 승차역 문구와
+    어긋나지 않게) binding 과 택시 대안·설명 문구로 알린다. feasible 이면 더 이른 쪽으로 leave_by 를 당긴다.
+  - 환승 대기: 앞에 탄 탈것(지하철·버스)마다 TRANSFER_WAIT_MIN 분.
+taxi_estimate(a, b, depart): 택시 대안(거리 × 1.35, 밤 시속 25km, 서울 중형 요금, 서울 밖이면 시계외 할증 20%) — 근사.
+  N버스(심야버스) 노선 자료는 레포에 없어 노선별 안내는 하지 않는다(대안표의 기존 'N버스 2,500원' 문구만).
+
+지방 집 — intercity:
+  swap_home(q): 집이 수도권 밖이면 q["home"] 을 방면 터미널(서울역·용산·수서·센트럴시티·동서울) 좌표로 바꾸고
+  원래 집은 q["home_final"], 터미널 정보는 q["intercity"] 에 둔다. 그러면 막차 가드·귀가 구간·ODsay 경로·택시가
+  모두 '터미널까지'로 계산된다(집까지 지하철 4시간 같은 값이 나오지 않는다).
+  finalize(pkg, q): home_plan.mode = "intercity"(원래 모드는 local_mode), home_plan.intercity = 터미널·열차/버스 종류·
+  안내 문구. KTX·SRT·고속버스 막차 시각 자료는 레포에 없어 last_departure=None 이고 문구로 확인을 권한다.
+
+새 필드는 모두 선택(optional)이다: home_plan.home_region, home_plan.binding, home_plan.taxi, home_plan.intercity,
+home_plan.local_mode. 기존 필드 이름·뜻은 그대로다.
+"""
+from __future__ import annotations
+
+import re
+from datetime import datetime, timedelta
+
+from . import data, geo, homeplan, pricing
+
+BUFFER_MIN = homeplan.BUFFER_MIN
+TRANSFER_WAIT_MIN = 5.0
+TRANSFER_BUFFER_MIN = 10          # 환승역 막차 여유(첫 승차역은 homeplan.BUFFER_MIN 30분)
+WEEKEND_EST_SHIFT = 20
+OUT_OF_CITY_SURCHARGE = 0.2       # 서울 택시 시계외 할증(근사: 면제 지역 구분 없음)
+TAXI_ROAD_FACTOR = 1.35
+TAXI_NIGHT_KMH = 25.0
+
+# 서울(대략, 시계 안쪽) / 수도권(대략: 연천·가평·양평·여주·이천·안성·평택·강화 포함, 춘천·원주·천안 제외)
+SEOUL_POLY = [(37.70, 127.00), (37.69, 127.10), (37.63, 127.12), (37.58, 127.18), (37.55, 127.18),
+              (37.47, 127.16), (37.43, 127.07), (37.44, 126.98), (37.47, 126.90), (37.48, 126.82),
+              (37.54, 126.79), (37.58, 126.80), (37.62, 126.86), (37.65, 126.92), (37.69, 126.95)]
+CAPITAL_POLY = [(38.30, 126.65), (38.30, 127.20), (37.95, 127.45), (37.80, 127.62), (37.55, 127.60),
+                (37.40, 127.75), (37.20, 127.75), (37.05, 127.65), (36.90, 127.40), (36.90, 126.75),
+                (37.10, 126.55), (37.40, 126.30), (37.80, 126.30), (38.00, 126.50)]
+SEOUL_CENTER = (37.5665, 126.9780)
+
+# 시간표에 없는 역의 노선별 막차 추정(평일, 서울 쪽에서 바깥으로 가는 방향 기준 — 보수적으로 이르게 잡은 가정치)
+LINE_LAST_EST = [
+    (r"인천\s*[12]호선|인천\d", "23:40"), (r"신분당", "23:55"), (r"수인|분당", "00:00"), (r"경의|중앙선", "23:40"),
+    (r"공항", "23:40"), (r"경춘", "23:10"), (r"경강", "23:00"), (r"서해", "23:30"), (r"김포", "23:40"),
+    (r"GTX", "23:30"), (r"에버|용인", "23:20"), (r"의정부", "23:30"), (r"^(1|3|4|7)호선", "00:10"),
+]
+LINE_LAST_DEFAULT = "23:40"
+
+# 방향 판정용 종착 좌표(homeplan.TERMINI 에 없는 것)
+EXTRA_TERMINI = {
+    "금정": (37.3722, 126.9434), "서동탄": (37.1958, 127.0973), "석남": (37.5065, 126.6764),
+    "의정부": (37.7386, 127.0459), "인천": (37.4762, 126.6168), "진접": (37.7206, 127.2033),
+    "서울": (37.5547, 126.9707),
+}
+
+# 수도권 밖 집 → 방면 터미널
+TERMINALS = {
+    "seoul_stn": {"terminal": "서울역", "kind": "KTX", "lines": "경부·강릉선", "lat": 37.5547, "lng": 126.9707},
+    "yongsan": {"terminal": "용산역", "kind": "KTX", "lines": "호남·전라선", "lat": 37.5299, "lng": 126.9648},
+    "suseo": {"terminal": "수서역", "kind": "SRT", "lines": "경부·호남선", "lat": 37.4873, "lng": 127.1018},
+    "central": {"terminal": "센트럴시티(고속터미널)", "kind": "고속버스", "lines": "경부·호남·영동", "lat": 37.5050,
+                "lng": 127.0050},
+    "dongseoul": {"terminal": "동서울터미널", "kind": "시외·고속버스", "lines": "강원·충북·경북", "lat": 37.5349,
+                  "lng": 127.0946},
+}
+
+
+# ------------------------------------------------------------------ 지역
+def _ll(p) -> tuple[float, float]:
+    return (float(p["lat"]), float(p["lng"])) if isinstance(p, dict) else (float(p[0]), float(p[1]))
+
+
+def region(home) -> str | None:
+    if not home:
+        return None
+    la, ln = _ll(home)
+    if geo.point_in_poly(la, ln, SEOUL_POLY):
+        return "seoul"
+    if geo.point_in_poly(la, ln, CAPITAL_POLY):
+        return "capital"
+    return "intercity"
+
+
+def pick_terminal(home, venue=None) -> dict:
+    """집 방향(서울 중심 기준 방위)과 출발지(강남권이면 SRT 수서)로 방면 터미널 + 대안 터미널."""
+    b = geo.bearing_deg(SEOUL_CENTER, _ll(home))
+    gangnam = bool(venue) and _ll(venue)[1] > 127.02 and _ll(venue)[0] < 37.55
+    if 30 <= b < 135:                       # 강원·충북 북부·경북 북부
+        main, alts = "dongseoul", ["seoul_stn"]
+    elif 135 <= b < 172:                    # 경부(대전·대구·부산)
+        main, alts = ("suseo", ["seoul_stn", "central"]) if gangnam else ("seoul_stn", ["suseo", "central"])
+    elif 172 <= b < 200:                    # 호남(전주·광주·목포)
+        main, alts = ("suseo", ["yongsan", "central"]) if gangnam else ("yongsan", ["suseo", "central"])
+    elif 200 <= b < 260:                    # 서해안(서산·태안·보령)
+        main, alts = "central", ["yongsan"]
+    else:
+        main, alts = "seoul_stn", ["central"]
+    t = dict(TERMINALS[main], id=main)
+    t["alternatives"] = [{"id": a, **{k: TERMINALS[a][k] for k in ("terminal", "kind", "lines")}} for a in alts]
+    return t
+
+
+def swap_home(q: dict) -> dict:
+    """집이 수도권 밖이면 q 의 집을 방면 터미널로 바꾼다(제자리, q 반환). 그 밖이면 그대로."""
+    home = q.get("home")
+    if not home or region(home) != "intercity":
+        return q
+    venue = None
+    ev = q.get("event")
+    if ev:
+        venue = data.place(ev.get("venue_code")) or ({"lat": ev["lat"], "lng": ev["lng"]} if ev.get("lat") else None)
+    if venue is None:
+        try:
+            venue = data.area_center(q["area"])
+        except Exception:  # noqa: BLE001 - 임시 지역 등
+            venue = None
+    t = pick_terminal(home, venue)
+    en = q.get("lang") == "en"
+    name = f"{t['terminal']} ({t['kind']})" if not en else f"{t['terminal']} ({t['kind']}) station"
+    q["home_final"] = dict(home)
+    q["intercity"] = t
+    q["home"] = {"lat": t["lat"], "lng": t["lng"], "name": name}
+    q["home_name"] = name
+    return q
+
+
+# ------------------------------------------------------------------ 환승 사슬 막차
+def _key(name) -> str:
+    return re.sub(r"\(.*?\)|역$", "", str(name or "")).strip()
+
+
+_ST: dict = {}
+
+
+def _stations() -> dict:
+    """역 이름 → 역(transit.json 우선, 그다음 stations_seoul.json). 막차 자료가 있는 역을 앞세운다."""
+    fp = (data.fingerprint("transit"), data.fingerprint("stations_seoul"))
+    if _ST.get("fp") != fp:
+        idx: dict = {}
+        for s in list(data.transit()["subway"]) + list(data.seoul_stations()):
+            k = _key(s.get("name"))
+            cur = idx.get(k)
+            if cur is None or (not (cur.get("last_trains") or cur.get("last_train"))
+                               and (s.get("last_trains") or s.get("last_train"))):
+                idx[k] = s
+        _ST.clear()
+        _ST.update(fp=fp, idx=idx)
+    return _ST["idx"]
+
+
+def find_station(name) -> dict | None:
+    return _stations().get(_key(name))
+
+
+def _terminus(to) -> tuple[float, float] | None:
+    k = _key(to)
+    c = homeplan.TERMINI.get(k) or EXTRA_TERMINI.get(k)
+    if c:
+        return c
+    st = find_station(k)
+    return (float(st["lat"]), float(st["lng"])) if st else None
+
+
+def _dir_last(st: dict, target, t_ref):
+    """(종착, 막차, 방향 확인 여부): target 쪽 방향들의 막차 중 가장 이른 것. 방향을 못 가리면 모든 방향 중 가장 이른 것."""
+    deps, _ = homeplan.station_departures(st, t_ref)
+    if not deps:
+        return None
+    if target is None:
+        to, t = min(deps, key=lambda x: x[1])
+        return to, t, False
+    b = geo.bearing_deg(st, target)
+    sel = [(to, t) for to, t in deps if (c := _terminus(to)) is not None
+           and geo.ang_diff(geo.bearing_deg(st, c), b) <= homeplan.DIR_TOL_DEG]
+    to, t = min(sel or deps, key=lambda x: x[1])
+    return to, t, bool(sel)
+
+
+def _timetabled(line: str) -> bool:
+    """우리 시간표(1~9호선 역)가 다루는 노선인가. 그 밖(수인분당·신분당·경의중앙·공항철도 등)은 추정."""
+    m = re.match(r"(\d)호선", line or "")
+    return bool(m and 1 <= int(m.group(1)) <= 9)   # 9호선은 역 시간표에 방향별 막차가 있다
+
+
+def estimate_last(line: str, t_ref) -> datetime:
+    """시간표에 없는 역: 노선별 보수적 추정 막차(그날 밤 운행일 기준)."""
+    hm = next((v for pat, v in LINE_LAST_EST if re.search(pat, line or "")), LINE_LAST_DEFAULT)
+    mins = homeplan._night_minutes(homeplan._hm(hm))
+    if homeplan.is_weekend_service(t_ref):
+        mins -= WEEKEND_EST_SHIFT
+    return homeplan._to_dt(t_ref, mins)
+
+
+def _line(sec: dict) -> str:
+    n = str((sec.get("lines") or [""])[0] or "")
+    return re.sub(r"^(수도권|서울)\s*", "", n) or "지하철"
+
+
+def chain_binding(sections: list[dict], t_dep) -> dict | None:
+    """ODsay 경로 구간 → 이 경로를 묶는 막차. 지하철 구간이 없으면 None."""
+    t_dep = geo.parse_iso(t_dep) if isinstance(t_dep, str) else t_dep
+    offset, rides, chain = 0.0, 0, []
+    for s in sections or []:
+        mode = s.get("mode")
+        if mode == "subway":
+            pre = offset + TRANSFER_WAIT_MIN * rides
+            board = t_dep + timedelta(minutes=pre)
+            st = find_station(s.get("start"))
+            path = s.get("path") or []
+            target = tuple(path[-1]) if path else None
+            line = _line(s)
+            got = _dir_last(st, target, t_dep) if st and _timetabled(line) else None
+            if got is not None and got[2]:
+                last, est, to = got[1], False, got[0]
+            elif got is not None:            # 역은 알지만 이 방향 막차를 모름 → 추정과 그 역 가장 이른 막차 중 이른 것
+                last, est, to = min(got[1], estimate_last(line, t_dep)), True, None
+            else:
+                last, est, to = estimate_last(line, t_dep), True, None
+            chain.append({"station": _key(s.get("start")) or None, "line": line, "direction": to,
+                          "board_at": board, "last_train": last, "estimated": est,
+                          "latest": last - timedelta(minutes=pre + (BUFFER_MIN if not chain else TRANSFER_BUFFER_MIN))})
+        if mode in ("subway", "bus"):
+            rides += 1
+        offset += float(s.get("minutes") or 0)
+    if not chain:
+        return None
+    b = min(chain, key=lambda c: c["latest"])
+    leave = b["latest"].replace(second=0, microsecond=0)
+    return {"station": b["station"], "line": b["line"], "direction": b["direction"],
+            "last_train": geo.hhmm(b["last_train"]), "last_train_iso": geo.iso(b["last_train"]),
+            "board_at": geo.iso(b["board_at"]), "leave_by": geo.iso(leave), "estimated": b["estimated"],
+            "any_estimated": any(c["estimated"] for c in chain), "feasible": leave >= t_dep.replace(second=0, microsecond=0),
+            "buffer_min": BUFFER_MIN, "transfer_buffer_min": TRANSFER_BUFFER_MIN, "transfer_wait_min": TRANSFER_WAIT_MIN,
+            "chain": [{"station": c["station"], "line": c["line"], "board_at": geo.iso(c["board_at"]),
+                       "last_train": geo.hhmm(c["last_train"]), "estimated": c["estimated"]} for c in chain]}
+
+
+# ------------------------------------------------------------------ 택시 대안
+def taxi_estimate(a, b, depart_iso: str) -> dict:
+    la, lb = _ll(a), _ll(b)
+    km = geo.dist_km(la, lb) * TAXI_ROAD_FACTOR
+    mins = km / TAXI_NIGHT_KMH * 60.0
+    fare = pricing.taxi_fare(km, mins, depart_iso)
+    out_city = region(lb) != "seoul"
+    if out_city:
+        fare = int(round(fare * (1 + OUT_OF_CITY_SURCHARGE) / 100.0)) * 100
+    return {"fare_won": fare, "minutes": round(mins), "distance_km": round(km, 1), "approx": True,
+            "out_of_city_surcharge": out_city, "depart": depart_iso}
+
+
+# ------------------------------------------------------------------ 패키지 마무리
+def _home_stop(pkg: dict) -> dict | None:
+    return next((s for s in reversed(pkg.get("stops") or []) if s.get("kind") == "home"), None)
+
+
+def _hp(pkg: dict) -> dict | None:
+    hp = pkg.get("home_plan") or (pkg.get("ride_home") or {}).get("home_plan")
+    return hp if isinstance(hp, dict) and hp else None
+
+
+def finalize(pkg: dict, q: dict) -> dict:
+    """home_plan 에 home_region·taxi(수도권)·intercity(지방)를 붙인다. 집이 없으면 그대로."""
+    home = q.get("home_final") or q.get("home")
+    hp = _hp(pkg)
+    if not home or hp is None:
+        return pkg
+    reg = "intercity" if q.get("home_final") else region(home)
+    hp["home_region"] = reg
+    stops = [s for s in pkg.get("stops") or [] if s.get("kind") != "home"]
+    last = stops[-1] if stops else None
+    dep = hp.get("depart") or (last or {}).get("depart")
+    en = q.get("lang") == "en"
+    if last and last.get("lat") is not None and dep:
+        tx = taxi_estimate(last, q["home"], dep)
+        if reg == "intercity":
+            tx["to"] = q["intercity"]["terminal"]
+        hp["taxi"] = tx
+    if reg == "capital" and not hp.get("binding") and hp.get("mode") == "subway":
+        hp["binding"] = {"station": hp.get("station"), "last_train": hp.get("last_train"), "leave_by": hp.get("leave_by"),
+                         "estimated": True, "any_estimated": True, "chain": [], "source": "approx",
+                         "note": ("Route not received: transfer-station last trains unchecked" if en else
+                                  "경로를 받지 못해 환승역 막차는 확인하지 못했어요(승차역 막차만 반영)")}
+    if reg == "intercity":
+        t = q["intercity"]
+        hp["local_mode"] = hp.get("mode")
+        hp["mode"] = "intercity"
+        msg = (f"Home is outside the capital area: this plan takes you to {t['terminal']} ({t['kind']}). "
+               f"We have no {t['kind']} timetable — check the last departure in the operator's app."
+               if en else
+               f"집이 수도권 밖이라 {t['terminal']}({t['kind']} {t['lines']})까지 안내해요. "
+               f"{t['kind']}·고속버스 막차 시간표는 앱에 없으니 코레일·SR·고속버스 앱에서 막차를 꼭 확인하세요.")
+        hp["intercity"] = {"terminal": t["terminal"], "kind": t["kind"], "lines": t["lines"], "lat": t["lat"],
+                           "lng": t["lng"], "alternatives": t["alternatives"], "last_departure": None,
+                           "last_departure_known": False, "home": {"lat": q["home_final"]["lat"],
+                                                                   "lng": q["home_final"]["lng"]},
+                           "message": msg}
+        ex = list(pkg.get("explain") or [])
+        at = len(ex) - 1 if ex and str(ex[-1]).startswith(("단품 합계", "Separately")) else len(ex)
+        pkg["explain"] = ex[:at] + [msg] + ex[at:]
+        hs = _home_stop(pkg)
+        if hs is not None:
+            hs["terminal"] = True
+    return pkg

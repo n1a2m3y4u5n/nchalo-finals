@@ -19,7 +19,7 @@ import random
 import threading
 from datetime import timedelta
 
-from . import alley_score, anywhere, capacity, congestion, data, dispersion, enlocal, evidence, geo, grouping, homeplan, pricing, textutil
+from . import alley_score, anywhere, capacity, congestion, data, dispersion, enlocal, evidence, farhome, geo, grouping, homeplan, pricing, textutil
 from . import plan_extras, weather_pref  # 실내 선호·자차·실시간 지하철(#230)
 
 MODES = ("event", "daily", "running", "foreign")
@@ -1004,7 +1004,7 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
     area="auto" + center{lat,lng}(또는 place_query): 핵심 3개 지역 안이면 그 지역으로 기존과 똑같이, 밖이면 임시 지역에서
     기본 모드(_plan_basic, 카카오 가게). 기본 모드로 만들 수 없으면 anywhere.PlanUnavailable(이유 code·message)."""
     req = anywhere.resolve(req)
-    q = _norm_req(req)
+    q = farhome.swap_home(_norm_req(req))   # 수도권 밖 집 → 방면 터미널까지 계획(#318)
     if data.is_temp(q["area"]):
         return _plan_basic(q, req, k)
     ctx = _Ctx(q)

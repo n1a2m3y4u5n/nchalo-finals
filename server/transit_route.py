@@ -8,9 +8,13 @@
   startX/startY/endX/endY, lane[name|busNo, subwayCode], passStopList.stations[x,y,stationName]).
 - 오류는 `error`(객체 또는 목록, code·msg|message)로 온다 → None(엔진이 근사로 계산).
 - 3초 제한, 캐시: 좌표 소수 3자리 + 출발 10분 단위로 30분, 실패는 5분. 키는 로그·예외·응답에 남기지 않는다.
-- 한도 보호(차단기): 하루 호출 상한(ODSAY_DAILY_LIMIT, 기본 900) · 한도/인증 오류(HTTP 429·401·403, 코드에
-  limit·quota·exceed·auth·key) → 자정(KST)까지 · 인증 오류 1시간 · 연속 실패 3번 → 10분 동안 호출하지 않는다.
+- 한도 보호(차단기): 하루 호출 상한(ODSAY_DAILY_LIMIT, 기본 900) · 하루 한도 오류(코드에 limit·quota·exceed)
+  → 자정(KST)까지 · 인증 오류(HTTP 401·403, 코드에 auth·key) 1시간 · 연속 실패 3번 → 10분 동안 호출하지 않는다.
   막힌 동안 search() 는 None 을 돌려주고, 엔진은 지금처럼 시간표·거리 근사(approx)로 계산한다.
+- 429(초당 호출 제한, #318): HTTP 429 나 본문 error.code "429" 는 하루 한도가 아니라 짧은 연달아 호출 제한이다
+  (2026-12-18 배포 직후 plan 한 번의 호출 3개가 1초 안에 나가 세 번째가 429 → 예전 코드는 이를 '하루 한도'로 보고
+  자정까지 막아 그 뒤 모든 귀가 경로가 approx 가 됐다). 이제 호출 사이를 MIN_GAP_S 만큼 띄우고, 429 면 RETRY_S 뒤
+  한 번 다시 묻고, 그래도 429 면 RATE_BREAK_S 동안만 쉰다. 성공 없이 RATE_TRIPS_QUOTA 번 연달아 쉬면 그때 자정까지 막는다.
 """
 from __future__ import annotations
 
@@ -35,18 +39,27 @@ TTL_S = 30 * 60
 FAIL_TTL_S = 5 * 60
 BUCKET_MIN = 10
 MAX_PATHS = 5
+INTERCITY = {4: "train", 5: "express_bus", 6: "intercity_bus", 7: "air"}   # 도시간 subPath.trafficType
 
 DAILY_LIMIT = 900
+MIN_GAP_S = 0.35          # 호출 사이 최소 간격(초당 제한 회피)
+RETRY_S = 1.2             # 429 뒤 한 번 다시 묻기 전 대기
+RATE_BREAK_S = 90         # 429 가 이어지면 이만큼만 쉰다
+RATE_TRIPS_QUOTA = 5      # 성공 없이 429 휴식이 이만큼 이어지면 하루 한도로 본다
 STREAK_MAX = 3
 STREAK_BREAK_S = 10 * 60
 AUTH_BREAK_S = 60 * 60
 KST = timezone(timedelta(hours=9))
-_QUOTA = re.compile(r"limit|quota|exceed|over|429", re.I)
+_QUOTA = re.compile(r"limit|quota|exceed|over|초과|한도", re.I)
+_RATE = re.compile(r"^-?429$|rate|too.?many|per.?sec", re.I)
 _AUTH = re.compile(r"auth|key|401|403", re.I)
 
 _lock = threading.Lock()
 _cache: dict[Any, tuple[float, Any]] = {}
-_state: dict[str, Any] = {"day": None, "calls": 0, "streak": 0, "until": 0.0, "reason": None}
+_state: dict[str, Any] = {"day": None, "calls": 0, "streak": 0, "until": 0.0, "reason": None, "rate_trips": 0,
+                          "last_call": 0.0}
+_pace = threading.Lock()
+_sleep = time.sleep
 
 
 class OdsayError(Exception):
@@ -56,7 +69,7 @@ class OdsayError(Exception):
 def clear_cache() -> None:
     with _lock:
         _cache.clear()
-        _state.update(day=None, calls=0, streak=0, until=0.0, reason=None)
+        _state.update(day=None, calls=0, streak=0, until=0.0, reason=None, rate_trips=0, last_call=0.0)
 
 
 def _limit() -> int:
@@ -89,13 +102,20 @@ def _admit(now: float) -> bool:
 
 
 def _trip(reason: str, now: float) -> None:
-    until = _next_midnight(now) if reason == "quota" else now + (AUTH_BREAK_S if reason == "auth" else STREAK_BREAK_S)
+    if reason == "rate":
+        _state["rate_trips"] += 1
+        if _state["rate_trips"] >= RATE_TRIPS_QUOTA:
+            reason = "quota"
+    breaks = {"auth": AUTH_BREAK_S, "rate": RATE_BREAK_S}
+    until = _next_midnight(now) if reason == "quota" else now + breaks.get(reason, STREAK_BREAK_S)
     _state.update(until=until, reason=reason, streak=0)
     log.warning("odsay: 호출 중단(%s) → %s 까지 근사 경로", reason,
                 datetime.fromtimestamp(until, KST).strftime("%m-%d %H:%M"))
 
 
 def _classify(code: str) -> str | None:
+    if _RATE.search(code):
+        return "rate"
     if _QUOTA.search(code):
         return "quota"
     if _AUTH.search(code):
@@ -154,41 +174,51 @@ def search(origin, dest, depart=None) -> dict | None:
         if not _admit(time.time()):
             return None   # 막힘: 캐시에 실패로 남기지 않는다(풀리면 바로 다시 묻는다)
     val, hard = None, False
+    for attempt in (0, 1):
+        val, hard, kind = _call_once(ck, key)
+        if kind != "rate" or attempt:
+            break
+        _sleep(RETRY_S)                                   # 초당 제한: 잠깐 쉬고 한 번만 다시
+        with _lock:
+            if not _admit(time.time()):
+                break
+    with _lock:
+        if val:
+            _state.update(streak=0, rate_trips=0)
+        elif kind:
+            _trip(kind, time.time())
+        elif hard:
+            _state["streak"] += 1
+            if _state["streak"] >= STREAK_MAX:
+                _trip("streak", time.time())
+        else:
+            _state["streak"] = 0   # 결과 없음 같은 정상 오류는 연속 실패로 세지 않는다
+    with _lock:
+        if val or not kind:      # 한도·인증 차단은 캐시에 실패로 남기지 않는다(풀리면 바로 다시 묻는다)
+            _cache[ck] = (time.monotonic() + (TTL_S if val else FAIL_TTL_S), val)
+    return val
+
+
+def _call_once(ck, key) -> tuple[dict | None, bool, str | None]:
+    """한 번 묻는다 → (결과|None, 연결 실패 여부, 차단 종류 rate|quota|auth|None). 호출 사이는 MIN_GAP_S 띄운다."""
+    with _pace:
+        gap = MIN_GAP_S - (time.monotonic() - _state["last_call"])
+        if gap > 0:
+            _sleep(gap)
+        _state["last_call"] = time.monotonic()
     try:
         url = build_url(ck[1][1], ck[1][0], ck[2][1], ck[2][0], key)
         ref = (os.environ.get("ODSAY_REFERER") or DEFAULT_REFERER).strip()
-        val = parse(_http_get(url, {"Referer": ref}, TIMEOUT_S))
-        with _lock:
-            _state["streak"] = 0
+        return parse(_http_get(url, {"Referer": ref}, TIMEOUT_S)), False, None
     except OdsayError as e:
         log.warning("odsay: 오류 응답 (%s)", e)
-        kind = _classify(str(e))
-        with _lock:
-            if kind:
-                _trip(kind, time.time())
-            else:
-                _state["streak"] = 0   # 결과 없음 같은 정상 오류는 연속 실패로 세지 않는다
+        return None, False, _classify(str(e))
     except urllib.error.HTTPError as e:
         log.warning("odsay: HTTP %s", e.code)
-        kind = "quota" if e.code == 429 else "auth" if e.code in (401, 403) else None
-        hard = True
-        with _lock:
-            if kind:
-                _trip(kind, time.time())
-            else:
-                _state["streak"] += 1
+        return None, True, "rate" if e.code == 429 else "auth" if e.code in (401, 403) else None
     except Exception as e:  # noqa: BLE001 - URL(키)이 새지 않게 예외 종류만 남긴다
         log.warning("odsay: 조회 실패 (%s)", type(e).__name__)
-        hard = True
-        with _lock:
-            _state["streak"] += 1
-    if hard:
-        with _lock:
-            if _state["streak"] >= STREAK_MAX:
-                _trip("streak", time.time())
-    with _lock:
-        _cache[ck] = (time.monotonic() + (TTL_S if val else FAIL_TTL_S), val)
-    return val
+        return None, True, None
 
 
 def _num(v):
@@ -210,12 +240,18 @@ def _error(j) -> str | None:
 
 def _section(sp: dict) -> dict | None:
     tt = int(_num(sp.get("trafficType")) or 0)
-    kind = {1: "subway", 2: "bus", 3: "walk"}.get(tt)
+    kind = {1: "subway", 2: "bus", 3: "walk", **INTERCITY}.get(tt)
     if kind is None:
         return None
     out = {"mode": kind, "minutes": _num(sp.get("sectionTime")) or 0.0,
            "distance_m": _num(sp.get("distance")) or 0.0}
     if kind == "walk":
+        return out
+    if tt in INTERCITY:          # 도시간 결과(열차·고속·시외·항공): 이름과 양 끝만(엔진은 귀가 지하철로 쓰지 않는다)
+        out.update({"lines": [], "start": sp.get("startName"), "end": sp.get("endName"), "stations": 0,
+                    "subway_code": None, "path": [[y, x] for x, y in ((_num(sp.get("startX")), _num(sp.get("startY"))),
+                                                                      (_num(sp.get("endX")), _num(sp.get("endY"))))
+                                                  if x is not None and y is not None]})
         return out
     lanes = [ln for ln in sp.get("lane") or [] if isinstance(ln, dict)]
     names = [str(ln.get("name") if kind == "subway" else ln.get("busNo") or ln.get("name") or "") for ln in lanes]

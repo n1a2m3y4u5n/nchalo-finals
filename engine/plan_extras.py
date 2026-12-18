@@ -3,11 +3,12 @@
 route_ok(q, route, legs): 동선 후보 거르기(실내 선호, 자차·술 안 마심이면 주점 제외). False 면 그 동선을 버린다.
 no_guard(q): 자차·택시 귀가면 막차 가드레일을 두지 않는다.
 apply(packages, q): 완성된 패키지에 선택 기능 결과(실내 택시 구간, 자차·대리·택시 귀가, ODsay 대중교통 경로, 실시간 지하철 대기)를 붙이고,
+  서울 밖 집이면 귀가 계획에 택시 대안·지역·intercity(지방 집)를 붙이고(farhome, #318),
   마지막에 구간 좌표를 길 따라 채운다(leg_geometry, #302). 요청 필드가 기본값이면 패키지를 바꾸지 않는다.
 """
 from __future__ import annotations
 
-from . import carplan, leg_geometry, live_transit, transit_route, weather_pref
+from . import carplan, farhome, leg_geometry, live_transit, transit_route, weather_pref
 
 
 def route_ok(q: dict, route: list[dict], legs: list[dict]) -> bool:
@@ -24,5 +25,5 @@ def apply(packages: list[dict], q: dict) -> list[dict]:
             p.setdefault("meta", {}).update({"indoor": True, "walk_cap_m": weather_pref.WALK_CAP_M})
             weather_pref.ride_short_hops(p)
     packages = transit_route.apply([carplan.apply(p, q) for p in packages], q)   # ODsay 실제 경로(#258)
-    packages = [live_transit.apply(p, q) for p in packages]
+    packages = [farhome.finalize(live_transit.apply(p, q), q) for p in packages]   # 서울 밖 집(#318)
     return [leg_geometry.apply(p) for p in packages]   # 지도 선을 길 따라(walknet·ODsay), 없으면 approx(#302)

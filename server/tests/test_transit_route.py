@@ -113,6 +113,9 @@ class OdsayBreaker(unittest.TestCase):
     """한도에 걸려도 호출을 멈추고 근사(None)로 넘어가는지(#268)."""
     def setUp(self):
         tr.clear_cache()
+        p = mock.patch.object(tr, "_sleep", lambda s: None)
+        p.start()
+        self.addCleanup(p.stop)
 
     def tearDown(self):
         tr.clear_cache()
@@ -139,7 +142,7 @@ class OdsayBreaker(unittest.TestCase):
 
     def test_http_429_and_auth(self):
         import urllib.error
-        for code, reason in ((429, "quota"), (403, "auth")):
+        for code, reason in ((429, "rate"), (403, "auth")):
             tr.clear_cache()
 
             def fake(url, headers=None, timeout=None, code=code):
@@ -178,3 +181,65 @@ class OdsayBreaker(unittest.TestCase):
         for i in range(5):
             self.assertIsNone(self.call(fake, i))
         self.assertFalse(tr.status()["blocked"])
+
+
+class OdsayRateLimit(unittest.TestCase):
+    """#318: 본문 error.code 429(초당 제한)는 하루 한도가 아니다 → 한 번 다시 묻고, 안 되면 잠깐만 쉰다."""
+    def setUp(self):
+        tr.clear_cache()
+        self.slept = []
+        p = mock.patch.object(tr, "_sleep", self.slept.append)
+        p.start()
+        self.addCleanup(p.stop)
+        self.addCleanup(tr.clear_cache)
+
+    def call(self, fake, i=0):
+        with mock.patch.dict(os.environ, {"ODSAY_API_KEY": KEY}, clear=False), mock.patch.object(tr, "_http_get", fake):
+            return tr.search((37.50 + i * 0.01, 127.12), (37.49, 126.72), "2026-12-19T22:55:00+09:00")
+
+    def test_body_429_retries_once_then_succeeds(self):
+        seq = [{"error": [{"code": "429", "message": "Too Many Requests"}]}, RESP]
+        out = self.call(lambda *a, **k: seq.pop(0))
+        self.assertIsNotNone(out)
+        self.assertIn(tr.RETRY_S, self.slept)
+        self.assertFalse(tr.status()["blocked"])
+
+    def test_body_429_twice_short_break_not_midnight(self):
+        calls = []
+
+        def fake(*a, **k):
+            calls.append(1)
+            return {"error": {"code": "429", "msg": "Too Many Requests"}}
+        self.assertIsNone(self.call(fake))
+        self.assertEqual(len(calls), 2)
+        st = tr.status()
+        self.assertEqual(st["blocked_reason"], "rate")
+        self.assertFalse(st["blocked_until"].endswith("T00:00:00+09:00"))
+        # 쉬는 시간이 지나면 다시 묻고, 성공하면 바로 정상(캐시에 실패로 남지 않았다)
+        with mock.patch.object(tr.time, "time", return_value=tr.time.time() + tr.RATE_BREAK_S + 1):
+            self.assertIsNotNone(self.call(lambda *a, **k: RESP))
+            self.assertFalse(tr.status()["blocked"])
+
+    def test_repeated_rate_breaks_become_quota(self):
+        t = [tr.time.time()]
+
+        def fake(*a, **k):
+            return {"error": {"code": "429"}}
+        with mock.patch.object(tr.time, "time", side_effect=lambda: t[0]):
+            for i in range(tr.RATE_TRIPS_QUOTA):
+                self.call(fake, i)
+                t[0] += tr.RATE_BREAK_S + 1
+        self.assertEqual(tr.status()["blocked_reason"], "quota")
+
+    def test_calls_are_spaced(self):
+        for i in range(3):
+            self.call(lambda *a, **k: RESP, i)
+        self.assertTrue(any(0 < s <= tr.MIN_GAP_S for s in self.slept))
+
+    def test_intercity_sections_parsed(self):
+        resp = {"result": {"searchType": 1, "path": [{"pathType": 11, "info": {"totalTime": 120, "payment": 23700},
+                "subPath": [{"trafficType": 4, "sectionTime": 60, "distance": 160000, "startName": "서울",
+                             "endName": "대전", "startX": 126.97, "startY": 37.55, "endX": 127.43, "endY": 36.33}]}]}}
+        out = tr.parse(resp)
+        sec = out["paths"][0]["sections"][0]
+        self.assertEqual((sec["mode"], sec["start"], sec["end"]), ("train", "서울", "대전"))
