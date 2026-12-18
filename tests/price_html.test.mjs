@@ -1,4 +1,4 @@
-// 할인 가격 한 줄(format.js priceHTML): 14% · 결제가 · 취소선 정가 · 할인액. 정가가 없거나 결제가 이하이면 결제가만.
+// 할인 가격 표시(format.js priceHTML): 취소선 정가 → 결제가 → 할인율·할인액. 정가가 없거나 결제가 이하이면 결제가만.
 // 실행: node --test tests/price_html.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,21 +13,32 @@ globalThis.document = { documentElement: { lang: 'ko', dataset: {} }, addEventLi
 const { priceHTML, discountPct } = await import('../web/js/format.js');
 const { listPerPerson, perPerson } = await import('../web/js/routes-map.js');
 
-test('할인: 퍼센트·결제가·취소선 정가·할인액을 모두 그린다', () => {
-  const h = priceHTML({ list: 31650, pay: 27150, per: '1인' });
-  assert.match(h, /<b class="pv-rate"[^>]*>14%<\/b>/);
-  assert.match(h, /<b class="pv-pay">27,150원<\/b>/);
+test('할인: 원래 가격(취소선) → 할인 가격 → 할인 정보 순서로 모두 그린다', () => {
+  const h = priceHTML({ list: 31650, pay: 27150, per: '1인 기준' });
   assert.match(h, /<s class="pv-list"[^>]*>31,650원<\/s>/);
+  assert.match(h, /<b class="pv-pay">27,150원<\/b>/);
+  assert.match(h, /<b class="pv-rate"[^>]*>14% 할인<\/b>/);
   assert.match(h, /4,500원 할인/);
-  assert.match(h, /pv-per">1인</);
-  assert.match(h, /정가 31,650원, 4,500원 할인, 14%/);
+  assert.match(h, /pv-per">1인 기준</);
+  assert.match(h, /정가 31,650원, 할인 가격 27,150원, 14% 할인, 4,500원 할인/);
+  assert.ok(h.indexOf('pv-list') < h.indexOf('pv-pay'), '원래 가격이 할인 가격보다 먼저');
+  assert.ok(h.indexOf('pv-pay') < h.indexOf('pv-rate'), '할인 가격이 할인율보다 먼저');
+  assert.ok(h.indexOf('pv-rate') < h.indexOf('pv-off'), '할인율이 아낀 금액보다 먼저');
 });
 
 test('off:false 면 할인액 문구를 빼고, big 이면 pv-big', () => {
   const h = priceHTML({ list: 19000, pay: 15200, off: false, big: true });
   assert.doesNotMatch(h, /pv-off/);
+  assert.doesNotMatch(h, /pv-deal-line/);
   assert.match(h, /pv-big/);
   assert.match(h, /20%/);
+});
+
+test('big:true 이고 off:true 면 할인 정보 줄(pv-deal-line)이 내려간다', () => {
+  const h = priceHTML({ list: 29550, pay: 26950, per: '1인 기준', big: true, save: true });
+  assert.match(h, /pv-deal-line/);
+  assert.match(h, /8% 할인/);
+  assert.match(h, /2,600원 아껴요/);
 });
 
 test('정가가 없거나 결제가 이하이면 결제가만', () => {
@@ -59,9 +70,10 @@ test('1인 정가: 서버가 합계(per_person false)로 주면 나눈다', () =
 
 test('save: 코스 합계는 "N원 아껴요"(순절약액), 가게 하나는 "N원 할인"', () => {
   const pkg = priceHTML({ list: 45050, pay: 40150, save: true });
+  assert.match(pkg, /10% 할인/);
   assert.match(pkg, /4,900원 아껴요/);
   assert.doesNotMatch(pkg, /4,900원 할인/);
-  assert.match(pkg, /정가 45,050원, 4,900원 아껴요/);
+  assert.match(pkg, /정가 45,050원, 할인 가격 40,150원, 10% 할인, 4,900원 아껴요/);
   assert.match(priceHTML({ list: 7000, pay: 6000 }), /1,000원 할인/);
 });
 
@@ -71,5 +83,5 @@ test('discountPct: 실제 금액에서 소수 버림, 같은 값을 모든 화�
   assert.equal(discountPct(39550, 32450), 17);        // 17.95 → 18 로 부풀리지 않는다
   assert.equal(discountPct(1000, 1000), 0);
   assert.equal(discountPct(null, 500), 0);
-  assert.match(priceHTML({ list: 7000, pay: 6000 }), /pv-rate"[^>]*>14%</);
+  assert.match(priceHTML({ list: 7000, pay: 6000 }), /pv-rate"[^>]*>14% 할인</);
 });

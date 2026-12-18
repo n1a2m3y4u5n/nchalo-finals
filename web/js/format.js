@@ -126,9 +126,9 @@ export function discountPct(list, pay) {
 }
 
 /**
- * 할인이 한눈에 보이는 가격 한 줄(쿠팡·토스·배민 방식): "14%"(파랑, 굵게) "27,150원"(굵게) "31,650원"(취소선, 회색), 자리가 되면 "4,500원 할인".
+ * 할인이 한눈에 보이는 가격 표시: "31,650원"(취소선, 회색) → "27,150원"(가장 크고 굵게) → "14% 할인 · 4,500원 아껴요"(할인율은 파랑).
  * 정가가 없거나 결제가 이하이면 결제가만 그린다. 값은 서버가 준 정가·결제가에서 셈하고 만들어 내지 않는다.
- * opts: list(정가), pay(결제가), per('1인' 같은 앞말), big(큰 글씨), off(할인액 문구 보이기, 기본 true), cls(바깥 span 클래스),
+ * opts: list(정가), pay(결제가), per('1인 기준' 같은 기준 문구), big(큰 글씨), off(할인액 문구 보이기, 기본 true), cls(바깥 span 클래스),
  *   save(코스·패키지 합계용: 서비스 이용료가 들어 있는 결제가라 정가 − 결제가는 가게 할인이 아니라 순절약액이므로 "N원 아껴요"로 쓴다. 가게 하나의 값은 "N원 할인").
  * 퍼센트는 정가·결제가 실제 금액에서만 셈하고 소수는 버린다(discountPct). 어느 화면이든 같은 값이다.
  */
@@ -140,18 +140,28 @@ export function priceHTML({ list, pay, per = '', big = false, off = true, save =
   const en = getLang() === 'en';
   const perHTML = per ? `<span class="pv-per">${esc(per)}</span>` : '';
   const klass = `pv num${big ? ' pv-big' : ''}${arrow ? ' pv-arrow' : ''}${cls ? ` ${cls}` : ''}`;
-  if (!has) return `<span class="${klass}">${perHTML}<b class="pv-pay">${esc(won(pay))}</b></span>`;
+  if (!has) return `<span class="${klass}"><b class="pv-pay">${esc(won(pay))}</b>${perHTML}</span>`;
   const offTxt = save ? (en ? `Save ${won(diff)}` : `${won(diff)} 아껴요`) : (en ? `${won(diff)} off` : `${won(diff)} 할인`);
-  const sr = en ? `list price ${won(list)}, ${offTxt}${rate >= 1 ? `, ${rate}%` : ''}, ` : `정가 ${won(list)}, ${offTxt}${rate >= 1 ? `, ${rate}%` : ''}, `;
+  const rateTxt = rate >= 1 ? (en ? `${rate}% off` : `${rate}% 할인`) : '';
+  const sr = en
+    ? `list price ${won(list)}, now ${won(pay)}, ${rateTxt ? `${rateTxt}, ` : ''}${offTxt}`
+    : `정가 ${won(list)}, 할인 가격 ${won(pay)}, ${rateTxt ? `${rateTxt}, ` : ''}${offTxt}`;
   // arrow: 가게마다 한 줄(확인 25 C): "6,500원 → 5,200원 20% 할인"
   if (arrow) {
-    return `<span class="${klass}"><span class="sr-only">${esc(sr)}</span>${perHTML}<span class="pv-was" aria-hidden="true">${esc(won(list))}</span><span class="pv-to" aria-hidden="true">→</span>`
-      + `<b class="pv-pay">${esc(won(pay))}</b>${rate >= 1 ? `<b class="pv-rate" aria-hidden="true">${esc(en ? `${rate}% off` : `${rate}% 할인`)}</b>` : ''}</span>`;
+    return `<span class="${klass}"><span class="sr-only">${esc(sr)}</span><span class="pv-was" aria-hidden="true">${esc(won(list))}</span><span class="pv-to" aria-hidden="true">→</span>`
+      + `<b class="pv-pay">${esc(won(pay))}</b>${perHTML}${rate >= 1 ? `<b class="pv-rate" aria-hidden="true">${esc(rateTxt)}</b>` : ''}</span>`;
   }
-  return `<span class="${klass}"><span class="sr-only">${esc(sr)}</span>${perHTML}`
-    + `${rate >= 1 ? `<b class="pv-rate" aria-hidden="true">${rate}%</b>` : ''}`
-    + `<b class="pv-pay">${esc(won(pay))}</b><s class="pv-list" aria-hidden="true">${esc(won(list))}</s>`
-    + `${off ? `<span class="pv-off" aria-hidden="true">${esc(offTxt)}</span>` : ''}</span>`;
+  const dealParts = [
+    rate >= 1 ? `<b class="pv-rate" aria-hidden="true">${esc(off ? rateTxt : `${rate}%`)}</b>` : '',
+    off ? `<span class="pv-off" aria-hidden="true">${esc(offTxt)}</span>` : '',
+  ].filter(Boolean);
+  const dealHTML = dealParts.length
+    ? `<span class="pv-deal${big && off ? ' pv-deal-line' : ''}">${dealParts.join('<span class="pv-dot" aria-hidden="true">·</span>')}</span>`
+    : '';
+  return `<span class="${klass}"><span class="sr-only">${esc(sr)}</span>`
+    + `<s class="pv-list" aria-hidden="true">${esc(won(list))}</s>`
+    + `<b class="pv-pay">${esc(won(pay))}</b>${perHTML}`
+    + `${dealHTML}</span>`;
 }
 
 /** "21:10–00:19" in Seoul time. */

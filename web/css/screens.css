@@ -11,9 +11,14 @@
 .dt-price { display: grid; gap: 4px; }
 .dt-now { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; font-size: var(--nc-fs-3xl); line-height: 1.05; font-weight: 800; letter-spacing: -0.035em; }
 .dt-unit { font-size: var(--nc-fs-cap); font-weight: 500; letter-spacing: 0; color: var(--nc-text-muted); }
-/* 상세 머리 가격: format.js priceHTML(big) 을 크게 */
-.dt-pv { font-size: var(--nc-fs-xl); line-height: 34px; }
-.dt-pv .pv-pay, .dt-pv .pv-rate { font-size: var(--nc-fs-2xl); letter-spacing: -0.02em; }
+/* 상세 머리 가격: 원래 가격(>=20px, 취소선) → 할인 가격(가장 크고 굵게) → 할인 정보(파랑 할인율 · 아낀 금액) */
+.dt-pv { row-gap: 6px; column-gap: 10px; }
+.dt-pv .pv-list { font-size: 22px; line-height: 30px; font-weight: 600; text-decoration-thickness: 2px; }
+.dt-pv .pv-pay { font-size: 36px; line-height: 42px; font-weight: 800; letter-spacing: -0.03em; }
+.dt-pv .pv-per { font-size: 15px; font-weight: 500; color: var(--nc-text-sub); }
+.dt-pv .pv-deal { font-size: 16px; line-height: 24px; }
+.dt-pv .pv-rate { font-size: 16px; font-weight: 700; color: var(--nc-accent); }
+.dt-pv .pv-off { font-size: 16px; font-weight: 600; color: var(--nc-text-sub); }
 .dt-save { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; font-size: var(--nc-fs-l); font-weight: 800; letter-spacing: -0.02em; color: var(--nc-accent-ink); }
 .dt-save s { font-size: var(--nc-fs-s); font-weight: 500; letter-spacing: 0; color: var(--nc-text-muted); }
 .scr-dt .timebar { margin-top: 22px; }
@@ -36,8 +41,10 @@
 .tl-row dt { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--nc-text-sub); }
 .tl-row dt .ico { flex: none; width: 18px; height: 18px; align-self: center; }
 .tl-row dd { margin-left: auto; white-space: nowrap; text-align: right; font-weight: 600; color: var(--nc-text); }
-.tl-row dd s { margin-right: 4px; font-weight: 500; color: var(--nc-text-muted); }
+.tl-row dd s { margin-right: 0; font-weight: 500; color: var(--nc-text-muted); }
 .tl-row dd b { font-size: var(--nc-fs-s); font-weight: 800; color: var(--nc-accent-ink); }
+.tl-row dd .pv-pay { color: var(--nc-text); font-weight: 700; }
+.tl-row dd .pv-rate { color: var(--nc-accent); font-weight: 700; }
 .tl-link { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; font-size: var(--nc-fs-cap); font-weight: 600; color: var(--nc-text-sub); text-decoration: underline; text-underline-offset: 3px; }
 .tl-link .ico { width: 16px; height: 16px; }
 /* 없는 패키지 링크: 지도 화면 틀(여백 0) 안에서도 글자가 모서리에 붙지 않게 */
