@@ -1214,7 +1214,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
     @app.post("/api/shop/login")
     def shop_login(body: ShopLoginBody, request: Request):
         shop = store.one("SELECT * FROM shops WHERE id=?", (body.shop_id,))
-        if not shop or not hmac.compare_digest(shop["pin"], body.pin.strip()):
+        if not shop or not hmac.compare_digest(str(shop["pin"]).encode(), body.pin.strip().encode()):  # 비ASCII 입력도 403(#667)
             raise err(403, "forbidden", "가게 또는 PIN이 맞지 않습니다.")
         tok = secrets.token_urlsafe(24)
         store.x("INSERT INTO auth(token, kind, ref, created_at) VALUES(?,?,?,?)", (tok, "shop", shop["id"], iso(now())))
@@ -1258,7 +1258,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
                 raise err(400, "invalid_qr", "N차로 QR이 아닙니다.")
             tid, sig = parsed
             t = store.one("SELECT * FROM tickets WHERE id=?", (tid,))
-            if not t or not hmac.compare_digest(t["sig"], sig) or not hmac.compare_digest(qr_sig(store, tid), sig):
+            if not t or not hmac.compare_digest(str(t["sig"]).encode(), sig.encode()) or not hmac.compare_digest(qr_sig(store, tid).encode(), sig.encode()):
                 raise err(400, "invalid_qr", "QR이 올바르지 않습니다.")
             b = store.one("SELECT * FROM bookings WHERE id=?", (t["booking_id"],))
         elif body.code:
@@ -1313,7 +1313,7 @@ def register_booking_routes(app: FastAPI, deps: Any, store: Store | None = None)
         if not want:
             want = "nchalo-demo"
             log.warning("NCHALO_ORG_CODE 없음: 로컬 기본 운영자 코드 사용")
-        if not hmac.compare_digest(body.code.strip(), want):
+        if not hmac.compare_digest(body.code.strip().encode(), want.encode()):  # 비ASCII 입력도 403(#667)
             raise err(403, "forbidden", "운영자 코드가 맞지 않습니다.")
         tok = secrets.token_urlsafe(24)
         store.x("INSERT INTO auth(token, kind, ref, created_at) VALUES(?,?,?,?)", (tok, "org", "org", iso(now())))
