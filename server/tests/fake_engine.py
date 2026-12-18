@@ -169,22 +169,9 @@ def form_groups(buyers, max_size=4):
     return groups
 
 
-# ---------------------------------------------------------------- running / plogging / registry
-def run_course(area, start, distance_km=5.0, plogging=True, when=None):
-    _rec("running.run_course")
-    return {"line": [[start["lat"], start["lng"]], [start["lat"] + 0.01, start["lng"]]], "distance_km": distance_km,
-            "safety_score": 80, "lit_ratio": 0.9, "bins_near": 3, "toilets": [], "water": [],
-            "drop_points": [], "notes": [f"plogging={plogging}"], "approximate": True, "area": area}
-
-
-def verify(image_bytes, meta):
-    _rec("plogging.verify")
-    return {"accepted": True, "fill_ratio": 0.6, "reward_won": 1000, "reasons": [f"{len(image_bytes)} bytes"],
-            "model": "heuristic-v0", "meta_echo": meta}
-
-
+# ---------------------------------------------------------------- trash / registry
 def trash_hotspots(area):
-    _rec("plogging.trash_hotspots")
+    _rec("trash.trash_hotspots")
     return [{"lat": 37.5, "lng": 127.0, "risk": 0.7 if area == "jamsil" else 0.2, "why": ["테스트"]}]
 
 
@@ -204,8 +191,7 @@ def make_modules(drop: tuple[str, ...] = ()) -> dict:
         "grouping": ["form_groups"],
         "router": ["plan_packages", "assign_dispersion"],
         "simulate": ["simulate"],
-        "running": ["run_course"],
-        "plogging": ["verify", "trash_hotspots"],
+        "trash": ["trash_hotspots"],
         "nlp": ["parse_request"],
         "registry": ["models"],
     }

@@ -1,15 +1,14 @@
-"""O7 연결 함수 (agent I): router 도보 구간과 running.run_course 경로를 실제 보행 네트워크(OSM)로 바꾸는 래퍼.
+"""O7 연결 함수 (agent I): router 도보 구간을 실제 보행 네트워크(OSM)로 바꾸는 래퍼.
 
 기존 engine 파일은 고치지 않는다(B 작업 중). 오케스트레이터가 B 완료 뒤 아래 둘 중 하나로 연결한다.
 
 (a) 런타임 교체(코드 수정 없음): 서버 시작 시
         from engine import hooks_walknet
-        hooks_walknet.install()          # router.leg_between, running.run_course 를 래퍼로 교체
+        hooks_walknet.install()          # router.leg_between 을 래퍼로 교체
         hooks_walknet.warm()             # (선택) 세 지역 그래프 미리 적재, 지역당 약 1초
-    router 안의 호출(_Ctx.leg, _running_route, assign_dispersion 등)은 모두 모듈 전역 이름
-    `leg_between`·`running.run_course` 를 호출 시점에 찾으므로 교체가 그대로 적용된다. uninstall()로 원복.
-(b) 코드 통합: router.leg_between 의 walk 결과를 `walk_leg(area, a, b)`(None 이면 기존 값 유지)로 바꾸고,
-    running.run_course 반환 직전에 `apply_real_course(area, start, result, ...)` 를 부른다.
+    router 안의 호출(_Ctx.leg, assign_dispersion 등)은 모두 모듈 전역 이름
+    `leg_between` 을 호출 시점에 찾으므로 교체가 그대로 적용된다. uninstall()로 원복.
+(b) 코드 통합: router.leg_between 의 walk 결과를 `walk_leg(area, a, b)`(None 이면 기존 값 유지)로 바꾼다.
 
 새 API: `POST /api/route` 는 `route(body)` 를 그대로 돌려주면 된다(그래프가 없으면 직선 근사 + "fallback": true).
 
@@ -28,9 +27,6 @@ _lock = threading.Lock()
 _ORIG: dict = {}
 _leg_cache: OrderedDict = OrderedDict()
 _LEG_CACHE_MAX = 4096
-# running.run_course 안내 문구 중 근사 그래프 기준이라 실제 경로와 맞지 않게 되는 것(앞부분으로 판별)
-STALE_NOTES = ("도로망 없이", "지나는 산책로", "출발점에서 코스 시작점까지")
-LIT_NOTE = "가로등 밝은 구간"
 
 
 def _router():
@@ -38,19 +34,13 @@ def _router():
     return router
 
 
-def _running():
-    from . import running
-    return running
-
-
 def _orig(name: str):
     """설치 전 원래 함수(설치하지 않았으면 현재 모듈 속성)."""
     fn = _ORIG.get(name)
     if fn is not None:
         return fn
-    mod = _router() if name == "leg_between" else _running()
-    fn = getattr(mod, name)
-    if fn is leg_between or fn is run_course:          # 설치 기록 없이 교체된 경우(재귀 방지)
+    fn = getattr(_router(), name)
+    if fn is leg_between:          # 설치 기록 없이 교체된 경우(재귀 방지)
         raise RuntimeError(f"hooks_walknet: 원래 {name} 를 찾을 수 없습니다")
     return fn
 
@@ -87,7 +77,7 @@ def walk_leg(area: str, a, b, mode: str = "walk") -> dict | None:
     if r is None:
         return None
     km = float(r["distance_km"])
-    minutes = float(math.ceil(km / geo.WALK_KMH * 60.0)) if mode != "run" else float(math.ceil(r["minutes"]))
+    minutes = float(math.ceil(km / geo.WALK_KMH * 60.0))
     leg = {"mode": "walk", "minutes": minutes, "distance_km": round(km, 2), "line": r["line"],
            "routed": True, "lit_ratio": r["lit_ratio"], "straight_km": r["straight_km"], "source": "osm"}
     with _lock:
@@ -109,121 +99,6 @@ def leg_between(area: str, a, b, mode_hint: str | None = None) -> dict:
         return out
     return r
 
-
-
-# =========================================================================== 러닝 코스
-def _avoid_points(area: str, crowd_avoided: list) -> list[dict]:
-    names = {str(c.get("name")) for c in crowd_avoided or [] if c.get("name")}
-    if not names:
-        return []
-    out = []
-    for p in data.places(area):
-        if str(p.get("name")) in names:
-            out.append({"lat": float(p["lat"]), "lng": float(p["lng"]), "radius_km": 0.3, "weight": 0.8})
-    return out
-
-
-def _near_line(items: list, line: list, r_km: float, cap: int = 40) -> list:
-    sub = line[:: max(1, len(line) // 160)] + [line[-1]]
-    out = []
-    for x in items:
-        if geo.point_line_km(x, sub) <= r_km:
-            out.append(x)
-            if len(out) >= cap:
-                break
-    return out
-
-
-def _prefer_for(when) -> str:
-    if when is None:
-        return "lit"
-    try:
-        h = geo.parse_iso(when).hour
-    except (TypeError, ValueError):
-        return "lit"
-    return "park" if 6 <= h < 18 else "lit"
-
-
-def apply_real_course(area: str, start, course: dict | None, distance_km: float = 5.0, plogging: bool = True,
-                      when: str | None = None, variant: int = 0) -> dict | None:
-    """running.run_course 결과(course)의 경로 관련 필드를 실제 보행 네트워크 루프로 바꾼다.
-
-    바뀌는 필드: line, distance_km, minutes, pattern, waypoints, lit_ratio, safe_route_ratio, safety_score,
-    bins_near, toilets, water, drop_points, notes(근사 안내 → OSM 안내), data_sources(+OSM), approximate=False.
-    유지: course_id(플로깅 위치 검증용 COURSES 도 새 선으로 갱신), crowd_avoided, target_km, start.
-    그래프가 없거나 실패하면 course 를 그대로 돌려준다(course 가 None 이면 None).
-    """
-    running = _running()
-    try:
-        loop = walknet.loop_course(area, start, distance_km, prefer=_prefer_for(when), variant=variant,
-                                   avoid=_avoid_points(area, (course or {}).get("crowd_avoided")))
-    except (walknet.WalknetUnavailable, ValueError, KeyError):
-        return course
-    out = dict(course or {})
-    line = loop["line"]
-    sf = data.safety(area)
-    bins = _near_line(sf["bins"], line, 0.06)
-    toilets = _near_line(sf["toilets"], line, 0.15)
-    water = _near_line(sf["water"], line, 0.15)
-    green = min(1.0, loop["park_ratio"] + loop["river_ratio"])
-    notes = []
-    for n in out.get("notes") or []:
-        if n.startswith(STALE_NOTES):          # 근사 그래프 기준 안내(경로가 바뀌어 맞지 않음)
-            continue
-        if n.startswith(LIT_NOTE):
-            n = (f"가로등·밝은 길 구간 {loop['lit_ratio'] * 100:.0f}% · 안심귀갓길 구간 "
-                 f"{loop['safe_route_ratio'] * 100:.0f}% · 공원·수변 구간 {green * 100:.0f}%")
-        notes.append(n)
-    if not any(n.startswith("가로등·밝은 길") for n in notes):
-        notes.insert(0, f"가로등·밝은 길 구간 {loop['lit_ratio'] * 100:.0f}% · 안심귀갓길 구간 "
-                        f"{loop['safe_route_ratio'] * 100:.0f}% · 공원·수변 구간 {green * 100:.0f}%")
-    if loop["streets"]:
-        notes.append("주요 경유 길: " + ", ".join(s["name"] for s in loop["streets"][:3]))
-    if loop["repeat_ratio"] >= 0.2:
-        notes.append(f"코스의 {loop['repeat_ratio'] * 100:.0f}%는 같은 길을 되돌아옵니다.")
-    if loop["start_snap_m"] > 300:
-        notes.append(f"출발점에서 가장 가까운 보행로까지 {loop['start_snap_m']:.0f}m 걸어가야 해요.")
-    notes.append("OpenStreetMap 실제 보행로 위 코스입니다 (© OpenStreetMap contributors, ODbL). "
-                 "밝기는 가로등·도로 등급·점포 불빛으로 추정한 값이에요.")
-    src = list(out.get("data_sources") or [])
-    for s in loop["data_sources"]:
-        if s not in src:
-            src.append(s)
-    cid = out.get("course_id") or ("crs-" + format(geo.stable_seed(area, start, distance_km, variant, "osm"), "08x"))
-    out.update({
-        "course_id": cid, "area": area, "line": line, "distance_km": loop["distance_km"],
-        "target_km": loop["target_km"], "minutes": loop["minutes"], "pattern": loop["pattern"],
-        "waypoints": loop["waypoints"], "safety_score": loop["safety_score"], "lit_ratio": loop["lit_ratio"],
-        "safe_route_ratio": loop["safe_route_ratio"], "park_ratio": loop["park_ratio"],
-        "river_ratio": loop["river_ratio"], "repeat_ratio": loop["repeat_ratio"],
-        "bins_near": [{"lat": x["lat"], "lng": x["lng"]} for x in bins],
-        "toilets": [{"lat": x["lat"], "lng": x["lng"], "name": x.get("name")} for x in toilets],
-        "water": [{"lat": x["lat"], "lng": x["lng"]} for x in water],
-        "drop_points": running.drop_points(area, line[-1], plogging=plogging),
-        "notes": notes, "approximate": False, "geometry": "osm", "attribution": walknet.ATTRIBUTION,
-        "data_sources": src,
-    })
-    out.setdefault("crowd_avoided", [])
-    out.setdefault("start", {"lat": geo.latlng(start)[0], "lng": geo.latlng(start)[1]})
-    with running._lock:
-        running.COURSES[cid] = {"line": line, "area": area}
-    return out
-
-
-def run_course(area: str, start: dict, distance_km: float = 5.0, plogging: bool = True, when: str | None = None,
-               variant: int = 0) -> dict:
-    """running.run_course 대체(같은 시그니처·스키마). 기존 결과를 만든 뒤 경로만 실제 루프로 바꾼다."""
-    orig = _orig("run_course")
-    if not walknet.available(area):
-        return orig(area, start, distance_km, plogging, when, variant)
-    try:
-        base = orig(area, start, distance_km, plogging, when, variant)
-    except ValueError:
-        base = None
-    out = apply_real_course(area, start, base, distance_km, plogging, when, variant)
-    if out is None:
-        raise ValueError(f"{area} 지역 코스를 만들 수 없습니다")
-    return out
 
 
 # =========================================================================== POST /api/route
@@ -282,10 +157,9 @@ def transit_hint(area: str, a, b, walk_minutes: float) -> dict | None:
 
 
 def _with_transit(area: str, la, lb, mode: str, r: dict) -> dict:
-    if mode != "run":
-        t = transit_hint(area, la, lb, float(r.get("minutes") or 0))
-        if t:
-            r["transit"] = t
+    t = transit_hint(area, la, lb, float(r.get("minutes") or 0))
+    if t:
+        r["transit"] = t
     return r
 
 
@@ -303,7 +177,7 @@ def _car_route(area: str, la, lb) -> dict:
 
 
 def route(req: dict) -> dict:
-    """POST /api/route 본문 {"area","a"|"from":{lat,lng},"b"|"to":{lat,lng},"mode":"walk|run|night_safe|car"}(car=택시 도로 경로, taxi 도 받는다).
+    """POST /api/route 본문 {"area","a"|"from":{lat,lng},"b"|"to":{lat,lng},"mode":"walk|night_safe|car"}(car=택시 도로 경로, taxi 도 받는다).
 
     그래프가 있으면 walknet.shortest_path + "fallback": False, 없으면 직선 × 1.3 근사 + "fallback": True.
     잘못된 입력은 ValueError(서버에서 400으로).
@@ -354,8 +228,8 @@ def route(req: dict) -> dict:
         except (walknet.WalknetUnavailable, ValueError) as e:     # 그래프 없음 · 그래프에서 너무 먼 점 · 길 없음
             if cand == area:
                 reason = str(e)
-    # 보행 그래프가 없는 곳: 외부 도보 라우터(run 은 제외), 그것도 안 되면 직선 × 1.3 근사
-    ext = extroute.foot_route(la, lb) if mode != "run" else None
+    # 보행 그래프가 없는 곳: 외부 도보 라우터, 그것도 안 되면 직선 × 1.3 근사
+    ext = extroute.foot_route(la, lb)
     if ext:
         return _with_transit(area, la, lb, mode, {
             "area": area, "mode": mode, "line": ext["line"], "distance_km": ext["distance_km"],
@@ -363,7 +237,7 @@ def route(req: dict) -> dict:
             "approximate": False, "fallback": False, "geometry": "osm", "source": ext["source"],
             "attribution": ext["attribution"], "reason": reason})
     km = geo.walk_km(la, lb)
-    per_km = geo.RUN_MIN_PER_KM if mode == "run" else 60.0 / geo.WALK_KMH
+    per_km = 60.0 / geo.WALK_KMH
     return _with_transit(area, la, lb, mode, {
         "area": area, "mode": mode, "line": [[la[0], la[1]], [lb[0], lb[1]]], "distance_km": round(km, 3),
         "minutes": round(km * per_km, 1), "lit_ratio": None, "straight_km": round(geo.dist_km(la, lb), 3),
@@ -372,32 +246,25 @@ def route(req: dict) -> dict:
 
 
 # =========================================================================== 설치/해제
-def install(router_mod=None, running_mod=None) -> dict:
-    """router.leg_between, running.run_course 를 래퍼로 교체. 이미 설치돼 있으면 그대로. -> 상태 dict"""
+def install(router_mod=None) -> dict:
+    """router.leg_between 을 래퍼로 교체. 이미 설치돼 있으면 그대로. -> 상태 dict"""
     router_mod = router_mod or _router()
-    running_mod = running_mod or _running()
     with _lock:
         if router_mod.leg_between is not leg_between:
             _ORIG["leg_between"] = router_mod.leg_between
             router_mod.leg_between = leg_between
-        if running_mod.run_course is not run_course:
-            _ORIG["run_course"] = running_mod.run_course
-            running_mod.run_course = run_course
     return installed()
 
 
-def uninstall(router_mod=None, running_mod=None) -> dict:
+def uninstall(router_mod=None) -> dict:
     router_mod = router_mod or _router()
-    running_mod = running_mod or _running()
     with _lock:
         if router_mod.leg_between is leg_between and "leg_between" in _ORIG:
             router_mod.leg_between = _ORIG.pop("leg_between")
-        if running_mod.run_course is run_course and "run_course" in _ORIG:
-            running_mod.run_course = _ORIG.pop("run_course")
         _leg_cache.clear()
     return installed()
 
 
 def installed() -> dict:
-    return {"leg_between": _router().leg_between is leg_between, "run_course": _running().run_course is run_course,
+    return {"leg_between": _router().leg_between is leg_between,
             "graphs": {a["id"]: walknet._path(a["id"]).is_file() for a in data.areas()}}

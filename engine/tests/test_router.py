@@ -6,8 +6,8 @@ from unittest import mock
 
 from engine import alley_score, data, geo, router
 
-LEG_MODES = {"walk", "bike", "run", "bus", "taxi_share", "subway", "taxi"}
-STOP_KINDS = {"anchor", "alley", "run", "home"}
+LEG_MODES = {"walk", "bike", "bus", "taxi_share", "subway", "taxi"}
+STOP_KINDS = {"anchor", "alley", "home"}
 
 
 def _event():
@@ -228,20 +228,6 @@ class TestModes(unittest.TestCase):
             self.assertFalse(x["ride_home"]["matched"])
             self.assertIn("last_train", x["ride_home"])
             self.assertTrue(any(s["kind"] == "alley" for s in x["stops"]))
-
-    def test_running(self):
-        p = router.plan_packages({"area": "jamsil", "mode": "running", "start": "2026-12-15T20:00:00+09:00",
-                                  "duration_min": 150, "party_size": 2, "distance_km": 5, "plogging": True,
-                                  "home": {"lat": 37.5385, "lng": 127.0823}, "gender": "F"}, k=2)
-        self.assertEqual(len(p), 2)
-        for x in p:
-            kinds = [s["kind"] for s in x["stops"]]
-            self.assertEqual(kinds[1], "run")
-            self.assertIn("run", [lg["mode"] for lg in x["legs"]])
-            names = [b["name"] for b in x["price"]["breakdown"]]
-            self.assertIn("플로깅 반납 보상", names)
-            self.assertNotEqual(x["stops"][2].get("poi_kind"), "bar")   # 술은 식사 뒤에만
-            self.assertTrue(x["course"]["approximate"])
 
     def test_foreign_english(self):
         p = router.plan_packages({"area": "jamsil", "mode": "foreign", "start": "2026-12-15T20:00:00+09:00",

@@ -22,10 +22,8 @@ PHRASES = {
     "같은 성별 중형": "Same-gender mid-size taxi", "혼성·대형(6인승)": "Mixed-gender large van (6 seats)",
     "북쪽": "North", "북동쪽": "Northeast", "동쪽": "East", "남동쪽": "Southeast", "남쪽": "South", "남서쪽": "Southwest",
     "서쪽": "West", "북서쪽": "Northwest", "주말·공휴일": "Weekends & holidays", "평일": "Weekdays",
-    "제휴·정책 지원": "Partner / policy support", "제휴": "Partner", "포함": "Included", "ESG 스폰서": "ESG sponsor",
+    "제휴·정책 지원": "Partner / policy support", "제휴": "Partner", "포함": "Included",
     "서비스 이용료": "Service fee", "따릉이 1시간권": "Ttareungyi 1-hour pass",
-    "지하철 물품보관함": "Subway locker", "코스 설계·안전 안내": "Course design & safety guide",
-    "플로깅 반납 보상": "Plogging return reward",
     "가격·할인율은 설명용 가정치": "Prices and discount rates are illustrative assumptions",
     "혼잡도는 예측 모델 값(실측 아님)": "Congestion is a model forecast (not measured)",
     "이동 시간은 직선거리×1.3 근사": "Travel time is estimated as straight-line distance x 1.3",
@@ -60,12 +58,6 @@ def tr(s: str) -> str:
         m = pat.match(s)
         if m and rep:
             return pat.sub(rep, s)
-    m = re.match(r"^(.+?)역 \(짐 보관\)$", s)
-    if m:
-        return f"{textutil.romanize_word(m.group(1))} Stn. (lockers)"
-    m = re.match(r"^([\d.]+)km (플로깅 )?러닝 코스$", s)
-    if m:
-        return f"{m.group(1)} km {'plogging ' if m.group(2) else ''}run"
     s = s.replace("(가상)", "").strip()  # 앱 안에는 '가상' 표시를 두지 않는다(#225)
     if re.fullmatch(r"[가-힣0-9\s·()\-]+", s):   # 이름만 있는 문자열
         return textutil.to_english(s)

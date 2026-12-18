@@ -61,13 +61,9 @@ VENUE_WORDS = {"종합운동장": "POI109", "주경기장": "POI109", "잠실실
                "올림픽공원": "POI127", "kspo": "POI127", "체조경기장": "POI127", "석촌호수": "POI120",
                "롯데타워": "POI120", "월드컵경기장": "POI106", "상암": "POI106", "여의도한강": "POI105",
                "불꽃": "POI105", "타임스퀘어": "POI074", "홍대": "POI007"}
-START_WORDS = {"석촌호수": "POI120", "올림픽공원": "POI127", "잠실한강": "POI110", "한강": "POI110",
-               "뚝섬": "POI093", "망원한강": "POI094", "여의도한강": "POI105", "월드컵공원": "POI106"}
 EVENT_KIND = [("concert", ["콘서트", "공연", "팬미팅", "뮤지컬", "concert", "show"]),
               ("baseball", ["야구", "경기", "축구", "농구", "game", "match"]),
               ("festival", ["축제", "페스티벌", "불꽃", "festival", "fireworks"])]
-RUN_WORDS = ["러닝", "달리기", "뛰", "조깅", "플로깅", "줍깅", "마라톤", "러너", "run", "jog", "plogging"]
-PLOG_WORDS = ["플로깅", "줍깅", "쓰레기", "plogging"]
 FOREIGN_WORDS = ["외국인", "외국", "관광객", "english", "영어", "foreigner", "tourist"]
 PREF_WORDS = {
     "야경": ["야경", "night view", "view"], "조용": ["조용", "한적", "quiet"],
@@ -327,7 +323,7 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
         start = data.event(event_id)["end"]
     else:
         base_day = day or now.date()
-        h, mi = hour if hour else ((20, 0) if mode == "running" else (21, 0))
+        h, mi = hour if hour else (21, 0)
         st = now.replace(year=base_day.year, month=base_day.month, day=base_day.day, hour=h, minute=mi, second=0,
                          microsecond=0)
         if hour and hour[0] < 5:
@@ -335,21 +331,10 @@ def parse_request(text: str, defaults: dict | None = None) -> dict:
         start = geo.iso(st)
 
     req = {"area": area, "mode": mode, "event_id": event_id, "start": start,
-           "duration_min": int(dur or d.get("duration_min") or (120 if mode == "running" else 180)),
+           "duration_min": int(dur or d.get("duration_min") or 180),
            "party_size": party, "budget_per_person": int(budget or d.get("budget_per_person") or 50000),
            "prefs": prefs or list(d.get("prefs") or []), "home": home or d.get("home"),
            "gender": gender or d.get("gender"), "lang": lang}
-    if mode == "running":
-        m = re.search(r"(\d+(?:\.\d+)?)\s*(?:km|킬로|키로|k\b)", low)
-        req["distance_km"] = float(m.group(1)) if m else float(d.get("distance_km") or 5.0)
-        if m:
-            matched["distance_km"] = req["distance_km"]
-        req["plogging"] = any(w in low for w in PLOG_WORDS) or bool(d.get("plogging", False))
-        sp = next((code for w, code in START_WORDS.items() if w in t), None)
-        if sp and data.place(sp):
-            p = data.place(sp)
-            req["start_point"] = {"lat": p["lat"], "lng": p["lng"], "name": p.get("name")}
-            matched["start_point"] = p.get("name")
     # 늦은 귀가를 직접 고른 경우만 막차 가드레일을 끈다
     if re.search(r"막차\s*(?:상관\s*없|신경\s*안|놓쳐도|끊겨도|무시)|첫차|밤새|택시\s*타고\s*갈|late is ok|after the last train", low):
         req["late_ok"] = True

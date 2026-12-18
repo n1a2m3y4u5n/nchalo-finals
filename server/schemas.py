@@ -79,7 +79,7 @@ class PlanRequest(BaseModel):
 
     model_config = ConfigDict(extra="allow")
     area: AreaId = "jamsil"
-    mode: Literal["event", "daily", "running", "foreign"] = "daily"
+    mode: Literal["event", "daily", "foreign"] = "daily"
     event_id: ShortText | None = None
     start: IsoTime | None = None
     duration_min: int = Field(180, ge=30, le=720)
@@ -145,23 +145,6 @@ class GroupsRequest(BaseModel):
         return v
 
 
-class RunCourseRequest(BaseModel):
-    area: AreaId = "jamsil"
-    start: LatLng | None = None
-    distance_km: float = Field(5.0, ge=1.0, le=21.1)
-    plogging: bool = True
-    when: IsoTime | None = None
-
-
-class PloggingMeta(BaseModel):
-    model_config = ConfigDict(extra="allow")
-    lat: float | None = Field(None, ge=33.0, le=39.0)
-    lng: float | None = Field(None, ge=124.0, le=132.0)
-    ts: IsoTime | None = None
-    bag_qr: Annotated[str, Field(max_length=200)] | None = None
-    course_id: ShortText | None = None
-
-
 # --------------------------------------------------------------------------- O8 (SPEC-v2): AI 기능
 Lang = Literal["ko", "en", "ja", "zh"]
 CONCIERGE_MAX_CHARS = 8000
@@ -177,7 +160,7 @@ class ConciergeRequest(BaseModel):
     area: AreaId | None = None
     lang: Lang = "ko"
     event_id: str | None = Field(None, max_length=100)  # 관객이 '내 공연'으로 고른 행사(없으면 #62 규칙: 시연 행사 우선)
-    mode: Literal["event", "daily", "running", "foreign"] | None = None  # 앱이 이미 아는 이용 방식(있으면 공연 여부를 묻지 않는다, #224)
+    mode: Literal["event", "daily", "foreign"] | None = None  # 앱이 이미 아는 이용 방식(있으면 공연 여부를 묻지 않는다, #224)
     # 여행 중 도움(#276): 내 예약 id(이 세션의 예약만)와 현재 위치. 있으면 일정 설명·남은 일정 제안·이동 수단 비교 도구가 켜진다
     booking_id: str | None = Field(None, max_length=100)
     position: LatLng | None = None

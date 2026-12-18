@@ -25,8 +25,7 @@ SPEC_FUNCTIONS: dict[str, list[str]] = {
     "grouping": ["form_groups"],
     "router": ["plan_packages", "assign_dispersion"],
     "simulate": ["simulate"],
-    "running": ["run_course"],
-    "plogging": ["verify", "trash_hotspots"],
+    "trash": ["trash_hotspots"],
     "nlp": ["parse_request"],
     "registry": ["models"],
 }

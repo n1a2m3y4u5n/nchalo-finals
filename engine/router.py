@@ -6,7 +6,7 @@ plan_packages:
      목적 = 취향 효용 − λ·혼잡 − μ·주거 소음 위험 + ν·골목 잠재력 − τ·이동시간
      제약 = 행사 종료 후 시작, 총 시간, 주거 인접 골목 23시 종료, 막차(동승 없을 때), 1인 예산, 골목 ≤2곳
   3) 이동 구간: 도보(직선×1.3, 4.5km/h), 1.2km 넘고 양끝 350m 안에 따릉이 대여소가 있으면 따릉이(12km/h+4분),
-     그 밖의 먼 구간은 버스(18km/h+8분), 러닝 모드는 running.run_course
+     그 밖의 먼 구간은 버스(18km/h+8분)
   4) k개 패키지는 테마(균형·한적·골목 깊이)와 골목 재사용 벌점으로 서로 다른 골목·순서를 쓴다
   5) assign_dispersion: 공동 구매자(생활이동 목적지 분포로 합성)와 함께 귀가 그룹 → 그룹별 마지막 골목·종료 시각
      → 구성원별 순서·출발 지연 배정(engine.dispersion) → 요청자 슬롯으로 시간표·가격·설명을 다시 만든다
@@ -22,13 +22,13 @@ from datetime import timedelta
 from . import alley_score, anywhere, capacity, congestion, data, dispersion, enlocal, evidence, farhome, geo, grouping, homeplan, pricing, textutil
 from . import party, plan_extras, weather_pref  # 실내 선호·자차·실시간 지하철(#230)
 
-MODES = ("event", "daily", "running", "foreign")
+MODES = ("event", "daily", "foreign")
 DWELL = {"restaurant": 60, "bar": 70, "cafe": 35, "dessert": 35, "spot": 25}
 BASE_PRICE = {"restaurant": 15000, "bar": 22000, "cafe": 6000, "dessert": 7000}
 ITEM_NAME = {"restaurant": "1인 식사 세트", "bar": "1인 세트(안주+한 잔)", "cafe": "음료 1잔", "dessert": "디저트 세트"}
 ITEM_NAME_EN = {"restaurant": "Dinner set (1 pax)", "bar": "Drink + snack set", "cafe": "One drink",
                 "dessert": "Dessert set"}
-SERVICE_FEE = {"event": 1500, "daily": 1500, "foreign": 1500, "running": 1000}
+SERVICE_FEE = {"event": 1500, "daily": 1500, "foreign": 1500}
 KIND_UTIL = {"restaurant": 1.0, "bar": 0.9, "cafe": 0.55, "dessert": 0.6, "spot": 0.5}
 PREF_KINDS = {"술": {"bar"}, "디저트": {"dessert"}, "카페": {"cafe"}, "맛집": {"restaurant"}, "노포": {"restaurant"},
               "야경": {"spot"}, "산책": {"spot"}, "조용": {"cafe", "dessert"}}
@@ -107,7 +107,7 @@ def _bike_near(area: str, p) -> tuple[dict | None, float]:
 
 
 def leg_between(area: str, a, b, mode_hint: str | None = None) -> dict:
-    """두 지점 사이 이동 구간: walk | bike | bus (러닝은 router 가 따로 만든다)."""
+    """두 지점 사이 이동 구간: walk | bike | bus."""
     la, lb = geo.latlng(a), geo.latlng(b)
     km = geo.walk_km(la, lb)
     walk_min = float(math.ceil(km / geo.WALK_KMH * 60.0))
@@ -207,7 +207,6 @@ def _norm_req(req: dict) -> dict:
             "budget": int(r.get("budget_per_person") or 50000), "prefs": prefs, "home": home,
             "home_name": (home or {}).get("name") or r.get("home_name"),
             "gender": grouping.norm_gender(r.get("gender")), "lang": lang,
-            "distance_km": float(r.get("distance_km") or 5.0), "plogging": bool(r.get("plogging", True)),
             "start_point": r.get("start_point") if isinstance(r.get("start_point"), dict) else None,
             "late_ok": bool(r.get("late_ok") or r.get("allow_late")),
             "district_scope": scope,
@@ -266,7 +265,7 @@ class _Ctx:
 def _util(q, node, theme) -> float:
     """가게 1곳의 취향 효용. 0~1 로 정규화하지 않은 가산식이다(#104-7).
 
-    기본 KIND_UTIL(0.5~1.0)에 취향 일치 +0.8, 조용 +0.3/-0.3, 노포 +0.5, 테마 한적 +0.35, 러닝·외국인 모드 보정,
+    기본 KIND_UTIL(0.5~1.0)에 취향 일치 +0.8, 조용 +0.3/-0.3, 노포 +0.5, 테마 한적 +0.35, 외국인 모드 보정,
     골목·시장 +0.2 를 더해 가게 하나가 최대 약 2.8 까지 갈 수 있다(혼잡 -λ·지수, 잠재력 ν·(0~1)과 같은 저울에 오른다).
     그래서 취향을 말한 요청에서는 취향 가점이 다른 항보다 크게 작용한다. 정규화하지 않고 두며, 가중치를 ±50% 흔들었을 때
     1위 패키지가 그대로인 비율은 4~6건 중 3~6건(λ·μ·ν·τ), 취향 가점 ±50%는 5/6, 정류장 집합 겹침(Jaccard) 0.70~0.94였다
@@ -283,8 +282,6 @@ def _util(q, node, theme) -> float:
         u += 0.5
     if theme["quiet"] and kind in ("cafe", "dessert"):
         u += theme["quiet"]
-    if q["mode"] == "running":
-        u += -0.6 if kind == "bar" else (0.4 if kind == "restaurant" else 0.0)
     if q["mode"] == "foreign" and kind == "spot":
         u += 0.5
     if node.get("alley_type") in ("골목상권", "전통시장"):
@@ -450,13 +447,6 @@ def _evaluate(ctx: _Ctx, route: list[dict], theme: dict, used: dict, depart0):
     kinds = [n.get("poi_kind") for n in route[1:] if n.get("role") in ("poi", "spot")]
     if len(kinds) != len(set(kinds)):
         return None
-    if q["mode"] == "running":
-        seen_meal = False
-        for n in route:
-            if n.get("poi_kind") == "restaurant":
-                seen_meal = True
-            if n.get("poi_kind") == "bar" and not seen_meal:
-                return None
     spend = sum(n.get("list", 0) * 0.8 for n in route) + SERVICE_FEE[q["mode"]] + ctx.ride_est
     if spend > q["budget"] and any(n.get("role") == "poi" for n in route):
         return None
@@ -466,8 +456,6 @@ def _evaluate(ctx: _Ctx, route: list[dict], theme: dict, used: dict, depart0):
     for n, (arr, dep) in zip(route[1:], times[1:]):
         if n.get("close") is not None and dep > n["close"]:
             return None
-        if n["kind"] == "run":
-            continue
         ci = ctx.cong(n["cong_code"], arr) if n.get("cong_code") else 0.4
         v += n.get("util", 0.5) + nu * n.get("potential", 0) / 100.0 - lam * ci - MU * _noise_risk(n, arr)
         if n.get("alley_code") and used.get(str(n["alley_code"]), 0):
@@ -612,10 +600,10 @@ def _stop_dict(ctx: _Ctx, n: dict, order: int, arr, dep, lang: str) -> dict:
             "congestion": cg, "item": None, "poi_kind": n.get("poi_kind"), "biz": n.get("biz"), "list_price": n.get("list", 0),
             "alley_code": n.get("alley_code"), "alley_name": n.get("alley_name"), "alley_type": n.get("alley_type"),
             "potential": n.get("potential"), "close_by": n.get("close_by"), "res": n.get("res"),
-            "cong_code": code, "course_id": n.get("course_id")}
+            "cong_code": code}
 
 
-def _materialize(ctx: _Ctx, route, times, legs, theme, idx: int, extra: dict | None = None) -> dict:
+def _materialize(ctx: _Ctx, route, times, legs, theme, idx: int) -> dict:
     q = ctx.q
     lang = q["lang"]
     stops = [_stop_dict(ctx, n, i + 1, arr, dep, lang) for i, (n, (arr, dep)) in enumerate(zip(route, times))]
@@ -634,10 +622,6 @@ def _materialize(ctx: _Ctx, route, times, legs, theme, idx: int, extra: dict | N
         title = f"{KIND_LABEL.get(ev.get('kind'), '행사')} 끝, {_alley_label(alley_main) if alley_main else '골목'} {n_paid + 1}차"
         title_en = f"After the {KIND_LABEL_EN.get(ev.get('kind'), 'show').lower()}: " + \
                    (textutil.to_english(_short(alley_main["name"])) if alley_main else "alley")
-    elif q["mode"] == "running":
-        title = f"{q['distance_km']:.0f}km {'플로깅 ' if q['plogging'] else ''}런 → {_alley_label(alley_main) if alley_main else '골목'}"
-        title_en = f"{q['distance_km']:.0f}km {'plogging ' if q['plogging'] else ''}run → " + \
-                   (textutil.to_english(_short(alley_main["name"])) if alley_main else "alley")
     else:
         a0 = route[0]
         title = f"{_short(a0['name'])} → {_alley_label(alley_main) if alley_main else '골목'} {n_paid + 1}차"
@@ -650,15 +634,13 @@ def _materialize(ctx: _Ctx, route, times, legs, theme, idx: int, extra: dict | N
         "meta": {"area": q["area"], "mode": q["mode"], "lang": lang, "event_id": q["event_id"],
                  "t0": geo.iso(q["t0"]), "t_limit": geo.iso(q["t_limit"]), "natural_end": geo.iso(times[-1][1]),
                  "party_size": q["party_size"], "party_ages": q["party_ages"], "budget": q["budget"], "prefs": q["prefs"],
-                 "plogging": q["plogging"], "theme_id": theme["id"]},
+                 "theme_id": theme["id"]},
         "simulated": True,
         "assumptions": [
                         # hooks_walknet 가 설치되면 도보 구간은 routed=True (OSM 실제 보행 경로)
                         "도보 구간은 OpenStreetMap 실제 보행 경로 기준(시속 4.5km), 그 밖의 이동은 직선거리×1.3 근사"
                         if any(lg.get("routed") for lg in leg_rows) else "이동 시간은 직선거리×1.3 근사"],
     }
-    if extra:
-        pkg.update(extra)
     return pkg
 
 
@@ -682,11 +664,6 @@ def _items(pkg: dict) -> list[dict]:
         items.append({"name": f"{s['name']} · {nm}", "list": lst, "package": pk, "funded_by": it["funded_by"]})
     if any(lg.get("mode") == "bike" for lg in pkg["legs"]):
         items.append({"name": "따릉이 1시간권", "list": 1000, "package": 0, "funded_by": "제휴·정책 지원"})
-    if pkg["mode"] == "running":
-        items.append({"name": "지하철 물품보관함", "list": 2000, "package": 0, "funded_by": "제휴"})
-        items.append({"name": "코스 설계·안전 안내", "list": 0, "package": 0, "funded_by": "포함"})
-        if pkg["meta"].get("plogging"):
-            items.append({"name": "플로깅 반납 보상", "list": 0, "package": -3000, "funded_by": "ESG 스폰서"})
     items.append({"name": "서비스 이용료", "list": 0, "package": SERVICE_FEE.get(pkg["mode"], 1500), "funded_by": ""})
     return items
 
@@ -947,57 +924,10 @@ def _finalize(pkg: dict, ctx: _Ctx | None = None) -> dict:
         files.append("transit")
     if ride.get("fare_solo") or ride.get("taxi_solo_won"):
         files.append("od_demand")
-    if meta["mode"] == "running":
-        files.append("safety")
     pkg["data_sources"] = _sources_for(files)
     if meta["mode"] == "event":
         pkg["data_sources"].append("events: sample")
     return pkg
-
-
-# =========================================================================== 러닝 모드
-def _running_route(ctx: _Ctx, idx: int, theme: dict, used: dict):
-    from . import running
-    q = ctx.q
-    sp = q["start_point"]
-    if sp is None:
-        cands = [p for p in data.places(ctx.area) if any(w in str(p.get("name")) for w in ("호수", "공원", "한강"))]
-        cands.sort(key=lambda p: (0 if "호수" in str(p.get("name")) else 1, p["code"]))
-        p = cands[idx % len(cands)] if cands else None
-        sp = {"lat": p["lat"], "lng": p["lng"], "name": p.get("name")} if p else dict(zip(("lat", "lng"),
-                                                                                          data.area_center(ctx.area)))
-    stations = data.subway(ctx.area, margin_km=0.5)
-    st = min(stations, key=lambda s: geo.dist_km(sp, s)) if stations else None
-    n_starts = max(1, len(cands)) if q["start_point"] is None else 1
-    course = running.run_course(ctx.area, sp, q["distance_km"], q["plogging"], geo.iso(q["t0"] + timedelta(minutes=10)),
-                                variant=idx // n_starts)
-    start = {"key": f"station:{st['name']}" if st else "start", "kind": "anchor", "role": "station",
-             "ref": st["name"] if st else "start", "name": f"{st['name']}역 (짐 보관)" if st else "출발",
-             "name_en": f"{textutil.romanize_word(st['name'])} Stn. (lockers)" if st else "Start",
-             "lat": float(st["lat"]) if st else sp["lat"], "lng": float(st["lng"]) if st else sp["lng"],
-             "dwell": 10, "list": 0, "potential": 0.0, "cong_code": None, "arrive": q["t0"]}
-    cs = course["line"][0]
-    walk = leg_between(ctx.area, start, {"lat": cs[0], "lng": cs[1]})
-    run_node = {"key": f"run:{course['course_id']}", "kind": "run", "role": "run", "ref": course["course_id"],
-                "name": f"{course['distance_km']:.1f}km {'플로깅 ' if q['plogging'] else ''}러닝 코스",
-                "name_en": f"{course['distance_km']:.1f} km {'plogging ' if q['plogging'] else ''}run",
-                "lat": course["line"][-1][0], "lng": course["line"][-1][1],
-                "dwell": course["minutes"], "list": 0, "potential": 0.0, "cong_code": None,
-                "course_id": course["course_id"],
-                "leg": {"mode": "walk", "minutes": walk["minutes"], "distance_km": walk["distance_km"],
-                        "line": walk["line"]}}
-    end_pt = {"lat": run_node["lat"], "lng": run_node["lng"]}
-    cands = _candidates(ctx, start, theme, used, radius_km=1.2, end_point=end_pt)
-    if len({c.get("alley_code") for c in cands if c.get("role") == "poi"}) < 3:
-        cands = _candidates(ctx, start, theme, used, radius_km=2.0, end_point=end_pt)
-    drop_ids = {d["poi_id"] for d in course.get("drop_points", [])}
-    for c in cands:
-        if c["ref"] in drop_ids:
-            c["util"] += 0.6
-            c["drop_point"] = True
-    depart0 = q["t0"] + timedelta(minutes=10)
-    route, v = _orienteer(ctx, start, depart0, cands, theme, used, prefix=[run_node], max_stops=2)
-    return route, v, depart0, course
 
 
 # =========================================================================== 공개 함수
@@ -1047,51 +977,45 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
         ctx.guard, late_reason = False, None
     for i in range(k):
         theme = THEMES[i % len(THEMES)]
-        extra = None
         relaxed = False
-        if q["mode"] == "running":
-            route, v, depart0, course = _running_route(ctx, i, theme, used)
-            extra = {"course": {k2: course[k2] for k2 in ("course_id", "distance_km", "safety_score", "lit_ratio",
-                                                          "line", "drop_points", "notes", "approximate")}}
+        if q["mode"] == "event":
+            ev = q["event"]
+            vp = data.place(ev["venue_code"]) or {"code": ev["venue_code"], "name": ev.get("venue_name"),
+                                                  "lat": ev.get("lat"), "lng": ev.get("lng")}
+            start = _place_node(q, vp, "venue", dwell=0)
+            start["name"] = ev.get("venue_name") or start["name"]
+            start["arrive"] = geo.parse_iso(ev["start"])
+            depart0 = q["t0"]
         else:
-            if q["mode"] == "event":
-                ev = q["event"]
-                vp = data.place(ev["venue_code"]) or {"code": ev["venue_code"], "name": ev.get("venue_name"),
-                                                      "lat": ev.get("lat"), "lng": ev.get("lng")}
-                start = _place_node(q, vp, "venue", dwell=0)
-                start["name"] = ev.get("venue_name") or start["name"]
-                start["arrive"] = geo.parse_iso(ev["start"])
-                depart0 = q["t0"]
-            else:
-                start = dict(anchors[i % len(anchors)]) if anchors else _place_node(
-                    q, {"code": "center", "name": data.area(q["area"])["name"],
-                        "lat": data.area_center(q["area"])[0], "lng": data.area_center(q["area"])[1]}, "spot")
-                start["arrive"] = q["t0"]
-                depart0 = q["t0"] + timedelta(minutes=start["dwell"])
-            cands = _candidates(ctx, start, theme, used, radius_km=SEARCH_KM if q["mode"] == "event" else 2.5)
-            sold_out = (ctx.cap_excluded > 0 and not any(c.get("role") == "poi" for c in cands))
+            start = dict(anchors[i % len(anchors)]) if anchors else _place_node(
+                q, {"code": "center", "name": data.area(q["area"])["name"],
+                    "lat": data.area_center(q["area"])[0], "lng": data.area_center(q["area"])[1]}, "spot")
+            start["arrive"] = q["t0"]
+            depart0 = q["t0"] + timedelta(minutes=start["dwell"])
+        cands = _candidates(ctx, start, theme, used, radius_km=SEARCH_KM if q["mode"] == "event" else 2.5)
+        sold_out = (ctx.cap_excluded > 0 and not any(c.get("role") == "poi" for c in cands))
+        route, v = _orienteer(ctx, start, depart0, cands, theme, used)
+        relaxed = False
+        if not any(n.get("role") == "poi" for n in route) and ctx.cap_excluded > 0:
+            sold_out = True               # 남은 좌석으로는 동선이 안 나온다(막차 가드를 풀지 않는다)
+        if sold_out:
+            pass
+        elif not any(n.get("role") == "poi" for n in route) and ctx.guard:
+            # 막차 가드레일 안에 골목이 안 들어가면 먼저 '짧게 한 곳'(체류 절반, 최소 20분)으로 다시 짠다
+            short = [dict(c, dwell=max(20, int(c["dwell"] * 0.5)), short_visit=True) for c in cands
+                     if c.get("role") == "poi"]
+            route, v = _orienteer(ctx, start, depart0, short, theme, used, max_stops=1)
+        if not sold_out and not any(n.get("role") == "poi" for n in route) and ctx.guard:
+            # 그래도 없으면 가드를 풀고 '막차 이후' 경고·대안표를 붙인다(after_last_train)
+            ctx.relax_last_train = True
             route, v = _orienteer(ctx, start, depart0, cands, theme, used)
-            relaxed = False
-            if not any(n.get("role") == "poi" for n in route) and ctx.cap_excluded > 0:
-                sold_out = True               # 남은 좌석으로는 동선이 안 나온다(막차 가드를 풀지 않는다)
-            if sold_out:
-                pass
-            elif not any(n.get("role") == "poi" for n in route) and ctx.guard:
-                # 막차 가드레일 안에 골목이 안 들어가면 먼저 '짧게 한 곳'(체류 절반, 최소 20분)으로 다시 짠다
-                short = [dict(c, dwell=max(20, int(c["dwell"] * 0.5)), short_visit=True) for c in cands
-                         if c.get("role") == "poi"]
-                route, v = _orienteer(ctx, start, depart0, short, theme, used, max_stops=1)
-            if not sold_out and not any(n.get("role") == "poi" for n in route) and ctx.guard:
-                # 그래도 없으면 가드를 풀고 '막차 이후' 경고·대안표를 붙인다(after_last_train)
-                ctx.relax_last_train = True
-                route, v = _orienteer(ctx, start, depart0, cands, theme, used)
-                ctx.relax_last_train = False
-                relaxed = True
+            ctx.relax_last_train = False
+            relaxed = True
         ev_ = _evaluate(ctx, route, theme, used, depart0) or (v,) + _schedule(ctx, route, depart0)
         times, legs = ev_[1], ev_[2]
         if q["mode"] == "event":
             times[0] = (geo.parse_iso(q["event"]["start"]), depart0)
-        pkg = _materialize(ctx, route, times, legs, theme, i, extra)
+        pkg = _materialize(ctx, route, times, legs, theme, i)
         pkg["meta"]["guard"] = bool(ctx.guard and not relaxed)
         pkg["meta"]["late_reason"] = late_reason or ("막차 전에 끝나는 골목 동선이 없음" if relaxed else None)
         pkg["meta"]["late_ok"] = q["late_ok"]
@@ -1108,7 +1032,7 @@ def plan_packages(req: dict, k: int = 3, ledger=None) -> list[dict]:
         pkg["meta"]["excluded_alleys"] = [{"code": c, "name": nm, "reason": why}
                                           for c, (nm, why) in sorted(ctx.night_excluded.items())]
         pkg["sold_out_reason"] = None
-        if q["mode"] != "running" and not any(n.get("role") == "poi" for n in route) and ctx.cap_excluded > 0:
+        if not any(n.get("role") == "poi" for n in route) and ctx.cap_excluded > 0:
             pkg["sold_out_reason"] = ("행사장 근처 골목 좌석이 이 시간대에 모두 찼어요(같은 구·이웃 구 포함)"
                                       if q["lang"] == "ko" else
                                       "Alley seats near the venue are sold out for this time (incl. neighbouring districts)")
@@ -1131,7 +1055,7 @@ def _plan_basic(q: dict, req: dict, k: int) -> list[dict]:
 def _default_buyers(q) -> int:
     if q["mode"] == "event" and q["event"]:
         return int(max(60, min(150, (q["event"].get("expected_attendance") or 10000) * 0.01)))
-    return 60 if q["mode"] != "running" else 36
+    return 60
 
 
 # =========================================================================== 분산 배정
@@ -1183,7 +1107,7 @@ def _pkg_nodes(pkg: dict):
         nodes[k] = {"lat": s["lat"], "lng": s["lng"], "dwell": dw, "min_dwell": max(10.0, 0.65 * dw),
                     "max_dwell": 2.2 * dw, "close": close}
         by_key[k] = s
-        (prefix if s["kind"] == "run" else keys).append(k)
+        keys.append(k)
     return start, nodes, keys, prefix, by_key, t0
 
 
@@ -1281,14 +1205,13 @@ def _dispatch(pkg: dict, buyers: list[dict], win: tuple, extra_groups=None, extr
 
     n_all = sum(len(v) for v in parties.values())
     span = max(30.0, geo.minutes_between(t0, win[1]))
-    # 가게별 15분 정원: 패키지 구매자의 절반(최소 4명). 러닝 코스는 소그룹 출발이라 1/3
+    # 가게별 15분 정원: 패키지 구매자의 절반(최소 4명)
     # 공공장소(spot)는 정원 제약 없음
     cap = {k: (max(4, int(math.ceil(n_all * 0.5))) if by_key[k].get("role") in ("poi", "popular")
                else 10 * max(1, n_all)) for k in keys + prefix}
-    offsets = (0, 5, 10, 15, 20, 25, 30) if pkg["mode"] == "running" else dispersion.OFFSETS
-    # 러닝: 코스는 길게 퍼지므로 정원 대신 '5분 간격 출발 회차당 최대 4명'(2~4인 소규모 시간차 출발)
+    offsets = dispersion.OFFSETS
     res = dispersion.assign(nodes, keys, prefix, groups, parties, t0, travel, "__start__", cap, end_key_of,
-                            offsets=offsets, exit_cap=4 if pkg["mode"] == "running" else None)
+                            offsets=offsets)
     naive = dispersion.naive_peak(nodes, keys, prefix, groups, parties, t0, travel, "__start__", end_key_of)
     peaks = {k: v for k, v in dispersion.peak_ratio(res["load"], cap).items()
              if by_key.get(k, {}).get("role") in ("poi", "popular")}
@@ -1411,20 +1334,7 @@ def assign_dispersion(packages: list[dict], n_buyers: int, user: dict | None = N
                     pass
             new_stops.append(s)
         legs = []
-        course = pkg.get("course") or {}
         for i, (a, b) in enumerate(zip(new_stops, new_stops[1:])):
-            if b["kind"] == "run":
-                # 러닝 구간: 출발역 → (코스 시작까지 도보) → 코스 완주. 정류장 도착 = 완주 시각
-                walk = leg_between(area, a, {"lat": (course.get("line") or [[b["lat"], b["lng"]]])[0][0],
-                                             "lng": (course.get("line") or [[b["lat"], b["lng"]]])[0][1]})
-                run_min = b["dwell_min"]
-                b["arrive"] = b["depart"]
-                b["dwell_min"] = 0.0
-                legs.append({"from": i + 1, "to": i + 2, "mode": "run",
-                             "minutes": round(walk["minutes"] + run_min, 1),
-                             "distance_km": round(course.get("distance_km") or 0.0, 2),
-                             "line": course.get("line") or walk["line"], "walk_to_start_min": walk["minutes"]})
-                continue
             legs.append({"from": i + 1, "to": i + 2, **leg_between(area, a, b)})
         # ---- 귀가: 동승(확정) → 택시, 아니면 막차 가드레일 안의 지하철, 막차 이후면 대안표
         last = new_stops[-1]
@@ -1545,8 +1455,7 @@ def assign_dispersion(packages: list[dict], n_buyers: int, user: dict | None = N
                + (f"구매자 {n_all}명의 가게별 15분 최대 인원 {naive_max}명 → {after_max}명"
                   if after_max < naive_max else f"구매자 {n_all}명의 가게별 15분 최대 인원 {after_max}명")
                + ((f" (정원 {busiest[1]['cap']}명 이내)" if after_max <= busiest[1]["cap"] else
-                   f" (정원 {busiest[1]['cap']}명을 넘는 구간은 대기 안내 또는 다음 회차 추천)") if busiest else "") + "."
-               + (" 러닝 출발은 5분 간격, 회차당 최대 4명입니다." if pkg["mode"] == "running" else ""))
+                   f" (정원 {busiest[1]['cap']}명을 넘는 구간은 대기 안내 또는 다음 회차 추천)") if busiest else "") + ".")
         why_en = (f"Your ride-home group ({g_size}) meets at {textutil.to_english(_short(end_name or ''))} at "
                   f"{geo.hhmm(geo.parse_iso(mine['end_time']))}; you take order {mine['slot']}"
                   + (f" and leave {mine['start_offset_min']} min later" if mine["start_offset_min"] else "")

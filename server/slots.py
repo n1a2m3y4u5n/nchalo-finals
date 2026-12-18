@@ -236,7 +236,7 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
     tparts: set[str] = set()
     mode_said = False
     foreign = False  # 외국인 요청(영어 문장 등): 공연 여부는 따로 묻고, 공연이 없으면 foreign 모드로 계획한다
-    if mode in ("daily", "running", "foreign"):
+    if mode in ("daily", "foreign"):
         filled["show"] = mode
         fields.update({"mode": mode, "event_id": None})
     elif event_id or mode == "event":
@@ -290,12 +290,6 @@ def slot_state(deps: Any, messages: Iterable[Any], *, area: str | None = None, e
         if NO_SHOW_RE.search(text) or (expected == "show" and NO_ANSWER_RE.match(text)):
             filled["show"] = "foreign" if foreign else "daily"
             fields.update({"mode": filled["show"], "event_id": None})
-        elif m.get("mode") == "running":
-            filled["show"] = m["mode"]
-            fields.update({"mode": m["mode"], "event_id": None})
-            for k in ("distance_km", "plogging", "start_point"):
-                if p.get(k) is not None:
-                    fields[k] = p[k]
         elif p.get("mode") == "event" and ("mode" in m or "event_id" in m or expected == "show"):
             filled["show"] = "event"
             fields.update({"mode": "event", "event_id": event_id or p.get("event_id")})

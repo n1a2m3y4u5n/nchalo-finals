@@ -119,7 +119,7 @@ def run_benchmark(area="jamsil", event_id="ev-002", n_users=500, seeds=None):
 def install():
     CALLS["hooks_walknet.install"] += 1
     STATE["installed"] = True
-    return {"leg_between": True, "run_course": True, "graphs": {"jamsil": True}}
+    return {"leg_between": True, "graphs": {"jamsil": True}}
 
 
 def warm(areas=None):
@@ -128,7 +128,7 @@ def warm(areas=None):
 
 
 def installed():
-    return {"leg_between": STATE["installed"], "run_course": STATE["installed"], "graphs": {"jamsil": True}}
+    return {"leg_between": STATE["installed"], "graphs": {"jamsil": True}}
 
 
 def route(req):

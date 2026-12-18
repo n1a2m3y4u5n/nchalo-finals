@@ -4,14 +4,11 @@
 """
 from __future__ import annotations
 
-import io
 import json
-import os
 import unittest
 from types import SimpleNamespace
 
-from server.ai import (AI_FILL_MIN, MAX_TOOL_ROUNDS, SERVER_FALLBACK_BETA, AiService, ai_verdict, combine_verdicts,
-                       normalize_judgment)
+from server.ai import MAX_TOOL_ROUNDS, SERVER_FALLBACK_BETA, AiService
 from server.external import ExternalService
 from server.guards import RateLimitConfig
 from server.tests import fake_engine
@@ -72,24 +69,6 @@ def install(env: Env, script, extra_env=None) -> FakeClient:
     env.app.state.external = ExternalService(env={})
     client.made = made
     return client
-
-
-def jpeg_bytes(w=320, h=240, noise=False) -> bytes:
-    from PIL import Image
-    if noise:
-        im = Image.frombytes("RGB", (w, h), os.urandom(w * h * 3))
-    else:
-        im = Image.new("RGB", (w, h), (30, 120, 60))
-    buf = io.BytesIO()
-    im.save(buf, format="JPEG", quality=95)
-    return buf.getvalue()
-
-
-def judgment(**over):
-    base = {"is_trash_bag": True, "bag_count": 1, "fill_ratio": 0.7, "contents": "페트병, 캔", "setting": "outdoor",
-            "suspicious": [], "confidence": 0.9, "reason": "길가에서 찍은 쓰레기 봉투"}
-    base.update(over)
-    return msg([text(json.dumps(base, ensure_ascii=False))])
 
 
 USER_MSG = [{"role": "user", "content": "잠실 콘서트 끝나고 둘이서 3시간 1인 5만원, 마곡 귀가, 야경 보고 싶어"}]  # 조건 6개 모두(#224)
@@ -348,13 +327,12 @@ class ConciergeTests(unittest.TestCase):
                 self.assertEqual(self.c.post("/api/concierge", json=body).status_code, 422)
 
     def test_tools_follow_engine(self):
-        env = Env(drop=("simulate", "running"))
+        env = Env(drop=("simulate",))
         try:
             client = install(env, [msg([text("ok")])])
             env.client.post("/api/concierge", json={"messages": USER_MSG})
             names = [t["name"] for t in client.messages.calls[0]["tools"]]
             self.assertNotIn("simulate_dispersion", names)
-            self.assertNotIn("run_course", names)
             self.assertIn("plan_packages", names)
         finally:
             env.close()
@@ -478,7 +456,7 @@ class AiLimitTests(unittest.TestCase):
             env.app.state.ai = AiService(env={})
             codes = [env.client.post("/api/concierge", json={"messages": USER_MSG}).status_code for _ in range(3)]
             self.assertEqual(codes, [200, 200, 429])  # 비용 5 × 2 = 버킷 10
-            self.assertEqual(env.app.state.limiter.config.costs["/api/plogging/verify-ai"], 5.0)
+            self.assertEqual(env.app.state.limiter.config.costs["/api/concierge"], 5.0)
         finally:
             env.close()
 
@@ -486,117 +464,6 @@ class AiLimitTests(unittest.TestCase):
         s = json.dumps(AiService(env={"ANTHROPIC_API_KEY": KEY}).status())
         self.assertNotIn(KEY, s)
         self.assertIn('"enabled": true', s)
-
-
-# ---------------------------------------------------------------- 비전 플로깅
-class VisionLogicTests(unittest.TestCase):
-    RULE_OK = {"accepted": True, "fill_ratio": 0.5, "reward_won": 3000, "model": "heuristic-v0",
-               "reasons": ["봉투 채움 50%", "인증 완료: 반납 가게에서 3,000원 할인"],
-               "checks": {"unique_photo": True, "qr_unused": True}}
-    RULE_NO = {"accepted": False, "fill_ratio": 0.2, "reward_won": 0, "model": "heuristic-v0",
-               "reasons": ["이미 인증에 쓴 사진과 같아요"], "checks": {"unique_photo": False}}
-
-    def ai(self, **over):
-        j = normalize_judgment(json.loads(judgment(**over).content[0].text))
-        ok, reasons = ai_verdict(j)
-        return {**j, "accepted": ok, "reasons": reasons, "model": "claude-sonnet-5-5"}
-
-    def test_both_must_agree(self):
-        cases = [(self.RULE_OK, self.ai(), True, "both_accept"),
-                 (self.RULE_OK, self.ai(is_trash_bag=False), False, "rule_accept_ai_reject"),
-                 (self.RULE_NO, self.ai(), False, "ai_accept_rule_reject"),
-                 (self.RULE_NO, self.ai(fill_ratio=0.1), False, "both_reject"),
-                 (self.RULE_OK, None, True, "rule_only")]
-        for rule, ai, accepted, agreement in cases:
-            with self.subTest(agreement=agreement):
-                out = combine_verdicts(rule, ai)
-                self.assertEqual((out["accepted"], out["agreement"]), (accepted, agreement))
-                self.assertEqual(out["reward_won"], 3000 if accepted else 0)
-                self.assertIs(out["rule"], rule)
-                if not accepted:  # 거절이면 '인증 완료' 문구를 섞지 않는다
-                    self.assertFalse(any("인증 완료" in r for r in out["reasons"]))
-
-    def test_flags(self):
-        self.assertFalse(self.ai(suspicious=["stock_photo"])["accepted"])
-        self.assertFalse(self.ai(suspicious=["screen_photo"])["accepted"])
-        self.assertTrue(self.ai(suspicious=["indoor"])["accepted"])  # 실내는 참고 신호(반납 가게 안일 수 있음)
-        self.assertFalse(self.ai(confidence=0.3)["accepted"])
-        self.assertFalse(self.ai(fill_ratio=AI_FILL_MIN - 0.01)["accepted"])
-        out = combine_verdicts(self.RULE_NO, self.ai(suspicious=["indoor"]))
-        self.assertEqual(out["suspicious"], ["indoor", "same_bag"])  # 같은 봉투·사진은 해시·QR 로 잡는다
-
-    def test_normalize_clamps(self):
-        j = normalize_judgment({"is_trash_bag": 1, "bag_count": "3", "fill_ratio": 1.7, "confidence": -2,
-                                "setting": "indoor", "suspicious": ["indoor", "hacker"], "contents": "x", "reason": "y"})
-        self.assertEqual((j["fill_ratio"], j["confidence"], j["bag_count"], j["suspicious"]), (1.0, 0.0, 3, ["indoor"]))
-
-
-class VisionEndpointTests(unittest.TestCase):
-    def setUp(self):
-        self.env = Env()
-        self.c = self.env.client
-
-    def tearDown(self):
-        self.env.close()
-
-    def up(self, img=None, meta=None):
-        meta = meta if meta is not None else {"lat": 37.51, "lng": 127.1, "bag_qr": "BAG-1", "course_id": "c1"}
-        return self.c.post("/api/plogging/verify-ai", files={"photo": ("bag.jpg", img or jpeg_bytes(), "image/jpeg")},
-                           data={"meta": json.dumps(meta)})
-
-    def test_ai_accept(self):
-        client = install(self.env, [judgment()])
-        r = self.up(jpeg_bytes(2000, 1500))
-        self.assertEqual(r.status_code, 200, r.text)
-        b = r.json()
-        self.assertEqual((b["accepted"], b["agreement"], b["fallback"]), (True, "both_accept", False))
-        self.assertEqual(b["model"], "heuristic-v0+claude-sonnet-5-5")
-        self.assertEqual(b["fill_ratio"], 0.7)
-        self.assertEqual(b["rule"]["meta_echo"]["bag_qr"], "BAG-1")
-        self.assertEqual(b["image"], {"width": 2000, "height": 1500, "bytes": b["image"]["bytes"]})
-        call = client.messages.calls[0]
-        img_block, txt = call["messages"][0]["content"]
-        self.assertEqual((img_block["type"], img_block["source"]["media_type"]), ("image", "image/jpeg"))
-        self.assertEqual(b["ai"]["sent_image"], {"width": 1024, "height": 768})  # 긴 변 1024 로 축소
-        self.assertEqual(call["output_config"]["format"]["type"], "json_schema")
-        self.assertEqual(call["output_config"]["effort"], "low")
-        self.assertIn("plogging", txt["text"])
-
-    def test_ai_reject_keeps_qr_unused(self):
-        install(self.env, [judgment(is_trash_bag=False, suspicious=["not_trash"], fill_ratio=0.0)])
-        b = self.up().json()
-        self.assertEqual((b["accepted"], b["agreement"], b["reward_won"]), (False, "rule_accept_ai_reject", 0))
-        self.assertNotIn("bag_qr", b["rule"]["meta_echo"])  # 엔진에 QR 을 넘기지 않아 사용 처리 안 됨
-        self.assertTrue(any("QR 봉투는 사용 처리하지 않았어요" in x for x in b["reasons"]))
-        self.assertIn("not_trash", b["suspicious"])
-
-    def test_no_key_rule_only(self):
-        self.env.app.state.ai = AiService(env={})
-        b = self.up().json()
-        self.assertEqual((b["accepted"], b["agreement"], b["fallback"], b["fallback_reason"]),
-                         (True, "rule_only", True, "no_key"))
-        self.assertIsNone(b["ai"])
-        self.assertEqual(fake_engine.CALLS["plogging.verify"], 1)
-
-    def test_ai_error_and_bad_json_fall_back(self):
-        for script, reason in (([RuntimeError("x")], "RuntimeError"), ([msg([text("not json")])], "bad_json"),
-                               ([msg([], "refusal")], "refusal")):
-            with self.subTest(reason=reason):
-                install(self.env, script)
-                b = self.up().json()
-                self.assertEqual((b["fallback"], b["fallback_reason"], b["agreement"]), (True, reason, "rule_only"))
-
-    def test_same_limits_as_verify(self):
-        install(self.env, [judgment(), judgment()])
-        big_ok = jpeg_bytes(700, 700, noise=True)
-        self.assertGreater(len(big_ok), 300 * 1024)  # 기본 본문 제한(256KB)보다 큰 사진도 받는다
-        self.assertEqual(self.up(big_ok).status_code, 200)
-        too_big = b"\xff\xd8\xff" + b"0" * (5 * 1024 * 1024)
-        self.assertEqual(self.c.post("/api/plogging/verify-ai", files={"photo": ("b.jpg", too_big, "image/jpeg")})
-                         .status_code, 413)
-        self.assertEqual(self.c.post("/api/plogging/verify-ai", files={"photo": ("a.txt", b"hi", "text/plain")})
-                         .status_code, 415)
-        self.assertEqual(self.up(meta={"lat": 1}).status_code, 422)
 
 
 # ---------------------------------------------------------------- 골목 소개
@@ -641,7 +508,7 @@ class DescribeAlleyTests(unittest.TestCase):
 
     def test_openapi_lists_ai_paths(self):
         paths = set(self.c.get("/openapi.json").json()["paths"])
-        for p in ("/api/concierge", "/api/plogging/verify-ai", "/api/ai/describe-alley"):
+        for p in ("/api/concierge", "/api/ai/describe-alley"):
             self.assertIn(p, paths)
 
 

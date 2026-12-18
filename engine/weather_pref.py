@@ -96,7 +96,7 @@ def util_adjust(q: dict, node: dict) -> float:
 def route_ok(q: dict, route: list[dict], legs: list[dict]) -> bool:
     if not enabled(q):
         return True
-    if any(is_outdoor(n) for n in route[1:] if n.get("kind") != "run"):
+    if any(is_outdoor(n) for n in route[1:]):
         return False
     # 첫 구간(행사장·출발점 → 첫 가게)은 길면 apply 단계에서 짧은 택시로 바꾸므로 가게 사이 구간만 본다
     return not any(over_cap(lg) for lg in legs[1:])

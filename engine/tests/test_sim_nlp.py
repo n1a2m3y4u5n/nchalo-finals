@@ -1,10 +1,9 @@
-"""시뮬레이션, 러닝 코스, 플로깅 인증·쓰레기 지도, 자연어 파서, 모델 목록."""
-import io
+"""시뮬레이션, 자연어 파서, 모델 목록."""
 import unittest
 from datetime import timedelta
 from unittest import mock
 
-from engine import capacity, data, exitwave, geo, homeplan, hooks_h, nlp, plogging, registry, running, simulate
+from engine import capacity, data, exitwave, geo, homeplan, hooks_h, nlp, registry, simulate
 
 
 def _ev():
@@ -286,83 +285,6 @@ class TestCapacityAndQueueAvoid(unittest.TestCase):
         self.assertIsNone(homeplan.queue_window(st, [c * 0.5 for c in cap], t0))
 
 
-class TestRunning(unittest.TestCase):
-    def test_course(self):
-        p = data.places("jamsil")
-        lake = next((x for x in p if "호수" in x["name"]), p[0])
-        c = running.run_course("jamsil", {"lat": lake["lat"], "lng": lake["lng"]}, 5.0, True,
-                               "2026-12-15T20:00:00+09:00")
-        self.assertTrue(c["approximate"])
-        self.assertGreater(len(c["line"]), 5)
-        self.assertTrue(3.75 <= c["distance_km"] <= 6.25, c["distance_km"])
-        self.assertTrue(0 <= c["lit_ratio"] <= 1)
-        self.assertTrue(0 <= c["safety_score"] <= 100)
-        self.assertTrue(c["drop_points"])
-        self.assertTrue(all(d["reward_won"] == 3000 for d in c["drop_points"]))
-        self.assertTrue(any("소규모" in n for n in c["notes"]))
-        for k in ("bins_near", "toilets", "water"):
-            self.assertIsInstance(c[k], list)
-        c2 = running.run_course("jamsil", {"lat": lake["lat"], "lng": lake["lng"]}, 5.0, False)
-        self.assertTrue(all(d["reward_won"] == 0 for d in c2["drop_points"]))
-
-
-def _png(fill=True, size=400, shade=40):
-    from PIL import Image, ImageDraw
-    im = Image.new("RGB", (size, size), (235, 235, 230))
-    if fill:
-        d = ImageDraw.Draw(im)
-        d.rectangle([size * 0.15, size * 0.12, size * 0.85, size * 0.9], fill=(shade, 90 + shade, 60))
-        for i in range(0, size, 23):
-            d.line([(size * 0.2, i), (size * 0.8, (i * 7) % size)], fill=(200, shade, 30), width=3)
-    buf = io.BytesIO()
-    im.save(buf, format="PNG")
-    return buf.getvalue()
-
-
-class TestPlogging(unittest.TestCase):
-    def setUp(self):
-        plogging.reset_cache()
-
-    def test_accept_then_duplicate(self):
-        now = "2026-12-15T21:00:00+09:00"
-        img = _png(shade=40)
-        r = plogging.verify(img, {"ts": "2026-12-15T20:30:00+09:00", "now": now, "bag_qr": "QR-1"})
-        self.assertTrue(r["accepted"], r["reasons"])
-        self.assertEqual(r["reward_won"], 3000)
-        self.assertGreaterEqual(r["fill_ratio"], 0.35)
-        self.assertEqual(r["model"], "heuristic-v0")
-        r2 = plogging.verify(img, {"ts": "2026-12-15T20:40:00+09:00", "now": now, "bag_qr": "QR-2"})
-        self.assertFalse(r2["accepted"])
-        self.assertEqual(r2["reward_won"], 0)
-
-    def test_rejections(self):
-        now = "2026-12-15T21:00:00+09:00"
-        self.assertFalse(plogging.verify(_png(fill=False), {"now": now})["accepted"])          # 빈 봉투
-        self.assertFalse(plogging.verify(_png(size=100, shade=90), {"now": now})["accepted"])  # 너무 작음
-        old = plogging.verify(_png(shade=120), {"ts": "2026-12-15T17:00:00+09:00", "now": now})
-        self.assertFalse(old["accepted"])                                                     # 2시간 초과
-        self.assertFalse(plogging.verify(b"not an image", {})["accepted"])
-        ok = plogging.verify(_png(shade=10), {"now": now, "bag_qr": "QR-9"})
-        self.assertTrue(ok["accepted"])
-        reuse = plogging.verify(_png(shade=200), {"now": now, "bag_qr": "QR-9"})
-        self.assertFalse(reuse["accepted"])                                                   # QR 1회용
-
-    def test_location_check(self):
-        p = data.places("jamsil")[0]
-        c = running.run_course("jamsil", {"lat": p["lat"], "lng": p["lng"]}, 3.0, True)
-        lat, lng = c["line"][3]
-        near = plogging.verify(_png(shade=60), {"course_id": c["course_id"], "lat": lat, "lng": lng})
-        self.assertTrue(near["accepted"], near["reasons"])
-        far = plogging.verify(_png(shade=150), {"course_id": c["course_id"], "lat": lat + 0.05, "lng": lng})
-        self.assertFalse(far["accepted"])
-
-    def test_hotspots(self):
-        h = plogging.trash_hotspots("jamsil")
-        self.assertTrue(h)
-        self.assertTrue(all(0 <= x["risk"] <= 1 and x["why"] for x in h))
-        self.assertEqual([x["risk"] for x in h], sorted((x["risk"] for x in h), reverse=True))
-
-
 class TestNLP(unittest.TestCase):
     NOW = {"now": "2026-12-01T12:00:00+09:00"}
 
@@ -407,7 +329,7 @@ class TestNLP(unittest.TestCase):
 
     def test_eval_set_no_regression(self):
         from engine import nlp_eval
-        self.assertGreaterEqual(nlp_eval.run()["case_accuracy"], 0.57)  # 러닝 사례 제거(12-18)로 기준 조정
+        self.assertGreaterEqual(nlp_eval.run()["case_accuracy"], 0.57)  # 러닝 사례 제거(12-18, #445)로 기준 조정
 
     def test_router_accepts_parsed(self):
         from engine import router

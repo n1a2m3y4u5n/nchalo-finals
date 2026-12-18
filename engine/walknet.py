@@ -1,20 +1,17 @@
-"""O7 실제 보행 네트워크(OpenStreetMap) 위의 밝은 길 최단경로·루프 코스.
+"""O7 실제 보행 네트워크(OpenStreetMap) 위의 밝은 길 최단경로.
 
 데이터: data/walknet_<area>.json (pipeline/build_walknet.py가 생성, "© OpenStreetMap contributors (ODbL)").
 처음 쓸 때 지역별로 한 번 읽어 메모리에 둔다(파일 mtime이 바뀌면 다시 읽음, 스레드 안전).
 
 간선 비용(모드별) = 길이 × max(0.5, 1 + 어두움 벌점 × (1 − lit) + 도로 등급 벌점 + 공원·수변·안심귀갓길 가감)
   - lit: 간선 길이 중 밝다고 본 비율(가로등 100 m 격자·도로 등급·영업 점포·안심귀갓길·OSM lit 태그, 빌드 스크립트 참고)
-  - walk: 거의 최단거리. run: 큰길·계단을 피하고 공원·수변을 선호. night_safe: 어두운 길을 강하게 피하고
+  - walk: 거의 최단거리. night_safe: 어두운 길을 강하게 피하고
     안심귀갓길을 선호, 뒷골목(service)·비포장(track)·산길(path)에 벌점.
 경로 탐색
   - shortest_path: 출발·도착점을 가장 가까운 간선 위 점으로 붙이고(cKDTree, 간선을 15 m 간격 표본으로 색인)
     그 간선 양 끝을 가상 시작·도착으로 둔 A*(휴리스틱 = 직선거리 × 그 모드의 최소 비용 계수, 허용적).
-  - route_many / loop_course: scipy.sparse.csgraph.dijkstra(C 구현)로 한 출발점에서 트리를 만들어 여러 도착점에
-    재사용(라우터 도보 구간·루프 코스용). 같은 비용이므로 A*와 결과가 같다.
-  - loop_course: 출발점 둘레 원 위에 경유지 2~3개(삼각형·사각형)를 8방향으로 놓고 경유지 사이를 경로로 잇되
-    이미 지난 간선은 비용 × 3(되돌아오기 억제). 거리 오차가 크면 반지름을 비례 조정해 다시 만든다.
-    거리 오차·밝은 길 비율·중복 비율·큰길 비율로 고른다. 왕복(out-and-back)은 마지막 대안.
+  - route_many: scipy.sparse.csgraph.dijkstra(C 구현)로 한 출발점에서 트리를 만들어 여러 도착점에
+    재사용(라우터 도보 구간용). 같은 비용이므로 A*와 결과가 같다.
 
 공개 함수 (모두 JSON 직렬화 가능한 dict 반환)
   available(area) -> bool
@@ -22,8 +19,6 @@
   snap(area, p) -> dict
   shortest_path(area, a, b, mode='walk') -> {line, distance_km, minutes, lit_ratio, mode, ...}
   route_many(area, a, targets, mode='walk') -> [shortest_path 형식 | None]
-  loop_course(area, start, distance_km, prefer='lit') -> {line, distance_km, lit_ratio, safety_score,
-                                                           approximate: False, ...}
 그래프 파일이 없으면 WalknetUnavailable(LookupError). 대체 동작은 engine/hooks_walknet.py가 맡는다.
 """
 from __future__ import annotations
@@ -56,26 +51,12 @@ MODES: dict[str, dict] = {
     "walk": {"dark": 0.15, "park": 0.0, "river": 0.0, "safe": 0.0,
              "road": {"primary": 0.10, "trunk": 0.15, "secondary": 0.08, "tertiary": 0.05, "steps": 0.15,
                       "track": 0.20, "path": 0.05, "service": 0.05}},
-    "run": {"dark": 0.5, "park": -0.15, "river": -0.10, "safe": 0.0,
-            "road": {"trunk": 0.8, "primary": 0.5, "secondary": 0.4, "tertiary": 0.25, "unclassified": 0.15,
-                     "residential": 0.15, "living_street": 0.15, "service": 0.2, "steps": 1.5, "track": 0.1,
-                     "path": 0.05, "pedestrian": 0.1}},
     "night_safe": {"dark": 2.5, "park": 0.1, "river": 0.0, "safe": -0.25,
                    "road": {"trunk": 0.1, "unclassified": 0.15, "residential": 0.1, "living_street": 0.1,
                             "service": 0.4, "steps": 0.3, "track": 0.8, "path": 0.5, "footway": 0.05,
                             "cycleway": 0.15}},
-    # 루프 코스 prefer='lit' 전용: 러닝 선호 + 밝은 길
-    "run_lit": {"dark": 1.5, "park": -0.10, "river": -0.10, "safe": -0.10,
-                "road": {"trunk": 0.8, "primary": 0.4, "secondary": 0.3, "tertiary": 0.2, "unclassified": 0.15,
-                         "residential": 0.15, "living_street": 0.15, "service": 0.3, "steps": 1.5, "track": 0.4,
-                         "path": 0.3, "pedestrian": 0.1}},
 }
-PUBLIC_MODES = ("walk", "run", "night_safe")
-PREFER_MODE = {"lit": "run_lit", "park": "run", "any": "walk", "short": "walk"}
-
-
-def _min_per_km(mode: str) -> float:
-    return geo.RUN_MIN_PER_KM if mode in ("run", "run_lit") else 60.0 / geo.WALK_KMH
+PUBLIC_MODES = ("walk", "night_safe")
 
 
 class WalknetUnavailable(LookupError):
@@ -357,7 +338,7 @@ def snap(area: str, p) -> dict:
 def _check_mode(mode: str) -> str:
     mode = mode or "walk"
     if mode not in MODES:
-        raise ValueError(f"알 수 없는 모드: {mode} (walk | run | night_safe)")
+        raise ValueError(f"알 수 없는 모드: {mode} (walk | night_safe)")
     return mode
 
 
@@ -469,7 +450,7 @@ def _assemble(net: _Net, mode: str, sa: dict, sb: dict, seq, cost: float, extra:
     straight = geo.haversine_km(sa["q"][0], sa["q"][1], sb["q"][0], sb["q"][1])
     res = {
         "area": net.area, "mode": mode, "line": out_line, "distance_km": round(km, 3),
-        "minutes": round(km * _min_per_km(mode), 1), "lit_ratio": stats["lit"],
+        "minutes": round(km * 60.0 / geo.WALK_KMH, 1), "lit_ratio": stats["lit"],
         "safe_route_ratio": stats["safe"], "park_ratio": stats["park"], "river_ratio": stats["river"],
         "major_road_ratio": stats["major"], "km_by_kind": stats["km_by_kind"],
         "straight_km": round(straight, 3), "detour_ratio": round(km / straight, 3) if straight > 0.01 else None,
@@ -520,7 +501,7 @@ def _parts_stats(net: _Net, parts, conn_m: float = 0.0, conn_edges=()) -> dict:
 
 
 def shortest_path(area: str, a, b, mode: str = "walk") -> dict:
-    """a, b: {"lat","lng"} 또는 [lat, lng]. mode: walk | run | night_safe.
+    """a, b: {"lat","lng"} 또는 [lat, lng]. mode: walk | night_safe.
 
     -> {"line": [[lat,lng]], "distance_km", "minutes", "lit_ratio", "mode", "safe_route_ratio", "park_ratio",
         "river_ratio", "major_road_ratio", "km_by_kind", "straight_km", "detour_ratio", "snap_m", "streets",
@@ -631,243 +612,3 @@ def route_many(area: str, a, targets: list, mode: str = "walk") -> list:
             continue
         out.append(_assemble(net, mode, sa, sb, seq, cost, {"algorithm": "dijkstra-tree"}))
     return out
-
-
-# =========================================================================== 루프 코스
-def _avoid_factor(net: _Net, avoid) -> np.ndarray | None:
-    """avoid: [{"lat","lng","radius_km"(0.3),"weight"(0.8)}] -> 간선별 비용 배수(중점 거리 감쇠)."""
-    if not avoid:
-        return None
-    mx = (net.x[net.eu] + net.x[net.ev]) / 2
-    my = (net.y[net.eu] + net.y[net.ev]) / 2
-    mult = np.ones(net.m)
-    for a in avoid:
-        try:
-            la, ln = geo.latlng(a)
-        except (KeyError, TypeError, ValueError, IndexError):
-            continue
-        r = float((a.get("radius_km") if isinstance(a, dict) else None) or 0.3) * 1000.0
-        w = float((a.get("weight") if isinstance(a, dict) else None) or 0.8)
-        ax, ay = net._xy(la, ln)
-        d = np.hypot(mx - ax, my - ay)
-        mult += np.where(d < 2 * r, w * np.exp(-d / r), 0.0)
-    return mult
-
-
-def _leg_nodes(net: _Net, mode: str, a: int, b: int, data_arr, limit: float):
-    """노드 a -> b 경로의 간선 목록(scipy Dijkstra, limit 안에서). 실패 None."""
-    from scipy.sparse import csr_matrix
-    from scipy.sparse.csgraph import dijkstra
-    if a == b:
-        return []
-    M, _, pair = net.csr(mode)
-    G = csr_matrix((data_arr, M.indices, M.indptr), shape=M.shape)
-    dist, pred = dijkstra(G, directed=True, indices=a, return_predecessors=True, limit=limit)
-    if not np.isfinite(dist[b]):
-        return None
-    nodes = []
-    cur = b
-    while cur != a and cur >= 0:
-        nodes.append(int(cur))
-        cur = pred[cur]
-    if cur != a:
-        return None
-    nodes.append(a)
-    nodes = nodes[::-1]
-    return [(nodes[i], nodes[i + 1], pair[(nodes[i], nodes[i + 1])]) for i in range(len(nodes) - 1)]
-
-
-def _path_from_pred(net: _Net, mode: str, pred, src: int, dst: int):
-    _, _, pair = net.csr(mode)
-    nodes = []
-    cur = dst
-    guard = 0
-    while cur != src and cur >= 0 and guard <= net.n:
-        nodes.append(int(cur))
-        cur = pred[cur]
-        guard += 1
-    if cur != src:
-        return None
-    nodes.append(src)
-    nodes = nodes[::-1]
-    return [(nodes[i], nodes[i + 1], pair[(nodes[i], nodes[i + 1])]) for i in range(len(nodes) - 1)]
-
-
-def _eval_loop(net: _Net, steps, conn_m: float, avoid_mult) -> dict:
-    seen: dict[int, int] = {}
-    rep = 0.0
-    parts = []
-    av = 0.0
-    for (_, _, e) in steps:
-        L = net.elenl[e]
-        if e in seen:
-            rep += L
-        seen[e] = seen.get(e, 0) + 1
-        parts.append((e, L))
-        if avoid_mult is not None and avoid_mult[e] > 1.15:
-            av += L
-    st = _parts_stats(net, parts)
-    m = st["m"] + conn_m
-    st["m_total"] = m
-    st["repeat"] = rep / m if m else 0.0
-    st["avoid"] = av / m if m else 0.0
-    return st
-
-
-def _loop_score(ev: dict, D: float, prefer: str, pattern: str) -> float:
-    err = abs(ev["m_total"] - D) / D
-    return (3.0 * err + (0.5 if err > 0.15 else 0.0) + (1.0 if prefer == "lit" else 0.4) * (1.0 - ev["lit"])
-            + 1.2 * ev["repeat"] + 0.2 * ev["major"] + 0.6 * ev["avoid"]
-            - 0.15 * min(1.0, ev["park"] + ev["river"]) + (0.25 if pattern == "out_and_back" else 0.0))
-
-
-def loop_course(area: str, start, distance_km: float = 5.0, prefer: str = "lit", variant: int = 0,
-                avoid: list | None = None) -> dict:
-    """출발점으로 돌아오는 실제 도로 위 루프(목표 거리 ±15% 목표).
-
-    prefer: 'lit'(밝은 길, 기본) | 'park'(공원·수변 선호 러닝) | 'any'(최단 위주)
-    variant: 방향이 다른 차선 코스 번호(0 = 최선). avoid: 혼잡 등으로 피할 지점 목록.
-    -> {"line","distance_km","target_km","minutes","lit_ratio","safety_score","safe_route_ratio","park_ratio",
-        "river_ratio","repeat_ratio","major_road_ratio","pattern","waypoints","within_tolerance",
-        "approximate": False, "prefer","mode","start","start_snap_m","source","attribution","data_sources"}
-    """
-    from scipy.sparse.csgraph import dijkstra
-    net = _net(area)
-    prefer = prefer if prefer in PREFER_MODE else "lit"
-    mode = PREFER_MODE[prefer]
-    D = max(1.0, min(21.1, float(distance_km or 5.0))) * 1000.0
-    s_lat, s_lng = geo.latlng(start)
-    sx, sy = net._xy(s_lat, s_lng)
-    d0, s = net.n_tree.query((sx, sy))
-    s = int(s)
-    if d0 > MAX_SNAP_M:
-        raise ValueError(f"출발점이 {area} 보행 네트워크에서 너무 멉니다 ({d0:.0f} m)")
-    M, csr_eid, pair = net.csr(mode)
-    avoid_mult = _avoid_factor(net, avoid)
-    base = M.data if avoid_mult is None else M.data * avoid_mult[csr_eid]
-    maxf = float(np.max(net.fac[mode])) * (float(avoid_mult.max()) if avoid_mult is not None else 1.0)
-    limit = D * maxf * 1.2
-    from scipy.sparse import csr_matrix
-    G0 = csr_matrix((base, M.indices, M.indptr), shape=M.shape)
-    dist0, pred0 = dijkstra(G0, directed=True, indices=s, return_predecessors=True, limit=limit)
-    conn = 2.0 * float(d0)
-
-    def ring(theta, r, pattern):
-        if pattern == "tri":
-            pts = [geo.destination(s_lat, s_lng, theta - 30, r / 1000), geo.destination(s_lat, s_lng, theta + 30, r / 1000)]
-        elif pattern == "quad":
-            pts = [geo.destination(s_lat, s_lng, theta - 45, r / 1000),
-                   geo.destination(s_lat, s_lng, theta, r * math.sqrt(2) / 1000),
-                   geo.destination(s_lat, s_lng, theta + 45, r / 1000)]
-        else:
-            pts = [geo.destination(s_lat, s_lng, theta, r / 1000)]
-        out = []
-        for (la, ln) in pts:
-            dd, i = net.n_tree.query(net._xy(la, ln))
-            if dd > max(150.0, 0.35 * r) or not np.isfinite(dist0[int(i)]):
-                return None
-            out.append(int(i))
-        return out
-
-    def try_loop(theta, r, pattern):
-        wps = ring(theta, r, pattern)
-        if not wps:
-            return None
-        if pattern == "out_and_back":
-            leg = _path_from_pred(net, mode, pred0, s, wps[0])
-            if not leg:
-                return None
-            steps = leg + [(b, a, e) for (a, b, e) in reversed(leg)]
-        else:
-            seq = [s] + wps + [s]
-            steps = []
-            used = np.zeros(net.m, bool)
-            for i, (a, b) in enumerate(zip(seq, seq[1:])):
-                if a == b:
-                    continue
-                if i == 0:
-                    leg = _path_from_pred(net, mode, pred0, s, b)
-                else:
-                    pen = np.where(used[csr_eid], base * REUSE_MULT, base)
-                    straight = math.hypot(net.x[a] - net.x[b], net.y[a] - net.y[b])
-                    leg = _leg_nodes(net, mode, a, b, pen, limit=max(straight * maxf * 2.5, 600.0 * maxf))
-                if leg is None:
-                    return None
-                steps += leg
-                for (_, _, e) in leg:
-                    used[e] = True
-        if not steps:
-            return None
-        ev = _eval_loop(net, steps, conn, avoid_mult)
-        ev.update({"steps": steps, "theta": theta, "r": r, "pattern": pattern, "wps": wps})
-        return ev
-
-    perim = {"tri": 3.0, "quad": 4.0, "out_and_back": 2.0}
-    detour = 1.3
-    cands = []
-    for pattern in ("tri", "quad"):
-        for k in range(8):
-            theta = (k * 45 + 20 * (pattern == "quad")) % 360
-            ev = try_loop(theta, D / (perim[pattern] * detour), pattern)
-            if ev:
-                cands.append(ev)
-    # 거리 오차가 큰 상위 후보는 반지름을 비례 조정해 다시
-    cands.sort(key=lambda e: _loop_score(e, D, prefer, e["pattern"]))
-    for ev in list(cands[:6]):
-        for _ in range(2):
-            err = (ev["m_total"] - D) / D
-            if abs(err) <= 0.06:
-                break
-            ev2 = try_loop(ev["theta"], ev["r"] * D / ev["m_total"], ev["pattern"])
-            if not ev2:
-                break
-            cands.append(ev2)
-            if abs(ev2["m_total"] - D) >= abs(ev["m_total"] - D):
-                break
-            ev = ev2
-    if not any(abs(e["m_total"] - D) / D <= 0.15 for e in cands):
-        for k in range(8):
-            ev = try_loop(k * 45, D / (perim["out_and_back"] * detour), "out_and_back")
-            if ev:
-                cands.append(ev)
-                if abs(ev["m_total"] - D) / D > 0.06:
-                    ev2 = try_loop(k * 45, ev["r"] * D / ev["m_total"], "out_and_back")
-                    if ev2:
-                        cands.append(ev2)
-    if not cands:
-        raise ValueError("루프 코스 후보를 만들지 못했습니다")
-    cands.sort(key=lambda e: _loop_score(e, D, prefer, e["pattern"]))
-    distinct = []
-    for e in cands:
-        if all(geo.ang_diff(e["theta"], o["theta"]) >= 60 or e["pattern"] != o["pattern"] for o in distinct):
-            distinct.append(e)
-    best = distinct[min(int(variant or 0), len(distinct) - 1)]
-
-    line = [[s_lat, s_lng]]
-    for (a, b, e) in best["steps"]:
-        pts = net.edge_pts(e)
-        if net.eul[e] != a:
-            pts = pts[::-1]
-        line += [list(p) for p in pts]
-    line.append([s_lat, s_lng])
-    out_line = []
-    for p in line:
-        q = [round(float(p[0]), 6), round(float(p[1]), 6)]
-        if not out_line or out_line[-1] != q:
-            out_line.append(q)
-    km = best["m_total"] / 1000.0
-    safety = int(round(100 * geo.clamp(0.55 * best["lit"] + 0.2 * min(1.0, best["safe"] * 3)
-                                       + 0.15 * (1 - min(1.0, best["avoid"] * 2))
-                                       + 0.1 * min(1.0, best["park"] + best["river"])
-                                       + (0.05 if d0 < 200 else 0.0))))
-    return {
-        "area": area, "line": out_line, "distance_km": round(km, 2), "target_km": round(D / 1000.0, 2),
-        "minutes": round(km * geo.RUN_MIN_PER_KM, 1), "lit_ratio": best["lit"], "safety_score": safety,
-        "safe_route_ratio": best["safe"], "park_ratio": best["park"], "river_ratio": best["river"],
-        "repeat_ratio": round(best["repeat"], 3), "major_road_ratio": best["major"],
-        "km_by_kind": best["km_by_kind"], "streets": best["streets"], "pattern": best["pattern"],
-        "waypoints": [[round(float(net.lat[i]), 6), round(float(net.lng[i]), 6)] for i in best["wps"]],
-        "within_tolerance": abs(km * 1000.0 - D) / D <= 0.15, "approximate": False, "prefer": prefer,
-        "mode": mode, "start": {"lat": s_lat, "lng": s_lng}, "start_snap_m": round(float(d0), 1),
-        "candidates": len(cands), "source": "osm", "attribution": ATTRIBUTION, "data_sources": list(DATA_SOURCES),
-    }
