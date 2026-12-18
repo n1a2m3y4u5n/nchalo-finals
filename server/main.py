@@ -425,6 +425,11 @@ def create_app(engine: EngineBridge | None = None, data_dir: Path | None = None,
     def areas():
         return ok(st.store.get("areas"))
 
+    @app.get("/api/config/map")
+    def map_config():  # 카카오 지도 JS 키(도메인 제한 키라 브라우저에 줘도 된다). 없으면 null → 화면은 Leaflet 지도로 둔다
+        return ok({"kakao_js_key": (os.environ.get("KAKAO_JS_KEY") or "").strip() or None},
+                  headers={"Cache-Control": "no-store"})
+
     @app.get("/api/geo/search")
     def geo_search_api(q: str = Query("", max_length=200)):  # 전국 장소·주소 검색(#375), 실패는 빈 목록
         return ok({"q": geo_search.normalize(q), "items": geo_search.search(q)})
