@@ -4,13 +4,13 @@
 import { t, tt, getLang, setLang } from '../i18n.js';
 import { api, MOCK } from '../api.js';
 import { getState, setState, nearestHome } from '../state.js';
-import { esc, won, wonHTML, hm, dateLabel, people, matchChance } from '../format.js';
+import { esc, won, hm, dateLabel, matchChance } from '../format.js';
 import { drawPackage } from '../map.js';
-import { stageMap, chip, frame } from '../stage.js';
-import { routeColor, inkOn, perPerson, routeOf, refineLegs, drawRoutes, venuePin, pointsOf } from '../routes-map.js';
-import { stagger } from '../motion.js';
+import { stageMap, frame } from '../stage.js';
+import { perPerson, routeOf, refineLegs, drawRoutes, venuePin, pointsOf } from '../routes-map.js';
+import { routeTags } from '../route-tags.js';
 import { wave } from '../wave.js';
-import { prefLineHTML, origToggleHTML, noneHTML, bindPref, playReorder, reorderTo, rectsOf, flipFrom } from '../pref.js';
+import { prefLineHTML, origToggleHTML, noneHTML, bindPref, reorderTo, rectsOf, flipFrom } from '../pref.js';
 import { venueNowForRequest, fillWhenReady } from '../venue-now.js';
 import { runOnboarding } from './onboard.js';
 import { agesOf, bindParty, hasMinor, partyLabel, partyRowsHTML, totalOf } from '../party.js';
@@ -166,15 +166,6 @@ export function drawOnMap(map, layer, p) {
   void L;
 }
 
-/** 접힌 줄에서 "이 동선이 끝나는 때": 귀가 도착, 아니면 마지막 가게를 떠나는 때. */
-function endText(p) {
-  const stops = p.stops || [];
-  const last = stops[stops.length - 1];
-  if (!last) return '';
-  if (last.kind === 'home') return tt(`귀가 ${hm(last.arrive)}`, `home ${hm(last.arrive)}`);
-  return tt(`${hm(last.depart || last.arrive)} 끝`, `ends ${hm(last.depart || last.arrive)}`);
-}
-
 /** 귀가 막차: 막차 뒤에 끝나는 동선이면 null. */
 function lastTrainOf(p) {
   const hp = p.home_plan || (p.ride_home && p.ride_home.home_plan) || null;
@@ -183,100 +174,144 @@ function lastTrainOf(p) {
 
 /** 시각 문자열 -> 밀리초(없으면 NaN). */
 const msOf = (x) => (x ? new Date(x).getTime() : NaN);
-/** 동선이 끝나는 시각 라벨: 집에 도착하면 "00:05 귀가", 아니면 "00:05 끝". */
-function endLabel(p) {
+const KM = (km) => (km < 1 ? `${Math.round(km * 1000)}m` : `${km.toFixed(1)}km`);
+const shopsOf = (p) => (p.stops || []).filter((s) => s.kind !== 'home');
+/** 집에 닿는 시각(없으면 마지막 가게를 떠나는 시각). */
+function homeAt(p) {
+  const stops = p.stops || [];
+  const last = stops[stops.length - 1];
+  return last ? (last.kind === 'home' ? last.arrive : (last.depart || last.arrive)) : null;
+}
+/** 지도 꼬리표에 쓰는 한 줄: "귀가 00:26"(집에 안 닿으면 "00:26 끝"). */
+function homeTag(p) {
   const last = (p.stops || [])[(p.stops || []).length - 1];
   if (!last) return '';
-  return last.kind === 'home' ? tt(`${hm(last.arrive)} 귀가`, `home ${hm(last.arrive)}`) : tt(`${hm(last.depart || last.arrive)} 끝`, `ends ${hm(last.depart || last.arrive)}`);
+  return last.kind === 'home' ? tt(`귀가 ${hm(last.arrive)}`, `Home ${hm(last.arrive)}`) : tt(`${hm(last.depart || last.arrive)} 끝`, `Ends ${hm(last.depart || last.arrive)}`);
 }
-/** 출발부터 끝까지 걸리는 분(알 수 없으면 null). */
-function spanMin(p) {
-  const stops = p.stops || [];
-  const first = stops[0];
-  const last = stops[stops.length - 1];
-  if (!first || !last) return null;
-  const t0 = msOf(first.depart || first.arrive);
-  const t1 = msOf(last.kind === 'home' ? last.arrive : (last.depart || last.arrive));
-  return t1 > t0 ? Math.round((t1 - t0) / 60000) : null;
+/** 걷는 거리(km): 가게 사이 걷기 구간만 더한다. 따릉이·택시는 세지 않는다. */
+function walkKm(p) {
+  const shop = new Set(shopsOf(p).map((s) => s.order));
+  return (p.legs || []).filter((l) => l.mode === 'walk' && shop.has(l.from) && shop.has(l.to)).reduce((n, l) => n + (Number(l.distance_km) || 0), 0);
 }
-const durText = (m) => {
-  if (m == null) return '';
-  const h = Math.floor(m / 60);
-  const r = m % 60;
-  return getLang() === 'en' ? (h ? `${h} hr ${r} min` : `${r} min`) : (h ? `${h}시간${r ? ` ${r}분` : ''}` : `${r}분`);
-};
-
-/**
- * 구간 막대(Figma 63:868, Transit식): 출발부터 귀가까지를 한 줄로, 이동은 회색, 가게에 머무는 때는 색(2차 파랑, 3차 진한 파랑, 그 뒤 밤 남색).
- * 길이는 실제 분에 비례하고, 이름은 막대 아래에 둔다. 시각이 없으면 그리지 않는다.
- */
-function segBarHTML(p) {
-  const stops = p.stops || [];
-  if (stops.length < 2) return '';
-  const segs = [];
-  let round = 1;
-  for (let i = 1; i < stops.length; i += 1) {
-    const prev = stops[i - 1];
-    const s = stops[i];
-    const from = msOf(prev.depart || prev.arrive);
-    const a = msOf(s.arrive);
-    if (a > from) segs.push({ move: true, min: (a - from) / 60000, label: i === 1 ? (legOf(p, prev, s) || tt('도보', 'Walk')) : '' });
-    if (s.kind === 'home') continue;
-    const d = msOf(s.depart);
-    if (d > a) {
-      round += 1;
-      segs.push({ min: (d - a) / 60000, round, label: `${tt(`${round}차`, `#${round}`)}${KIND_KO[s.poi_kind] && getLang() !== 'en' ? ` ${KIND_KO[s.poi_kind]}` : ''}` });
+/** 막차 여유(분): 마지막 가게를 떠나 역까지 걸어가 닿는 때부터 막차까지. 막차가 없는 귀가(택시)는 분이 없다. */
+function marginOf(p) {
+  const hp = lastTrainOf(p);
+  const last = shopsOf(p).slice(-1)[0];
+  if (hp && last) {
+    const dep = msOf(last.depart || last.arrive);
+    let lt = msOf(hp.detail && hp.detail.last_train_iso);
+    const m = /^(\d{1,2}):(\d{2})$/.exec(hp.last_train || '');
+    if (Number.isNaN(lt) && m && !Number.isNaN(dep)) {
+      const kst = new Date(dep + 9 * 3600e3);
+      lt = Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate(), Number(m[1]), Number(m[2])) - 9 * 3600e3;
+      if (lt < dep - 3600e3) lt += 86400e3;
+    }
+    if (!Number.isNaN(lt) && !Number.isNaN(dep)) {
+      const min = Math.round((lt - dep) / 60000 - (Number(hp.walk_min) || 0));
+      return { min, text: min >= 0 ? tt(`${min}분`, `${min} min`) : tt('막차 뒤', 'After'), bad: min <= 5 };
     }
   }
-  if (!segs.length) return '';
-  const color = (r) => (r === 2 ? 'var(--nc-accent)' : r === 3 ? 'var(--nc-accent-ink)' : 'var(--nc-night)');
-  const bars = segs.map((s) => `<span class="sg${s.move ? ' mv' : ''}${s.label ? ' lb' : ''}" style="flex:${Math.max(1, s.min).toFixed(1)} 1 0"><i style="${s.move ? '' : `background:${color(s.round)}`}"></i><b${s.move ? '' : ` style="color:${color(s.round)}"`}>${esc(s.label)}</b></span>`).join('');
-  const first = stops[0];
-  return `<div class="segbar" role="img" aria-label="${esc(tt(`${hm(first.depart || first.arrive)} 출발, ${endLabel(p)}`, `Leave ${hm(first.depart || first.arrive)}, ${endLabel(p)}`))}">${bars}</div>`;
+  if (p.after_last_train) return { min: null, text: tt('막차 뒤', 'After'), bad: true };
+  return { min: null, text: tt('택시', 'Taxi'), bad: false };
 }
-function legOf(p, a, b) {
-  const l = (p.legs || []).find((x) => x.from === a.order && x.to === b.order);
-  return l && l.mode ? legLabel(l.mode) : '';
+/** 왜 이 코스인지 한 줄: 세 코스를 견줘 이 코스가 앞서는 것만 말한다. 막차 여유가 얇으면 그것도 말한다. */
+function whyLine(p, all, party) {
+  const idx = all.indexOf(p);
+  const rows = all.map((q) => ({ walk: walkKm(q), per: perPerson(q, party), home: msOf(homeAt(q)), mg: marginOf(q).min }));
+  const me = rows[idx];
+  const best = (key, dir) => {
+    const vs = rows.map((r) => r[key]).filter((v) => typeof v === 'number' && !Number.isNaN(v));
+    if (vs.length < 2 || typeof me[key] !== 'number' || Number.isNaN(me[key])) return false;
+    const top = dir < 0 ? Math.min(...vs) : Math.max(...vs);
+    return me[key] === top && vs.some((v) => v !== top);
+  };
+  const good = [];
+  if (best('walk', -1)) good.push([tt('걷기가 가장 적고', 'Least walking,'), tt('걷기가 가장 적어요', 'Least walking')]);
+  if (best('per', -1)) good.push([tt('가장 저렴하고', 'cheapest,'), tt('가장 저렴해요', 'cheapest')]);
+  if (best('home', -1)) good.push([tt('가장 일찍 귀가하고', 'earliest home,'), tt('가장 일찍 귀가해요', 'earliest home')]);
+  if (best('mg', 1)) good.push([tt('막차 여유가 가장 넉넉하고', 'most time before the last train,'), tt('막차 여유가 가장 넉넉해요', 'most time before the last train')]);
+  const later = shopsOf(p).slice(1);
+  if (later.length && later.every((s) => s.congestion && s.congestion.level === '여유')) good.push([tt('가게가 모두 한산하고', 'quiet venues,'), tt('가게가 모두 한산해요', 'quiet venues')]);
+  const use = good.slice(0, 2);
+  const thin = me.mg != null && me.mg <= 5 ? tt(`막차 여유가 ${me.mg}분뿐이에요`, `only ${me.mg} min before the last train`) : '';
+  if (use.length) {
+    const head = use.map((g, i) => (i < use.length - 1 || thin ? g[0] : g[1])).join(' ');
+    return thin ? `${head} ${tt('다만', 'but')} ${thin}` : head;
+  }
+  return thin || tt(`${later.length}곳을 들러 ${hm(homeAt(p))}에 귀가해요`, `${later.length} stops, home ${hm(homeAt(p))}`);
 }
 
-/** 1인 기준 "따로 살 때보다 N원 덜 내요". 서버가 준 saving만 쓰고, 없으면 null. */
-function savingText(p, party) {
-  const s = p.price && Number(p.price.saving);
-  if (!(s > 0)) return null;
-  const per = p.price.per_person === false ? Math.round(s / Math.max(1, party)) : s;
-  return tt(`따로 살 때보다 ${won(per)} 덜 내요`, `${won(per)} less than buying separately`);
-}
+const MODE_WORD = { walk: ['걷기', 'Walk'], bike: ['따릉이', 'Bike'], taxi_share: ['동승 택시', 'Shared taxi'], taxi: ['택시', 'Taxi'], bus: ['버스', 'Bus'], subway: ['지하철', 'Subway'] };
+const KIND_WORD = { restaurant: ['식당', 'Restaurant'], food: ['식당', 'Restaurant'], bar: ['술집', 'Bar'], pub: ['술집', 'Pub'], izakaya: ['이자카야', 'Izakaya'], cafe: ['카페', 'Cafe'], dessert: ['디저트', 'Dessert'], bakery: ['빵집', 'Bakery'] };
+const kindWord = (s) => { const k = KIND_WORD[s.poi_kind]; return k ? tt(k[0], k[1]) : ''; };
 
-/** 고른 동선: 파란 테두리 카드(Figma 63:867). 출발→귀가, 구간 막대, 제목·1인 가격, 아끼는 돈, 귀가 안내. */
-function selCard(p, party) {
-  const per = perPerson(p, party);
-  const stops = p.stops || [];
-  const first = stops[0];
-  const span = spanLabel(p);
-  const sav = savingText(p, party);
-  const hl = homeLine(p);
+/**
+ * 순서 목록(확인 16 A 2차): "시각 · 표시 · 이름 · 값(오른쪽)" 한 줄씩, 사이에는 머묾과 이동만 짧게.
+ * 가게 줄은 data-place 로 구분하고 이름·종류·값을 따로 둔다(다음 라운드에서 가게 상세·할인 강조를 얹기 쉽게).
+ */
+function stepsHTML(p) {
+  const shops = shopsOf(p);
+  const rows = [];
+  const mv = (cls, text) => `<li class="st st-mv ${cls}"><span class="st-t"></span><span class="st-ln" aria-hidden="true"></span><span class="st-tx">${esc(text)}</span></li>`;
+  const move = (a, b) => {
+    const l = (p.legs || []).find((x) => x.from === a.order && x.to === b.order);
+    const mode = (l && l.mode) || 'walk';
+    const w = MODE_WORD[mode] || [legLabel(mode), legLabel(mode)];
+    const mins = Math.max(1, Math.round(l && typeof l.minutes === 'number' ? l.minutes : (msOf(b.arrive) - msOf(a.depart || a.arrive)) / 60000));
+    const km = l && typeof l.distance_km === 'number' ? ` · ${KM(l.distance_km)}` : '';
+    return mv(mode === 'walk' || mode === 'bike' ? 'on-foot' : 'ride', `${tt(w[0], w[1])} ${tt(`${mins}분`, `${mins} min`)}${km}`);
+  };
+  shops.forEach((s, i) => {
+    if (i > 0) rows.push(move(shops[i - 1], s));
+    const first = i === 0;
+    const price = !first && s.item && typeof s.item.package === 'number' ? s.item.package : null;
+    rows.push(`<li class="st st-stop" data-place="${esc(String(s.ref || s.order))}"><b class="st-t num">${esc(hm(first ? (s.depart || s.arrive) : s.arrive))}</b>
+      <span class="st-mk"><img src="assets/icons/${first ? 'step-start' : 'step-stop'}.svg" alt="" width="${first ? 22 : 24}" height="${first ? 22 : 24}"></span>
+      <span class="st-nm"><b class="st-name">${esc(s.name_ko && getLang() !== 'en' ? s.name_ko : s.name)}</b><span class="st-kind">${esc(first ? tt('출발', 'Start') : kindWord(s))}</span></span>
+      ${price != null ? `<span class="st-val num">${esc(won(price))}</span>` : ''}</li>`);
+    const stay = Math.round(Number(s.dwell_min) || (msOf(s.depart) - msOf(s.arrive)) / 60000);
+    if (!first && stay > 0) rows.push(mv('stay', tt(`${stay}분 머물러요`, `Stay ${stay} min`)));
+  });
   const hp = lastTrainOf(p);
-  const home = hl ? `<span class="ps-hico${hl.warn ? ' warn' : ''}" aria-hidden="true">${hl.icon || ''}</span><span>${esc(hl.text)}</span>`
-    : (hp ? `<span>${esc(tt('귀가 막차', 'Last train home'))} <b class="num">${esc(hp.last_train)}</b></span>` : `<span><b>${esc(tt('막차 뒤에 끝나요', 'Ends after the last train'))}</b></span>`);
-  return `<section class="ps-card on" aria-label="${esc(shortTitle(p))}" aria-current="true">
-    <div class="ps-top"><p class="ps-when num">${esc(tt(`${hm(first && (first.depart || first.arrive))} 출발 → ${endLabel(p)}`, `Leave ${hm(first && (first.depart || first.arrive))} → ${endLabel(p)}`))}</p>${span ? `<p class="ps-span num">${esc(span)}</p>` : ''}</div>
-    ${segBarHTML(p)}
-    <div class="ps-mid"><h2 class="ps-name">${esc(shortTitle(p))}</h2><p class="ps-price num">${wonHTML(per)}</p></div>
-    <div class="ps-low">${sav ? `<p class="ps-save">${esc(sav)}</p>` : '<span></span>'}<p class="ps-per">${esc(tt('1인', 'per person'))}</p></div>
-    <p class="ps-home">${home}</p>
-    ${soldOutHTML(p, { short: true })}
-  </section>`;
+  const last = shops[shops.length - 1];
+  const mg = marginOf(p);
+  if (hp && last) {
+    const walk = Math.round(Number(hp.walk_min) || 0);
+    const at = msOf(last.depart || last.arrive) + (Number(hp.walk_min) || 0) * 60000;
+    if (walk >= 1) rows.push(mv('on-foot', tt(`걷기 ${walk}분`, `Walk ${walk} min`)));
+    rows.push(`<li class="st st-stop st-stn"><b class="st-t num">${esc(hm(new Date(at).toISOString()))}</b>
+      <span class="st-mk"><span class="st-stn-mk" aria-hidden="true">${esc(tt('역', 'M'))}</span></span>
+      <span class="st-nm"><b class="st-name">${esc(tt(`${hp.station}역`, `${hp.station} Stn`))}</b><span class="st-kind">${esc(hp.direction ? tt(`${hp.direction} 방면`, `to ${hp.direction}`) : '')}</span></span>
+      <span class="st-val st-last num${mg.bad ? ' bad' : ''}">${esc(tt(`막차 ${hp.last_train}`, `Last ${hp.last_train}`))}</span></li>`);
+  } else {
+    const hl = homeLine(p);
+    if (hl) rows.push(mv(`ride${hl.warn ? ' warn' : ''}`, hl.text));
+    const home = (p.stops || []).find((s) => s.kind === 'home');
+    rows.push(`<li class="st st-stop"><b class="st-t num">${esc(hm(home ? home.arrive : homeAt(p)))}</b>
+      <span class="st-mk"><span class="st-home" aria-hidden="true">${ICON.home}</span></span>
+      <span class="st-nm"><b class="st-name">${esc(tt('집', 'Home'))}</b></span></li>`);
+  }
+  return `<ol class="ps-steps" aria-label="${esc(tt('코스 순서', 'Route order'))}">${rows.join('')}</ol>`;
 }
-function spanLabel(p) { return durText(spanMin(p)); }
 
-/** 고르지 않은 동선: 이름·1인 가격, 출발 ── 걸리는 시간 ── 끝 시각(Figma 63:891). 누르면 고른다. */
-function pickRow(p, i, party) {
-  const first = (p.stops || [])[0];
-  const span = spanLabel(p);
-  return `<button type="button" class="ps-row" data-pick="${i}" aria-label="${esc(`${shortTitle(p)} ${won(perPerson(p, party))}`)}">
-    <span class="ps-mid"><span class="ps-name">${esc(shortTitle(p))}</span><span class="ps-price num">${wonHTML(perPerson(p, party))}</span></span>
-    <span class="ps-tl num"><b>${esc(hm(first && (first.depart || first.arrive)))}</b><span class="ln"></span>${span ? `<em>${esc(span)}</em><span class="ln"></span>` : ''}<b>${esc(endLabel(p))}</b></span>
-  </button>`;
+/** 코스 비교 탭: 코스마다 귀가·1인·걷기·막차 여유를 세로로(확인 16 A 2차, 294:133). 펼치면 "1안 00:26" 한 줄로 줄어든다. */
+function tabsHTML(shown, sel, party) {
+  const cols = shown.map((p, i) => {
+    const mg = marginOf(p);
+    const per = perPerson(p, party);
+    const km = KM(walkKm(p));
+    const home = hm(homeAt(p));
+    return `<button type="button" role="tab" id="pk-tab-${i}" class="ps-tab${i === sel ? ' on' : ''}" data-pick="${i}" aria-selected="${i === sel}" aria-controls="pk-panel" tabindex="${i === sel ? 0 : -1}"
+      aria-label="${esc(tt(`${i + 1}안, 귀가 ${home}, 1인 ${won(per)}, 걷기 ${km}, 막차 여유 ${mg.text}`, `Route ${i + 1}, home ${home}, ${won(per)} each, walk ${km}, last-train margin ${mg.text}`))}">
+      <b class="t-n">${esc(tt(`${i + 1}안`, `#${i + 1}`))}</b><span class="t-h num">${esc(home)}</span><span class="t-p num">${esc(won(per))}</span><span class="t-w num">${esc(km)}</span><span class="t-m num${mg.bad ? ' bad' : ''}">${esc(mg.text)}</span></button>`;
+  }).join('');
+  return `<div class="ps-tabs" role="tablist" aria-label="${esc(tt('코스 비교', 'Compare routes'))}"><div class="ps-axis" aria-hidden="true"><span>${esc(tt('귀가', 'Home'))}</span><span>${esc(tt('1인', 'Each'))}</span><span>${esc(tt('걷기', 'Walk'))}</span><span>${esc(tt('막차 여유', 'Margin'))}</span></div>${cols}</div>`;
+}
+
+/** 고른 코스의 핵심 값 한 줄: 1인 · 귀가 · 막차 여유. */
+function keyValsHTML(p, party) {
+  const mg = marginOf(p);
+  return `<p class="ps-keys num"><span>${esc(tt('1인', 'Each'))} <b>${esc(won(perPerson(p, party)))}</b></span><span>${esc(tt('귀가', 'Home'))} <b class="at">${esc(hm(homeAt(p)))}</b></span><span>${esc(tt('막차 여유', 'Margin'))} <b${mg.bad ? ' class="bad"' : ''}>${esc(mg.text)}</b></span></p>`;
 }
 
 /** 청소년·어린이가 함께일 때 결과가 어떻게 달라졌는지 한 줄(#379). 엔진 규칙과 같다: 술 중심 가게 제외, 어린이는 22:30 귀가 목표(가정). */
@@ -303,75 +338,82 @@ function openParty(ages, onApply) {
   });
 }
 
-/** 모두 비교: 세 동선을 한 줄씩. 누르면 그 동선을 펼친다. */
-function openCompare(packages, party, onPick) {
-  const dlg = openSheet({
-    title: tt('세 동선 한눈에 비교', 'Compare the three routes'),
-    body: `<ul class="cmp">${packages.map((p, i) => {
-      const c = routeColor(i + 1);
-      const saving = (p.price && Number(p.price.saving)) || 0;
-      const hp = lastTrainOf(p);
-      return `<li><button type="button" class="cmp-row" data-cmp="${i}"><i class="rank" style="background:${c};color:${inkOn(c)}">${i + 1}</i>
-        <span class="cmp-t"><b>${esc(shortTitle(p))}</b><span>${esc([endText(p), hp ? tt(`막차 ${hp.last_train}`, `last train ${hp.last_train}`) : tt('막차 뒤에 끝나요', 'ends after the last train'), saving > 0 ? tt(`${won(saving)} 아껴요`, `${won(saving)} less`) : null].filter(Boolean).join(' · '))}</span></span>
-        <b class="pp num">${esc(won(perPerson(p, party)))}</b></button></li>`;
-    }).join('')}</ul>`,
-  });
-  dlg.querySelectorAll('[data-cmp]').forEach((b) => b.addEventListener('click', () => { closeSheet(); onPick(Number(b.dataset.cmp)); }));
+/** 지도에 겹쳐 그린 세 코스: 고른 코스만 파랑, 나머지는 회색(확인 16 A 2차). */
+const MUTE = { on: '#1f5bff', off: '#b0b8c1' };
+/** 코스 제목: 가게 이름을 → 로 이은 한 줄(괄호 안 지점 이름은 뺀다). */
+function courseName(p) {
+  const names = shopsOf(p).slice(1).map((s) => String((s.name_ko && getLang() !== 'en' ? s.name_ko : s.name) || '').replace(/\s*\(.*\)\s*$/, '').trim()).filter(Boolean);
+  return names.join(' → ') || shortTitle(p);
 }
-
 
 export async function render(root) {
   const st = getState();
-  const en = getLang() === 'en';
   let sel = Math.max(0, Number(st.pick) || 0);
+  let open = false; // 폰: 반쯤 펼침(false) ↔ 다 펼침(true). 넓은 화면은 CSS가 항상 펼쳐 보인다.
   const said = st.text ? `“${st.text}”` : requestSummary(st.request);
-  // Figma 63:841: 위는 실제 보행 경로 지도(뒤로 버튼), 아래는 동선을 고르는 시트. 넓은 화면은 지도 왼쪽, 시트 오른쪽.
+  // 확인 16 A 2차: 지도에 세 코스를 겹쳐 그리고(고른 코스만 파랑), 시트 위쪽에 코스 비교 탭, 아래에 자세히 보기.
   root.innerHTML = `
     <div class="scr scr-pk2">
       <div class="stage stage-pk2">
-        <div class="stage-el" data-role="map" aria-label="${esc(tt('고른 동선의 걷는 길 지도', 'Map of the walking route you picked'))}"></div>
+        <div class="stage-el" data-role="map" aria-label="${esc(tt('세 코스의 걷는 길 지도', 'Map of the three routes'))}"></div>
       </div>
       <div class="panel panel-pk2">
         <a class="said" href="#/start" data-role="said"><span class="said-t">${esc(said)}</span><b>${esc(tt('고치기', 'Edit'))}</b></a>
         <div data-role="body"></div>
       </div>
     </div>`;
+  const scr = root.querySelector('.scr-pk2');
   const body = root.querySelector('[data-role="body"]');
   const map = stageMap(root.querySelector('[data-role="map"]'), { zoom: 15 });
   let ctl = null;
   let pins = null;
-  let chips = [];
+  let tags = null;
+  let refit = () => {};
   let mapSeq = 0;
-  let firstList = true;
   let venueNowCache = '';
+  const wide = () => window.matchMedia('(min-width: 1024px)').matches;
+  const pad = () => (wide() ? { top: 72, under: 72, side: 72, maxZoom: 17 } : open ? { top: 40, under: 36, side: 40, maxZoom: 17 } : { top: 64, under: 72, side: 48, maxZoom: 17 });
 
-  /** 고른 동선의 걷는 길만 지도에 그린다: 공연장 핀 + "출발" 라벨, 가게마다 핀 + "N차 종류 시각" 라벨. */
+  /** 세 코스를 한 지도에: 선·핀은 routes-map.js, 코스마다 "번호 + 귀가 시각" 꼬리표는 route-tags.js. */
   function drawMap(packages) {
-    if (!map || !packages || !packages[sel]) return;
+    const shown = (packages || []).slice(0, 3);
+    if (!map || !shown[sel]) return;
     if (ctl) ctl.remove();
     if (pins) pins.remove();
-    chips.forEach((c) => c.remove());
-    chips = [];
-    const p = packages[sel];
-    const route = routeOf(p);
-    const o = route.origin;
+    if (tags) tags.remove();
+    const routes = shown.map(routeOf);
+    const o = routes[sel].origin || routes[0].origin;
     if (o) pins = venuePin(map, [o.lat, o.lng]);
     map.invalidateSize();
-    frame(map, [...(o ? [[o.lat, o.lng]] : []), ...pointsOf([route])], { top: 112, under: 72, side: 72, maxZoom: 17 }); // 그리기 전에 틀을 맞춰 두면 선이 그려지는 중 확대가 없다
-    ctl = drawRoutes(map, [route], { selected: 0, bubbles: false });
-    let round = 1;
-    (p.stops || []).forEach((s, i) => {
-      if (i === 0) { const m = chip(map, [s.lat, s.lng], tt(`${hm(s.depart || s.arrive)} 출발`, `leave ${hm(s.depart || s.arrive)}`), { tone: 'ink', side: 't' }); if (m) chips.push(m); return; }
-      if (s.kind === 'home' || typeof s.lat !== 'number') return;
-      round += 1;
-      const kind = !en && KIND_KO[s.poi_kind] ? ` ${KIND_KO[s.poi_kind]}` : '';
-      const m = chip(map, [s.lat, s.lng], tt(`${round}차${kind} ${hm(s.arrive)}`, `#${round} ${hm(s.arrive)}`), { tone: 'blue', side: round % 2 ? 'r' : 'l' });
-      if (m) chips.push(m);
-    });
-    const refit = () => frame(map, [...(o ? [[o.lat, o.lng]] : []), ...ctl.points()], { top: 112, under: 72, side: 72, maxZoom: 17 });
+    frame(map, [...(o ? [[o.lat, o.lng]] : []), ...pointsOf(routes)], pad()); // 그리기 전에 틀을 맞춰 두면 선이 그려지는 중 확대가 없다
+    ctl = drawRoutes(map, routes, { selected: sel, bubbles: false, mute: MUTE });
+    tags = routeTags(map, routes, shown.map(homeTag), { selected: sel, onPick: (i) => pickIndex(i) });
+    refit = () => { map.invalidateSize(); frame(map, [...(o ? [[o.lat, o.lng]] : []), ...ctl.points()], pad()); tags.layout(); };
     refit();
     const my = ++mapSeq;
-    refineLegs(route, () => { if (my === mapSeq) ctl.sync(route); }).then(() => { if (my === mapSeq) { ctl.sync(route); refit(); } });
+    Promise.all(routes.map((r) => refineLegs(r, () => { if (my === mapSeq) { ctl.sync(r); tags.layout(); } }))).then(() => { if (my === mapSeq) { routes.forEach((r) => ctl.sync(r)); refit(); } });
+  }
+
+  /** 코스를 바꾼다: 목록·탭을 다시 그리고 지도는 다시 그리지 않고 색과 꼬리표만 바꾼다. */
+  function pickIndex(i, { focus = false } = {}) {
+    if (i === sel) return;
+    sel = i;
+    setState({ pick: sel });
+    const y = window.scrollY;
+    draw(getState().packages);
+    if (ctl) ctl.select(sel);
+    if (tags) tags.select(sel);
+    window.scrollTo(0, y);
+    if (focus) body.querySelector('.ps-tab.on')?.focus({ preventScroll: true });
+  }
+  function setOpen(v) {
+    open = !!v;
+    scr.classList.toggle('is-open', open);
+    const g = body.querySelector('[data-role="grab"]');
+    if (g) { g.setAttribute('aria-expanded', String(open)); g.setAttribute('aria-label', open ? tt('접기', 'Collapse') : tt('자세히 보기', 'Show details')); }
+    body.querySelector('[data-role="more"]')?.setAttribute('aria-expanded', String(open));
+    if (open) window.scrollTo(0, 0);
+    refit();
   }
 
   const draw = (packages) => {
@@ -384,44 +426,55 @@ export async function render(root) {
     }
     if (sel >= packages.length) sel = 0;
     const req = getState().request || {};
-    const offerEn = req.lang === 'en' && !en;
     const party = Math.max(1, Number(req.party_size) || 1);
     const ages = agesOf(req);
     const shown = packages.slice(0, 3);
     if (sel >= shown.length) sel = 0;
-    const cur = packages[sel];
-    const per = perPerson(cur, party);
-    const total = per == null ? null : per * party;
+    const cur = shown[sel];
+    scr.classList.toggle('is-open', open);
     body.innerHTML = `
-      <header class="ps-head"><span class="ps-grab" aria-hidden="true"></span><h1 class="ps-h" tabindex="-1" data-role="h1">${esc(tt('오늘 밤 동선 고르기', 'Pick tonight’s route'))}</h1><a class="ps-edit" href="#/start">${esc(tt('고치기', 'Edit'))}</a></header>
-      <div class="ps-list-wrap">
-      
-      ${prefLineHTML(packages)}
-      <div data-role="venue-now">${venueNowCache}</div>
-      <ul class="ps-list" aria-label="${esc(tt('동선 목록', 'Routes'))}">${shown.map((p, i) => `<li data-pid="${esc(String(p.id))}">${i === sel ? selCard(p, party) : pickRow(p, i, party)}</li>`).join('')}</ul>
-      ${origToggleHTML(packages)}
-      <div class="ps-more">${shown.length > 1 ? `<button type="button" class="hs-more" data-role="compare">${esc(tt('모두 비교', 'Compare'))}</button>` : '<span></span>'}<a class="hs-more" href="#/package/${encodeURIComponent(cur.id)}">${esc(tt('동선과 가격 자세히 보기', 'Route and price details'))}</a></div>
-      ${ageNoteHTML(ages)}
-      ${noneHTML(packages)}
-      ${needsGender(packages) ? genderAskHTML('pk-g', { card: true }) : ''}
+      <button type="button" class="ps-grab-btn" data-role="grab" aria-expanded="${open}" aria-controls="pk-detail" aria-label="${esc(open ? tt('접기', 'Collapse') : tt('자세히 보기', 'Show details'))}"><span class="ps-grab"></span></button>
+      <h1 class="ps-h sr-only" tabindex="-1" data-role="h1">${esc(tt('오늘 밤 동선 고르기', 'Pick tonight’s route'))}</h1>
+      ${shown.length > 1 ? tabsHTML(shown, sel, party) : ''}
+      <div id="pk-panel" class="ps-panel" role="${shown.length > 1 ? 'tabpanel' : 'group'}" aria-labelledby="pk-tab-${sel}">
+        <div class="ps-head2">
+          <h2 class="ps-title"><span class="pre">${esc(tt(`${sel + 1}안 · `, `#${sel + 1} · `))}</span>${esc(courseName(cur))}</h2>
+          ${keyValsHTML(cur, party)}
+          <p class="ps-why"><b>${esc(tt('왜', 'Why'))}</b><span>${esc(whyLine(cur, shown, party))}</span></p>
+          ${soldOutHTML(cur, { short: true })}
+        </div>
+        <div class="ps-detail" id="pk-detail">
+          ${stepsHTML(cur)}
+          <div class="ps-extra">
+            ${needsGender(packages) ? genderAskHTML('pk-g', { card: true }) : ''}
+            ${prefLineHTML(packages)}
+            <div data-role="venue-now">${venueNowCache}</div>
+            ${origToggleHTML(packages)}
+            ${ageNoteHTML(ages)}
+            ${noneHTML(packages)}
+            <button type="button" class="ps-party" data-role="party"><span class="ps-pico" aria-hidden="true">${ICON.group}</span><b>${esc(tt(`${partyLabel(ages)}이 함께 가요`, `${partyLabel(ages)} going together`))}</b><span class="ps-pc">${esc(tt('인원 바꾸기', 'Change'))}</span><span class="ps-chev" aria-hidden="true">${ICON.chevR}</span></button>
+            <div class="ps-more"><a class="hs-more" href="#/package/${encodeURIComponent(cur.id)}">${esc(tt('동선과 가격 자세히 보기', 'Route and price details'))}</a><a class="hs-more" href="#/start">${esc(tt('조건 고치기', 'Edit request'))}</a></div>
+          </div>
+        </div>
       </div>
-      <div class="ps-foot">
-        <button type="button" class="ps-party" data-role="party"><span class="ps-pico" aria-hidden="true">${ICON.group}</span><b>${esc(tt(`${partyLabel(ages)}이 함께 가요`, `${partyLabel(ages)} going together`))}</b><span class="ps-pc">${esc(tt('인원 바꾸기', 'Change'))}</span><span class="ps-chev" aria-hidden="true">${ICON.chevR}</span></button>
-        <div class="ps-cta"><a class="btn btn-primary btn-cta btn-block" data-role="book" href="#/book/${encodeURIComponent(cur.id)}">${esc(total != null ? tt(`${people(party)} ${won(total)} 예약하기`, `Book for ${people(party)} · ${won(total)}`) : tt('이 동선 예약', 'Book this route'))}</a></div>
-      </div>`;
-    if (firstList) { firstList = false; stagger(body.querySelectorAll('.ps-list > li')); } // 처음 한 번만 차례로(고를 때마다 다시 움직이지 않는다)
-    body.querySelectorAll('[data-pick]').forEach((btn) => btn.addEventListener('click', () => {
-      sel = Number(btn.dataset.pick);
-      setState({ pick: sel });
-      draw(getState().packages);
-      drawMap(getState().packages);
-      body.querySelector('.ps-card')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }));
-    body.querySelector('[data-role="compare"]')?.addEventListener('click', () => openCompare(shown, party, (i) => { sel = i; setState({ pick: sel }); draw(getState().packages); drawMap(getState().packages); }));
+      <div class="ps-foot"><div class="ps-act">
+        <button type="button" class="btn btn-secondary btn-cta ps-open" data-role="more" aria-expanded="${open}" aria-controls="pk-detail">${esc(tt('자세히', 'Details'))}</button>
+        <a class="btn btn-primary btn-cta" data-role="book" href="#/book/${encodeURIComponent(cur.id)}">${esc(tt(`${sel + 1}안으로 정하기`, `Pick route ${sel + 1}`))}</a>
+      </div></div>`;
+    body.querySelectorAll('[data-pick]').forEach((btn) => {
+      btn.addEventListener('click', () => pickIndex(Number(btn.dataset.pick), { focus: true }));
+      btn.addEventListener('keydown', (e) => {
+        const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!d) return;
+        e.preventDefault();
+        pickIndex((sel + d + shown.length) % shown.length, { focus: true });
+      });
+    });
+    body.querySelector('[data-role="grab"]').addEventListener('click', () => setOpen(!open));
+    body.querySelector('[data-role="more"]').addEventListener('click', () => setOpen(true));
     body.querySelector('[data-role="party"]').addEventListener('click', () => openParty(ages, replanWithParty));
     bindPref(body, packages, { onOrder: reorder, onRetaste: retaste });
     fillVenueNow(body.querySelector('[data-role="venue-now"]'), req);
-    playReorder(body, packages); // 새 목록 처음 한 번: 엔진 순서 자리 → 취향 순서 자리(확인 14 · 2차)
     body.querySelectorAll('[data-gender]').forEach((b) => b.addEventListener('click', () => pickGender(b.dataset.gender, b)));
     body.querySelector('[data-role="to-en"]')?.addEventListener('click', () => setLang('en'));
   };

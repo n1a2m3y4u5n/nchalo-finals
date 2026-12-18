@@ -138,14 +138,15 @@ function along(path, f) {
  * routes 를 한 지도에 그린다. i번째 동선 색은 routeColor(i + 1), 먼저 온 동선이 위에 온다.
  * bubbles: 선 위에 "순위 + 1인 가격" 말풍선. 돌려주는 것: select(i)로 한 동선만 굵게·맨 위로, sync()로 다시 맞춤, points()로 틀 맞출 점들.
  */
-export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro = true } = {}) {
+export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro = true, mute = null } = {}) {
+  // mute {on, off}: 고른 동선만 on 색, 나머지는 off 색(회색)으로 그린다(확인 16 A 2차). 고르는 게 바뀌면 select()가 색을 다시 칠한다.
   const L = window.L;
   map.invalidateSize(); // 틀이 방금 자리 잡았으면 크기를 다시 재야 선이 잘리지 않는다
   const layer = L.layerGroup().addTo(map);
   const items = [];
   [...routes.keys()].reverse().forEach((i) => {
     const r = routes[i];
-    const color = routeColor(i + 1);
+    const color = mute ? (i === selected ? mute.on : mute.off) : routeColor(i + 1);
     const path = flat(r);
     const opt = { interactive: false, lineCap: 'round', lineJoin: 'round' };
     const halo = L.polyline(solidOf(r), { ...opt, color: '#fff', weight: 8, opacity: 0.95 }).addTo(layer);
@@ -159,7 +160,7 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
         interactive: false, keyboard: false, zIndexOffset: 800,
       }).addTo(layer);
     }
-    items[i] = { r, halo, line, approx, pins, bubble, path };
+    items[i] = { r, halo, line, approx, pins, bubble, path, color };
   });
   let current = selected;
   /** 같은 자리(화면에서 25px 안)에 겹친 핀은 하나만 보인다. 고른 동선, 그다음 순위 순으로 남긴다. */
@@ -180,6 +181,13 @@ export function drawRoutes(map, routes, { selected = -1, bubbles = false, intro 
     items.forEach((it, i) => {
       const on = i === sel;
       const dim = sel >= 0 && !on;
+      if (mute) { // 색 다시 칠하기: 고른 동선은 파랑, 나머지는 회색
+        const c = on ? mute.on : mute.off;
+        it.color = c;
+        it.line.setStyle({ color: c });
+        it.approx.setStyle({ color: c });
+        it.pins.forEach((p) => { const el = p.getElement(); const dot = el && el.querySelector('.rpin'); if (dot) dot.style.background = c; });
+      }
       it.line.setStyle({ weight: on ? 7 : 4.5, opacity: dim ? 0.8 : 1 });
       it.halo.setStyle({ weight: on ? 11 : 8, opacity: dim ? 0.8 : 0.95 });
       it.approx.setStyle({ weight: on ? 3.5 : APPROX_W, opacity: dim ? 0.4 : APPROX_O });
