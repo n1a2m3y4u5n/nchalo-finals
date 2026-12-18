@@ -1,0 +1,61 @@
+// 가는 길 제휴(web/js/route-perks.js, #686). 실행: node --test tests/route_perks.test.mjs ("type":"module" 필요)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const mem = new Map();
+globalThis.location = { search: '', hash: '', href: 'http://x/' };
+globalThis.window = globalThis;
+globalThis.addEventListener = () => {};
+globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
+globalThis.sessionStorage = globalThis.localStorage;
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
+globalThis.navigator = { language: 'ko' };
+globalThis.document = { documentElement: { lang: 'ko', dataset: {} }, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], getElementById: () => ({}), createElement: () => ({ style: {}, setAttribute() {}, appendChild() {} }), head: { appendChild() {} }, body: { appendChild() {}, classList: { add() {}, remove() {}, toggle() {} } }, visibilityState: 'visible' };
+const R = await import('../web/js/route-perks.js');
+
+const B = (extra = {}) => ({ booking_id: 'b1', status: 'confirmed', package: { origin: { name: '공연장', lat: 37.5153, lng: 127.0731 },
+  stops: [{ index: 0, shop_id: 's1', name: '1차', lat: 37.5153, lng: 127.1100 }, { index: 1, shop_id: 's2', name: '2차', lat: 37.5160, lng: 127.1110 }, { index: 2, kind: 'home', name: '집' }], ...extra } });
+
+test('오래 걷는 구간: 15분 넘는 구간만, 킥보드가 더 빠르다', () => {
+  const w = R.longWalks(B(), (b, k) => (k === 0 ? 40 : 3));
+  assert.equal(w.length, 1);
+  assert.equal(w[0].to, '1차'); assert.equal(w[0].from, '공연장'); assert.equal(w[0].walk, 40);
+  assert.ok(w[0].ride < w[0].walk, `ride ${w[0].ride}`);
+});
+
+test('픽업 매장: 마지막 가게에서 900m 안의 배스킨라빈스 중 가장 가까운 곳', () => {
+  const shop = R.lastShopOf(B());
+  assert.equal(shop.name, '2차');
+  const rows = [{ name: '배스킨라빈스 먼점', lat: 37.53, lng: 127.12 }, { name: '배스킨라빈스 가까운점', lat: 37.5165, lng: 127.1115 }, { name: '다른 가게', lat: 37.5161, lng: 127.1111 }];
+  const s = R.nearestStore(rows, shop);
+  assert.equal(s.name, '배스킨라빈스 가까운점'); assert.ok(s.walk >= 1 && s.walk <= 3);
+  assert.equal(R.nearestStore([{ name: '배스킨라빈스 먼점', lat: 37.53, lng: 127.12 }], shop), null);
+});
+
+test('준비 시각: 예정이면 나서는 시각+걷기, 예정이 지나면 지금 기준으로 미루고, 출발을 누르면 그 시각에 고정', () => {
+  const out = Date.parse('2026-12-19T23:00:00+09:00');
+  const night = () => ({ stops: [{ s: { index: 0 }, out: out - 3600000 }, { s: { index: 1 }, out }] });
+  const pk = { store: { name: '배스킨라빈스', walk: 6 } };
+  const before = R.readyAt(B(), pk, out - 600000, night);
+  assert.equal(before.at, out + 6 * 60000); assert.equal(before.shifted, false);
+  const late = R.readyAt(B(), pk, out + 20 * 60000, night);
+  assert.equal(late.at, out + 26 * 60000); assert.equal(late.shifted, true);
+  const left = R.readyAt(B(), { ...pk, leftAt: out + 5 * 60000 }, out + 30 * 60000, night);
+  assert.equal(left.at, out + 11 * 60000); assert.equal(left.shifted, false);
+});
+
+test('칸: 광고·시연 예시 표시, 픽업 저장·취소', () => {
+  const h = R.perksHTML(B(), { walks: [{ k: 0, from: '공연장', to: '1차', walk: 40, ride: 12 }], store: { name: '배스킨라빈스 가까운점', walk: 2 } });
+  assert.match(h, /광고/); assert.match(h, /시연 예시\(제휴 전\)/); assert.match(h, /킥보드로 약 12분/); assert.match(h, /픽업 예약하기/);
+  R.savePickup('b1', { store: { name: '배스킨라빈스 가까운점', walk: 2 }, item: 'quarter' });
+  assert.equal(R.loadPickup('b1').item, 'quarter');
+  R.savePickup('b1', null);
+  assert.equal(R.loadPickup('b1'), null);
+});
+
+test('?ads=0 이면 이동 중 줄도 없다', () => {
+  globalThis.location.search = '?ads=0';
+  assert.equal(R.walkSheetPerksHTML(B(), { walking: true, walkCur: 30, next: B().package.stops[0] }), '');
+  globalThis.location.search = '';
+  assert.match(R.walkSheetPerksHTML(B(), { walking: true, walkCur: 30, next: B().package.stops[0] }), /킥보드로 약/);
+});

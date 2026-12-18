@@ -13,6 +13,7 @@ import { nightNow, nearOf, courseHTML, nightHTML, nowHTML, receiptHTML, cancelBy
 import { parseMyRoute, bookingById, liveLineText, ticketListHTML } from '../my-list.js';
 import { mountTicketQRs } from '../ticket.js';
 import { runOnboarding } from './onboard.js';
+import { mountRoutePerks } from '../route-perks.js';
 
 const POLL_MS = 15000;
 const BACK_ICO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
@@ -102,6 +103,7 @@ export async function render(root, { params }) {
   let mode = 'detail'; // 'detail' | 'walk' | 'preview' (단건 상세에서 길 안내를 열었을 때만 walk/preview)
   let walk = null;
   let passMap = () => {};
+  let perks = () => {}; // 가는 길 혜택 칸(#686): 1분 타이머를 다시 그릴 때·떠날 때 뗀다
   let current = null; // 단건 상세에서 현재 보고 있는 예약
   let pastOpen = false; // 목록의 "지난 예약" 접힘 상태 유지
 
@@ -188,12 +190,16 @@ export async function render(root, { params }) {
     hero.innerHTML = nightHTML(target, { guide: guideAttr(target), warn, now, back: true, review });
     mountTicketQRs(hero);
     passMap = mountNightMap(hero, target);
+    // 가는 길 혜택(#686): 결제와 관리 바로 위. 오래 걷는 구간 킥보드 + 집 가는 길 픽업(시연 예시)
+    const paySec0 = hero.querySelector('.mn-pay-sec');
+    if (paySec0) { const box = document.createElement('div'); paySec0.before(box); perks = mountRoutePerks(box, target); }
     refineLegs(target, () => { if (alive && known) draw([...known.values()]); });
     bindCommon();
   }
 
   function draw(bookings) {
     passMap(); passMap = () => {};
+    perks(); perks = () => {};
     if (walk) { walk.dispose(); walk = null; }
     if (isDetail) drawDetail(bookings);
     else drawList(bookings);
@@ -354,6 +360,7 @@ export async function render(root, { params }) {
   return () => {
     alive = false;
     passMap();
+    perks();
     offLoc();
     if (isDetail) locStop();
     clearInterval(timer);
