@@ -1,0 +1,17 @@
+a=1%: pkg 31,858  B/C 0.28 [0.17,0.44]  +exit 0.55  NPV -3.82억  Seoul net 1.29억  roll B/C 0.39 +exit 1.20
+a=3%: pkg 95,575  B/C 0.58 [0.36,0.88]  +exit 0.76  NPV -3.49억  Seoul net 3.86억  roll B/C 0.71 +exit 1.19
+a=5%: pkg 159,292  B/C 0.72 [0.45,1.09]  +exit 0.85  NPV -3.15억  Seoul net 6.44억  roll B/C 0.86 +exit 1.22
+a=10%: pkg 318,585  B/C 0.86 [0.53,1.31]  +exit 0.94  NPV -2.68억  Seoul net 12.88억  roll B/C 1.03 +exit 1.26
+a=20%: pkg 637,170  B/C 0.94 [0.58,1.46]  +exit 0.99  NPV -2.05억  Seoul net 25.75억  roll B/C 1.16 +exit 1.30
+{"pct": [0.03353590263598459, 0.08583610484588847, 0.24708706075237008], "share_never_by_50pct": 0.5498, "share_below_5pct": 0.08475} {"pct": [0.002, 0.04770567010874077, 0.19534846493905733], "share_never_by_50pct": 0.4831, "share_already_at_0_2pct": 0.0656}
+{"0.01": {"pct": [null, null, null], "share_never": 1.0}, "0.03": {"pct": [0.775, 0.9249999999999999, 1.0], "share_never": 0.877}, "0.05": {"pct": [0.675, 0.875, 1.0], "share_never": 0.57945}, "0.10": {"pct": [0.5775000000000006, 0.825, 1.0], "share_never": 0.29685}, "0.20": {"pct": [0.525, 0.75, 0.975], "share_never": 0.19025}}
+cac -243 -421
+conv -426 -252
+freq -419 -268
+lam -259 -396
+fixed -264 -399
+d -275 -380
+city -293 -374
+kappa -292 -364
+ticket -361 -294
+u_match -365 -302

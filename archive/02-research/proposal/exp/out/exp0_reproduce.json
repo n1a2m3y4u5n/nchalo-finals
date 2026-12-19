@@ -1,0 +1,361 @@
+{
+ "hash_check": {
+  "files": 34,
+  "changed": []
+ },
+ "engine_as_is_ev002": {
+  "rows": {
+   "0.03": {
+    "peak15_red_new": [
+     0.024,
+     0.018449999999999998,
+     0.026
+    ],
+    "peak15_red_recorded": [
+     0.024,
+     0.018449999999999998,
+     0.026
+    ],
+    "match_followers_new": [
+     0.6530579050097592,
+     0.5974753694581281,
+     0.7265876812127455
+    ],
+    "match_followers_recorded": [
+     0.6530579050097592,
+     0.5974753694581281,
+     0.7265876812127456
+    ]
+   },
+   "0.10": {
+    "peak15_red_new": [
+     0.0775,
+     0.06735000000000001,
+     0.0842
+    ],
+    "peak15_red_recorded": [
+     0.0775,
+     0.06735000000000001,
+     0.0842
+    ],
+    "match_followers_new": [
+     0.7522677623298274,
+     0.7365439093484419,
+     0.7865180230397621
+    ],
+    "match_followers_recorded": [
+     0.7522677623298274,
+     0.7365439093484419,
+     0.7865180230397621
+    ]
+   },
+   "0.30": {
+    "peak15_red_new": [
+     0.2255,
+     0.212,
+     0.23529999999999998
+    ],
+    "peak15_red_recorded": [
+     0.2255,
+     0.212,
+     0.23529999999999998
+    ],
+    "match_followers_new": [
+     0.7669856370801844,
+     0.7412375997241571,
+     0.7943111771008082
+    ],
+    "match_followers_recorded": [
+     0.7669856370801844,
+     0.7412375997241571,
+     0.7943111771008082
+    ]
+   }
+  },
+  "elapsed_s": 18.7
+ },
+ "gfbr_benchmark": {
+  "compare": {
+   "gfbr.ride_match_rate": {
+    "new": 0.2192,
+    "recorded": 0.2192
+   },
+   "gfbr.match_rate_requesters": {
+    "new": 0.7198,
+    "recorded": 0.7198
+   },
+   "gfbr.station_peak_15min": {
+    "new": 127.1,
+    "recorded": 127.1
+   },
+   "gfbr.anchor_peak": {
+    "new": 210.15,
+    "recorded": 210.15
+   },
+   "gfbr.avg_saving_won": {
+    "new": 6691.8,
+    "recorded": 6691.8
+   },
+   "independent_posthoc.ride_match_rate": {
+    "new": 0.1454,
+    "recorded": 0.1454
+   },
+   "independent_posthoc.match_rate_requesters": {
+    "new": 0.4767,
+    "recorded": 0.4767
+   },
+   "independent_posthoc.station_peak_15min": {
+    "new": 127.1,
+    "recorded": 127.1
+   },
+   "independent_posthoc.anchor_peak": {
+    "new": 197.05,
+    "recorded": 197.05
+   },
+   "independent_posthoc.avg_saving_won": {
+    "new": 5494.3,
+    "recorded": 5494.3
+   },
+   "realtime_pooling.ride_match_rate": {
+    "new": 0.0843,
+    "recorded": 0.0843
+   },
+   "realtime_pooling.match_rate_requesters": {
+    "new": 0.2744,
+    "recorded": 0.2744
+   },
+   "realtime_pooling.station_peak_15min": {
+    "new": 127.1,
+    "recorded": 127.1
+   },
+   "realtime_pooling.anchor_peak": {
+    "new": 197.05,
+    "recorded": 197.05
+   },
+   "realtime_pooling.avg_saving_won": {
+    "new": 5067.6,
+    "recorded": 5067.6
+   },
+   "baseline.ride_match_rate": {
+    "new": 0.0,
+    "recorded": 0.0
+   },
+   "baseline.match_rate_requesters": {
+    "new": 0.0,
+    "recorded": 0.0
+   },
+   "baseline.station_peak_15min": {
+    "new": 182.55,
+    "recorded": 182.55
+   },
+   "baseline.anchor_peak": {
+    "new": 247.05,
+    "recorded": 247.05
+   },
+   "baseline.avg_saving_won": {
+    "new": 0.0,
+    "recorded": 0.0
+   },
+   "gfbr.compute_ms": {
+    "new": 9.6245,
+    "recorded": 8.2375
+   },
+   "independent_posthoc.compute_ms": {
+    "new": 13.805,
+    "recorded": 12.206
+   },
+   "realtime_pooling.compute_ms": {
+    "new": 11.4665,
+    "recorded": 10.2925
+   }
+  },
+  "elapsed_s": 3.9,
+  "realtime_request_match": {
+   "mean": 0.302,
+   "sd": 0.0646,
+   "min": 0.2162,
+   "max": 0.4821
+  }
+ },
+ "recorded": {
+  "eli_v2_POI109": {
+   "period_type": "all",
+   "period": "all",
+   "n_nights": 604,
+   "eli": 0.03501,
+   "ci": [
+    0.02716,
+    0.04328
+   ],
+   "venue_excess": 3272508,
+   "neighbour_excess": 114578,
+   "per_night_median": 0.02955,
+   "low_n": false,
+   "venue_by_station": {
+    "종합운동장(2)": {
+     "excess": 3122008,
+     "share": 0.954
+    },
+    "종합운동장(9)": {
+     "excess": 150500,
+     "share": 0.046
+    }
+   }
+  },
+  "eli_v2_POI127": {
+   "period_type": "all",
+   "period": "all",
+   "n_nights": 261,
+   "eli": 0.0037,
+   "ci": [
+    0.0025,
+    0.00527
+   ],
+   "venue_excess": 1044317,
+   "neighbour_excess": 3863,
+   "per_night_median": 0.00236,
+   "low_n": false,
+   "venue_by_station": {
+    "올림픽공원(5)": {
+     "excess": 284131,
+     "share": 0.2721
+    },
+    "몽촌토성(8)": {
+     "excess": 11972,
+     "share": 0.0115
+    },
+    "올림픽공원(9)": {
+     "excess": 740584,
+     "share": 0.7092
+    },
+    "한성백제(9)": {
+     "excess": 7630,
+     "share": 0.0073
+    }
+   }
+  },
+  "eli_dest_POI109": {
+   "period_type": "all",
+   "period": "all",
+   "n_nights": 604,
+   "eli": 0.00231,
+   "ci": [
+    1e-05,
+    0.00401
+   ],
+   "venue_excess": 3272508,
+   "neighbour_excess": 7563,
+   "per_night_median": 0.00157,
+   "low_n": false,
+   "venue_by_station": {
+    "종합운동장(2)": {
+     "excess": 3122008,
+     "share": 0.954
+    },
+    "종합운동장(9)": {
+     "excess": 150500,
+     "share": 0.046
+    }
+   }
+  },
+  "placebo_POI109": {
+   "n_nights": 463,
+   "mean_neighbour_excess_per_night": 27.6,
+   "placebo_eli": 0.0051,
+   "ci": [
+    0.00204,
+    0.00858
+   ]
+  },
+  "detector_calendar_check": {
+   "calendar_nights": 535,
+   "detected_nights": 607,
+   "both": 430,
+   "recall": 0.804,
+   "precision_lower_bound": 0.708
+  },
+  "event_night_forecast_validation": {
+   "train": 2024,
+   "valid": 2025,
+   "model": "logit_C0.03",
+   "auc": 0.8404,
+   "precision": 0.6159,
+   "recall": 0.569,
+   "average_precision": 0.6083,
+   "threshold_f1": 0.34,
+   "precision_at_f1": 0.5837,
+   "recall_at_f1": 0.6873
+  },
+  "rr_event_all_primary": {
+   "n": 604,
+   "median": 0.7839,
+   "mean": 0.8138,
+   "p10": 0.5978,
+   "p90": 0.9601,
+   "sd_log": 0.2331,
+   "sd_log_robust": 0.1301,
+   "effect": -0.05,
+   "nights_per_arm": 325,
+   "nights_per_arm_robust": 102
+  },
+  "alley_model": {
+   "n_samples": 1566,
+   "cv_r2_mean": 0.5358,
+   "cv_r2_std": 0.0579,
+   "cv_mae_mean": 0.0332,
+   "baseline_mae_mean_predictor": 0.0546,
+   "ridge_cv_r2_mean": 0.4579,
+   "persistence_r2_prev_year_reference": 0.7411
+  },
+  "frontier_model_cv": {
+   "q10": {
+    "pinball": 0.00618,
+    "pinball_constant_baseline": 0.00895,
+    "skill": 0.31,
+    "fold_pinball": [
+     0.00624,
+     0.00645,
+     0.00617,
+     0.00666,
+     0.00536
+    ]
+   },
+   "q50": {
+    "pinball": 0.01558,
+    "pinball_constant_baseline": 0.02688,
+    "skill": 0.4205,
+    "fold_pinball": [
+     0.015,
+     0.01583,
+     0.0162,
+     0.01716,
+     0.01393
+    ]
+   },
+   "q90": {
+    "pinball": 0.00949,
+    "pinball_constant_baseline": 0.01527,
+    "skill": 0.3789,
+    "fold_pinball": [
+     0.00848,
+     0.00962,
+     0.00972,
+     0.01081,
+     0.00888
+    ]
+   },
+   "coverage_q90_raw": 0.8742,
+   "coverage_q90_raw_fold_sd": 0.0212,
+   "coverage_q90_calibrated": 0.8985,
+   "coverage_q90_calibrated_fold_sd": 0.0172,
+   "coverage_q50_raw": 0.516,
+   "coverage_q10_raw": 0.1488,
+   "interval80_coverage_raw": 0.7254,
+   "interval80_coverage_calibrated": 0.802,
+   "interval80_mean_width_raw": 0.1039,
+   "quantile_crossing_rate_before_fix": 0.0319,
+   "conformal_offset_q90": 0.0066,
+   "conformal_offset_interval80": 0.00367
+  }
+ }
+}

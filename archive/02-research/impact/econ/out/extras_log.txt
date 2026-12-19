@@ -1,0 +1,133 @@
+{
+ "equity_a3": {
+  "ev-001|0.03": {
+   "gini_base": 0.97,
+   "gini_nchalo": 0.929,
+   "below_median_share": 1.0
+  },
+  "ev-002|0.03": {
+   "gini_base": 0.964,
+   "gini_nchalo": 0.869,
+   "below_median_share": 1.0
+  }
+ },
+ "safety": {
+  "nights_queue_gt2000": 17,
+  "nights_queue_gt4000": 1,
+  "assumed_p_per_night": [
+   1e-05,
+   0.0001
+  ],
+  "assumed_loss_won": [
+   2000000000.0,
+   10000000000.0
+  ],
+  "expected_loss_base_won": [
+   340000.0,
+   17000000.0
+  ],
+  "reduction_by_scenario_won": {
+   "0.01": [
+    26964.906271532887,
+    1348245.3135766443
+   ],
+   "0.03": [
+    71932.99313819496,
+    3596649.6569097484
+   ],
+   "0.05": [
+    113633.07369051839,
+    5681653.684525919
+   ],
+   "0.10": [
+    191728.29380594727,
+    9586414.690297363
+   ],
+   "0.20": [
+    280911.40749487485,
+    14045570.374743743
+   ]
+  },
+  "note": "확률·손실은 근거 없는 가정이라 본 편익(B/C)에 넣지 않는다. 경계 계산은 '넣어도 결론이 바뀌지 않는다'를 보이기 위한 것"
+ },
+ "cmp": {
+  "cached_gfbr_benchmark": {
+   "built_at": "2026-11-24T15:54:31+09:00",
+   "avg_saving_won": 6691.8,
+   "match_rate_adopters": 0.7198
+  },
+  "live_same_condition": {
+   "window": [
+    "2026-11-24T16:13:20",
+    "2026-11-24T16:14:40"
+   ],
+   "avg_saving_won": 5915.5,
+   "match_rate_adopters": 0.6055260923601106,
+   "station_peak_pct": -0.2299,
+   "seeds": 20
+  },
+  "externality_cache": {
+   "built_at": "2026-11-24T15:54:26+09:00",
+   "events": {
+    "ev-002": {
+     "title": "[샘플] 아이돌 연말 콘서트 1일차",
+     "attendance": 11000,
+     "social_cost_baseline": 3920822,
+     "social_cost_nchalo_a30": 2920755,
+     "E_ref_won": 700,
+     "simulate_delta": {
+      "anchor_peak_pct": -0.157,
+      "station_peak_15min_pct": -0.234,
+      "people_station_peak_15min": -990
+     },
+     "target_peak_cut": 0.234,
+     "pigouvian_budget": null,
+     "pigouvian_social_cost": null,
+     "pigouvian_shift": null,
+     "heuristic_budget": 6866024,
+     "heuristic_social_cost": 2811323,
+     "heuristic_shift": 0.344
+    },
+    "ev-005": {
+     "title": "[샘플] 석촌호수 크리스마스 빛축제",
+     "attendance": 30000,
+     "social_cost_baseline": 172404013,
+     "social_cost_nchalo_a30": 42722044,
+     "E_ref_won": 24400,
+     "simulate_delta": {
+      "anchor_peak_pct": -0.132,
+      "station_peak_15min_pct": -0.234,
+      "people_station_peak_15min": -2700
+     },
+     "target_peak_cut": 0.234,
+     "pigouvian_budget": 17292000,
+     "pigouvian_social_cost": 49443566,
+     "pigouvian_shift": 0.19,
+     "heuristic_budget": 67906800,
+     "heuristic_social_cost": 39641387,
+     "heuristic_shift": 0.556
+    },
+    "ev-001": {
+     "title": "[샘플] 연말 K-POP 단독 콘서트",
+     "attendance": 15000,
+     "social_cost_baseline": 103147071,
+     "social_cost_nchalo_a30": 28800799,
+     "E_ref_won": 23500,
+     "simulate_delta": {
+      "anchor_peak_pct": -0.079,
+      "station_peak_15min_pct": -0.234,
+      "people_station_peak_15min": -1350
+     },
+     "target_peak_cut": null,
+     "pigouvian_budget": null,
+     "pigouvian_social_cost": null,
+     "pigouvian_shift": null,
+     "heuristic_budget": null,
+     "heuristic_social_cost": null,
+     "heuristic_shift": null
+    }
+   },
+   "note": "최종 엔진(23ee441) 재생성 캐시. 브리핑의 545만 vs 653만(13:07), 570만 vs 610만(14:11)은 모두 갱신됨. pigouvian 이 None 이면 그 행사에서 격자 안 피구 할인으로 목표 피크 감소를 못 맞춘 것"
+  }
+ }
+}

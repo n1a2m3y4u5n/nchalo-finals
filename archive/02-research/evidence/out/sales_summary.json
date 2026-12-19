@@ -1,0 +1,102 @@
+{
+ "1km_골목상권": {
+  "n_adjacent": 7,
+  "adjacent_median": 0.1359892943233733,
+  "adjacent_sales_weighted": 0.1418736123255475,
+  "seoul_median": 0.10887036460804844,
+  "seoul_n": 1030,
+  "adjacent_median_pct_rank": 61.55339805825243,
+  "share_of_adjacent_above_seoul_median": 0.5714285714285714,
+  "mannwhitney_p": 0.9760978625742988
+ },
+ "1km_발달상권": {
+  "n_adjacent": 4,
+  "adjacent_median": 0.1012432989537921,
+  "adjacent_sales_weighted": 0.12473795559819503,
+  "seoul_median": 0.09947961518776645,
+  "seoul_n": 249,
+  "adjacent_median_pct_rank": 50.602409638554214,
+  "share_of_adjacent_above_seoul_median": 0.5,
+  "mannwhitney_p": 0.7280859167085593
+ },
+ "1500m_골목상권": {
+  "n_adjacent": 28,
+  "adjacent_median": 0.1137740157947615,
+  "adjacent_sales_weighted": 0.1375090390585264,
+  "seoul_median": 0.10887036460804844,
+  "seoul_n": 1030,
+  "adjacent_median_pct_rank": 52.03883495145631,
+  "share_of_adjacent_above_seoul_median": 0.5357142857142857,
+  "mannwhitney_p": 0.7805652300731069
+ },
+ "1500m_발달상권": {
+  "n_adjacent": 14,
+  "adjacent_median": 0.06981019489210044,
+  "adjacent_sales_weighted": 0.09918127940305156,
+  "seoul_median": 0.09947961518776645,
+  "seoul_n": 249,
+  "adjacent_median_pct_rank": 30.120481927710845,
+  "share_of_adjacent_above_seoul_median": 0.2857142857142857,
+  "mannwhitney_p": 0.08669240125048625
+ },
+ "1km_fnb_골목상권": {
+  "n_adjacent": 7,
+  "adjacent_median": 0.14525019073770187,
+  "adjacent_sales_weighted": 0.17929944556310903,
+  "seoul_median": 0.15164245161901896,
+  "seoul_n": 964,
+  "adjacent_median_pct_rank": 47.9253112033195,
+  "share_of_adjacent_above_seoul_median": 0.42857142857142855,
+  "mannwhitney_p": 0.7664512446462919
+ },
+ "1km_fnb_발달상권": {
+  "n_adjacent": 4,
+  "adjacent_median": 0.15735879164962246,
+  "adjacent_sales_weighted": 0.21103632491303603,
+  "seoul_median": 0.1777782052616004,
+  "seoul_n": 249,
+  "adjacent_median_pct_rank": 40.16064257028113,
+  "share_of_adjacent_above_seoul_median": 0.5,
+  "mannwhitney_p": 0.6217318788158273
+ },
+ "seoul_골목상권_weighted_night_share": 0.12194660104635963,
+ "seoul_발달상권_weighted_night_share": 0.11429486951946569,
+ "seoul_전통시장_weighted_night_share": 0.07396930140349456,
+ "seoul_관광특구_weighted_night_share": 0.11663419182762154,
+ "seoul_all_weighted_night_share": 0.10934840415276972,
+ "annual2025_1km_골목상권": {
+  "n_adjacent": 7,
+  "adjacent_median": 0.1511651989668229,
+  "seoul_median": 0.1133537678929644,
+  "adjacent_median_pct_rank": 64.87006737247353
+ },
+ "annual2025_1km_발달상권": {
+  "n_adjacent": 4,
+  "adjacent_median": 0.1033901578570513,
+  "seoul_median": 0.0976453709849062,
+  "adjacent_median_pct_rank": 51.80722891566265
+ },
+ "spearman_dist_vs_night_alley_within5km": {
+  "rho": -0.011577424935835405,
+  "p": 0.8114604577361658,
+  "n": 427
+ },
+ "season_lift_2024_type_median": {
+  "골목상권": 1.052670672492695,
+  "관광특구": 1.0029515586885431,
+  "발달상권": 1.0038119066617432,
+  "전통시장": 1.0441231996973226
+ },
+ "season_lift_2024_focus_median_pct": 45.38152610441767,
+ "season_lift_2024_focus_share_above_type_median": 0.38461538461538464,
+ "season_lift_2024_focus_n": 13,
+ "season_lift_2025_type_median": {
+  "골목상권": 1.0626944901961355,
+  "관광특구": 1.0331039685172216,
+  "발달상권": 1.013438956132494,
+  "전통시장": 1.0449821171350906
+ },
+ "season_lift_2025_focus_median_pct": 41.44144144144144,
+ "season_lift_2025_focus_share_above_type_median": 0.15384615384615385,
+ "season_lift_2025_focus_n": 13
+}

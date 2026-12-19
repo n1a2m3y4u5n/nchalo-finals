@@ -1,0 +1,20 @@
+{
+ "theory_queue_vickrey.json": {
+  "ok": true,
+  "max_abs_diff": 0.0,
+  "n_diff_leaves": 0,
+  "seconds": 1
+ },
+ "theory_shareability.json": {
+  "ok": true,
+  "max_abs_diff": 0.0,
+  "n_diff_leaves": 0,
+  "seconds": 6
+ },
+ "power.json": {
+  "ok": true,
+  "max_abs_diff": 0.0,
+  "n_diff_leaves": 0,
+  "seconds": 5
+ }
+}
