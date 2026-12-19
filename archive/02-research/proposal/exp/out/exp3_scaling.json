@@ -1,0 +1,369 @@
+{
+ "machine": {
+  "python": "3.12.10",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 198 Stepping 2, GenuineIntel",
+  "engine_import_ms": 5.2
+ },
+ "plan_packages": {
+  "event": "ev-005",
+  "attendance": 30000,
+  "cold_ms": 984.359800000675,
+  "n": 10,
+  "p50_ms": 66.98294999659993,
+  "p95_ms": 79.93678498751248,
+  "min_ms": 66.11920002615079,
+  "max_ms": 90.08279998670332,
+  "n_packages": 3
+ },
+ "cluster": {
+  "rows": [
+   {
+    "N": 100,
+    "n": 5,
+    "p50_ms": 2.4507000052835792,
+    "p95_ms": 2.7794400055427104,
+    "min_ms": 2.3778000031597912,
+    "max_ms": 2.833300008205697,
+    "groups": 37,
+    "group_size_mean": 2.7027027027027026
+   },
+   {
+    "N": 500,
+    "n": 5,
+    "p50_ms": 23.736500006634742,
+    "p95_ms": 24.57249999861233,
+    "min_ms": 23.57799999299459,
+    "max_ms": 24.71309999236837,
+    "groups": 155,
+    "group_size_mean": 3.225806451612903
+   },
+   {
+    "N": 1000,
+    "n": 5,
+    "p50_ms": 58.925599994836375,
+    "p95_ms": 59.5123200037051,
+    "min_ms": 58.65789999370463,
+    "max_ms": 59.53490000683814,
+    "groups": 294,
+    "group_size_mean": 3.401360544217687
+   },
+   {
+    "N": 3000,
+    "n": 3,
+    "p50_ms": 339.78209999622777,
+    "p95_ms": 381.75000000046566,
+    "min_ms": 311.3020999880973,
+    "max_ms": 386.41310000093654,
+    "groups": 862,
+    "group_size_mean": 3.480278422273782
+   },
+   {
+    "N": 10000,
+    "n": 3,
+    "p50_ms": 2091.38910000911,
+    "p95_ms": 2106.8687400082126,
+    "min_ms": 2015.129799983697,
+    "max_ms": 2108.588700008113,
+    "groups": 2817,
+    "group_size_mean": 3.549875754348598
+   }
+  ],
+  "loglog_slope": 1.46804502512933
+ },
+ "dispatch_one_package_worst_case": {
+  "rows": [
+   {
+    "N": 100,
+    "n": 3,
+    "p50_ms": 4.748999985167757,
+    "p95_ms": 4.7844599932432175,
+    "min_ms": 4.694300005212426,
+    "max_ms": 4.788399994140491,
+    "assigned": 100,
+    "groups": 42
+   },
+   {
+    "N": 500,
+    "n": 3,
+    "p50_ms": 30.870000016875565,
+    "p95_ms": 30.94857001269702,
+    "min_ms": 30.55959998164326,
+    "max_ms": 30.957300012232736,
+    "assigned": 500,
+    "groups": 187
+   },
+   {
+    "N": 1000,
+    "n": 3,
+    "p50_ms": 77.4710999976378,
+    "p95_ms": 98.10495000565425,
+    "min_ms": 75.37629999569617,
+    "max_ms": 100.39760000654496,
+    "assigned": 1000,
+    "groups": 370
+   },
+   {
+    "N": 3000,
+    "n": 1,
+    "p50_ms": 589.2850999953225,
+    "p95_ms": 589.2850999953225,
+    "min_ms": 589.2850999953225,
+    "max_ms": 589.2850999953225,
+    "assigned": 3000,
+    "groups": 1123
+   },
+   {
+    "N": 10000,
+    "n": 1,
+    "p50_ms": 5024.424000002909,
+    "p95_ms": 5024.424000002909,
+    "min_ms": 5024.424000002909,
+    "max_ms": 5024.424000002909,
+    "assigned": 10000,
+    "groups": 3625
+   }
+  ],
+  "loglog_slope": 1.5255379182997162
+ },
+ "simulate_end_to_end": {
+  "n_users_agents": 5000,
+  "rows": [
+   {
+    "buyers_target": 100,
+    "followers_last": 79,
+    "rounds": 2,
+    "n": 3,
+    "p50_ms": 577.0790000096895,
+    "p95_ms": 648.7918099854141,
+    "min_ms": 377.80439999187365,
+    "max_ms": 656.7598999827169
+   },
+   {
+    "buyers_target": 500,
+    "followers_last": 338,
+    "rounds": 2,
+    "n": 3,
+    "p50_ms": 692.1166999964043,
+    "p95_ms": 696.3222200109158,
+    "min_ms": 648.2802999962587,
+    "max_ms": 696.7895000125282
+   },
+   {
+    "buyers_target": 1000,
+    "followers_last": 717,
+    "rounds": 4,
+    "n": 3,
+    "p50_ms": 1160.915999993449,
+    "p95_ms": 1327.7662800130202,
+    "min_ms": 1119.2244999983814,
+    "max_ms": 1346.3052000151947
+   },
+   {
+    "buyers_target": 3000,
+    "followers_last": 2023,
+    "rounds": 6,
+    "n": 3,
+    "p50_ms": 2797.703399992315,
+    "p95_ms": 3007.6213800086407,
+    "min_ms": 2795.991699997103,
+    "max_ms": 3030.9456000104547
+   },
+   {
+    "buyers_target": 5000,
+    "followers_last": 2060,
+    "rounds": 6,
+    "n": 3,
+    "p50_ms": 5201.926800014917,
+    "p95_ms": 5311.084649999975,
+    "min_ms": 5029.754399991361,
+    "max_ms": 5323.213299998315
+   }
+  ],
+  "note": "에이전트 5,000명(=3만 명 ÷ 6) 고정, 이용률로 구매자 수 조절. 기존·N차로 두 시나리오 + 지표 계산 포함"
+ },
+ "plan_exit_waves": {
+  "rows": [
+   {
+    "venue": "POI120",
+    "attendance": 30000,
+    "sections": 4,
+    "n": 5,
+    "p50_ms": 21.49670000653714,
+    "p95_ms": 23.21614000829868,
+    "min_ms": 19.747299986192957,
+    "max_ms": 23.40810000896454,
+    "reduction": {
+     "queue_max_pct": 0.795,
+     "queue_mean_pct": 0.803,
+     "avg_wait_pct": 0.799,
+     "queue_max_pct_expected": 0.513,
+     "queue_mean_pct_expected": 0.527
+    }
+   },
+   {
+    "venue": "POI120",
+    "attendance": 30000,
+    "sections": 5,
+    "n": 5,
+    "p50_ms": 33.108599978731945,
+    "p95_ms": 33.40208001318388,
+    "min_ms": 31.735399999888614,
+    "max_ms": 33.439000020734966,
+    "reduction": {
+     "queue_max_pct": 0.855,
+     "queue_mean_pct": 0.862,
+     "avg_wait_pct": 0.858,
+     "queue_max_pct_expected": 0.528,
+     "queue_mean_pct_expected": 0.541
+    }
+   },
+   {
+    "venue": "POI120",
+    "attendance": 30000,
+    "sections": 6,
+    "n": 5,
+    "p50_ms": 34.94369998225011,
+    "p95_ms": 35.33494000439532,
+    "min_ms": 33.836099988548085,
+    "max_ms": 35.4321000049822,
+    "reduction": {
+     "queue_max_pct": 0.902,
+     "queue_mean_pct": 0.931,
+     "avg_wait_pct": 0.924,
+     "queue_max_pct_expected": 0.548,
+     "queue_mean_pct_expected": 0.599
+    }
+   },
+   {
+    "venue": "POI120",
+    "attendance": 30000,
+    "sections": 7,
+    "n": 5,
+    "p50_ms": 39.921199990203604,
+    "p95_ms": 40.36628000321798,
+    "min_ms": 39.61259999778122,
+    "max_ms": 40.462000004481524,
+    "reduction": {
+     "queue_max_pct": 0.913,
+     "queue_mean_pct": 0.927,
+     "avg_wait_pct": 0.927,
+     "queue_max_pct_expected": 0.565,
+     "queue_mean_pct_expected": 0.596
+    }
+   },
+   {
+    "venue": "POI120",
+    "attendance": 30000,
+    "sections": 8,
+    "n": 5,
+    "p50_ms": 52.12680000113323,
+    "p95_ms": 54.23187999986112,
+    "min_ms": 40.07699998328462,
+    "max_ms": 54.40039999666624,
+    "reduction": {
+     "queue_max_pct": 0.926,
+     "queue_mean_pct": 0.935,
+     "avg_wait_pct": 0.934,
+     "queue_max_pct_expected": 0.564,
+     "queue_mean_pct_expected": 0.579
+    }
+   },
+   {
+    "venue": "POI109",
+    "attendance": 11000,
+    "sections": 4,
+    "n": 5,
+    "p50_ms": 17.821599991293624,
+    "p95_ms": 18.225839996011928,
+    "min_ms": 17.3744999920018,
+    "max_ms": 18.31129999482073,
+    "reduction": {
+     "queue_max_pct": 0.964,
+     "queue_mean_pct": 0.972,
+     "avg_wait_pct": 0.973,
+     "queue_max_pct_expected": 0.566,
+     "queue_mean_pct_expected": 0.529
+    }
+   },
+   {
+    "venue": "POI109",
+    "attendance": 11000,
+    "sections": 5,
+    "n": 5,
+    "p50_ms": 22.25239999825135,
+    "p95_ms": 22.447780024958774,
+    "min_ms": 22.064800024963915,
+    "max_ms": 22.47010002611205,
+    "reduction": {
+     "queue_max_pct": 0.975,
+     "queue_mean_pct": 0.995,
+     "avg_wait_pct": 0.991,
+     "queue_max_pct_expected": 0.568,
+     "queue_mean_pct_expected": 0.572
+    }
+   },
+   {
+    "venue": "POI109",
+    "attendance": 11000,
+    "sections": 6,
+    "n": 5,
+    "p50_ms": 26.61089997855015,
+    "p95_ms": 26.84719999670051,
+    "min_ms": 26.45570001914166,
+    "max_ms": 26.892199995927513,
+    "reduction": {
+     "queue_max_pct": 0.947,
+     "queue_mean_pct": 0.978,
+     "avg_wait_pct": 0.973,
+     "queue_max_pct_expected": 0.478,
+     "queue_mean_pct_expected": 0.514
+    }
+   },
+   {
+    "venue": "POI109",
+    "attendance": 11000,
+    "sections": 7,
+    "n": 5,
+    "p50_ms": 31.341300025815144,
+    "p95_ms": 31.70848000445403,
+    "min_ms": 24.927199992816895,
+    "max_ms": 31.785800005309284,
+    "reduction": {
+     "queue_max_pct": 0.907,
+     "queue_mean_pct": 0.923,
+     "avg_wait_pct": 0.919,
+     "queue_max_pct_expected": 0.451,
+     "queue_mean_pct_expected": 0.439
+    }
+   },
+   {
+    "venue": "POI109",
+    "attendance": 11000,
+    "sections": 8,
+    "n": 5,
+    "p50_ms": 30.560400016838685,
+    "p95_ms": 30.815339990658686,
+    "min_ms": 30.366000020876527,
+    "max_ms": 30.866699991747737,
+    "reduction": {
+     "queue_max_pct": 0.961,
+     "queue_mean_pct": 0.976,
+     "avg_wait_pct": 0.973,
+     "queue_max_pct_expected": 0.483,
+     "queue_mean_pct_expected": 0.499
+    }
+   }
+  ]
+ },
+ "pigouvian_discount": {
+  "event": "ev-002",
+  "table_rows": 648,
+  "doc_load_ms": 0.08279999019578099,
+  "n": 324,
+  "p50_ms": 0.08299999171867967,
+  "p95_ms": 0.08720999467186628,
+  "min_ms": 0.05360000068321824,
+  "max_ms": 0.2784999960567802
+ }
+}

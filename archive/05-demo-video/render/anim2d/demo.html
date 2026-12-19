@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>Anim2D demo</title>
+<style>
+html,body{margin:0;background:#F8F7F4}
+#stage{position:relative;width:1920px;height:1080px;overflow:hidden;background:#F8F7F4}
+#box{position:absolute;left:60px;top:240px;width:900px;height:600px}
+#lbl{position:absolute;right:60px;top:40px;font:700 28px 'IBM Plex Sans KR','Noto Sans KR',sans-serif;color:#8B95A1}
+</style></head><body>
+<div id="stage"><div id="box"></div><div id="lbl"></div></div>
+<script src="vendor/anime.umd.min.js"></script>
+<script src="lib.js"></script>
+<script src="hidden.js"></script>
+<script src="waves.js"></script>
+<script src="taste.js"></script>
+<script src="ticket.js"></script>
+<script src="transport.js"></script>
+<script src="kickboard.js"></script>
+<script>
+// ?v=name -> single vignette; otherwise all in sequence with 0.5s gaps.
+// window.render(t) is seek-based and deterministic; window.total = seconds.
+(function(){
+  const q=new URLSearchParams(location.search), only=q.get('v');
+  const order=['hidden','waves','taste','ticket','transport','kickboard'].filter(n=>window.Anim2D[n]&&(!only||only==='all'||only===n));
+  const box=document.getElementById('box'), lbl=document.getElementById('lbl');
+  const inst=[]; let T=0;
+  order.forEach(n=>{const d=document.createElement('div');d.style.cssText='position:absolute;inset:0;display:none';box.appendChild(d);
+    const m=window.Anim2D[n].mount(d);inst.push({n,d,m,t0:T});T+=m.duration+0.5;});
+  window.total=T-0.5;
+  window.mounts=inst;window.render=function(t){inst.forEach(i=>{const lt=t-i.t0,on=lt>=0&&lt<=i.m.duration+0.5;i.d.style.display=on?'block':'none';if(on){i.m.render(lt);lbl.textContent=i.n}});};
+  window.render(0); window.ready=true;
+})();
+</script></body></html>

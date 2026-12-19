@@ -1,0 +1,668 @@
+{
+ "experiment": "exp4 B @ adoption 5%",
+ "params": {
+  "area": "jamsil",
+  "event": "ev-002",
+  "n_users": 5000,
+  "adoption": 0.05,
+  "compliance": 1.0,
+  "seeds": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24
+  ]
+ },
+ "summary": {
+  "gfbr": {
+   "match_among_buyers": {
+    "mean": 77.54,
+    "lo": 76.21,
+    "hi": 78.87
+   },
+   "avg_saving_won": {
+    "mean": 7090.42,
+    "lo": 6968.57,
+    "hi": 7212.26
+   },
+   "station_peak_pct": {
+    "mean": -5.22,
+    "lo": -5.45,
+    "hi": -4.98
+   }
+  },
+  "independent_posthoc": {
+   "match_among_buyers": {
+    "mean": 56.53,
+    "lo": 54.75,
+    "hi": 58.31
+   },
+   "avg_saving_won": {
+    "mean": 5937.42,
+    "lo": 5818.87,
+    "hi": 6055.96
+   },
+   "station_peak_pct": {
+    "mean": -5.22,
+    "lo": -5.45,
+    "hi": -4.98
+   }
+  },
+  "realtime_pooling": {
+   "match_among_buyers": {
+    "mean": 34.0,
+    "lo": 32.0,
+    "hi": 35.99
+   },
+   "avg_saving_won": {
+    "mean": 5391.58,
+    "lo": 5290.08,
+    "hi": 5493.08
+   },
+   "station_peak_pct": {
+    "mean": -5.22,
+    "lo": -5.45,
+    "hi": -4.98
+   }
+  }
+ },
+ "per_seed": [
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -5.271739130434782,
+    "ride_match_rate_all": 2.58,
+    "match_among_buyers": 56.330000000000005,
+    "anchor_peak_pct": -2.974735126324368,
+    "avg_saving_won": 5604
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -5.271739130434782,
+    "ride_match_rate_all": 1.52,
+    "match_among_buyers": 33.19,
+    "anchor_peak_pct": -2.974735126324368,
+    "avg_saving_won": 5143
+   },
+   "gfbr": {
+    "station_peak_pct": -5.271739130434782,
+    "ride_match_rate_all": 3.36,
+    "match_among_buyers": 73.36,
+    "anchor_peak_pct": -2.078239608801956,
+    "avg_saving_won": 6803
+   },
+   "n_adopters": 229
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -4.817927170868347,
+    "ride_match_rate_all": 2.7199999999999998,
+    "match_among_buyers": 52.71,
+    "anchor_peak_pct": -3.500823723228995,
+    "avg_saving_won": 5433
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -4.817927170868347,
+    "ride_match_rate_all": 1.72,
+    "match_among_buyers": 33.33,
+    "anchor_peak_pct": -3.500823723228995,
+    "avg_saving_won": 5003
+   },
+   "gfbr": {
+    "station_peak_pct": -4.817927170868347,
+    "ride_match_rate_all": 4.16,
+    "match_among_buyers": 80.62,
+    "anchor_peak_pct": -3.1301482701812193,
+    "avg_saving_won": 6865
+   },
+   "n_adopters": 258
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -5.021598272138229,
+    "ride_match_rate_all": 2.8400000000000003,
+    "match_among_buyers": 53.38,
+    "anchor_peak_pct": -4.0232268768146,
+    "avg_saving_won": 5568
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -5.021598272138229,
+    "ride_match_rate_all": 1.66,
+    "match_among_buyers": 31.2,
+    "anchor_peak_pct": -4.0232268768146,
+    "avg_saving_won": 5058
+   },
+   "gfbr": {
+    "station_peak_pct": -5.021598272138229,
+    "ride_match_rate_all": 4.0,
+    "match_among_buyers": 75.19,
+    "anchor_peak_pct": -3.0692658647863955,
+    "avg_saving_won": 6567
+   },
+   "n_adopters": 266
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -4.703367183324425,
+    "ride_match_rate_all": 2.94,
+    "match_among_buyers": 61.25000000000001,
+    "anchor_peak_pct": -3.482179434657927,
+    "avg_saving_won": 5965
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -4.703367183324425,
+    "ride_match_rate_all": 2.0,
+    "match_among_buyers": 41.67,
+    "anchor_peak_pct": -3.482179434657927,
+    "avg_saving_won": 5687
+   },
+   "gfbr": {
+    "station_peak_pct": -4.703367183324425,
+    "ride_match_rate_all": 3.56,
+    "match_among_buyers": 74.17,
+    "anchor_peak_pct": -2.498975829578042,
+    "avg_saving_won": 6950
+   },
+   "n_adopters": 240
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -5.218855218855219,
+    "ride_match_rate_all": 3.0,
+    "match_among_buyers": 55.35,
+    "anchor_peak_pct": -3.957680250783699,
+    "avg_saving_won": 5780
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -5.218855218855219,
+    "ride_match_rate_all": 1.7000000000000002,
+    "match_among_buyers": 31.369999999999997,
+    "anchor_peak_pct": -3.957680250783699,
+    "avg_saving_won": 5124
+   },
+   "gfbr": {
+    "station_peak_pct": -5.218855218855219,
+    "ride_match_rate_all": 4.36,
+    "match_among_buyers": 80.44,
+    "anchor_peak_pct": -2.782131661442006,
+    "avg_saving_won": 6752
+   },
+   "n_adopters": 271
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -4.593453009503696,
+    "ride_match_rate_all": 2.82,
+    "match_among_buyers": 58.02,
+    "anchor_peak_pct": -3.559463986599665,
+    "avg_saving_won": 6409
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -4.593453009503696,
+    "ride_match_rate_all": 1.72,
+    "match_among_buyers": 35.39,
+    "anchor_peak_pct": -3.559463986599665,
+    "avg_saving_won": 5807
+   },
+   "gfbr": {
+    "station_peak_pct": -4.593453009503696,
+    "ride_match_rate_all": 3.5999999999999996,
+    "match_among_buyers": 74.07000000000001,
+    "anchor_peak_pct": -2.5544388609715245,
+    "avg_saving_won": 7393
+   },
+   "n_adopters": 243
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -5.670665212649945,
+    "ride_match_rate_all": 3.36,
+    "match_among_buyers": 59.150000000000006,
+    "anchor_peak_pct": -3.216726980297547,
+    "avg_saving_won": 5980
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -5.670665212649945,
+    "ride_match_rate_all": 1.76,
+    "match_among_buyers": 30.990000000000002,
+    "anchor_peak_pct": -3.216726980297547,
+    "avg_saving_won": 5577
+   },
+   "gfbr": {
+    "station_peak_pct": -5.670665212649945,
+    "ride_match_rate_all": 4.62,
+    "match_among_buyers": 81.34,
+    "anchor_peak_pct": -1.889827100924809,
+    "avg_saving_won": 7440
+   },
+   "n_adopters": 284
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -4.450261780104712,
+    "ride_match_rate_all": 2.76,
+    "match_among_buyers": 54.76,
+    "anchor_peak_pct": -3.220409870347135,
+    "avg_saving_won": 6293
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -4.450261780104712,
+    "ride_match_rate_all": 1.4000000000000001,
+    "match_among_buyers": 27.779999999999998,
+    "anchor_peak_pct": -3.220409870347135,
+    "avg_saving_won": 5488
+   },
+   "gfbr": {
+    "station_peak_pct": -4.450261780104712,
+    "ride_match_rate_all": 3.66,
+    "match_among_buyers": 72.61999999999999,
+    "anchor_peak_pct": -2.7185278126306986,
+    "avg_saving_won": 7148
+   },
+   "n_adopters": 252
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -5.167014613778706,
+    "ride_match_rate_all": 2.96,
+    "match_among_buyers": 61.41,
+    "anchor_peak_pct": -3.1706299541093035,
+    "avg_saving_won": 5933
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -5.167014613778706,
+    "ride_match_rate_all": 1.8800000000000001,
+    "match_among_buyers": 39.0,
+    "anchor_peak_pct": -3.1706299541093035,
+    "avg_saving_won": 5470
+   },
+   "gfbr": {
+    "station_peak_pct": -5.167014613778706,
+    "ride_match_rate_all": 3.84,
+    "match_among_buyers": 79.67,
+    "anchor_peak_pct": -2.002503128911139,
+    "avg_saving_won": 7025
+   },
+   "n_adopters": 241
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -5.647840531561462,
+    "ride_match_rate_all": 3.2,
+    "match_among_buyers": 61.07,
+    "anchor_peak_pct": -3.295362082994304,
+    "avg_saving_won": 6129
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -5.647840531561462,
+    "ride_match_rate_all": 1.4000000000000001,
+    "match_among_buyers": 26.72,
+    "anchor_peak_pct": -3.295362082994304,
+    "avg_saving_won": 5165
+   },
+   "gfbr": {
+    "station_peak_pct": -5.647840531561462,
+    "ride_match_rate_all": 4.1000000000000005,
+    "match_among_buyers": 78.24,
+    "anchor_peak_pct": -2.196908055329536,
+    "avg_saving_won": 7336
+   },
+   "n_adopters": 262
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -4.6789989118607185,
+    "ride_match_rate_all": 2.94,
+    "match_among_buyers": 58.57,
+    "anchor_peak_pct": -3.8015206082432975,
+    "avg_saving_won": 5714
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -4.6789989118607185,
+    "ride_match_rate_all": 1.5,
+    "match_among_buyers": 29.880000000000003,
+    "anchor_peak_pct": -3.8015206082432975,
+    "avg_saving_won": 5044
+   },
+   "gfbr": {
+    "station_peak_pct": -4.6789989118607185,
+    "ride_match_rate_all": 3.7800000000000002,
+    "match_among_buyers": 75.3,
+    "anchor_peak_pct": -3.161264505802321,
+    "avg_saving_won": 6613
+   },
+   "n_adopters": 251
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -4.296455424274973,
+    "ride_match_rate_all": 2.34,
+    "match_among_buyers": 56.8,
+    "anchor_peak_pct": -2.7364185110663986,
+    "avg_saving_won": 6160
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -4.296455424274973,
+    "ride_match_rate_all": 1.4200000000000002,
+    "match_among_buyers": 34.47,
+    "anchor_peak_pct": -2.7364185110663986,
+    "avg_saving_won": 5582
+   },
+   "gfbr": {
+    "station_peak_pct": -4.296455424274973,
+    "ride_match_rate_all": 3.2,
+    "match_among_buyers": 77.66999999999999,
+    "anchor_peak_pct": -1.8108651911468814,
+    "avg_saving_won": 7376
+   },
+   "n_adopters": 206
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -6.103286384976526,
+    "ride_match_rate_all": 2.96,
+    "match_among_buyers": 57.809999999999995,
+    "anchor_peak_pct": -2.7284001653575856,
+    "avg_saving_won": 6191
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -6.103286384976526,
+    "ride_match_rate_all": 1.46,
+    "match_among_buyers": 28.52,
+    "anchor_peak_pct": -2.7284001653575856,
+    "avg_saving_won": 5481
+   },
+   "gfbr": {
+    "station_peak_pct": -6.103286384976526,
+    "ride_match_rate_all": 3.92,
+    "match_among_buyers": 76.55999999999999,
+    "anchor_peak_pct": -1.7362546506821,
+    "avg_saving_won": 7266
+   },
+   "n_adopters": 256
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -4.5995670995671,
+    "ride_match_rate_all": 1.96,
+    "match_among_buyers": 47.57,
+    "anchor_peak_pct": -2.100494233937397,
+    "avg_saving_won": 5560
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -4.5995670995671,
+    "ride_match_rate_all": 1.3599999999999999,
+    "match_among_buyers": 33.01,
+    "anchor_peak_pct": -2.100494233937397,
+    "avg_saving_won": 5205
+   },
+   "gfbr": {
+    "station_peak_pct": -4.5995670995671,
+    "ride_match_rate_all": 3.02,
+    "match_among_buyers": 73.3,
+    "anchor_peak_pct": -1.2767710049423393,
+    "avg_saving_won": 6776
+   },
+   "n_adopters": 206
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -4.789781798829164,
+    "ride_match_rate_all": 2.34,
+    "match_among_buyers": 47.760000000000005,
+    "anchor_peak_pct": -3.2604209657449443,
+    "avg_saving_won": 5684
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -4.789781798829164,
+    "ride_match_rate_all": 1.46,
+    "match_among_buyers": 29.799999999999997,
+    "anchor_peak_pct": -3.2604209657449443,
+    "avg_saving_won": 5440
+   },
+   "gfbr": {
+    "station_peak_pct": -4.789781798829164,
+    "ride_match_rate_all": 3.58,
+    "match_among_buyers": 73.06,
+    "anchor_peak_pct": -2.228642179116797,
+    "avg_saving_won": 7163
+   },
+   "n_adopters": 245
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -5.48172757475083,
+    "ride_match_rate_all": 2.94,
+    "match_among_buyers": 58.099999999999994,
+    "anchor_peak_pct": -3.03275374039628,
+    "avg_saving_won": 5867
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -5.48172757475083,
+    "ride_match_rate_all": 1.6199999999999999,
+    "match_among_buyers": 32.019999999999996,
+    "anchor_peak_pct": -3.03275374039628,
+    "avg_saving_won": 5203
+   },
+   "gfbr": {
+    "station_peak_pct": -5.48172757475083,
+    "ride_match_rate_all": 4.04,
+    "match_among_buyers": 79.84,
+    "anchor_peak_pct": -2.1431459765467045,
+    "avg_saving_won": 6989
+   },
+   "n_adopters": 253
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -6.007442849548113,
+    "ride_match_rate_all": 3.1399999999999997,
+    "match_among_buyers": 54.33,
+    "anchor_peak_pct": -4.108463434675431,
+    "avg_saving_won": 5883
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -6.007442849548113,
+    "ride_match_rate_all": 2.3800000000000003,
+    "match_among_buyers": 41.18,
+    "anchor_peak_pct": -4.108463434675431,
+    "avg_saving_won": 5635
+   },
+   "gfbr": {
+    "station_peak_pct": -6.007442849548113,
+    "ride_match_rate_all": 4.6,
+    "match_among_buyers": 79.58,
+    "anchor_peak_pct": -2.9580936729663105,
+    "avg_saving_won": 7087
+   },
+   "n_adopters": 289
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -5.579171094580234,
+    "ride_match_rate_all": 3.42,
+    "match_among_buyers": 63.81,
+    "anchor_peak_pct": -3.852526926263463,
+    "avg_saving_won": 6210
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -5.579171094580234,
+    "ride_match_rate_all": 2.36,
+    "match_among_buyers": 44.03,
+    "anchor_peak_pct": -3.852526926263463,
+    "avg_saving_won": 5663
+   },
+   "gfbr": {
+    "station_peak_pct": -5.579171094580234,
+    "ride_match_rate_all": 4.3,
+    "match_among_buyers": 80.22,
+    "anchor_peak_pct": -3.3140016570008286,
+    "avg_saving_won": 7110
+   },
+   "n_adopters": 268
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -5.119643850862548,
+    "ride_match_rate_all": 2.8400000000000003,
+    "match_among_buyers": 59.660000000000004,
+    "anchor_peak_pct": -3.740949316170555,
+    "avg_saving_won": 6194
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -5.119643850862548,
+    "ride_match_rate_all": 1.58,
+    "match_among_buyers": 33.19,
+    "anchor_peak_pct": -3.740949316170555,
+    "avg_saving_won": 5200
+   },
+   "gfbr": {
+    "station_peak_pct": -5.119643850862548,
+    "ride_match_rate_all": 3.7600000000000002,
+    "match_among_buyers": 78.99000000000001,
+    "anchor_peak_pct": -2.735317779565567,
+    "avg_saving_won": 7449
+   },
+   "n_adopters": 238
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -6.384120171673819,
+    "ride_match_rate_all": 2.82,
+    "match_among_buyers": 50.72,
+    "anchor_peak_pct": -2.9925187032418954,
+    "avg_saving_won": 5711
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -6.384120171673819,
+    "ride_match_rate_all": 1.92,
+    "match_among_buyers": 34.53,
+    "anchor_peak_pct": -2.9925187032418954,
+    "avg_saving_won": 5447
+   },
+   "gfbr": {
+    "station_peak_pct": -6.384120171673819,
+    "ride_match_rate_all": 4.14,
+    "match_among_buyers": 74.46000000000001,
+    "anchor_peak_pct": -1.8703241895261846,
+    "avg_saving_won": 6863
+   },
+   "n_adopters": 278
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -5.063291139240507,
+    "ride_match_rate_all": 2.98,
+    "match_among_buyers": 59.13,
+    "anchor_peak_pct": -3.4152436484798,
+    "avg_saving_won": 6001
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -5.063291139240507,
+    "ride_match_rate_all": 1.9,
+    "match_among_buyers": 37.7,
+    "anchor_peak_pct": -3.4152436484798,
+    "avg_saving_won": 5376
+   },
+   "gfbr": {
+    "station_peak_pct": -5.063291139240507,
+    "ride_match_rate_all": 3.9800000000000004,
+    "match_among_buyers": 78.97,
+    "anchor_peak_pct": -2.2907122032486464,
+    "avg_saving_won": 7107
+   },
+   "n_adopters": 252
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -5.137912385073013,
+    "ride_match_rate_all": 3.0,
+    "match_among_buyers": 60.0,
+    "anchor_peak_pct": -3.1327287716405605,
+    "avg_saving_won": 5830
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -5.137912385073013,
+    "ride_match_rate_all": 2.0,
+    "match_among_buyers": 40.0,
+    "anchor_peak_pct": -3.1327287716405605,
+    "avg_saving_won": 5540
+   },
+   "gfbr": {
+    "station_peak_pct": -5.137912385073013,
+    "ride_match_rate_all": 4.16,
+    "match_among_buyers": 83.2,
+    "anchor_peak_pct": -2.225886232481451,
+    "avg_saving_won": 7154
+   },
+   "n_adopters": 250
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -6.0606060606060606,
+    "ride_match_rate_all": 2.74,
+    "match_among_buyers": 51.31,
+    "anchor_peak_pct": -3.2064128256513027,
+    "avg_saving_won": 5870
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -6.0606060606060606,
+    "ride_match_rate_all": 1.52,
+    "match_among_buyers": 28.46,
+    "anchor_peak_pct": -3.2064128256513027,
+    "avg_saving_won": 5273
+   },
+   "gfbr": {
+    "station_peak_pct": -6.0606060606060606,
+    "ride_match_rate_all": 4.18,
+    "match_among_buyers": 78.28,
+    "anchor_peak_pct": -2.244488977955912,
+    "avg_saving_won": 7145
+   },
+   "n_adopters": 267
+  },
+  {
+   "independent_posthoc": {
+    "station_peak_pct": -5.3792361484669176,
+    "ride_match_rate_all": 3.06,
+    "match_among_buyers": 57.74,
+    "anchor_peak_pct": -3.572895277207392,
+    "avg_saving_won": 6529
+   },
+   "realtime_pooling": {
+    "station_peak_pct": -5.3792361484669176,
+    "ride_match_rate_all": 2.04,
+    "match_among_buyers": 38.49,
+    "anchor_peak_pct": -3.572895277207392,
+    "avg_saving_won": 5787
+   },
+   "gfbr": {
+    "station_peak_pct": -5.3792361484669176,
+    "ride_match_rate_all": 4.34,
+    "match_among_buyers": 81.89,
+    "anchor_peak_pct": -2.42299794661191,
+    "avg_saving_won": 7793
+   },
+   "n_adopters": 265
+  }
+ ],
+ "runtime_sec": 25.6
+}

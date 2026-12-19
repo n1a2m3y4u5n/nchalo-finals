@@ -1,0 +1,373 @@
+{
+ "M1_peak_hour": {
+  "n_nights": 478,
+  "sd_log_raw": 0.7132758424972034,
+  "sd_log_calendar": 0.6024933531085124,
+  "sd_log_with_arrival_cov": 0.4433485867252839,
+  "sd_log_21_23_with_cov": 0.46977588003532705,
+  "R2_with_cov": 0.6298536706240689,
+  "arrival_slope": 0.8300124514675458,
+  "nights_per_arm": {
+   "0.01": {
+    "nights_per_arm_raw": 79067,
+    "nights_per_arm_calendar": 56414,
+    "nights_per_arm_with_arrival_cov": 30547
+   },
+   "0.02": {
+    "nights_per_arm_raw": 19568,
+    "nights_per_arm_calendar": 13962,
+    "nights_per_arm_with_arrival_cov": 7560
+   },
+   "0.03": {
+    "nights_per_arm_raw": 8609,
+    "nights_per_arm_calendar": 6142,
+    "nights_per_arm_with_arrival_cov": 3326
+   },
+   "0.05": {
+    "nights_per_arm_raw": 3036,
+    "nights_per_arm_calendar": 2166,
+    "nights_per_arm_with_arrival_cov": 1173
+   },
+   "0.10": {
+    "nights_per_arm_raw": 720,
+    "nights_per_arm_calendar": 514,
+    "nights_per_arm_with_arrival_cov": 278
+   },
+   "0.15": {
+    "nights_per_arm_raw": 303,
+    "nights_per_arm_calendar": 216,
+    "nights_per_arm_with_arrival_cov": 117
+   },
+   "0.20": {
+    "nights_per_arm_raw": 161,
+    "nights_per_arm_calendar": 115,
+    "nights_per_arm_with_arrival_cov": 62
+   }
+  },
+  "mde_by_nights_per_arm": {
+   "15": 0.3646270111288311,
+   "30": 0.2743615415300996,
+   "60": 0.20289712779894664,
+   "100": 0.16109388101784639,
+   "140": 0.13796276854085732
+  },
+  "label": "실측 OA-12921 (2023~2025 잠실 감지 밤, 서지 ≥ 2,000)"
+ },
+ "M1b_return_ratio": {
+  "definition": "log(행사장 역 18~25시 승차 ÷ 15~21시 하차), 같은 밤",
+  "sd_log_all_events": 0.2021945681060476,
+  "n_all": 478,
+  "sd_log_kbo_weekday": 0.06168259294162434,
+  "n_kbo_weekday": 251,
+  "sd_log_peak_over_arrivals_kbo": 0.256490452360413,
+  "nights_per_arm_5pct_kbo": 23,
+  "nights_per_arm_5pct_all": 244,
+  "nights_per_arm_by_adoption": {
+   "0.010": {
+    "effect_rr": 0.0077099395707439,
+    "nights_per_arm_kbo": 998,
+    "nights_per_arm_all_events": 10705,
+    "effect_rr_concert": 0.0077131540546173,
+    "effect_rr_kobe": 0.0045738045738046,
+    "nights_per_arm_kbo_kobe": 2842
+   },
+   "0.020": {
+    "effect_rr": 0.0150375939849622,
+    "nights_per_arm_kbo": 261,
+    "nights_per_arm_all_events": 2796,
+    "effect_rr_concert": 0.0150375939849622,
+    "effect_rr_kobe": 0.0085434465513649,
+    "nights_per_arm_kbo_kobe": 812
+   },
+   "0.030": {
+    "effect_rr": 0.0233139050791005,
+    "nights_per_arm_kbo": 108,
+    "nights_per_arm_all_events": 1160,
+    "effect_rr_concert": 0.02325085268577965,
+    "effect_rr_kobe": 0.0133416718782574,
+    "nights_per_arm_kbo_kobe": 332
+   },
+   "0.050": {
+    "effect_rr": 0.0378378378378377,
+    "nights_per_arm_kbo": 41,
+    "nights_per_arm_all_events": 432,
+    "effect_rr_concert": 0.037837837837838,
+    "effect_rr_kobe": 0.0208159866777686,
+    "nights_per_arm_kbo_kobe": 135
+   },
+   "0.075": {
+    "effect_rr": 0.0558682509902022,
+    "nights_per_arm_kbo": 19,
+    "nights_per_arm_all_events": 207,
+    "effect_rr_concert": 0.0541892455189663,
+    "effect_rr_kobe": 0.03124999999999975,
+    "nights_per_arm_kbo_kobe": 60
+   },
+   "0.100": {
+    "effect_rr": 0.078125,
+    "nights_per_arm_kbo": 10,
+    "nights_per_arm_all_events": 108,
+    "effect_rr_concert": 0.074390498020421,
+    "effect_rr_kobe": 0.0398913951545532,
+    "nights_per_arm_kbo_kobe": 37
+   },
+   "0.150": {
+    "effect_rr": 0.11210668889351924,
+    "nights_per_arm_kbo": 5,
+    "nights_per_arm_all_events": 46,
+    "effect_rr_concert": 0.1121066888935196,
+    "effect_rr_kobe": 0.0620316402997502,
+    "nights_per_arm_kbo_kobe": 15
+   },
+   "0.200": {
+    "effect_rr": 0.1483183622310424,
+    "nights_per_arm_kbo": 3,
+    "nights_per_arm_all_events": 26,
+    "effect_rr_concert": 0.14797832430179225,
+    "effect_rr_kobe": 0.0846891948268668,
+    "nights_per_arm_kbo_kobe": 8
+   },
+   "0.300": {
+    "effect_rr": 0.2258534554537885,
+    "nights_per_arm_kbo": 1,
+    "nights_per_arm_all_events": 11,
+    "effect_rr_concert": 0.2223379870806419,
+    "effect_rr_kobe": 0.125442800583455,
+    "nights_per_arm_kbo_kobe": 4
+   }
+  },
+  "label": "실측 OA-12921 (KBO 평일 = 4~9월 화~금 비공휴일 감지 밤)"
+ },
+ "M2_ELI": {
+  "pooled": 0.03381384996715296,
+  "sigma_per_night": 0.04165657183189443,
+  "sd_30_nights_delta": 0.007605414686887627,
+  "sd_30_nights_boot": 0.007725285123912598,
+  "nights_per_arm": {
+   "+0.5pp": 1090,
+   "+1.0pp": 273,
+   "+2.0pp": 69,
+   "+3.0pp": 31
+  },
+  "n_nights": 394,
+  "label": "실측 linger v2 (OA-12921 + OA-22441)"
+ },
+ "M2_ELI_ext_samsung": {
+  "pooled": 0.03315480674588555,
+  "sigma_per_night": 0.04882753922547681,
+  "nights_per_arm": {
+   "+0.5pp": 1498,
+   "+1.0pp": 375,
+   "+2.0pp": 94,
+   "+3.0pp": 42
+  },
+  "label": "실측(삼성(2) 23~01시 초과 추가, OA-12921)"
+ },
+ "M2_ELI_ext9_samsung_bongeunsa": {
+  "pooled": 0.034294183308788355,
+  "sigma_per_night": 0.05194937102288192,
+  "nights_per_arm": {
+   "+0.5pp": 1695,
+   "+1.0pp": 424,
+   "+2.0pp": 106,
+   "+3.0pp": 48
+  },
+  "label": "실측(+삼성(2) OA-12921, +봉은사(9) OA-22441 23~01시 초과)"
+ },
+ "M2_ELI_v2_songpa": {
+  "pooled": 0.03676798088240955,
+  "sigma_per_night": 0.05076364536079891,
+  "nights_per_arm": {
+   "+0.5pp": 1619,
+   "+1.0pp": 405,
+   "+2.0pp": 102,
+   "+3.0pp": 45
+  },
+  "stations": [
+   "잠실새내(2)",
+   "잠실(2)",
+   "잠실(8)",
+   "잠실나루(2)",
+   "석촌(8)",
+   "송파(8)",
+   "석촌(9)",
+   "석촌고분(9)",
+   "삼전(9)",
+   "송파나루(9)"
+  ],
+  "station_mean_late_excess": {
+   "잠실나루(2)": 9.810913705583756,
+   "석촌(8)": -0.7449238578680203,
+   "송파(8)": 1.4492385786802031,
+   "석촌(9)": 9.251269035532994,
+   "석촌고분(9)": 2.0951776649746194,
+   "삼전(9)": 1.4289340101522843,
+   "송파나루(9)": -0.11040609137055837
+  },
+  "label": "실측(OA-12921 + OA-22441, 엔진 23ee441 송파 골목이 내보내는 역)"
+ },
+ "M3_alley_sales": {
+  "n_alley_quarters": 2988,
+  "sd_log_yoy": 0.28348262158426285,
+  "sd_log_yoy_robust": 0.18419756038731283,
+  "synthetic_control_mde": {
+   "alleys1_noise1.0": {
+    "mde_pct_one_quarter": 0.6753886402501645
+   },
+   "alleys1_noise0.6": {
+    "mde_pct_one_quarter": 0.36291678419614537
+   },
+   "alleys4_noise1.0": {
+    "mde_pct_one_quarter": 0.2943680466738061
+   },
+   "alleys4_noise0.6": {
+    "mde_pct_one_quarter": 0.16744027007643747
+   },
+   "alleys8_noise1.0": {
+    "mde_pct_one_quarter": 0.2001535619081436
+   },
+   "alleys8_noise0.6": {
+    "mde_pct_one_quarter": 0.1156862764177855
+   }
+  },
+  "label": "실측 OA-15572 2024→2025 골목상권, 합성통제 잡음 감소 60%는 가정"
+ },
+ "M4_buyer_level": {
+  "p_control": 0.3725490196078431,
+  "p_treated_main": 0.0910815939278937,
+  "n_buyers_per_arm_individual": 34.081679309083995,
+  "design_effect": 5.95,
+  "n_buyers_per_arm_clustered": 202.78599188904977,
+  "nights_per_arm_at_100_buyers": 3.0,
+  "p_treated_kobe": 0.2145394629448253,
+  "nights_per_arm_kobe": 8.0
+ },
+ "nights_needed_by_adoption_M1": {
+  "0.010": {
+   "effect_peak_hour": 0.0077107403758149,
+   "nights_per_arm": 51497,
+   "effect_kobe": 0.0045394821264579995,
+   "nights_per_arm_kobe": 149053
+  },
+  "0.020": {
+   "effect_peak_hour": 0.0151892467950028,
+   "nights_per_arm": 13171,
+   "effect_kobe": 0.008823851594898149,
+   "nights_per_arm_kobe": 39280
+  },
+  "0.030": {
+   "effect_peak_hour": 0.0230940409454228,
+   "nights_per_arm": 5652,
+   "effect_kobe": 0.013187486413312199,
+   "nights_per_arm_kobe": 17509
+  },
+  "0.050": {
+   "effect_peak_hour": 0.0381534157723394,
+   "nights_per_arm": 2040,
+   "effect_kobe": 0.02091210083192745,
+   "nights_per_arm_kobe": 6909
+  },
+  "0.075": {
+   "effect_peak_hour": 0.0560101394169831,
+   "nights_per_arm": 929,
+   "effect_kobe": 0.0312723852681529,
+   "nights_per_arm_kobe": 3057
+  },
+  "0.100": {
+   "effect_peak_hour": 0.07707113551397775,
+   "nights_per_arm": 480,
+   "effect_kobe": 0.0415494198692708,
+   "nights_per_arm_kobe": 1714
+  },
+  "0.150": {
+   "effect_peak_hour": 0.11191418184630836,
+   "nights_per_arm": 220,
+   "effect_kobe": 0.06217786549279745,
+   "nights_per_arm_kobe": 749
+  },
+  "0.200": {
+   "effect_peak_hour": 0.1490190428261697,
+   "nights_per_arm": 119,
+   "effect_kobe": 0.0846873458865018,
+   "nights_per_arm_kobe": 395
+  },
+  "0.300": {
+   "effect_peak_hour": 0.22464291011706183,
+   "nights_per_arm": 48,
+   "effect_kobe": 0.1262889431871759,
+   "nights_per_arm_kobe": 170
+  }
+ },
+ "eli_effect_by_adoption": {
+  "0.010": {
+   "d_eli_pp": -0.0208420184126504,
+   "d_eli_v1_pp": -0.0208420184126504,
+   "d_eli_v2_pp": 0.3538354100971314,
+   "nights_per_arm_eli_v2": 3232
+  },
+  "0.020": {
+   "d_eli_pp": -0.04167534903104805,
+   "d_eli_v1_pp": -0.04167534903104805,
+   "d_eli_v2_pp": 0.5423445974134335,
+   "nights_per_arm_eli_v2": 1376
+  },
+  "0.030": {
+   "d_eli_pp": -0.0624999999999997,
+   "d_eli_v1_pp": -0.0624999999999997,
+   "d_eli_v2_pp": 0.7493755203996674,
+   "nights_per_arm_eli_v2": 721
+  },
+  "0.050": {
+   "d_eli_pp": -0.10416666666666655,
+   "d_eli_v1_pp": -0.10416666666666655,
+   "d_eli_v2_pp": 1.00271568832254,
+   "nights_per_arm_eli_v2": 403
+  },
+  "0.075": {
+   "d_eli_pp": -0.1458333333333333,
+   "d_eli_v1_pp": -0.1458333333333333,
+   "d_eli_v2_pp": 1.3527590090090087,
+   "nights_per_arm_eli_v2": 222
+  },
+  "0.100": {
+   "d_eli_pp": -0.2079002079002077,
+   "d_eli_v1_pp": -0.2079002079002077,
+   "d_eli_v2_pp": 1.6878516357574493,
+   "nights_per_arm_eli_v2": 142
+  },
+  "0.150": {
+   "d_eli_pp": -0.2917274432173371,
+   "d_eli_v1_pp": -0.2917274432173371,
+   "d_eli_v2_pp": 2.398831873174802,
+   "nights_per_arm_eli_v2": 71
+  },
+  "0.200": {
+   "d_eli_pp": -0.3960808838857622,
+   "d_eli_v1_pp": -0.3960808838857622,
+   "d_eli_v2_pp": 3.2133570323557485,
+   "nights_per_arm_eli_v2": 40
+  },
+  "0.300": {
+   "d_eli_pp": -0.656849394531783,
+   "d_eli_v1_pp": -0.656849394531783,
+   "d_eli_v2_pp": 4.839889927725357,
+   "nights_per_arm_eli_v2": 18
+  }
+ },
+ "season_supply": {
+  "jamsil_detected_nights_by_year": {
+   "2023": 189,
+   "2024": 187,
+   "2025": 228
+  },
+  "jamsil_nights_S_ge_2000_by_year": {
+   "2023": 121,
+   "2024": 127,
+   "2025": 146
+  }
+ },
+ "alpha": 0.05,
+ "power": 0.8,
+ "ICC_assumed": 0.05,
+ "buyers_per_night_assumed": 100
+}
