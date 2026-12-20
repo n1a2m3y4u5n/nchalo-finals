@@ -1,0 +1,2568 @@
+{
+ "params": {
+  "area": "jamsil",
+  "event": "ev-002",
+  "n_users": 5000,
+  "adoption": 0.1,
+  "compliance_A": 0.75,
+  "compliance_B": 1.0,
+  "seat_capacity_B": false,
+  "seeds": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10
+  ]
+ },
+ "elapsed_s": 68.7,
+ "summary": {
+  "A": {
+   "full": {
+    "station_peak_pct": {
+     "mean": -7.65,
+     "lo": -8.040057688041141,
+     "hi": -7.259942311958859,
+     "sd": 0.5572252686302013,
+     "n": 10
+    },
+    "station_peak_people": {
+     "mean": -309.9,
+     "lo": -324.91805912892875,
+     "hi": -294.8819408710712,
+     "sd": 21.454370184183922,
+     "n": 10
+    },
+    "ride_match_rate_all": {
+     "mean": 5.676,
+     "lo": 5.34738447997698,
+     "hi": 6.0046155200230205,
+     "sd": 0.46945074289002886,
+     "n": 10
+    },
+    "match_among_followers": {
+     "mean": 75.09658653934864,
+     "lo": 73.15604130992607,
+     "hi": 77.0371317687712,
+     "sd": 2.772207470603661,
+     "n": 10
+    },
+    "alley_extra_visits_people": {
+     "mean": 1629.7600000000002,
+     "lo": 1559.205811350424,
+     "hi": 1700.3141886495764,
+     "sd": 100.79169807082329,
+     "n": 10
+    },
+    "alley_extra_sales_won": {
+     "mean": 70633719.2,
+     "lo": 67998061.54079367,
+     "hi": 73269376.85920633,
+     "sd": 3765225.2274376224,
+     "n": 10
+    },
+    "turned_away_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "after_last_train_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "alley_gini_delta": {
+     "mean": -0.15206999999999998,
+     "lo": -0.1538381201882225,
+     "hi": -0.15030187981177748,
+     "sd": 0.002525885983175013,
+     "n": 10
+    },
+    "n_followers": {
+     "mean": 377.6,
+     "lo": 361.2907510902556,
+     "hi": 393.90924890974446,
+     "sd": 23.29892701392062,
+     "n": 10
+    },
+    "anchor_peak_pct": {
+     "mean": -5.17,
+     "lo": -5.4670673324349215,
+     "hi": -4.872932667565078,
+     "sd": 0.42438190347845894,
+     "n": 10
+    },
+    "max_alley_seat_load": {
+     "mean": 0.8006149902478981,
+     "lo": 0.7559189402570181,
+     "hi": 0.845311040238778,
+     "sd": 0.06385149998697141,
+     "n": 10
+    },
+    "n_alleys_over_seats": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    }
+   },
+   "no_offsets": {
+    "station_peak_pct": {
+     "mean": -7.65,
+     "lo": -8.040057688041141,
+     "hi": -7.259942311958859,
+     "sd": 0.5572252686302013,
+     "n": 10
+    },
+    "station_peak_people": {
+     "mean": -309.9,
+     "lo": -324.91805912892875,
+     "hi": -294.8819408710712,
+     "sd": 21.454370184183922,
+     "n": 10
+    },
+    "ride_match_rate_all": {
+     "mean": 5.648,
+     "lo": 5.31942026842789,
+     "hi": 5.97657973157211,
+     "sd": 0.46939961653158585,
+     "n": 10
+    },
+    "match_among_followers": {
+     "mean": 74.73287931605589,
+     "lo": 72.62152206499842,
+     "hi": 76.84423656711336,
+     "sd": 3.016224644367823,
+     "n": 10
+    },
+    "alley_extra_visits_people": {
+     "mean": 1630.42,
+     "lo": 1559.3445369765348,
+     "hi": 1701.4954630234654,
+     "sd": 101.53637574780772,
+     "n": 10
+    },
+    "alley_extra_sales_won": {
+     "mean": 69470323.78,
+     "lo": 66913298.992127955,
+     "hi": 72027348.56787205,
+     "sd": 3652892.554102928,
+     "n": 10
+    },
+    "turned_away_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "after_last_train_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "alley_gini_delta": {
+     "mean": -0.15816999999999998,
+     "lo": -0.1599754165724286,
+     "hi": -0.15636458342757134,
+     "sd": 0.002579166532040921,
+     "n": 10
+    },
+    "n_followers": {
+     "mean": 377.6,
+     "lo": 361.2907510902556,
+     "hi": 393.90924890974446,
+     "sd": 23.29892701392062,
+     "n": 10
+    },
+    "anchor_peak_pct": {
+     "mean": -7.43,
+     "lo": -7.765781178745921,
+     "hi": -7.094218821254079,
+     "sd": 0.47968739820845846,
+     "n": 10
+    },
+    "max_alley_seat_load": {
+     "mean": 0.795265349678074,
+     "lo": 0.7610385835701223,
+     "hi": 0.8294921157860258,
+     "sd": 0.04889538015421679,
+     "n": 10
+    },
+    "n_alleys_over_seats": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    }
+   },
+   "no_seatcap": {
+    "station_peak_pct": {
+     "mean": -7.65,
+     "lo": -8.040057688041141,
+     "hi": -7.259942311958859,
+     "sd": 0.5572252686302013,
+     "n": 10
+    },
+    "station_peak_people": {
+     "mean": -309.9,
+     "lo": -324.91805912892875,
+     "hi": -294.8819408710712,
+     "sd": 21.454370184183922,
+     "n": 10
+    },
+    "ride_match_rate_all": {
+     "mean": 5.7059999999999995,
+     "lo": 5.372750003750937,
+     "hi": 6.039249996249062,
+     "sd": 0.47607142321294593,
+     "n": 10
+    },
+    "match_among_followers": {
+     "mean": 75.49056087217018,
+     "lo": 73.49888580912454,
+     "hi": 77.48223593521581,
+     "sd": 2.8452500900651967,
+     "n": 10
+    },
+    "alley_extra_visits_people": {
+     "mean": 1629.98,
+     "lo": 1559.235645002587,
+     "hi": 1700.724354997413,
+     "sd": 101.06336428201865,
+     "n": 10
+    },
+    "alley_extra_sales_won": {
+     "mean": 71481636.82000001,
+     "lo": 68704741.52687989,
+     "hi": 74258532.11312012,
+     "sd": 3966993.2758858874,
+     "n": 10
+    },
+    "turned_away_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "after_last_train_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "alley_gini_delta": {
+     "mean": -0.14817,
+     "lo": -0.14934176320133377,
+     "hi": -0.14699823679866622,
+     "sd": 0.001673947430476834,
+     "n": 10
+    },
+    "n_followers": {
+     "mean": 377.6,
+     "lo": 361.2907510902556,
+     "hi": 393.90924890974446,
+     "sd": 23.29892701392062,
+     "n": 10
+    },
+    "anchor_peak_pct": {
+     "mean": -5.25,
+     "lo": -5.555524139799132,
+     "hi": -4.944475860200868,
+     "sd": 0.43646305685590386,
+     "n": 10
+    },
+    "max_alley_seat_load": {
+     "mean": 1.0084618135100172,
+     "lo": 0.9655559020900539,
+     "hi": 1.0513677249299804,
+     "sd": 0.061294159171376,
+     "n": 10
+    },
+    "n_alleys_over_seats": {
+     "mean": 0.5,
+     "lo": 0.15000000000000002,
+     "hi": 0.85,
+     "sd": 0.5,
+     "n": 10
+    }
+   },
+   "full@30": {
+    "station_peak_pct": {
+     "mean": -22.35,
+     "lo": -22.95883905919381,
+     "hi": -21.741160940806193,
+     "sd": 0.8697700845625816,
+     "n": 10
+    },
+    "station_peak_people": {
+     "mean": -908.9,
+     "lo": -941.0991630326007,
+     "hi": -876.7008369673993,
+     "sd": 45.998804332286724,
+     "n": 10
+    },
+    "ride_match_rate_all": {
+     "mean": 16.616,
+     "lo": 16.173378536444513,
+     "hi": 17.058621463555486,
+     "sd": 0.6323163765078367,
+     "n": 10
+    },
+    "match_among_followers": {
+     "mean": 74.54373060205036,
+     "lo": 73.25278348645683,
+     "hi": 75.83467771764388,
+     "sd": 1.8442101651336078,
+     "n": 10
+    },
+    "alley_extra_visits_people": {
+     "mean": 4329.160000000001,
+     "lo": 4242.2657814581435,
+     "hi": 4416.054218541858,
+     "sd": 124.13459791693846,
+     "n": 10
+    },
+    "alley_extra_sales_won": {
+     "mean": 196524351.32000002,
+     "lo": 192293110.10856512,
+     "hi": 200755592.53143492,
+     "sd": 6044630.302049875,
+     "n": 10
+    },
+    "turned_away_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "after_last_train_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "alley_gini_delta": {
+     "mean": -0.19382,
+     "lo": -0.1963078673598084,
+     "hi": -0.19133213264019158,
+     "sd": 0.003554096228297713,
+     "n": 10
+    },
+    "n_followers": {
+     "mean": 1114.4,
+     "lo": 1094.87464212876,
+     "hi": 1133.9253578712403,
+     "sd": 27.89336838748594,
+     "n": 10
+    },
+    "anchor_peak_pct": {
+     "mean": -13.459999999999999,
+     "lo": -13.920299902237659,
+     "hi": -12.99970009776234,
+     "sd": 0.6575712889109431,
+     "n": 10
+    },
+    "max_alley_seat_load": {
+     "mean": 0.8142463973889227,
+     "lo": 0.7934195019950909,
+     "hi": 0.8350732927827544,
+     "sd": 0.029752707705474,
+     "n": 10
+    },
+    "n_alleys_over_seats": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    }
+   },
+   "no_offsets@30": {
+    "station_peak_pct": {
+     "mean": -22.35,
+     "lo": -22.95883905919381,
+     "hi": -21.741160940806193,
+     "sd": 0.8697700845625816,
+     "n": 10
+    },
+    "station_peak_people": {
+     "mean": -908.9,
+     "lo": -941.0991630326007,
+     "hi": -876.7008369673993,
+     "sd": 45.998804332286724,
+     "n": 10
+    },
+    "ride_match_rate_all": {
+     "mean": 16.536,
+     "lo": 16.08796500136708,
+     "hi": 16.98403499863292,
+     "sd": 0.6400499980470276,
+     "n": 10
+    },
+    "match_among_followers": {
+     "mean": 74.20776743549922,
+     "lo": 72.34663936023563,
+     "hi": 76.06889551076281,
+     "sd": 2.658754393233702,
+     "n": 10
+    },
+    "alley_extra_visits_people": {
+     "mean": 3655.0800000000004,
+     "lo": 3582.1281990352536,
+     "hi": 3728.031800964747,
+     "sd": 104.21685852106657,
+     "n": 10
+    },
+    "alley_extra_sales_won": {
+     "mean": 170487584.96,
+     "lo": 166327795.5116753,
+     "hi": 174647374.40832472,
+     "sd": 5942556.354749569,
+     "n": 10
+    },
+    "turned_away_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "after_last_train_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "alley_gini_delta": {
+     "mean": -0.19235,
+     "lo": -0.19592812311135321,
+     "hi": -0.18877187688864677,
+     "sd": 0.005111604444790304,
+     "n": 10
+    },
+    "n_followers": {
+     "mean": 1114.4,
+     "lo": 1094.87464212876,
+     "hi": 1133.9253578712403,
+     "sd": 27.89336838748594,
+     "n": 10
+    },
+    "anchor_peak_pct": {
+     "mean": -12.28,
+     "lo": -13.169743783344396,
+     "hi": -11.390256216655603,
+     "sd": 1.271062547634852,
+     "n": 10
+    },
+    "max_alley_seat_load": {
+     "mean": 0.804171134308206,
+     "lo": 0.7827498568015945,
+     "hi": 0.8255924118148175,
+     "sd": 0.030601825009445055,
+     "n": 10
+    },
+    "n_alleys_over_seats": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    }
+   },
+   "no_seatcap@30": {
+    "station_peak_pct": {
+     "mean": -22.35,
+     "lo": -22.95883905919381,
+     "hi": -21.741160940806193,
+     "sd": 0.8697700845625816,
+     "n": 10
+    },
+    "station_peak_people": {
+     "mean": -908.9,
+     "lo": -941.0991630326007,
+     "hi": -876.7008369673993,
+     "sd": 45.998804332286724,
+     "n": 10
+    },
+    "ride_match_rate_all": {
+     "mean": 17.616,
+     "lo": 17.178724617660677,
+     "hi": 18.053275382339322,
+     "sd": 0.6246791176276025,
+     "n": 10
+    },
+    "match_among_followers": {
+     "mean": 79.0382236820177,
+     "lo": 77.6591287828425,
+     "hi": 80.4173185811929,
+     "sd": 1.9701355702502896,
+     "n": 10
+    },
+    "alley_extra_visits_people": {
+     "mean": 4805.24,
+     "lo": 4717.21771682125,
+     "hi": 4893.262283178749,
+     "sd": 125.74611882678535,
+     "n": 10
+    },
+    "alley_extra_sales_won": {
+     "mean": 210425574.04000002,
+     "lo": 206678734.2884894,
+     "hi": 214172413.79151064,
+     "sd": 5352628.216443723,
+     "n": 10
+    },
+    "turned_away_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "after_last_train_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "alley_gini_delta": {
+     "mean": -0.13252,
+     "lo": -0.13313964828733726,
+     "hi": -0.13190035171266273,
+     "sd": 0.0008852118390532354,
+     "n": 10
+    },
+    "n_followers": {
+     "mean": 1114.4,
+     "lo": 1094.87464212876,
+     "hi": 1133.9253578712403,
+     "sd": 27.89336838748594,
+     "n": 10
+    },
+    "anchor_peak_pct": {
+     "mean": -15.709999999999999,
+     "lo": -15.987274232484737,
+     "hi": -15.432725767515262,
+     "sd": 0.3961060464067679,
+     "n": 10
+    },
+    "max_alley_seat_load": {
+     "mean": 2.925664475042211,
+     "lo": 2.8023914692357597,
+     "hi": 3.0489374808486627,
+     "sd": 0.1761042940092165,
+     "n": 10
+    },
+    "n_alleys_over_seats": {
+     "mean": 2.0,
+     "lo": 2.0,
+     "hi": 2.0,
+     "sd": 0.0,
+     "n": 10
+    }
+   },
+   "full@3": {
+    "station_peak_pct": {
+     "mean": -2.3,
+     "lo": -2.490420587122296,
+     "hi": -2.1095794128777037,
+     "sd": 0.27202941017470894,
+     "n": 10
+    },
+    "station_peak_people": {
+     "mean": -92.2,
+     "lo": -99.80909981535267,
+     "hi": -84.59090018464734,
+     "sd": 10.870142593360955,
+     "n": 10
+    },
+    "ride_match_rate_all": {
+     "mean": 1.506,
+     "lo": 1.3758602289843722,
+     "hi": 1.6361397710156278,
+     "sd": 0.18591395859375381,
+     "n": 10
+    },
+    "match_among_followers": {
+     "mean": 66.18648669233815,
+     "lo": 62.00647838089278,
+     "hi": 70.36649500378351,
+     "sd": 5.971440444921956,
+     "n": 10
+    },
+    "alley_extra_visits_people": {
+     "mean": 491.0400000000001,
+     "lo": 457.81880531949525,
+     "hi": 524.2611946805049,
+     "sd": 47.458849543578275,
+     "n": 10
+    },
+    "alley_extra_sales_won": {
+     "mean": 21538252.78,
+     "lo": 20046005.623349264,
+     "hi": 23030499.936650738,
+     "sd": 2131781.6523581953,
+     "n": 10
+    },
+    "turned_away_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "after_last_train_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "alley_gini_delta": {
+     "mean": -0.09968,
+     "lo": -0.10258913801666406,
+     "hi": -0.09677086198333595,
+     "sd": 0.004155911452377205,
+     "n": 10
+    },
+    "n_followers": {
+     "mean": 113.8,
+     "lo": 106.10764015402295,
+     "hi": 121.49235984597705,
+     "sd": 10.989085494252922,
+     "n": 10
+    },
+    "anchor_peak_pct": {
+     "mean": -1.41,
+     "lo": -1.6651881658698144,
+     "hi": -1.1548118341301854,
+     "sd": 0.3645545226711637,
+     "n": 10
+    },
+    "max_alley_seat_load": {
+     "mean": 0.31567982656501503,
+     "lo": 0.2849830303199859,
+     "hi": 0.34637662281004417,
+     "sd": 0.043852566064327324,
+     "n": 10
+    },
+    "n_alleys_over_seats": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    }
+   }
+  },
+  "A_paired_vs_full": {
+   "no_offsets": {
+    "station_peak_pct": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "station_peak_people": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "ride_match_rate_all": {
+     "mean": -0.028000000000000025,
+     "lo": -0.06352801711325852,
+     "hi": 0.00752801711325847,
+     "sd": 0.05075431016179785,
+     "n": 10
+    },
+    "match_among_followers": {
+     "mean": -0.36370722329275507,
+     "lo": -0.8422925519469864,
+     "hi": 0.1148781053614763,
+     "sd": 0.6836933266489019,
+     "n": 10
+    },
+    "alley_extra_visits_people": {
+     "mean": 0.6599999999999682,
+     "lo": -0.04571665702319716,
+     "hi": 1.3657166570231336,
+     "sd": 1.0081666528902362,
+     "n": 10
+    },
+    "alley_extra_sales_won": {
+     "mean": -1163395.419999998,
+     "lo": -1506678.6835133876,
+     "hi": -820112.1564866086,
+     "sd": 490404.6621619849,
+     "n": 10
+    },
+    "turned_away_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "after_last_train_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "alley_gini_delta": {
+     "mean": -0.006099999999999994,
+     "lo": -0.008251631938785066,
+     "hi": -0.003948368061214922,
+     "sd": 0.0030737599125501038,
+     "n": 10
+    },
+    "n_followers": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "anchor_peak_pct": {
+     "mean": -2.2600000000000002,
+     "lo": -2.38983065893694,
+     "hi": -2.1301693410630604,
+     "sd": 0.18547236990991403,
+     "n": 10
+    },
+    "max_alley_seat_load": {
+     "mean": -0.005349640569824054,
+     "lo": -0.04200521801629248,
+     "hi": 0.031305936876644375,
+     "sd": 0.05236511063781203,
+     "n": 10
+    },
+    "n_alleys_over_seats": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    }
+   },
+   "no_seatcap": {
+    "station_peak_pct": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "station_peak_people": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "ride_match_rate_all": {
+     "mean": 0.029999999999999805,
+     "lo": 0.008086533820501958,
+     "hi": 0.05191346617949765,
+     "sd": 0.031304951684996925,
+     "n": 10
+    },
+    "match_among_followers": {
+     "mean": 0.39397433282153854,
+     "lo": 0.11129020068495937,
+     "hi": 0.6766584649581178,
+     "sd": 0.4038344744808274,
+     "n": 10
+    },
+    "alley_extra_visits_people": {
+     "mean": 0.22000000000000455,
+     "lo": -0.24200000000000502,
+     "hi": 0.6820000000000142,
+     "sd": 0.6600000000000137,
+     "n": 10
+    },
+    "alley_extra_sales_won": {
+     "mean": 847917.6200000017,
+     "lo": 668809.4954817471,
+     "hi": 1027025.7445182564,
+     "sd": 255868.74931179237,
+     "n": 10
+    },
+    "turned_away_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "after_last_train_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "alley_gini_delta": {
+     "mean": 0.0039000000000000007,
+     "lo": 0.002997569947308934,
+     "hi": 0.0048024300526910675,
+     "sd": 0.0012891857895586673,
+     "n": 10
+    },
+    "n_followers": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "anchor_peak_pct": {
+     "mean": -0.07999999999999999,
+     "lo": -0.122,
+     "hi": -0.03799999999999997,
+     "sd": 0.060000000000000026,
+     "n": 10
+    },
+    "max_alley_seat_load": {
+     "mean": 0.20784682326211903,
+     "lo": 0.17398343903311436,
+     "hi": 0.2417102074911237,
+     "sd": 0.04837626318429237,
+     "n": 10
+    },
+    "n_alleys_over_seats": {
+     "mean": 0.5,
+     "lo": 0.15000000000000002,
+     "hi": 0.85,
+     "sd": 0.5,
+     "n": 10
+    }
+   },
+   "no_offsets@30": {
+    "station_peak_pct": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "station_peak_people": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "ride_match_rate_all": {
+     "mean": -0.07999999999999954,
+     "lo": -0.4376993150678371,
+     "hi": 0.27769931506783796,
+     "sd": 0.5109990215254822,
+     "n": 10
+    },
+    "match_among_followers": {
+     "mean": -0.3359631665511472,
+     "lo": -1.9174782654193439,
+     "hi": 1.2455519323170492,
+     "sd": 2.2593072840974235,
+     "n": 10
+    },
+    "alley_extra_visits_people": {
+     "mean": -674.0800000000002,
+     "lo": -718.4907804930292,
+     "hi": -629.6692195069711,
+     "sd": 63.44397213289858,
+     "n": 10
+    },
+    "alley_extra_sales_won": {
+     "mean": -26036766.360000007,
+     "lo": -28307151.433800943,
+     "hi": -23766381.28619907,
+     "sd": 3243407.248287053,
+     "n": 10
+    },
+    "turned_away_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "after_last_train_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "alley_gini_delta": {
+     "mean": 0.001469999999999999,
+     "lo": -0.001725720419561138,
+     "hi": 0.004665720419561136,
+     "sd": 0.0045653148850873385,
+     "n": 10
+    },
+    "n_followers": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "anchor_peak_pct": {
+     "mean": 1.1799999999999995,
+     "lo": 0.19710427816578535,
+     "hi": 2.1628957218342135,
+     "sd": 1.404136745477449,
+     "n": 10
+    },
+    "max_alley_seat_load": {
+     "mean": -0.010075263080716624,
+     "lo": -0.016711592972713414,
+     "hi": -0.003438933188719832,
+     "sd": 0.00948047127428113,
+     "n": 10
+    },
+    "n_alleys_over_seats": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    }
+   },
+   "no_seatcap@30": {
+    "station_peak_pct": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "station_peak_people": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "ride_match_rate_all": {
+     "mean": 1.0000000000000009,
+     "lo": 0.8254766491268294,
+     "hi": 1.1745233508731725,
+     "sd": 0.2493190726759593,
+     "n": 10
+    },
+    "match_among_followers": {
+     "mean": 4.494493079967334,
+     "lo": 3.6899993519621814,
+     "hi": 5.298986807972487,
+     "sd": 1.1492767542930757,
+     "n": 10
+    },
+    "alley_extra_visits_people": {
+     "mean": 476.0799999999998,
+     "lo": 435.1484338926542,
+     "hi": 517.0115661073454,
+     "sd": 58.47366586763653,
+     "n": 10
+    },
+    "alley_extra_sales_won": {
+     "mean": 13901222.719999999,
+     "lo": 11484623.268095525,
+     "hi": 16317822.171904473,
+     "sd": 3452284.931292106,
+     "n": 10
+    },
+    "turned_away_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "after_last_train_share": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "alley_gini_delta": {
+     "mean": 0.0613,
+     "lo": 0.05885180066171073,
+     "hi": 0.06374819933828926,
+     "sd": 0.003497427626127528,
+     "n": 10
+    },
+    "n_followers": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "anchor_peak_pct": {
+     "mean": -2.250000000000001,
+     "lo": -2.6560603403436494,
+     "hi": -1.8439396596563524,
+     "sd": 0.5800862004909264,
+     "n": 10
+    },
+    "max_alley_seat_load": {
+     "mean": 2.1114180776532883,
+     "lo": 1.9797345107095912,
+     "hi": 2.2431016445969854,
+     "sd": 0.18811938134813855,
+     "n": 10
+    },
+    "n_alleys_over_seats": {
+     "mean": 2.0,
+     "lo": 2.0,
+     "hi": 2.0,
+     "sd": 0.0,
+     "n": 10
+    }
+   }
+  },
+  "B": {
+   "gfbr": {
+    "station_peak_pct": {
+     "mean": -10.176590622107245,
+     "lo": -10.655386163446686,
+     "hi": -9.697795080767804,
+     "sd": 0.6839936304849158,
+     "n": 10
+    },
+    "ride_match_rate_all": {
+     "mean": 8.272,
+     "lo": 7.903760078209872,
+     "hi": 8.640239921790128,
+     "sd": 0.5260570311287551,
+     "n": 10
+    },
+    "match_among_buyers": {
+     "mean": 82.498,
+     "lo": 81.08620637485502,
+     "hi": 83.90979362514499,
+     "sd": 2.0168480359213947,
+     "n": 10
+    },
+    "anchor_peak_pct": {
+     "mean": -6.86013915207918,
+     "lo": -7.199122643750999,
+     "hi": -6.52115566040736,
+     "sd": 0.4842621309597428,
+     "n": 10
+    },
+    "avg_saving_won": {
+     "mean": 5718.8,
+     "lo": 5532.654271066995,
+     "hi": 5904.945728933006,
+     "sd": 265.92246990429373,
+     "n": 10
+    }
+   },
+   "independent_posthoc": {
+    "station_peak_pct": {
+     "mean": -10.176590622107245,
+     "lo": -10.655386163446686,
+     "hi": -9.697795080767804,
+     "sd": 0.6839936304849158,
+     "n": 10
+    },
+    "ride_match_rate_all": {
+     "mean": 6.418000000000001,
+     "lo": 6.148308250033488,
+     "hi": 6.687691749966514,
+     "sd": 0.38527392852358955,
+     "n": 10
+    },
+    "match_among_buyers": {
+     "mean": 64.048,
+     "lo": 62.37488343502313,
+     "hi": 65.72111656497687,
+     "sd": 2.3901665213955283,
+     "n": 10
+    },
+    "anchor_peak_pct": {
+     "mean": -4.3883259361189335,
+     "lo": -4.6160812999874254,
+     "hi": -4.160570572250442,
+     "sd": 0.32536480552641667,
+     "n": 10
+    },
+    "avg_saving_won": {
+     "mean": 4656.6,
+     "lo": 4541.643375136533,
+     "hi": 4771.556624863468,
+     "sd": 164.2237498049536,
+     "n": 10
+    }
+   },
+   "realtime_pooling": {
+    "station_peak_pct": {
+     "mean": -10.176590622107245,
+     "lo": -10.655386163446686,
+     "hi": -9.697795080767804,
+     "sd": 0.6839936304849158,
+     "n": 10
+    },
+    "ride_match_rate_all": {
+     "mean": 4.708,
+     "lo": 4.402030328300336,
+     "hi": 5.013969671699664,
+     "sd": 0.4370995309995196,
+     "n": 10
+    },
+    "match_among_buyers": {
+     "mean": 46.921,
+     "lo": 44.995474562619336,
+     "hi": 48.84652543738066,
+     "sd": 2.7507506248295193,
+     "n": 10
+    },
+    "anchor_peak_pct": {
+     "mean": -4.3883259361189335,
+     "lo": -4.6160812999874254,
+     "hi": -4.160570572250442,
+     "sd": 0.32536480552641667,
+     "n": 10
+    },
+    "avg_saving_won": {
+     "mean": 4228.7,
+     "lo": 4098.277375812323,
+     "hi": 4359.122624187677,
+     "sd": 186.31803455382413,
+     "n": 10
+    }
+   }
+  },
+  "B_paired_vs_gfbr": {
+   "independent_posthoc": {
+    "station_peak_pct": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "ride_match_rate_all": {
+     "mean": -1.8539999999999999,
+     "lo": -2.1197825426923296,
+     "hi": -1.5882174573076702,
+     "sd": 0.37968934670332816,
+     "n": 10
+    },
+    "match_among_buyers": {
+     "mean": -18.449999999999996,
+     "lo": -20.802212490401317,
+     "hi": -16.097787509598675,
+     "sd": 3.360303557716174,
+     "n": 10
+    },
+    "anchor_peak_pct": {
+     "mean": 2.4718132159602466,
+     "lo": 2.34339817216837,
+     "hi": 2.6002282597521233,
+     "sd": 0.18345006255982402,
+     "n": 10
+    },
+    "avg_saving_won": {
+     "mean": -1062.2,
+     "lo": -1206.5765230222698,
+     "hi": -917.8234769777303,
+     "sd": 206.2521757460997,
+     "n": 10
+    }
+   },
+   "realtime_pooling": {
+    "station_peak_pct": {
+     "mean": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "sd": 0.0,
+     "n": 10
+    },
+    "ride_match_rate_all": {
+     "mean": -3.564,
+     "lo": -3.8288776321247227,
+     "hi": -3.2991223678752775,
+     "sd": 0.3783966173210325,
+     "n": 10
+    },
+    "match_among_buyers": {
+     "mean": -35.577,
+     "lo": -37.934863628372085,
+     "hi": -33.21913637162791,
+     "sd": 3.368376611960126,
+     "n": 10
+    },
+    "anchor_peak_pct": {
+     "mean": 2.4718132159602466,
+     "lo": 2.34339817216837,
+     "hi": 2.6002282597521233,
+     "sd": 0.18345006255982402,
+     "n": 10
+    },
+    "avg_saving_won": {
+     "mean": -1490.1,
+     "lo": -1602.4147545961794,
+     "hi": -1377.7852454038205,
+     "sd": 160.4496494231134,
+     "n": 10
+    }
+   }
+  }
+ },
+ "per_seed": [
+  {
+   "seed": 1,
+   "full": {
+    "station_peak_pct": -7.9,
+    "station_peak_people": -319,
+    "ride_match_rate_all": 5.800000000000001,
+    "match_among_followers": 78.37837837837839,
+    "alley_extra_visits_people": 1592.8000000000002,
+    "alley_extra_sales_won": 69713397.60000001,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1519,
+    "n_followers": 370,
+    "anchor_peak_pct": -4.7,
+    "max_alley_seat_load": 0.9115280799768096,
+    "n_alleys_over_seats": 0
+   },
+   "full@30": {
+    "station_peak_pct": -23.799999999999997,
+    "station_peak_people": -963,
+    "ride_match_rate_all": 16.6,
+    "match_among_followers": 73.58156028368795,
+    "alley_extra_visits_people": 4391.200000000001,
+    "alley_extra_sales_won": 199835627.20000002,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1946,
+    "n_followers": 1128,
+    "anchor_peak_pct": -14.099999999999998,
+    "max_alley_seat_load": 0.8103618831050909,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets": {
+    "station_peak_pct": -7.9,
+    "station_peak_people": -319,
+    "ride_match_rate_all": 5.800000000000001,
+    "match_among_followers": 78.37837837837839,
+    "alley_extra_visits_people": 1592.8000000000002,
+    "alley_extra_sales_won": 67697385.80000001,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1586,
+    "n_followers": 370,
+    "anchor_peak_pct": -7.1,
+    "max_alley_seat_load": 0.7897157204782096,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets@30": {
+    "station_peak_pct": -23.799999999999997,
+    "station_peak_people": -963,
+    "ride_match_rate_all": 15.920000000000002,
+    "match_among_followers": 70.56737588652483,
+    "alley_extra_visits_people": 3711.4,
+    "alley_extra_sales_won": 172770835.60000002,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1914,
+    "n_followers": 1128,
+    "anchor_peak_pct": -12.9,
+    "max_alley_seat_load": 0.8052003424483706,
+    "n_alleys_over_seats": 0
+   },
+   "no_seatcap": {
+    "station_peak_pct": -7.9,
+    "station_peak_people": -319,
+    "ride_match_rate_all": 5.82,
+    "match_among_followers": 78.64864864864865,
+    "alley_extra_visits_people": 1592.8000000000002,
+    "alley_extra_sales_won": 70315865.4,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1488,
+    "n_followers": 370,
+    "anchor_peak_pct": -4.8,
+    "max_alley_seat_load": 1.143797409529224,
+    "n_alleys_over_seats": 1
+   },
+   "no_seatcap@30": {
+    "station_peak_pct": -23.799999999999997,
+    "station_peak_people": -963,
+    "ride_match_rate_all": 17.48,
+    "match_among_followers": 77.48226950354609,
+    "alley_extra_visits_people": 4868.6,
+    "alley_extra_sales_won": 213449363.60000002,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.132,
+    "n_followers": 1128,
+    "anchor_peak_pct": -16.0,
+    "max_alley_seat_load": 2.9493043312499903,
+    "n_alleys_over_seats": 2
+   },
+   "full@3": {
+    "station_peak_pct": -2.6,
+    "station_peak_people": -103,
+    "ride_match_rate_all": 1.78,
+    "match_among_followers": 76.72413793103448,
+    "alley_extra_visits_people": 501.6,
+    "alley_extra_sales_won": 22244063.6,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1023,
+    "n_followers": 116,
+    "anchor_peak_pct": -1.6,
+    "max_alley_seat_load": 0.31795090445397195,
+    "n_alleys_over_seats": 0
+   },
+   "B": {
+    "independent_posthoc": {
+     "station_peak_pct": -10.706521739130435,
+     "ride_match_rate_all": 6.12,
+     "match_among_buyers": 64.83,
+     "anchor_peak_pct": -3.667481662591687,
+     "avg_saving_won": 4626
+    },
+    "realtime_pooling": {
+     "station_peak_pct": -10.706521739130435,
+     "ride_match_rate_all": 4.32,
+     "match_among_buyers": 45.76,
+     "anchor_peak_pct": -3.667481662591687,
+     "avg_saving_won": 4078
+    },
+    "gfbr": {
+     "station_peak_pct": -10.706521739130435,
+     "ride_match_rate_all": 7.7,
+     "match_among_buyers": 81.57,
+     "anchor_peak_pct": -5.704971475142624,
+     "avg_saving_won": 5454
+    },
+    "n_adopters": 472
+   }
+  },
+  {
+   "seed": 2,
+   "full": {
+    "station_peak_pct": -7.7,
+    "station_peak_people": -301,
+    "ride_match_rate_all": 5.319999999999999,
+    "match_among_followers": 72.08672086720867,
+    "alley_extra_visits_people": 1597.2,
+    "alley_extra_sales_won": 69826176.2,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.151,
+    "n_followers": 369,
+    "anchor_peak_pct": -4.8,
+    "max_alley_seat_load": 0.8103618831050913,
+    "n_alleys_over_seats": 0
+   },
+   "full@30": {
+    "station_peak_pct": -22.6,
+    "station_peak_people": -888,
+    "ride_match_rate_all": 16.259999999999998,
+    "match_among_followers": 73.70806890299183,
+    "alley_extra_visits_people": 4254.8,
+    "alley_extra_sales_won": 192516456.0,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1938,
+    "n_followers": 1103,
+    "anchor_peak_pct": -13.5,
+    "max_alley_seat_load": 0.8124264993677792,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets": {
+    "station_peak_pct": -7.7,
+    "station_peak_people": -301,
+    "ride_match_rate_all": 5.28,
+    "match_among_followers": 71.54471544715447,
+    "alley_extra_visits_people": 1597.2,
+    "alley_extra_sales_won": 68058786.4,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1614,
+    "n_followers": 369,
+    "anchor_peak_pct": -7.199999999999999,
+    "max_alley_seat_load": 0.8206849644185316,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets@30": {
+    "station_peak_pct": -22.6,
+    "station_peak_people": -888,
+    "ride_match_rate_all": 16.82,
+    "match_among_followers": 76.24660018132366,
+    "alley_extra_visits_people": 3636.6000000000004,
+    "alley_extra_sales_won": 170111180.8,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1936,
+    "n_followers": 1103,
+    "anchor_peak_pct": -12.2,
+    "max_alley_seat_load": 0.8052003424483706,
+    "n_alleys_over_seats": 0
+   },
+   "no_seatcap": {
+    "station_peak_pct": -7.7,
+    "station_peak_people": -301,
+    "ride_match_rate_all": 5.319999999999999,
+    "match_among_followers": 72.08672086720867,
+    "alley_extra_visits_people": 1597.2,
+    "alley_extra_sales_won": 70484222.60000001,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.149,
+    "n_followers": 369,
+    "anchor_peak_pct": -4.9,
+    "max_alley_seat_load": 0.9641757946753569,
+    "n_alleys_over_seats": 0
+   },
+   "no_seatcap@30": {
+    "station_peak_pct": -22.6,
+    "station_peak_people": -888,
+    "ride_match_rate_all": 17.82,
+    "match_among_followers": 80.77969174977335,
+    "alley_extra_visits_people": 4774.0,
+    "alley_extra_sales_won": 208561819.4,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1337,
+    "n_followers": 1103,
+    "anchor_peak_pct": -16.0,
+    "max_alley_seat_load": 2.980273575190312,
+    "n_alleys_over_seats": 2
+   },
+   "full@3": {
+    "station_peak_pct": -1.7999999999999998,
+    "station_peak_people": -70,
+    "ride_match_rate_all": 1.06,
+    "match_among_followers": 54.08163265306123,
+    "alley_extra_visits_people": 413.6,
+    "alley_extra_sales_won": 17907494.0,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.0935,
+    "n_followers": 98,
+    "anchor_peak_pct": -1.3,
+    "max_alley_seat_load": 0.28904627677633815,
+    "n_alleys_over_seats": 0
+   },
+   "B": {
+    "independent_posthoc": {
+     "station_peak_pct": -10.252100840336135,
+     "ride_match_rate_all": 6.98,
+     "match_among_buyers": 68.97,
+     "anchor_peak_pct": -4.4892915980230645,
+     "avg_saving_won": 4512
+    },
+    "realtime_pooling": {
+     "station_peak_pct": -10.252100840336135,
+     "ride_match_rate_all": 5.04,
+     "match_among_buyers": 49.8,
+     "anchor_peak_pct": -4.4892915980230645,
+     "avg_saving_won": 3997
+    },
+    "gfbr": {
+     "station_peak_pct": -10.252100840336135,
+     "ride_match_rate_all": 8.24,
+     "match_among_buyers": 81.42,
+     "anchor_peak_pct": -6.878088962108731,
+     "avg_saving_won": 5394
+    },
+    "n_adopters": 506
+   }
+  },
+  {
+   "seed": 3,
+   "full": {
+    "station_peak_pct": -6.9,
+    "station_peak_people": -279,
+    "ride_match_rate_all": 4.96,
+    "match_among_followers": 73.37278106508876,
+    "alley_extra_visits_people": 1465.2,
+    "alley_extra_sales_won": 64469695.400000006,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1476,
+    "n_followers": 338,
+    "anchor_peak_pct": -4.7,
+    "max_alley_seat_load": 0.8052003424483706,
+    "n_alleys_over_seats": 0
+   },
+   "full@30": {
+    "station_peak_pct": -21.2,
+    "station_peak_people": -862,
+    "ride_match_rate_all": 15.8,
+    "match_among_followers": 73.28385899814471,
+    "alley_extra_visits_people": 4142.6,
+    "alley_extra_sales_won": 189603871.60000002,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1983,
+    "n_followers": 1078,
+    "anchor_peak_pct": -12.9,
+    "max_alley_seat_load": 0.8723003709857349,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets": {
+    "station_peak_pct": -6.9,
+    "station_peak_people": -279,
+    "ride_match_rate_all": 4.88,
+    "match_among_followers": 72.18934911242603,
+    "alley_extra_visits_people": 1465.2,
+    "alley_extra_sales_won": 63887192.6,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1532,
+    "n_followers": 338,
+    "anchor_peak_pct": -6.7,
+    "max_alley_seat_load": 0.8516542083588535,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets@30": {
+    "station_peak_pct": -21.2,
+    "station_peak_people": -862,
+    "ride_match_rate_all": 16.12,
+    "match_among_followers": 74.76808905380334,
+    "alley_extra_visits_people": 3570.6000000000004,
+    "alley_extra_sales_won": 165201773.0,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1909,
+    "n_followers": 1078,
+    "anchor_peak_pct": -11.200000000000001,
+    "max_alley_seat_load": 0.8671388303290145,
+    "n_alleys_over_seats": 0
+   },
+   "no_seatcap": {
+    "station_peak_pct": -6.9,
+    "station_peak_people": -279,
+    "ride_match_rate_all": 4.96,
+    "match_among_followers": 73.37278106508876,
+    "alley_extra_visits_people": 1465.2,
+    "alley_extra_sales_won": 65019059.6,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1447,
+    "n_followers": 338,
+    "anchor_peak_pct": -4.7,
+    "max_alley_seat_load": 0.9590142540186364,
+    "n_alleys_over_seats": 0
+   },
+   "no_seatcap@30": {
+    "station_peak_pct": -21.2,
+    "station_peak_people": -862,
+    "ride_match_rate_all": 17.02,
+    "match_among_followers": 78.94248608534323,
+    "alley_extra_visits_people": 4648.6,
+    "alley_extra_sales_won": 205918919.8,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1314,
+    "n_followers": 1078,
+    "anchor_peak_pct": -15.8,
+    "max_alley_seat_load": 2.7356165480617696,
+    "n_alleys_over_seats": 2
+   },
+   "full@3": {
+    "station_peak_pct": -2.1,
+    "station_peak_people": -85,
+    "ride_match_rate_all": 1.48,
+    "match_among_followers": 62.18487394957983,
+    "alley_extra_visits_people": 514.8000000000001,
+    "alley_extra_sales_won": 22886336.000000004,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1022,
+    "n_followers": 119,
+    "anchor_peak_pct": -1.9,
+    "max_alley_seat_load": 0.3613078459704227,
+    "n_alleys_over_seats": 0
+   },
+   "B": {
+    "independent_posthoc": {
+     "station_peak_pct": -9.1792656587473,
+     "ride_match_rate_all": 5.82,
+     "match_among_buyers": 63.54,
+     "anchor_peak_pct": -3.981750311074243,
+     "avg_saving_won": 4556
+    },
+    "realtime_pooling": {
+     "station_peak_pct": -9.1792656587473,
+     "ride_match_rate_all": 4.36,
+     "match_among_buyers": 47.599999999999994,
+     "anchor_peak_pct": -3.981750311074243,
+     "avg_saving_won": 4238
+    },
+    "gfbr": {
+     "station_peak_pct": -9.1792656587473,
+     "ride_match_rate_all": 7.48,
+     "match_among_buyers": 81.66,
+     "anchor_peak_pct": -6.345914558274575,
+     "avg_saving_won": 5572
+    },
+    "n_adopters": 458
+   }
+  },
+  {
+   "seed": 4,
+   "full": {
+    "station_peak_pct": -7.9,
+    "station_peak_people": -323,
+    "ride_match_rate_all": 5.52,
+    "match_among_followers": 71.68831168831169,
+    "alley_extra_visits_people": 1676.4,
+    "alley_extra_sales_won": 72606287.60000001,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1516,
+    "n_followers": 385,
+    "anchor_peak_pct": -5.3,
+    "max_alley_seat_load": 0.8568157490155739,
+    "n_alleys_over_seats": 0
+   },
+   "full@30": {
+    "station_peak_pct": -23.1,
+    "station_peak_people": -952,
+    "ride_match_rate_all": 16.6,
+    "match_among_followers": 74.04103479036574,
+    "alley_extra_visits_people": 4419.8,
+    "alley_extra_sales_won": 200361612.00000003,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1969,
+    "n_followers": 1121,
+    "anchor_peak_pct": -12.7,
+    "max_alley_seat_load": 0.8413311270454129,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets": {
+    "station_peak_pct": -7.9,
+    "station_peak_people": -323,
+    "ride_match_rate_all": 5.4,
+    "match_among_followers": 70.12987012987013,
+    "alley_extra_visits_people": 1676.4,
+    "alley_extra_sales_won": 71954363.80000001,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1563,
+    "n_followers": 385,
+    "anchor_peak_pct": -7.5,
+    "max_alley_seat_load": 0.8516542083588535,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets@30": {
+    "station_peak_pct": -23.1,
+    "station_peak_people": -952,
+    "ride_match_rate_all": 16.88,
+    "match_among_followers": 75.28991971454059,
+    "alley_extra_visits_people": 3764.2000000000003,
+    "alley_extra_sales_won": 179169685.20000002,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1932,
+    "n_followers": 1121,
+    "anchor_peak_pct": -13.900000000000002,
+    "max_alley_seat_load": 0.8361695863886925,
+    "n_alleys_over_seats": 0
+   },
+   "no_seatcap": {
+    "station_peak_pct": -7.9,
+    "station_peak_people": -323,
+    "ride_match_rate_all": 5.52,
+    "match_among_followers": 71.68831168831169,
+    "alley_extra_visits_people": 1676.4,
+    "alley_extra_sales_won": 73767487.2,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1476,
+    "n_followers": 385,
+    "anchor_peak_pct": -5.3,
+    "max_alley_seat_load": 1.0219850500306242,
+    "n_alleys_over_seats": 1
+   },
+   "no_seatcap@30": {
+    "station_peak_pct": -23.1,
+    "station_peak_people": -952,
+    "ride_match_rate_all": 17.34,
+    "match_among_followers": 77.34165923282784,
+    "alley_extra_visits_people": 4868.6,
+    "alley_extra_sales_won": 213350856.4,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1337,
+    "n_followers": 1121,
+    "anchor_peak_pct": -14.799999999999999,
+    "max_alley_seat_load": 2.8729135295305293,
+    "n_alleys_over_seats": 2
+   },
+   "full@3": {
+    "station_peak_pct": -2.6,
+    "station_peak_people": -105,
+    "ride_match_rate_all": 1.46,
+    "match_among_followers": 64.03508771929825,
+    "alley_extra_visits_people": 497.20000000000005,
+    "alley_extra_sales_won": 21417314.6,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1004,
+    "n_followers": 114,
+    "anchor_peak_pct": -1.2,
+    "max_alley_seat_load": 0.2849170442509619,
+    "n_alleys_over_seats": 0
+   },
+   "B": {
+    "independent_posthoc": {
+     "station_peak_pct": -9.780865847140566,
+     "ride_match_rate_all": 6.0600000000000005,
+     "match_among_buyers": 60.97,
+     "anchor_peak_pct": -4.629250307251127,
+     "avg_saving_won": 4417
+    },
+    "realtime_pooling": {
+     "station_peak_pct": -9.780865847140566,
+     "ride_match_rate_all": 4.16,
+     "match_among_buyers": 41.85,
+     "anchor_peak_pct": -4.629250307251127,
+     "avg_saving_won": 3911
+    },
+    "gfbr": {
+     "station_peak_pct": -9.780865847140566,
+     "ride_match_rate_all": 7.960000000000001,
+     "match_among_buyers": 80.08,
+     "anchor_peak_pct": -7.128226136829168,
+     "avg_saving_won": 5418
+    },
+    "n_adopters": 497
+   }
+  },
+  {
+   "seed": 5,
+   "full": {
+    "station_peak_pct": -8.200000000000001,
+    "station_peak_people": -321,
+    "ride_match_rate_all": 6.4799999999999995,
+    "match_among_followers": 78.26086956521738,
+    "alley_extra_visits_people": 1793.0000000000002,
+    "alley_extra_sales_won": 77028831.0,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1541,
+    "n_followers": 414,
+    "anchor_peak_pct": -5.6000000000000005,
+    "max_alley_seat_load": 0.8258465050752519,
+    "n_alleys_over_seats": 0
+   },
+   "full@30": {
+    "station_peak_pct": -21.2,
+    "station_peak_people": -831,
+    "ride_match_rate_all": 17.02,
+    "match_among_followers": 77.57520510483135,
+    "alley_extra_visits_people": 4375.8,
+    "alley_extra_sales_won": 199966971.60000002,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1923,
+    "n_followers": 1097,
+    "anchor_peak_pct": -14.399999999999999,
+    "max_alley_seat_load": 0.8299757376006286,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets": {
+    "station_peak_pct": -8.200000000000001,
+    "station_peak_people": -321,
+    "ride_match_rate_all": 6.419999999999999,
+    "match_among_followers": 77.53623188405797,
+    "alley_extra_visits_people": 1795.2,
+    "alley_extra_sales_won": 75316549.0,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1593,
+    "n_followers": 414,
+    "anchor_peak_pct": -8.0,
+    "max_alley_seat_load": 0.8671388303290145,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets@30": {
+    "station_peak_pct": -21.2,
+    "station_peak_people": -831,
+    "ride_match_rate_all": 17.14,
+    "match_among_followers": 78.12215132178669,
+    "alley_extra_visits_people": 3729.0000000000005,
+    "alley_extra_sales_won": 173677218.0,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1859,
+    "n_followers": 1097,
+    "anchor_peak_pct": -14.099999999999998,
+    "max_alley_seat_load": 0.8052003424483706,
+    "n_alleys_over_seats": 0
+   },
+   "no_seatcap": {
+    "station_peak_pct": -8.200000000000001,
+    "station_peak_people": -321,
+    "ride_match_rate_all": 6.4799999999999995,
+    "match_among_followers": 78.26086956521738,
+    "alley_extra_visits_people": 1793.0000000000002,
+    "alley_extra_sales_won": 78005514.4,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1498,
+    "n_followers": 414,
+    "anchor_peak_pct": -5.7,
+    "max_alley_seat_load": 1.0560512183649784,
+    "n_alleys_over_seats": 1
+   },
+   "no_seatcap@30": {
+    "station_peak_pct": -21.2,
+    "station_peak_people": -831,
+    "ride_match_rate_all": 17.78,
+    "match_among_followers": 81.03919781221514,
+    "alley_extra_visits_people": 4727.8,
+    "alley_extra_sales_won": 206022953.40000004,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1337,
+    "n_followers": 1097,
+    "anchor_peak_pct": -16.1,
+    "max_alley_seat_load": 2.9183350873096687,
+    "n_alleys_over_seats": 2
+   },
+   "full@3": {
+    "station_peak_pct": -2.4,
+    "station_peak_people": -92,
+    "ride_match_rate_all": 1.7000000000000002,
+    "match_among_followers": 62.96296296296296,
+    "alley_extra_visits_people": 583.0,
+    "alley_extra_sales_won": 25391447.400000002,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1078,
+    "n_followers": 135,
+    "anchor_peak_pct": -2.1,
+    "max_alley_seat_load": 0.366469386627143,
+    "n_alleys_over_seats": 0
+   },
+   "B": {
+    "independent_posthoc": {
+     "station_peak_pct": -10.830527497194163,
+     "ride_match_rate_all": 6.619999999999999,
+     "match_among_buyers": 62.81,
+     "anchor_peak_pct": -4.506269592476489,
+     "avg_saving_won": 4506
+    },
+    "realtime_pooling": {
+     "station_peak_pct": -10.830527497194163,
+     "ride_match_rate_all": 4.82,
+     "match_among_buyers": 45.73,
+     "anchor_peak_pct": -4.506269592476489,
+     "avg_saving_won": 4079
+    },
+    "gfbr": {
+     "station_peak_pct": -10.830527497194163,
+     "ride_match_rate_all": 9.1,
+     "match_among_buyers": 86.33999999999999,
+     "anchor_peak_pct": -6.935736677115988,
+     "avg_saving_won": 5698
+    },
+    "n_adopters": 527
+   }
+  },
+  {
+   "seed": 6,
+   "full": {
+    "station_peak_pct": -6.6000000000000005,
+    "station_peak_people": -275,
+    "ride_match_rate_all": 5.34,
+    "match_among_followers": 74.78991596638656,
+    "alley_extra_visits_people": 1540.0000000000002,
+    "alley_extra_sales_won": 67905978.80000001,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1488,
+    "n_followers": 357,
+    "anchor_peak_pct": -5.4,
+    "max_alley_seat_load": 0.8372018945200369,
+    "n_alleys_over_seats": 0
+   },
+   "full@30": {
+    "station_peak_pct": -21.2,
+    "station_peak_people": -884,
+    "ride_match_rate_all": 16.259999999999998,
+    "match_among_followers": 75.76887232059644,
+    "alley_extra_visits_people": 4140.400000000001,
+    "alley_extra_sales_won": 186422497.8,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1928,
+    "n_followers": 1073,
+    "anchor_peak_pct": -14.2,
+    "max_alley_seat_load": 0.798286595007906,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets": {
+    "station_peak_pct": -6.6000000000000005,
+    "station_peak_people": -275,
+    "ride_match_rate_all": 5.38,
+    "match_among_followers": 75.35014005602241,
+    "alley_extra_visits_people": 1540.0000000000002,
+    "alley_extra_sales_won": 66950186.6,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1618,
+    "n_followers": 357,
+    "anchor_peak_pct": -7.5,
+    "max_alley_seat_load": 0.7742310985080487,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets@30": {
+    "station_peak_pct": -21.2,
+    "station_peak_people": -884,
+    "ride_match_rate_all": 16.36,
+    "match_among_followers": 76.23485554520038,
+    "alley_extra_visits_people": 3535.4,
+    "alley_extra_sales_won": 164021138.60000002,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1886,
+    "n_followers": 1073,
+    "anchor_peak_pct": -11.0,
+    "max_alley_seat_load": 0.7742310985080487,
+    "n_alleys_over_seats": 0
+   },
+   "no_seatcap": {
+    "station_peak_pct": -6.6000000000000005,
+    "station_peak_people": -275,
+    "ride_match_rate_all": 5.38,
+    "match_among_followers": 75.35014005602241,
+    "alley_extra_visits_people": 1540.0000000000002,
+    "alley_extra_sales_won": 68426573.60000001,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1466,
+    "n_followers": 357,
+    "anchor_peak_pct": -5.4,
+    "max_alley_seat_load": 1.0075327361918076,
+    "n_alleys_over_seats": 1
+   },
+   "no_seatcap@30": {
+    "station_peak_pct": -21.2,
+    "station_peak_people": -884,
+    "ride_match_rate_all": 17.28,
+    "match_among_followers": 80.52190121155638,
+    "alley_extra_visits_people": 4598.0,
+    "alley_extra_sales_won": 200665471.60000002,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1329,
+    "n_followers": 1073,
+    "anchor_peak_pct": -15.299999999999999,
+    "max_alley_seat_load": 2.6065780316437603,
+    "n_alleys_over_seats": 2
+   },
+   "full@3": {
+    "station_peak_pct": -2.1999999999999997,
+    "station_peak_people": -90,
+    "ride_match_rate_all": 1.54,
+    "match_among_followers": 71.96261682242991,
+    "alley_extra_visits_people": 464.20000000000005,
+    "alley_extra_sales_won": 20418237.400000002,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.0949,
+    "n_followers": 107,
+    "anchor_peak_pct": -1.2,
+    "max_alley_seat_load": 0.30246628248381097,
+    "n_alleys_over_seats": 0
+   },
+   "B": {
+    "independent_posthoc": {
+     "station_peak_pct": -9.028511087645196,
+     "ride_match_rate_all": 6.22,
+     "match_among_buyers": 65.34,
+     "anchor_peak_pct": -4.564489112227806,
+     "avg_saving_won": 4978
+    },
+    "realtime_pooling": {
+     "station_peak_pct": -9.028511087645196,
+     "ride_match_rate_all": 4.36,
+     "match_among_buyers": 45.800000000000004,
+     "anchor_peak_pct": -4.564489112227806,
+     "avg_saving_won": 4438
+    },
+    "gfbr": {
+     "station_peak_pct": -9.028511087645196,
+     "ride_match_rate_all": 7.739999999999999,
+     "match_among_buyers": 81.3,
+     "anchor_peak_pct": -7.244556113902847,
+     "avg_saving_won": 5932
+    },
+    "n_adopters": 476
+   }
+  },
+  {
+   "seed": 7,
+   "full": {
+    "station_peak_pct": -8.6,
+    "station_peak_people": -345,
+    "ride_match_rate_all": 5.96,
+    "match_among_followers": 72.86063569682152,
+    "alley_extra_visits_people": 1753.4,
+    "alley_extra_sales_won": 74631900.2,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1545,
+    "n_followers": 409,
+    "anchor_peak_pct": -5.1,
+    "max_alley_seat_load": 0.7366360415540744,
+    "n_alleys_over_seats": 0
+   },
+   "full@30": {
+    "station_peak_pct": -22.5,
+    "station_peak_people": -908,
+    "ride_match_rate_all": 16.96,
+    "match_among_followers": 74.51669595782074,
+    "alley_extra_visits_people": 4294.400000000001,
+    "alley_extra_sales_won": 193467109.00000003,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1965,
+    "n_followers": 1138,
+    "anchor_peak_pct": -12.5,
+    "max_alley_seat_load": 0.7522252618936418,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets": {
+    "station_peak_pct": -8.6,
+    "station_peak_people": -345,
+    "ride_match_rate_all": 5.94,
+    "match_among_followers": 72.61613691931541,
+    "alley_extra_visits_people": 1755.6000000000001,
+    "alley_extra_sales_won": 73455899.00000001,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1565,
+    "n_followers": 409,
+    "anchor_peak_pct": -7.7,
+    "max_alley_seat_load": 0.7722172181188586,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets@30": {
+    "station_peak_pct": -22.5,
+    "station_peak_people": -908,
+    "ride_match_rate_all": 16.18,
+    "match_among_followers": 71.0896309314587,
+    "alley_extra_visits_people": 3513.4,
+    "alley_extra_sales_won": 164228068.4,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.2054,
+    "n_followers": 1138,
+    "anchor_peak_pct": -13.700000000000001,
+    "max_alley_seat_load": 0.7499828403015834,
+    "n_alleys_over_seats": 0
+   },
+   "no_seatcap": {
+    "station_peak_pct": -8.6,
+    "station_peak_people": -345,
+    "ride_match_rate_all": 6.04,
+    "match_among_followers": 73.83863080684597,
+    "alley_extra_visits_people": 1755.6000000000001,
+    "alley_extra_sales_won": 75860411.00000001,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1496,
+    "n_followers": 409,
+    "anchor_peak_pct": -5.2,
+    "max_alley_seat_load": 0.997209654878367,
+    "n_alleys_over_seats": 0
+   },
+   "no_seatcap@30": {
+    "station_peak_pct": -22.5,
+    "station_peak_people": -908,
+    "ride_match_rate_all": 17.66,
+    "match_among_followers": 77.59226713532513,
+    "alley_extra_visits_people": 4888.400000000001,
+    "alley_extra_sales_won": 213825396.4,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1322,
+    "n_followers": 1138,
+    "anchor_peak_pct": -15.6,
+    "max_alley_seat_load": 3.07111669074859,
+    "n_alleys_over_seats": 2
+   },
+   "full@3": {
+    "station_peak_pct": -2.5,
+    "station_peak_people": -99,
+    "ride_match_rate_all": 1.6199999999999999,
+    "match_among_followers": 63.77952755905511,
+    "alley_extra_visits_people": 541.2,
+    "alley_extra_sales_won": 23941376.8,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1035,
+    "n_followers": 127,
+    "anchor_peak_pct": -1.4000000000000001,
+    "max_alley_seat_load": 0.4026001712241853,
+    "n_alleys_over_seats": 0
+   },
+   "B": {
+    "independent_posthoc": {
+     "station_peak_pct": -11.232279171210468,
+     "ride_match_rate_all": 7.000000000000001,
+     "match_among_buyers": 64.46,
+     "anchor_peak_pct": -4.664254121431443,
+     "avg_saving_won": 4708
+    },
+    "realtime_pooling": {
+     "station_peak_pct": -11.232279171210468,
+     "ride_match_rate_all": 5.74,
+     "match_among_buyers": 52.849999999999994,
+     "anchor_peak_pct": -4.664254121431443,
+     "avg_saving_won": 4395
+    },
+    "gfbr": {
+     "station_peak_pct": -11.232279171210468,
+     "ride_match_rate_all": 8.88,
+     "match_among_buyers": 81.77,
+     "anchor_peak_pct": -7.237635705669481,
+     "avg_saving_won": 5602
+    },
+    "n_adopters": 543
+   }
+  },
+  {
+   "seed": 8,
+   "full": {
+    "station_peak_pct": -7.5,
+    "station_peak_people": -314,
+    "ride_match_rate_all": 6.16,
+    "match_among_followers": 78.97435897435898,
+    "alley_extra_visits_people": 1683.0000000000002,
+    "alley_extra_sales_won": 72650217.2,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1557,
+    "n_followers": 390,
+    "anchor_peak_pct": -6.0,
+    "max_alley_seat_load": 0.7948772611349303,
+    "n_alleys_over_seats": 0
+   },
+   "full@30": {
+    "station_peak_pct": -22.6,
+    "station_peak_people": -948,
+    "ride_match_rate_all": 17.1,
+    "match_among_followers": 73.96193771626298,
+    "alley_extra_visits_people": 4503.400000000001,
+    "alley_extra_sales_won": 204900575.0,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1846,
+    "n_followers": 1156,
+    "anchor_peak_pct": -14.099999999999998,
+    "max_alley_seat_load": 0.8052003424483706,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets": {
+    "station_peak_pct": -7.5,
+    "station_peak_people": -314,
+    "ride_match_rate_all": 6.18,
+    "match_among_followers": 79.23076923076923,
+    "alley_extra_visits_people": 1685.2,
+    "alley_extra_sales_won": 72060641.4,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1599,
+    "n_followers": 390,
+    "anchor_peak_pct": -8.200000000000001,
+    "max_alley_seat_load": 0.7792629956564392,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets@30": {
+    "station_peak_pct": -22.6,
+    "station_peak_people": -948,
+    "ride_match_rate_all": 17.580000000000002,
+    "match_among_followers": 76.03806228373703,
+    "alley_extra_visits_people": 3799.4,
+    "alley_extra_sales_won": 178644813.6,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1874,
+    "n_followers": 1156,
+    "anchor_peak_pct": -12.4,
+    "max_alley_seat_load": 0.8113063110897687,
+    "n_alleys_over_seats": 0
+   },
+   "no_seatcap": {
+    "station_peak_pct": -7.5,
+    "station_peak_people": -314,
+    "ride_match_rate_all": 6.239999999999999,
+    "match_among_followers": 79.99999999999999,
+    "alley_extra_visits_people": 1683.0000000000002,
+    "alley_extra_sales_won": 73623651.2,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1493,
+    "n_followers": 390,
+    "anchor_peak_pct": -6.1,
+    "max_alley_seat_load": 0.9652081028067007,
+    "n_alleys_over_seats": 0
+   },
+   "no_seatcap@30": {
+    "station_peak_pct": -22.6,
+    "station_peak_people": -948,
+    "ride_match_rate_all": 18.240000000000002,
+    "match_among_followers": 78.89273356401385,
+    "alley_extra_visits_people": 4994.0,
+    "alley_extra_sales_won": 218638074.60000002,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1313,
+    "n_followers": 1156,
+    "anchor_peak_pct": -16.1,
+    "max_alley_seat_load": 3.2765460088860583,
+    "n_alleys_over_seats": 2
+   },
+   "full@3": {
+    "station_peak_pct": -1.9,
+    "station_peak_people": -79,
+    "ride_match_rate_all": 1.38,
+    "match_among_followers": 68.99999999999999,
+    "alley_extra_visits_people": 435.6,
+    "alley_extra_sales_won": 19120789.6,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.0968,
+    "n_followers": 100,
+    "anchor_peak_pct": -1.0999999999999999,
+    "max_alley_seat_load": 0.27665857920020936,
+    "n_alleys_over_seats": 0
+   },
+   "B": {
+    "independent_posthoc": {
+     "station_peak_pct": -9.790575916230367,
+     "ride_match_rate_all": 6.72,
+     "match_among_buyers": 65.62,
+     "anchor_peak_pct": -4.767879548306148,
+     "avg_saving_won": 4873
+    },
+    "realtime_pooling": {
+     "station_peak_pct": -9.790575916230367,
+     "ride_match_rate_all": 4.7,
+     "match_among_buyers": 45.9,
+     "anchor_peak_pct": -4.767879548306148,
+     "avg_saving_won": 4338
+    },
+    "gfbr": {
+     "station_peak_pct": -9.790575916230367,
+     "ride_match_rate_all": 8.76,
+     "match_among_buyers": 85.55,
+     "anchor_peak_pct": -7.360936846507737,
+     "avg_saving_won": 5942
+    },
+    "n_adopters": 512
+   }
+  },
+  {
+   "seed": 9,
+   "full": {
+    "station_peak_pct": -7.8,
+    "station_peak_people": -330,
+    "ride_match_rate_all": 6.08,
+    "match_among_followers": 77.74936061381074,
+    "alley_extra_visits_people": 1685.2,
+    "alley_extra_sales_won": 72137252.0,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1547,
+    "n_followers": 391,
+    "anchor_peak_pct": -5.4,
+    "max_alley_seat_load": 0.7587464765378877,
+    "n_alleys_over_seats": 0
+   },
+   "full@30": {
+    "station_peak_pct": -23.200000000000003,
+    "station_peak_people": -976,
+    "ride_match_rate_all": 17.9,
+    "match_among_followers": 77.62359063313096,
+    "alley_extra_visits_people": 4499.0,
+    "alley_extra_sales_won": 204967235.00000003,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1946,
+    "n_followers": 1153,
+    "anchor_peak_pct": -13.100000000000001,
+    "max_alley_seat_load": 0.8217172725498761,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets": {
+    "station_peak_pct": -7.8,
+    "station_peak_people": -330,
+    "ride_match_rate_all": 6.02,
+    "match_among_followers": 76.98209718670076,
+    "alley_extra_visits_people": 1685.2,
+    "alley_extra_sales_won": 70923648.4,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1591,
+    "n_followers": 391,
+    "anchor_peak_pct": -7.7,
+    "max_alley_seat_load": 0.7277772325975658,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets@30": {
+    "station_peak_pct": -23.200000000000003,
+    "station_peak_people": -976,
+    "ride_match_rate_all": 17.04,
+    "match_among_followers": 73.89418907198612,
+    "alley_extra_visits_people": 3757.6000000000004,
+    "alley_extra_sales_won": 174812719.4,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1924,
+    "n_followers": 1153,
+    "anchor_peak_pct": -10.7,
+    "max_alley_seat_load": 0.8052003424483706,
+    "n_alleys_over_seats": 0
+   },
+   "no_seatcap": {
+    "station_peak_pct": -7.8,
+    "station_peak_people": -330,
+    "ride_match_rate_all": 6.1,
+    "match_among_followers": 78.00511508951406,
+    "alley_extra_visits_people": 1685.2,
+    "alley_extra_sales_won": 73242184.4,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1499,
+    "n_followers": 391,
+    "anchor_peak_pct": -5.6000000000000005,
+    "max_alley_seat_load": 1.0529542939709462,
+    "n_alleys_over_seats": 1
+   },
+   "no_seatcap@30": {
+    "station_peak_pct": -23.200000000000003,
+    "station_peak_people": -976,
+    "ride_match_rate_all": 18.96,
+    "match_among_followers": 82.22029488291413,
+    "alley_extra_visits_people": 4965.400000000001,
+    "alley_extra_sales_won": 216757057.0,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1319,
+    "n_followers": 1153,
+    "anchor_peak_pct": -15.9,
+    "max_alley_seat_load": 3.026727441100796,
+    "n_alleys_over_seats": 2
+   },
+   "full@3": {
+    "station_peak_pct": -2.5,
+    "station_peak_people": -103,
+    "ride_match_rate_all": 1.5,
+    "match_among_followers": 70.75471698113208,
+    "alley_extra_visits_people": 459.8,
+    "alley_extra_sales_won": 20108369.6,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.0969,
+    "n_followers": 106,
+    "anchor_peak_pct": -0.8,
+    "max_alley_seat_load": 0.29730474182709077,
+    "n_alleys_over_seats": 0
+   },
+   "B": {
+    "independent_posthoc": {
+     "station_peak_pct": -10.334029227557412,
+     "ride_match_rate_all": 6.140000000000001,
+     "match_among_buyers": 59.96,
+     "anchor_peak_pct": -4.422194409678765,
+     "avg_saving_won": 4664
+    },
+    "realtime_pooling": {
+     "station_peak_pct": -10.334029227557412,
+     "ride_match_rate_all": 4.88,
+     "match_among_buyers": 47.660000000000004,
+     "anchor_peak_pct": -4.422194409678765,
+     "avg_saving_won": 4425
+    },
+    "gfbr": {
+     "station_peak_pct": -10.334029227557412,
+     "ride_match_rate_all": 8.64,
+     "match_among_buyers": 84.38,
+     "anchor_peak_pct": -7.133917396745932,
+     "avg_saving_won": 6225
+    },
+    "n_adopters": 512
+   }
+  },
+  {
+   "seed": 10,
+   "full": {
+    "station_peak_pct": -7.3999999999999995,
+    "station_peak_people": -292,
+    "ride_match_rate_all": 5.140000000000001,
+    "match_among_followers": 72.8045325779037,
+    "alley_extra_visits_people": 1511.4,
+    "alley_extra_sales_won": 65367456.0,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1508,
+    "n_followers": 353,
+    "anchor_peak_pct": -4.7,
+    "max_alley_seat_load": 0.6689356691109543,
+    "n_alleys_over_seats": 0
+   },
+   "full@30": {
+    "station_peak_pct": -22.1,
+    "station_peak_people": -877,
+    "ride_match_rate_all": 15.659999999999998,
+    "match_among_followers": 71.3764813126709,
+    "alley_extra_visits_people": 4270.200000000001,
+    "alley_extra_sales_won": 193201558.0,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1938,
+    "n_followers": 1097,
+    "anchor_peak_pct": -13.100000000000001,
+    "max_alley_seat_load": 0.7986388838847859,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets": {
+    "station_peak_pct": -7.3999999999999995,
+    "station_peak_people": -292,
+    "ride_match_rate_all": 5.18,
+    "match_among_followers": 73.37110481586403,
+    "alley_extra_visits_people": 1511.4,
+    "alley_extra_sales_won": 64398584.800000004,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1556,
+    "n_followers": 353,
+    "anchor_peak_pct": -6.7,
+    "max_alley_seat_load": 0.7183170199563653,
+    "n_alleys_over_seats": 0
+   },
+   "no_offsets@30": {
+    "station_peak_pct": -22.1,
+    "station_peak_people": -877,
+    "ride_match_rate_all": 15.32,
+    "match_among_followers": 69.82680036463081,
+    "alley_extra_visits_people": 3533.2000000000003,
+    "alley_extra_sales_won": 162238417.0,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1947,
+    "n_followers": 1097,
+    "anchor_peak_pct": -10.7,
+    "max_alley_seat_load": 0.7820813066714706,
+    "n_alleys_over_seats": 0
+   },
+   "no_seatcap": {
+    "station_peak_pct": -7.3999999999999995,
+    "station_peak_people": -292,
+    "ride_match_rate_all": 5.2,
+    "match_among_followers": 73.65439093484419,
+    "alley_extra_visits_people": 1511.4,
+    "alley_extra_sales_won": 66071398.800000004,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1464,
+    "n_followers": 353,
+    "anchor_peak_pct": -4.8,
+    "max_alley_seat_load": 0.9166896206335298,
+    "n_alleys_over_seats": 0
+   },
+   "no_seatcap@30": {
+    "station_peak_pct": -22.1,
+    "station_peak_people": -877,
+    "ride_match_rate_all": 16.580000000000002,
+    "match_among_followers": 75.56973564266181,
+    "alley_extra_visits_people": 4719.0,
+    "alley_extra_sales_won": 207065828.20000002,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.1324,
+    "n_followers": 1097,
+    "anchor_peak_pct": -15.5,
+    "max_alley_seat_load": 2.8192335067006375,
+    "n_alleys_over_seats": 2
+   },
+   "full@3": {
+    "station_peak_pct": -2.4,
+    "station_peak_people": -96,
+    "ride_match_rate_all": 1.54,
+    "match_among_followers": 66.37931034482759,
+    "alley_extra_visits_people": 499.40000000000003,
+    "alley_extra_sales_won": 21947098.800000004,
+    "turned_away_share": 0.0,
+    "after_last_train_share": 0.0,
+    "alley_gini_delta": -0.0985,
+    "n_followers": 116,
+    "anchor_peak_pct": -1.5,
+    "max_alley_seat_load": 0.25807703283601624,
+    "n_alleys_over_seats": 0
+   },
+   "B": {
+    "independent_posthoc": {
+     "station_peak_pct": -10.631229235880399,
+     "ride_match_rate_all": 6.5,
+     "match_among_buyers": 63.980000000000004,
+     "anchor_peak_pct": -4.1903986981285595,
+     "avg_saving_won": 4726
+    },
+    "realtime_pooling": {
+     "station_peak_pct": -10.631229235880399,
+     "ride_match_rate_all": 4.7,
+     "match_among_buyers": 46.26,
+     "anchor_peak_pct": -4.1903986981285595,
+     "avg_saving_won": 4388
+    },
+    "gfbr": {
+     "station_peak_pct": -10.631229235880399,
+     "ride_match_rate_all": 8.219999999999999,
+     "match_among_buyers": 80.91000000000001,
+     "anchor_peak_pct": -6.6314076484947115,
+     "avg_saving_won": 5951
+    },
+    "n_adopters": 508
+   }
+  }
+ ],
+ "not_exposed": {
+  "last_train_guarantee": "simulate._subway_home 이 항상 homeplan.last_ride 를 쓴다(끄는 인자 없음)",
+  "end_time_stagger": "grouping.assign_ends 가 stagger_min 을 STAGGER_RANGE(10~20분)로 clamp"
+ }
+}

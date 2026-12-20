@@ -1,0 +1,37 @@
+{
+ "jonghap_tue_fri_inseason_median": 7840.5,
+ "jonghap_tue_fri_offseason_median": 364.0,
+ "jonghap_tue_fri_inseason_n": 98,
+ "jonghap_tue_fri_offseason_n": 67,
+ "venue_event_nights_any": 203,
+ "venue_event_nights_by_cluster": {
+  "서울월드컵경기장": 35,
+  "여의도한강공원": 18,
+  "올림픽공원": 30,
+  "잠실종합운동장": 167
+ },
+ "venue_event_nights_weekday": {
+  "월": 10,
+  "화": 29,
+  "수": 33,
+  "목": 34,
+  "금": 35,
+  "토": 33,
+  "일": 29
+ },
+ "venue_event_nights_by_month": {
+  "1": 8,
+  "2": 8,
+  "3": 15,
+  "4": 25,
+  "5": 24,
+  "6": 26,
+  "7": 19,
+  "8": 24,
+  "9": 19,
+  "10": 13,
+  "11": 8,
+  "12": 14
+ },
+ "venue_event_nights_excess_sum": 1472656.5
+}

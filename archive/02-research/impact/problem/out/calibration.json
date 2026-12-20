@@ -1,0 +1,283 @@
+{
+ "model": "D = mixture{p_e: U(-60,0); 1-p_e: 5 + Gamma(k, θ)} 분 (행사 종료 기준 개찰 시각)",
+ "params": {
+  "p_early": 0.09151364429378994,
+  "k": 1.6626993556926821,
+  "theta_min": 15.409329711853996,
+  "mean_main_min": 30.621082583555744
+ },
+ "params_boot_90ci": {
+  "p_early": [
+   0.08658727542095605,
+   0.10036044810650581
+  ],
+  "k": [
+   1.6183584876194672,
+   1.7729398792252473
+  ],
+  "theta_min": [
+   13.64119690953652,
+   16.033017946120935
+  ]
+ },
+ "peak15_share_boot_90ci": [
+  0.35585,
+  0.3851725
+ ],
+ "within60_boot_90ci": [
+  0.82941,
+  0.8512725
+ ],
+ "prior_T": {
+  "mu_clock": "21:45",
+  "sd_min": 25.0,
+  "weight": 0.002,
+  "label": "가정(KBO 평일 18:30 시작)"
+ },
+ "metrics": {
+  "calibrated": {
+   "share_within_60min_of_end": 0.83124,
+   "share_before_end": 0.09165,
+   "share_within_0_60_incl_early": 0.92289,
+   "median_min_after_end": 23.56653087971728,
+   "p10_p90_min": [
+    6.247699597870084,
+    55.312381706434984
+   ],
+   "peak15_share": 0.363575,
+   "peak30_share": 0.62645,
+   "peak60_share": 0.850535,
+   "max_hour_share_median_pred": 0.7314552628653995,
+   "max_hour_share_iqr_pred": [
+    0.612,
+    0.8076666666666666
+   ],
+   "ks_vs_observed_max_hour_share": 0.11101405622489968,
+   "mean_bin_shares_fit": {
+    "h18": 0.0,
+    "h19": 0.002,
+    "h20": 0.0619,
+    "h21": 0.5622,
+    "h22": 0.3487,
+    "h23": 0.0244,
+    "h24": 0.0008
+   },
+   "rmse_share_per_bin": 0.03396488218534434,
+   "loss": 2.821707845709512,
+   "T_hat_median": 1285.0
+  },
+  "simulator": {
+   "share_within_60min_of_end": 1.0,
+   "share_before_end": 0.0,
+   "share_within_0_60_incl_early": 1.0,
+   "median_min_after_end": 27.982333508333333,
+   "p10_p90_min": [
+    20.91093710666667,
+    34.95427067833333
+   ],
+   "peak15_share": 0.833125,
+   "peak30_share": 1.0,
+   "peak60_share": 1.0,
+   "max_hour_share_median_pred": 1.0,
+   "max_hour_share_iqr_pred": [
+    0.9206666666666666,
+    1.0
+   ],
+   "ks_vs_observed_max_hour_share": 0.7594678714859436,
+   "mean_bin_shares_fit": {
+    "h18": 0.0,
+    "h19": 0.0,
+    "h20": 0.0119,
+    "h21": 0.6066,
+    "h22": 0.3677,
+    "h23": 0.0138,
+    "h24": 0.0
+   },
+   "rmse_share_per_bin": 0.05920168336059274,
+   "loss": 6.522854922084701,
+   "T_hat_median": 1290.0
+  },
+  "observed": {
+   "n_nights": 249,
+   "max_hour_share_median": 0.7400027203482046,
+   "max_hour_share_iqr": [
+    0.6395663956639567,
+    0.816527412155202
+   ],
+   "share_21_23_median": 0.8958973570989551,
+   "mean_bin_shares": {
+    "h18": 0.020820241298533347,
+    "h19": 0.016493739698395314,
+    "h20": 0.061565504283057834,
+    "h21": 0.5504894692693441,
+    "h22": 0.32439022562954045,
+    "h23": 0.025093562536659557,
+    "h24": 0.0011472572844694407
+   },
+   "all_event_nights_max_hour_share_median": 0.702387091694031,
+   "all_event_nights_n": 604
+  }
+ },
+ "capacity_censoring_check": {
+  "max_hourly_boarding_obs": 18966.0,
+  "p99_hourly_boarding_obs": 13175.430000000006,
+  "date_of_max": "2023-06-30"
+ },
+ "fit_set": "종합운동장(2) 2023~2025 4~9월 화~금 비공휴일, linger 감지 밤, 초과 21~23시 ≥ 2,000명",
+ "data": "OA-12921 (실측)",
+ "cross_venue_observed": {
+  "월드컵경기장(6)": {
+   "n": 96,
+   "max_hour_share_median": 0.6641712303799299
+  },
+  "올림픽공원(5)": {
+   "n": 195,
+   "max_hour_share_median": 0.6866727521679599
+  }
+ },
+ "line9_share_of_venue_surge": {
+  "median_night": 0.012322448979591836,
+  "pooled": 0.03721823274204353,
+  "n": 394,
+  "source": "app/data/linger.json v2 (OA-12921 + OA-22441)"
+ },
+ "detector_validation_reported": {
+  "recall_vs_OA15497_official_calendar": 0.8,
+  "recall_KBO": 0.91,
+  "source": "오케스트레이터 전달(K2, ELI v2 빌드), 이 스크립트에서 재계산하지 않음"
+ },
+ "engine_state": {
+  "engine/__init__.py": {
+   "sha256_12": "0c3dc123f170",
+   "mtime": "2026-11-24T12:29:19"
+  },
+  "engine/alley_score.py": {
+   "sha256_12": "f8b5f4973c0b",
+   "mtime": "2026-11-24T12:36:10"
+  },
+  "engine/bench.py": {
+   "sha256_12": "afce24b8890a",
+   "mtime": "2026-11-24T13:04:03"
+  },
+  "engine/build.py": {
+   "sha256_12": "4bb17863b9f7",
+   "mtime": "2026-11-24T12:29:05"
+  },
+  "engine/congestion.py": {
+   "sha256_12": "c8743db8bf23",
+   "mtime": "2026-11-24T12:09:33"
+  },
+  "engine/data.py": {
+   "sha256_12": "d04e6cf2e9b8",
+   "mtime": "2026-11-24T12:24:45"
+  },
+  "engine/dispersion.py": {
+   "sha256_12": "2c411160cda5",
+   "mtime": "2026-11-24T12:21:56"
+  },
+  "engine/evidence.py": {
+   "sha256_12": "3dae336f1765",
+   "mtime": "2026-11-24T12:16:09"
+  },
+  "engine/exitwave.py": {
+   "sha256_12": "7d4decca26f0",
+   "mtime": "2026-11-24T13:58:07"
+  },
+  "engine/externality.py": {
+   "sha256_12": "edaedef0b4e8",
+   "mtime": "2026-11-24T13:07:00"
+  },
+  "engine/frontier.py": {
+   "sha256_12": "f14c00e047a6",
+   "mtime": "2026-11-24T14:11:43"
+  },
+  "engine/geo.py": {
+   "sha256_12": "fd3f0261b140",
+   "mtime": "2026-11-24T11:55:01"
+  },
+  "engine/grouping.py": {
+   "sha256_12": "af98d1a1fb1a",
+   "mtime": "2026-11-24T12:41:52"
+  },
+  "engine/homeplan.py": {
+   "sha256_12": "493858b6737d",
+   "mtime": "2026-11-24T13:59:56"
+  },
+  "engine/hooks_h.py": {
+   "sha256_12": "92c12cd38602",
+   "mtime": "2026-11-24T12:53:37"
+  },
+  "engine/hooks_walknet.py": {
+   "sha256_12": "d9363cf16076",
+   "mtime": "2026-11-24T12:51:23"
+  },
+  "engine/linger.py": {
+   "sha256_12": "0b5ca29e531d",
+   "mtime": "2026-11-24T14:17:19"
+  },
+  "engine/nlp.py": {
+   "sha256_12": "8528dc4fe4c6",
+   "mtime": "2026-11-24T14:07:22"
+  },
+  "engine/plogging.py": {
+   "sha256_12": "98a17b32fbee",
+   "mtime": "2026-11-24T12:36:26"
+  },
+  "engine/pricing.py": {
+   "sha256_12": "9bf43e6edd37",
+   "mtime": "2026-11-24T12:35:13"
+  },
+  "engine/registry.py": {
+   "sha256_12": "bb589a607034",
+   "mtime": "2026-11-24T12:29:01"
+  },
+  "engine/router.py": {
+   "sha256_12": "07f192cdfb9e",
+   "mtime": "2026-11-24T14:06:25"
+  },
+  "engine/running.py": {
+   "sha256_12": "f6564239d692",
+   "mtime": "2026-11-24T12:37:14"
+  },
+  "engine/simulate.py": {
+   "sha256_12": "64a277bcc11c",
+   "mtime": "2026-11-24T12:43:41"
+  },
+  "engine/textutil.py": {
+   "sha256_12": "f6a383a89913",
+   "mtime": "2026-11-24T12:30:19"
+  },
+  "engine/walknet.py": {
+   "sha256_12": "2cc1fd2bc9ff",
+   "mtime": "2026-11-24T12:47:24"
+  },
+  "data/events.json": {
+   "sha256_12": "5f85de32a50e",
+   "mtime": "2026-11-24T14:11:06"
+  },
+  "data/transit.json": {
+   "sha256_12": "ff2d8ef08cca",
+   "mtime": "2026-11-24T12:10:50"
+  },
+  "data/alleys.json": {
+   "sha256_12": "f029693445c6",
+   "mtime": "2026-11-24T12:10:43"
+  },
+  "data/od_demand.json": {
+   "sha256_12": "7f8717189814",
+   "mtime": "2026-11-24T12:11:01"
+  },
+  "data/pois.json": {
+   "sha256_12": "f4276e290e98",
+   "mtime": "2026-11-24T12:10:49"
+  },
+  "data/places.json": {
+   "sha256_12": "ab4f383c573f",
+   "mtime": "2026-11-24T12:10:33"
+  },
+  "data/linger.json": {
+   "sha256_12": "5e787bbbf742",
+   "mtime": "2026-11-24T14:17:52"
+  }
+ }
+}

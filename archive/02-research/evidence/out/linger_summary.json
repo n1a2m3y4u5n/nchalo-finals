@@ -1,0 +1,22 @@
+{
+ "2025": {
+  "jonghap_excess_21_23": 7271.5,
+  "jamsilsaenae_ratio_23": 1.384433962264151,
+  "jamsilsaenae_ratio_24p": 1.45,
+  "jamsilsaenae_excess_23_01": 208.0,
+  "jamsilsaenae_excess_22_01": 287.5,
+  "linger_ratio_22_01": 0.03953792202434161,
+  "n_game": 82,
+  "n_nongame": 19
+ },
+ "2024": {
+  "jonghap_excess_21_23": 6285.0,
+  "jamsilsaenae_ratio_23": 1.149812734082397,
+  "jamsilsaenae_ratio_24p": 1.271186440677966,
+  "jamsilsaenae_excess_23_01": 112.0,
+  "jamsilsaenae_excess_22_01": 147.0,
+  "linger_ratio_22_01": 0.023389021479713605,
+  "n_game": 87,
+  "n_nongame": 11
+ }
+}

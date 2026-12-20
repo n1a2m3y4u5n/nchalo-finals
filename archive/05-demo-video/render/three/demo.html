@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Scene3D demo</title>
+<style>
+  html, body { margin: 0; background: #F8F7F4; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #F8F7F4; }
+  #ui { position: fixed; right: 12px; bottom: 12px; font: 13px system-ui; }
+  body.capture #ui { display: none; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="ui">
+  <select id="shot"><option>surge</option><option>waves</option><option>home</option></select>
+  <input id="t" type="range" min="0" max="10" step="0.0333" value="0" style="width:420px">
+  <span id="tv">0.00</span>
+</div>
+<script src="vendor/three.iife.min.js"></script>
+<script src="scene3d.js"></script>
+<script>
+  var qs = new URLSearchParams(location.search);
+  if (qs.has('capture')) document.body.classList.add('capture');
+  var SHOT = qs.get('shot') || 'surge';
+  var DSF = +(qs.get('dsf') || window.devicePixelRatio || 1);
+  window.ready = (async function () {
+    var s = await Scene3D.mount(document.getElementById('stage'), { width: 1920, height: 1080, dsf: DSF, background: qs.get('bg') || 'paper' });
+    window.scene3d = s;
+    window.renderShot = function (shot, t) { s.render(shot, t); };
+    window.render = function (t) { s.render(SHOT, t); };
+    s.render(SHOT, 0);
+    var sel = document.getElementById('shot'), rg = document.getElementById('t'), tv = document.getElementById('tv');
+    sel.value = SHOT;
+    function upd() { SHOT = sel.value; rg.max = s.shots[SHOT].duration; tv.textContent = (+rg.value).toFixed(2); s.render(SHOT, +rg.value); }
+    sel.onchange = upd; rg.oninput = upd; upd();
+    return true;
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>N차로 안내 카드</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<style>
+  @page { size: 100mm 148mm; margin: 0; }
+  :root { --ink: #191F28; --sub: #4E5968; --line: #E5E8EB; --accent: #1F5BFF; --accent-ink: #1747D1; --alt: #F2F4F6; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { word-break: keep-all; background: #fff; color: var(--ink); font-family: "Pretendard Variable", Pretendard, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .card { width: 100mm; height: 148mm; padding: 9mm 8mm 7mm; display: flex; flex-direction: column; }
+  .brand { display: flex; align-items: center; gap: 2.2mm; font-size: 15pt; font-weight: 800; letter-spacing: -0.02em; }
+  .brand svg { width: 9mm; height: 9mm; }
+  h1 { margin-top: 6mm; font-size: 21pt; line-height: 1.22; font-weight: 800; letter-spacing: -0.03em; }
+  .qr { margin-top: 6mm; display: flex; align-items: center; gap: 5mm; }
+  .qr img { width: 36mm; height: 36mm; display: block; }
+  .qr p { font-size: 11.5pt; line-height: 1.45; font-weight: 600; }
+  .qr p b { color: var(--accent-ink); }
+  ol { list-style: none; margin-top: 6mm; border-top: 0.3mm solid var(--line); }
+  li { display: grid; grid-template-columns: 7mm 1fr; align-items: baseline; padding: 2.2mm 0; border-bottom: 0.3mm solid var(--line); font-size: 11.5pt; line-height: 1.4; font-weight: 500; }
+  li span { font-weight: 800; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
+  .foot { margin-top: auto; display: flex; justify-content: space-between; align-items: flex-end; font-size: 9.5pt; line-height: 1.45; color: var(--sub); padding-top: 4mm; }
+  .foot b { color: var(--ink); font-weight: 700; }
+</style>
+</head>
+<body>
+<section class="card">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 16c3.6 0 4-7 8-7h2c4 0 4.4 7 8 7M5 16h18M5 16c3.6 0 4 7 8 7h2c4 0 4.4-7 8-7" fill="none" stroke="#191F28" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M23 16h5" stroke="#1F5BFF" stroke-width="3.4" stroke-linecap="round"/><circle cx="5" cy="16" r="2.4" fill="#191F28"/></svg>
+    N차로
+  </div>
+  <h1>공연 끝난 밤,<br>2차와 귀가를 한 번에</h1>
+  <div class="qr">
+    <img src="guide_qr.svg" alt="N차로 접속 QR">
+    <p>휴대폰 카메라로 찍으면 바로 열려요.<br><b>가입 없이</b> 예약부터 체크인까지 직접 해 보세요.</p>
+  </div>
+  <ol>
+    <li><span>1</span>오늘 밤을 한 문장으로 적어요</li>
+    <li><span>2</span>동선 3개 중 하나를 예약해요</li>
+    <li><span>3</span>출발 시각 알림을 받아요</li>
+    <li><span>4</span>골목 거점에서 QR을 보여 주세요</li>
+  </ol>
+  <div class="foot">
+    <p>가게와 결제는 시연용 가상이에요.<br>nchalo-seoul-night.fly.dev</p>
+    <p><b>CNSAi</b></p>
+  </div>
+</section>
+</body>
+</html>
